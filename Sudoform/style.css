@@ -3912,3 +3912,19 @@ dialog:has(#custom-grid) { width:min(96vw,1140px); }
   #linked-editor .lab-line > label:last-child {flex:.6}
   #linked-editor select {padding:.52rem .35rem}
 }
+
+#fg-grid {border:0;padding:0}
+#fg-grid > svg {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#fg-grid button {z-index:1;background:transparent;border:1px solid #766b921e}
+#fg-grid .start {background:#ffcc514d;box-shadow:inset 0 0 0 1px #dca42b}
+#fg-grid .from {background:#754fd249;box-shadow:inset 0 0 0 2px #5a3cbd;color:#542bc1}
+#fg-grid .to {background:#429cff55;box-shadow:inset 0 0 0 1px #257ce0}
+#fg-grid .tested {color:#126a43;background:#61ce7a38}
+#fg-tools [aria-pressed=true],#fg-list [aria-pressed=true] {color:#5130bb;background:var(--lavender);box-shadow:inset 0 0 0 1px #9475ed}
+#fg-list {max-height:23dvh;overflow:auto;overscroll-behavior:contain}
+#fg-list button {width:100%;justify-content:start;font-size:.92rem;text-align:left;overflow-wrap:anywhere}
+#fg-stages {margin-top:.55rem}
+#fg-coverage {display:block}
+#fog-editor .lab-controls .flex {flex:none}
+#fog-editor .lab-actions .link{padding:.4em;font-size:.88rem}
+@media(max-width:540px){#fog-editor .lab-foot {flex-wrap:wrap;justify-content:flex-end;padding:.4rem 0}#fg-status{flex-basis:100%}}

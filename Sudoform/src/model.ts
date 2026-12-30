@@ -218,6 +218,7 @@ export interface ElementSpec {
   value?: number;
   label?: string;
   recipe?: Recipe;
+  triggers?: number;
   linked?: Linked;
   marks?: Edge[];
   pattern?: string;
@@ -244,6 +245,8 @@ export interface Houses {
   regions: boolean;
 }
 export interface Puzzle {
+  perimeterFog?: boolean;
+  trimFog?: boolean;
   exterior?: Exterior;
   field?: Field;
   chaos?: Chaos;
@@ -478,6 +481,8 @@ export function validate(p: Puzzle): Puzzle {
       (!p.houses ||
         ![p.houses.rows, p.houses.columns, p.houses.regions].every((x) => typeof x === "boolean"))) ||
     (p.centerHints !== undefined && typeof p.centerHints !== "boolean") ||
+    (p.perimeterFog !== undefined && typeof p.perimeterFog !== "boolean") ||
+    (p.trimFog !== undefined && typeof p.trimFog !== "boolean") ||
     (p.eitherDotColor !== undefined && typeof p.eitherDotColor !== "boolean") ||
     !integer(n, 4, 16) ||
     !array(p.givens, n * n, 0, valueCount(p)) ||
@@ -562,8 +567,10 @@ export function validate(p: Puzzle): Puzzle {
             !e.library.name.trim() ||
             e.library.name.length > 80)) ||
         (e.crossRegions !== undefined && (k !== "regionSum" || typeof e.crossRegions !== "boolean")) ||
-        !array(e.cells, len, 0, n * n - 1) ||
-        len > n * n ||
+        (e.triggers !== undefined && (k !== "reveal" || !integer(e.triggers, 1, len - 1))) ||
+        !array(e.cells, len, 0, p.perimeterFog && fog.includes(k) ? (n + 2) ** 2 - 1 : n * n - 1) ||
+        (k === "reveal" && e.cells.slice(0, e.triggers ?? 1).some((i) => i >= n * n)) ||
+        len > (p.perimeterFog && fog.includes(k) ? (n + 2) ** 2 : n * n) ||
         len < minCells(k) ||
         new Set(e.cells).size !== len ||
         (edges.includes(k) && len !== 2) ||

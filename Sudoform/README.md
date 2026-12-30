@@ -186,6 +186,15 @@ Choose **All constraints → Lines and arrows → Segment sum line**. Draw the l
 
 With `14|5|23`, all three segments total 5. A single cell can form a segment. The solver compares the sums directly, without a preset total. Region Sum Lines still follow the puzzle's regions. Segment dots do not count as Kropki clues. The position of each dot travels with the line in editable files and SudokuPad exports. In the placement survey, enter the positions before the dots, counting from 1. For the example, choose five cells and enter `2, 3`.
 
+## Fog of war
+
+Open **Fog of war** or `#fog` on a digit puzzle. Paint the starting lights or choose **Center**, **Light grid** or **Invert**. **Cover outside clues with fog** adds one ring of cells for hiding clue art. The default rule lights a 3×3 neighborhood for each correct entry. With explicit links, only those links fire.
+
+- **+ Link** lets you paint one or more purple triggers. Switch to **Reveal** and paint blue targets, including outside positions. All trigger digits in a link must be entered correctly at once. Givens never cascade. A different link may reveal the same target.
+- **Test** simulates correct entries in any empty interior cells before a solution exists. **Reachability → Inspect** steps through rounds using only lit nongivens. A remaining dark area might require a deduction in a covered cell. The map does not prove a logical path.
+- **Hide diagonal tips** leaves small gaps at grid vertices, so a line joining two hidden cells cannot peek into a neighboring corner. Turn it off for continuous strokes. **Export → Starting fog (SVG)** creates an illustration. Like any layered artwork, it can contain geometry behind the visible mask.
+- SudokuPad fog requires a verified unique solution. The perimeter option shifts clues, regions and solution coordinates, preserves row and column checks inside, and uses a wildcard frame and `setting-nogrid=1`. Outside positions are for clues in this export. Playable Escape the Grid variables stay in Sudoform. Keep the link's display setting when sharing.
+
 ## Sudoku Maker compatibility
 
 Run `npm run catalog` from Sudoform and open `dist/compatibility.html`. Append `-- --json` to also write the results as JSON. The report includes a downloadable Sudoform project for each solver comparison. Open ordinary examples in the puzzle menu and files ending in `.sudoform-grid.json` under Custom grids → Open file. A blank grid with a test constraint can have zero or many full Sudoku solutions.
@@ -194,7 +203,7 @@ The [catalog](https://docs.google.com/spreadsheets/d/1C5rQaYlDJb3HVzHJSp5UibgM9u
 
 - Each test specifies the scope of one case. For example, a scoped case may exercise one clue size, direction or polarity. Built-in, custom and combined rows compare an independent predicate with the production solver after a project JSON round trip. Combined rows include manual mask or multi-rule workarounds.
 - `npm test` runs every contract. For at most 10,000 possible tuples the harness checks all inputs. Larger domains use seeded samples, labeled witnesses and single-digit mutations. A partial-mask test must preserve valid assignments. The isolated digit-rule comparisons exclude Sudoku houses. Custom grid examples keep the specified geometry and check full completions. Binary layouts also exercise all assignments through 16 cells. Every standard 4×4 digit project also checks full solutions and candidate frequencies against all 288 standard grids.
-- Reference-only rows test a specific requirement against positive and negative examples. They count as gaps. They establish neither impossibility nor complete puzzle behavior. No row guarantees drawing, export, technique parity or execution of third-party code.
+- The snapshot has 188 scoped solver comparisons and two separate artwork tests. Row 56 checks starting visibility, shifted outside clues and a grouped reveal. Row 72 checks diagonal stroke coverage at hidden corners. Both exercise the production SudokuPad exporter. No row guarantees all parameter combinations, technique parity or execution of third-party scripts.
 - To extend coverage, replace a `missing(...)` case under `tests/catalog` with a real project, preserve the independent predicate and witnesses, then remove the ID from the expected gaps in `tests/catalog.test.mjs`. Include the new row in `inventory.tsv` if adding to the snapshot. Regenerate the report after changing constraints or tests.
 
 ## Comparing with Interactive Sudoku Solver

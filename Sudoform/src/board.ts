@@ -1,4 +1,5 @@
-import { locationOf, variable, squareName } from "./exterior.js";
+import { trimCorners, sources, targets } from "./fog.js";
+import { locationOf, perimeter, variable, squareName } from "./exterior.js";
 import { valueCount, valueText } from "./values.js";
 import { afterExterior, hasDigits, type RouteNotes } from "./route.js";
 import { type Marks, type Puzzle, type ElementSpec, symbol, range, rc } from "./model.js";
@@ -171,8 +172,9 @@ function exteriorInk(p: Puzzle, v: View) {
       idx = v.logical ? id : variable(p, id);
     const choice = v.selected.includes(id) || !!v.focus?.includes(id),
       active = v.highlight?.includes(id);
-    const d = value || v.values?.[id] || v.solution?.[idx];
-    if (!value && d)
+    const covered = p.perimeterFog && v.visible && !v.visible.has(id);
+    const d = (covered ? 0 : value) || v.values?.[id] || v.solution?.[idx];
+    if ((!value || covered) && d)
       contents += label(c + 0.5, r + 0.55, symbol(d), 0.6, v.blue ? "#1258ce" : "#5736cb", 600);
     if (!d) {
       const mask = v.mask?.[idx];
@@ -260,6 +262,7 @@ export function board(p: Puzzle, v: View) {
   if (v.boundaries) regionArt(s, n, v.boundaries, true);
   if (p.field) layoutArt(s, n, p.field, v.solution, v.layoutEntries, v.mask);
   routeArt(s, p, v.solution, v.mask, v.routeNotes);
+  if (v.visible && p.trimFog !== false) trimCorners(s);
   let contents = `<rect width="${n}" height="${n}" fill="white"/>${bg}${s.underlays.map(drawShape).join("")}${colors}
     <path d="${thin}" stroke="#9595a5" stroke-width=".014"/>
     <path d="${thick}" stroke="#12111b" stroke-linecap="square" stroke-width=".053"/>
@@ -267,17 +270,24 @@ export function board(p: Puzzle, v: View) {
   if (v.fogEdit && !v.visible) {
     for (const e of elements) {
       if (e.kind === "light") for (const i of e.cells) contents += fill(i, "#ffd255", 0.34);
-      if (e.kind === "reveal") {
-        const [from, ...targets] = e.cells;
-        const [y, x] = coord(from, n);
-        contents += fill(from, "#7944eb", 0.3);
-        for (const i of targets) {
-          const [ty, tx] = coord(i, n);
-          contents += fill(i, "#388dff", 0.22);
-          contents += `<path d="M${x + 0.5} ${y + 0.5}L${tx + 0.5} ${ty + 0.5}" stroke="#7042d0" fill="none" stroke-width=".026" stroke-dasharray=".07 .07"/>`;
+      if (e.kind === "reveal")
+        for (const from of sources(e)) {
+          const [y, x] = coord(from, n);
+          contents += fill(from, "#7944eb", 0.3);
+          for (const i of targets(e)) {
+            const [ty, tx] = locationOf(n, i);
+            contents += fill(i, "#388dff", 0.22);
+            contents += `<path d="M${x + 0.5} ${y + 0.5}L${tx + 0.5} ${ty + 0.5}" stroke="#7042d0" fill="none" stroke-width=".026" stroke-dasharray=".07 .07"/>`;
+          }
         }
-      }
     }
+  }
+  if (p.perimeterFog && v.visible) {
+    for (const i of perimeter(n))
+      if (!v.visible.has(i)) {
+        const [y, x] = locationOf(n, i);
+        contents += `<rect x="${x}" y="${y}" width="1" height="1" fill="#b3b3c8" stroke="#b3b3c8" stroke-width=".008"/>`;
+      }
   }
   if (v.preview) contents += `<g opacity=".7">${art(scene(n, [v.preview]))}</g>`;
   const nodes = new Map<number, Point>();

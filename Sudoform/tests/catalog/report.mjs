@@ -9,9 +9,10 @@ const rows = inventory.map(({ id }) => {
 });
 for (const type of ["rule", "template"]) {
   const list = rows.filter((r) => r.type === type);
-  const tested = list.filter((r) => r.puzzle);
+  const tested = list.filter((r) => r.puzzle && r.mode !== "artwork");
+  const visual = list.filter((r) => r.mode === "artwork").length;
   console.log(
-    `${type}: ${tested.length}/${list.length} rows with solver comparisons, ${list.length - tested.length} reference only. ${tested.reduce((s, r) => s + r.accepted + r.rejected, 0)} checks on complete assignments.`,
+    `${type}: ${tested.length}/${list.length} rows with solver comparisons, ${visual} artwork, ${list.length - tested.length - visual} reference only. ${tested.reduce((s, r) => s + r.accepted + r.rejected, 0)} checks on complete assignments.`,
   );
 }
 const data = JSON.stringify({ source, rows }).replaceAll("<", "\\u003c");

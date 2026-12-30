@@ -7,7 +7,7 @@ export function exteriorMoves(p: Puzzle, s: Position, moves: Move[]) {
   const x = p.exterior!,
     n = p.n;
   const name = (i: number) => squareName(n, i);
-  const shown = (i: number) => i >= n * n || !s.visible || s.visible.includes(i);
+  const shown = (i: number) => (!p.perimeterFog && i >= n * n) || !s.visible || s.visible.includes(i);
   function probe(rules: Rule[], focus: number[], title: string, why: string) {
     if (!focus.every(shown)) return;
     const b = Uint16Array.from(s.masks);

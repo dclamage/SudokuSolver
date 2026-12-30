@@ -1,3 +1,4 @@
+import { artwork } from "./fog-cases.mjs";
 import assert from "node:assert/strict";
 import { exteriorRules } from "../../dist/exterior.js";
 import { gridEngine, checkGrid } from "../../dist/custom-grid.js";
@@ -59,7 +60,8 @@ export function isolated(puzzle, cells) {
 
 export function verify(entry) {
   const { id, puzzle, cells, witnesses, oracle } = entry;
-  const check = puzzle && isolated(puzzle, cells);
+  const drawing = entry.mode === "artwork";
+  const check = drawing ? artwork(id, puzzle) : puzzle && isolated(puzzle, cells);
   let accepted = 0,
     rejected = 0,
     partial = 0,
@@ -75,7 +77,7 @@ export function verify(entry) {
     if (valid) {
       accepted++;
       yes ??= digits.slice();
-      if (check && partial < 12) {
+      if (check && !drawing && partial < 12) {
         assert.ok(check(digits, true), `Row ${id} lost a solution in partial propagation on ${digits}`);
         partial++;
       }
@@ -86,7 +88,11 @@ export function verify(entry) {
   }
   witnesses.forEach((a, i) => probe(a, i % 2 === 0));
   let strategy = "Labeled examples";
-  if (puzzle) {
+  if (drawing) {
+    const k = id === 56 ? 16 : 3;
+    strategy = "All visibility tuples";
+    for (let mask = 0; mask < 2 ** k; mask++) probe(Array.from({ length: k }, (_, j) => (mask >> j) & 1));
+  } else if (puzzle) {
     const bitmap = !!(puzzle.field || puzzle.route);
     const n = bitmap ? 2 : puzzle.fill ? 9 : (puzzle.symbols ?? puzzle.n),
       k = cells.length;

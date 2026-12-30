@@ -11,7 +11,10 @@ import {
   leaves,
   negatives,
   physical,
+  outside,
 } from "./model.js";
+import { outerClue, shownCells } from "./fog.js";
+import { outsideRecipe } from "./recipe.js";
 import { bit, digits, digit, size, type Board, type Rule, compile } from "./rules.js";
 
 import { squareName, perimeter } from "./exterior.js";
@@ -27,6 +30,7 @@ export interface Position {
   values: number[];
   masks: number[];
   visible?: number[];
+  triggers?: number[];
 }
 export interface Move {
   title: string;
@@ -79,12 +83,16 @@ export function startLogic(
       masks[id] = 1;
     }
     for (const c of p.exterior.cells) {
-      values[c.id] = c.value || entries[c.id] || 0;
+      const given = visible && p.perimeterFog && !visible.has(c.id) ? 0 : c.value;
+      values[c.id] = given || entries[c.id] || 0;
       masks[c.id] = values[c.id] ? bit(values[c.id]) : (1 << p.n) - 1;
     }
   }
   const s: Position = { values, masks };
-  if (visible) s.visible = [...visible].sort((a, b) => a - b);
+  if (visible) {
+    s.visible = [...visible].sort((a, b) => a - b);
+    s.triggers = range(p.n * p.n).filter((i) => !!entries[i] && entries[i] === solution[i]);
+  }
   propagateKnown(p, s);
   return s;
 }
@@ -93,20 +101,27 @@ export function startLogic(
 // revealed given does not itself fire another trigger.
 export function revealedBy(p: Puzzle, s: Position, move?: Move) {
   if (!s.visible || !move?.place || move.place[0] >= p.n * p.n) return [];
-  const [i, d] = move.place,
-    placed: number[] = [];
-  placed[i] = d;
-  return [...(visibleCells(p, placed, placed) ?? [])].filter((j) => !s.visible!.includes(j));
+  const placed = new Set(s.triggers);
+  placed.add(move.place[0]);
+  return [...(shownCells(p, (i) => placed.has(i)) ?? [])].filter((j) => !s.visible!.includes(j));
 }
 
 function context(p: Puzzle, s: Position) {
   // Digit walkthroughs cannot assume a value for an unknown layout.
   const rules = compile(p).filter((r) => r.cells.every((i) => i < p.n * p.n));
-  if (!s.visible || s.visible.length === p.n * p.n) return { p, rules };
+  if (!s.visible || s.visible.length === (p.n + (p.perimeterFog ? 2 : 0)) ** 2) return { p, rules };
   const visible = new Set(s.visible);
   const lit = (i: number) => visible.has(i);
   const known = (e: ElementSpec) => {
     if (!physical(e.kind)) return false;
+    if (
+      p.perimeterFog &&
+      leaves([e]).some(
+        (child) =>
+          (outside.includes(child.kind) || outsideRecipe(child.recipe)) && !lit(outerClue(p.n, child)),
+      )
+    )
+      return false;
     if (
       e.group &&
       leaves([e]).some(
@@ -157,9 +172,19 @@ export function applyMove(p: Puzzle, s: Position, move: Move): Position {
   const next = {
     values,
     masks,
+    triggers: move.place && move.place[0] < p.n * p.n ? [...(s.triggers ?? []), move.place[0]] : s.triggers,
     visible: revealed.length ? s.visible.concat(revealed).sort((a, b) => a - b) : s.visible,
   };
   for (const j of revealed) {
+    if (j >= p.n * p.n) {
+      const c = p.exterior?.cells.find((c) => c.id === j);
+      if (c?.value) {
+        masks[j] &= bit(c.value);
+        if (!masks[j]) throw Error("The outside clue conflicts with this step.");
+        values[j] = c.value;
+      }
+      continue;
+    }
     masks[j] &= initialMask(p, j);
     if (p.givens[j]) values[j] = p.givens[j];
     if (!masks[j]) throw Error("The revealed clue conflicts with this step.");

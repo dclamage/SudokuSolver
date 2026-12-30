@@ -26,6 +26,7 @@ import {
   type Tool,
 } from "./model.js";
 import type { IntentionCheck } from "./intentions.js";
+import { fogEditor } from "./fog-editor.js";
 import { linkedEditor } from "./linked-editor.js";
 import { libraryEditor } from "./library-editor.js";
 import { reviewEditor } from "./review-editor.js";
@@ -352,8 +353,10 @@ function renderToolList(query = "") {
   }
 }
 function layerLinks() {
-  return button("tool:linked", "Linked clues", "linked") + p.elements.map((e,i) =>
-    e.linked ? button("edit:" + i, esc(nameOf(e)), "linked", "link") : "").join("");
+  return (
+    button("tool:linked", "Linked clues", "linked") +
+    p.elements.map((e, i) => (e.linked ? button("edit:" + i, esc(nameOf(e)), "linked", "link") : "")).join("")
+  );
 }
 function renderLeft() {
   if (p.fill && !play) {
@@ -576,13 +579,14 @@ function placed(e: ElementSpec, cells: number[]): ElementSpec {
     : { ...e, cells };
 }
 function extent() {
-  const padding = p.exterior
-    ? 1.04
-    : outsideTool() ||
-        leaves(p.elements).some((e) => outside.includes(e.kind) || outsideRecipe(e.recipe)) ||
-        (preview && (outside.includes(preview.kind) || outsideRecipe(preview.recipe)))
-      ? 0.8
-      : 0;
+  const padding =
+    p.exterior || p.perimeterFog
+      ? 1.04
+      : outsideTool() ||
+          leaves(p.elements).some((e) => outside.includes(e.kind) || outsideRecipe(e.recipe)) ||
+          (preview && (outside.includes(preview.kind) || outsideRecipe(preview.recipe)))
+        ? 0.8
+        : 0;
   return { padding, scale: p.n + padding * 2 };
 }
 function renderBoard() {
@@ -607,8 +611,8 @@ function renderBoard() {
     v.routeNotes = routeNotes;
   }
   if (play || fogPreview) v.visible = visibleCells(p, play ? entries : [], activeSolution() ?? []);
-  if (showSolution) v.solution = intended ?? result?.solution;
-  if (showCandidates && candidateData) {
+  if (showSolution && !fogPreview) v.solution = intended ?? result?.solution;
+  if (showCandidates && candidateData && !fogPreview) {
     v.mask = candidateData.masks;
     v.frequency = panel === "frequency" || colorCounts ? candidateData.frequency : undefined;
   }
@@ -928,12 +932,14 @@ function check(delay = 0) {
         ms = time;
         waiting = false;
         checkPrivateGoals();
+        if (modal.open && get("export-wait")) exportDialog();
         if (panel === "home") renderRight();
         renderBoard();
       },
       (message) => {
         waiting = false;
         error = message;
+        if (modal.open && get("export-wait")) exportDialog();
         if (panel === "home") renderRight();
       },
     );
@@ -1124,9 +1130,12 @@ function editIntentions(privateIndex = -1) {
 }
 function editElement(e: ElementSpec, index = -1) {
   edit = e;
+  if (fog.includes(e.kind)) return openFog(index);
   if (e.kind === "linked") {
     dialog('<div id="linked-editor" class="lab"></div>');
-    closeEditor = linkedEditor(get("linked-editor"), p, e, index, selected, (next) => addElement(next, index));
+    closeEditor = linkedEditor(get("linked-editor"), p, e, index, selected, (next) =>
+      addElement(next, index),
+    );
     return;
   }
   if (e.kind === "shading") {
@@ -1204,6 +1213,21 @@ function addElement(e: ElementSpec, index = -1) {
   });
   modal.close();
   drawer();
+}
+function openFog(index = -1) {
+  dialog('<div id="fog-editor" class="lab"></div>');
+  fogEditor(get("fog-editor"), p, index, (q) => {
+    hidden.delete("reveal");
+    hidden.delete("light");
+    selected = [];
+    commit((next) => {
+      next.perimeterFog = q.perimeterFog;
+      next.trimFog = q.trimFog;
+      next.elements = q.elements;
+    });
+    modal.close();
+    drawer();
+  });
 }
 function openExterior(id = -1) {
   if (play || pure() || p.fill) {
@@ -1329,13 +1353,9 @@ function selectTool(k: string) {
     changeTool(kind, { ...(template?.kind === kind ? template : {}), kind, value, cells: [] });
     return;
   }
-  if (k === "more" || k === "global" || k === "cosmetics" || k === "fog") {
-    dialog(
-      library(k, p) +
-        (k === "fog"
-          ? button("fog-preview", fogPreview ? "Stop preview" : "Preview starting fog", "eye", "btn full")
-          : ""),
-    );
+  if (k === "fog") return openFog();
+  if (k === "more" || k === "global" || k === "cosmetics") {
+    dialog(library(k, p));
     if (k === "more" && !isPhone()) input("catalog-search").focus();
     return;
   }
@@ -1733,7 +1753,8 @@ function exportDialog() {
   let pad = "";
   try {
     const url = padUrl(p, activeSolution());
-    pad = `<p class="help">${activeSolution() ? "Includes the verified unique solution." : "No verified unique solution. The link includes the current clues only."} Visible artwork and rules are included. ${!enabled(p).rows || !enabled(p).columns ? "SudokuPad may still check rows or columns. Use Sudoform for the custom grid rules." : "SudokuPad may not enforce every variant."}</p>
+    pad = `<p class="help">${activeSolution() ? "Includes the verified unique solution." : "No verified unique solution. The link includes the current clues only."} Visible artwork and rules are included. ${!enabled(p).rows || !enabled(p).columns ? "Only enabled houses are included. Use Sudoform to verify nonstandard rules." : "SudokuPad may not enforce every variant."}</p>
+      ${p.perimeterFog ? '<p class="help">Perimeter fog adds a one-cell frame and hides the default grid. For a JSON import, turn off the default grid in SudokuPad.</p>' : ""}
       ${p.exterior ? '<p class="help">Outside digits export as artwork and rules. Use Sudoform to enter and check exterior values.</p>' : ""}
       ${p.chaos ? '<p class="help">The link includes region clues and rules. The hidden partition stays in Sudoform.</p>' : ""}
       ${p.field ? '<p class="help">The link carries layout clues and rules. Layout answers and their validation stay in Sudoform.</p>' : ""}
@@ -1741,11 +1762,13 @@ function exportDialog() {
       <div class="pair">${button("copy-url", "Copy link")}<a class="primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open SudokuPad</a></div>
       ${button("scl", "Download SudokuPad JSON")}`;
   } catch (err) {
-    pad = `<p class="danger">${esc((err as Error).message)}</p>`;
+    pad = waiting
+      ? '<p id="export-wait" role="status">Checking uniqueness before exporting fog…</p>'
+      : `<p class="danger">${esc((err as Error).message)}</p>`;
   }
   dialog(
     heading("Export", "dismiss") +
-      `<div class="stack">${pad}<hr>${button("file", "Save editable puzzle", "export")}${button("svg", "Download artwork (SVG)")}<p class="help">Export includes hidden layers. ${p.intentions?.length ? "Editable files include private intentions. " : ""}Given marks go to SudokuPad. Working notes, solver annotations and playtest entries stay here.</p></div>`,
+      `<div class="stack">${pad}<hr>${button("file", "Save editable puzzle", "export")}${button("svg", "Download artwork (SVG)")}${visibleCells(p, [], []) ? button("svg-fog", "Starting fog (SVG)") : ""}<p class="help">Export includes hidden layers. ${p.intentions?.length ? "Editable files include private intentions. " : ""}Given marks go to SudokuPad. Working notes, solver annotations and playtest entries stay here.</p></div>`,
   );
 }
 function download(data: string, type: string, ext: string) {
@@ -1946,11 +1969,12 @@ function act(action: string) {
     case "scl":
       download(JSON.stringify(scl(p, activeSolution()), null, 2), "application/json", ".scl.json");
       break;
+    case "svg-fog":
     case "svg":
       download(
-        `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="${-extent().padding - 0.06} ${-extent().padding - 0.06} ${extent().scale + 0.12} ${extent().scale + 0.12}" font-family="Arial,sans-serif">${board(p, { selected: [], hidden: new Set() })}</svg>`,
+        `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="${-extent().padding - 0.06} ${-extent().padding - 0.06} ${extent().scale + 0.12} ${extent().scale + 0.12}" font-family="Arial,sans-serif">${board(p, { selected: [], hidden: new Set(), visible: cmd === "svg-fog" ? visibleCells(p, [], []) : null })}</svg>`,
         "image/svg+xml",
-        ".svg",
+        cmd === "svg-fog" ? ".fog.svg" : ".svg",
       );
       break;
     case "apply-houses":
@@ -3064,6 +3088,7 @@ function openLayout() {
       kind === "suggest" ||
       kind === "review" ||
       kind === "ambiguous" ||
+      kind === "fog" ||
       kind === "linked" ||
       kind === "library" ||
       ["grids", "samurai", "hex", "overlap", "deconstruction"].includes(kind) ||

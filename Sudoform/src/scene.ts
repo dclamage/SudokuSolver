@@ -1,3 +1,4 @@
+import { boardSpan, shownCells, padScene, trimCorners, sources, targets } from "./fog.js";
 import { locationOf, exteriorDescription, arrows } from "./exterior.js";
 import {
   routeDescription,
@@ -44,6 +45,7 @@ export interface Path {
   wayPoints: Point[];
   thickness: number;
   color: string;
+  target?: string;
   headLength?: number;
 }
 export interface Cage {
@@ -51,7 +53,9 @@ export interface Cage {
   unique: boolean;
   value?: string;
   sum?: number;
-  borderColor: string;
+  hidden?: boolean;
+  type?: string;
+  borderColor?: string;
 }
 export interface Scene {
   underlays: Shape[];
@@ -713,9 +717,10 @@ export function rulesText(p: Puzzle) {
   if (p.givenMarks?.corner.some(Boolean)) rules.add("Starting corner marks are optional hints.");
   for (const e of p.elements) if (physical(e.kind)) rules.add(`${nameOf(e)} — ${ruleFor(e, p)}`);
   if (p.elements.some((e) => e.kind === "reveal"))
-    rules.add("Dynamic fog lifts at linked cells when the correct trigger digit is entered.");
+    rules.add("Each reveal needs correct digits in all of its trigger cells.");
   else if (p.elements.some((e) => e.kind === "light"))
     rules.add("Correct digits reveal their surrounding cells.");
+  if (p.perimeterFog) rules.add("The outer ring holds clues. Only entries in the central grid lift fog.");
   if (p.rules) rules.add(p.rules);
   return [...rules].join("\n");
 }
@@ -778,28 +783,32 @@ export function exteriorArt(s: Scene, p: Puzzle) {
 }
 
 export function visibleCells(p: Puzzle, values: number[], solution: number[]) {
-  const { n } = p,
-    triggers = p.elements.filter((e) => e.kind === "reveal");
-  const visible = new Set(p.elements.filter((e) => e.kind === "light").flatMap((e) => e.cells));
-  if (!triggers.length && !visible.size) return null;
-  values.forEach((v, i) => {
-    if (!v || v !== solution[i]) return;
-    if (triggers.length) {
-      for (const e of triggers)
-        if (e.cells[0] === i) for (const target of e.cells.slice(1)) visible.add(target);
-    } else {
-      const [y, x] = coord(i, n);
-      for (let r = Math.max(0, y - 1); r <= Math.min(n - 1, y + 1); r++)
-        for (let c = Math.max(0, x - 1); c <= Math.min(n - 1, x + 1); c++) visible.add(r * n + c);
-    }
-  });
-  return visible;
+  return shownCells(p, (i) => !!values[i] && values[i] === solution[i]);
 }
 
 export function scl(p: Puzzle, solution?: number[]) {
   const { n } = p;
   const lights = visibleCells(p, [], []);
   const links = p.elements.filter((e) => e.kind === "reveal");
+  const border = Number(!!p.perimeterFog);
+  const span = boardSpan(p);
+  // SudokuPad sees the frame as cells. Spell out the default neighborhood
+  // so an entry in a wildcard slot cannot reveal an interior clue.
+  if (border && lights && !links.length) {
+    for (const id of range(n * n))
+      if (!p.givens[id]) {
+        const reveal = [...shownCells(p, (i) => i === id)!].filter((i) => !lights.has(i));
+        if (reveal.length) links.push({ kind: "reveal", cells: [id, ...reveal] });
+      }
+  }
+  const position = (i: number): Point => {
+    const [r, c] = locationOf(n, i);
+    return [r + border, c + border];
+  };
+  const address = (i: number) => {
+    const [r, c] = position(i);
+    return rc(r * span + c, span);
+  };
   if (p.fill && p.fill.max > 9)
     throw Error("For Fillomino sizes above 9, export an SVG or an editable file.");
   if (n > 9) throw Error("SudokuPad export supports sizes 4–9 here. Save a Sudoform file for larger grids.");
@@ -819,9 +828,20 @@ export function scl(p: Puzzle, solution?: number[]) {
       if (x && p.regions[i - 1] !== region) border([y + 1, x]);
       if (y && p.regions[i - n] !== region) border([y, x + 1]);
     });
-  const grid = range(n).map((y) =>
-    range(n).map((x) => {
-      const i = y * n + x;
+  if (lights && p.trimFog !== false) trimCorners(sceneData);
+  const houses = enabled(p);
+  const manualHouses = !!border || !houses.rows || !houses.columns;
+  if (border) padScene(sceneData, p);
+  if (manualHouses) {
+    const lines = geometry(p, false).slice(0, 2 * n);
+    for (const [index, line] of lines.entries())
+      if (index < n ? houses.rows : houses.columns)
+        sceneData.cages.push({ cells: line.map(position), unique: true, hidden: true, type: "rowcol" });
+  }
+  const grid = range(span).map((y) =>
+    range(span).map((x) => {
+      if (border && (x === 0 || y === 0 || x === span - 1 || y === span - 1)) return {};
+      const i = (y - border) * n + x - border;
       if (p.givens[i]) return { value: String(p.givens[i]) };
       const list = (mask: number) =>
         range(valueCount(p))
@@ -836,32 +856,34 @@ export function scl(p: Puzzle, solution?: number[]) {
   return {
     metadata: {
       title: p.title,
+      norowcol: manualHouses || undefined,
       author: p.author,
       rules: rulesText(p),
       solution: !hasDigits(p)
         ? undefined
-        : solution
-            ?.slice(0, n * n)
-            .map(symbol)
+        : solution &&
+          range(span * span)
+            .map((i) => {
+              const r = Math.floor(i / span) - border,
+                c = (i % span) - border;
+              return r < 0 || c < 0 || r >= n || c >= n ? "?" : symbol(solution[r * n + c]);
+            })
             .join(""),
     },
     cells: grid,
     regions: enabled(p).regions
       ? geometry(p)
           .slice(2 * n)
-          .map((g) => g.map((i) => coord(i, n)))
+          .map((g) => g.map(position))
       : [],
     ...sceneData,
-    foglight: lights ? [...lights].map((i) => coord(i, n)) : undefined,
+    foglight: lights ? [...lights].map(position) : undefined,
     triggereffect: links.length
       ? links.map((e) => ({
-          trigger: { type: "cellvalue", cell: rc(e.cells[0], n) },
+          trigger: { type: "cellvalue", cell: sources(e).map(address).join("") },
           effect: {
             type: "foglight",
-            cells: e.cells
-              .slice(1)
-              .map((i) => rc(i, n))
-              .join(""),
+            cells: targets(e).map(address).join(""),
           },
         }))
       : undefined,
@@ -926,5 +948,9 @@ export function compress(text: string) {
 
 export function padUrl(p: Puzzle, solution?: number[]) {
   const json = JSON.stringify(scl(p, solution));
-  return "https://sudokupad.app/scl" + encodeURIComponent(compress(json));
+  return (
+    "https://sudokupad.app/scl" +
+    encodeURIComponent(compress(json)) +
+    (p.perimeterFog ? "?setting-nogrid=1" : "")
+  );
 }

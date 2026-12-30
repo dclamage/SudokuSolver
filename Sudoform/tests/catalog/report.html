@@ -157,6 +157,7 @@
       font-weight: 600;
       border-radius: 6px;
     }
+    .artwork { color:#246096; background:#e4f2ff }
     .reference {
       background: #fff1d7;
       color: #794209;
@@ -282,6 +283,7 @@
       native: "Built-in",
       custom: "Custom rule",
       combined: "Combined",
+      artwork: "Artwork",
       reference: "Reference only",
     };
     let mode = "all";
@@ -308,7 +310,9 @@
         add(
           body,
           "p",
-          row.puzzle
+          row.mode === "artwork"
+            ? "SudokuPad export · " + row.strategy + " · " + (row.accepted+row.rejected).toLocaleString() + " checks including labeled examples"
+            : row.puzzle
             ? row.strategy +
                 " · " +
                 row.accepted.toLocaleString() +
@@ -344,7 +348,9 @@
           add(line, "b", what + "  ");
           add(line, "code", v.join(" "));
         }
-        if (row.puzzle?.format === "sudoform-grid-1") {
+        if(row.mode === "artwork"){
+          add(body,"p","Open the example and choose Fog of war → Test. Artwork cases check the exported geometry and light masks separately from solver coverage.");
+        }else if (row.puzzle?.format === "sudoform-grid-1") {
           add(
             body,
             "p",
@@ -399,6 +405,7 @@
       const pick = (r, k) => k === "all" || r.mode === k;
       $("#metrics").replaceChildren();
       for (const [k, v] of Object.entries(names)) {
+        if(k==="reference"&&!rows.some(r=>r.mode===k))continue;
         const b = add($("#metrics"), "button");
         add(b, "b", base.filter((r) => pick(r, k)).length);
         b.append(v);
@@ -412,10 +419,10 @@
       $("#count").textContent =
         show.length +
         " shown · " +
-        base.filter((r) => r.puzzle).length +
+        base.filter((r) => r.puzzle && r.mode !== "artwork").length +
         " of " +
         base.length +
-        " matching rows have solver comparisons";
+        " matching rows have solver comparisons · " + base.filter(r=>r.mode==="artwork").length + " artwork checks";
       $("main").replaceChildren();
       show.forEach(detail);
       if (!show.length) add($("main"), "p", "No matches. Try another family or search term.");

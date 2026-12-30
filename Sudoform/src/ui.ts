@@ -1,3 +1,4 @@
+import { boardSpan } from "./fog.js";
 import { squareName } from "./exterior.js";
 import type { BypassOptions } from "./bypass.js";
 import { hasDigits } from "./route.js";
@@ -455,7 +456,7 @@ export function layerDetails(p: Puzzle, k: string) {
         toolKey(e.kind, e) === k
           ? button(
               "edit:" + i,
-              `${esc(nameOf(e))} ${e.recipe ? (isStamp(e.recipe) ? e.marks!.length + " marks" : isGlobal(e.recipe) ? "Global" : "") : (e.value ?? "")}<small>${e.cells.map((j) => rc(j, p.n)).join(" → ")}</small>`,
+              `${esc(nameOf(e))} ${e.recipe ? (isStamp(e.recipe) ? e.marks!.length + " marks" : isGlobal(e.recipe) ? "Global" : "") : (e.value ?? "")}<small>${e.cells.map((j) => squareName(p.n,j)).join(" → ")}</small>`,
               "",
               "choice",
             ) +
@@ -641,7 +642,7 @@ export function impactResults(r: Impact, n: number, current: number, page: numbe
 function fogStatus(p: Puzzle, s: Position, m?: Move) {
   if (!s.visible) return "";
   const cells = revealedBy(p, s, m);
-  return `<small class="fog-status">${s.visible.length} of ${p.n * p.n} lit${cells.length ? " · Reveals " + cells.map((i) => rc(i, p.n)).join(", ") : ""}</small>`;
+  return `<small class="fog-status">${s.visible.length} of ${boardSpan(p)**2} lit${cells.length ? " · Reveals " + cells.map((i) => squareName(p.n,i)).join(", ") : ""}</small>`;
 }
 
 export function pathPanel(

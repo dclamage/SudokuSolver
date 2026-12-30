@@ -1,11 +1,12 @@
 // Independent specifications with labeled examples. Only cases backed
 // by a Sudoform project earn solver credit.
+import { fogCase } from "./fog-cases.mjs";
 import { linkedCase } from "./linked-cases.mjs";
 import { gridCase } from "./grid-cases.mjs";
 import { exteriorCell, spot } from "../../dist/exterior.js";
 import { define, built, missing, seq, sum, distinct } from "./fixtures.mjs";
 function contract(id, scope, reason, predicate, ...samples) {
-  const setup = gridCase(id) ?? linkedCase(id) ?? missing(reason);
+  const setup = gridCase(id) ?? linkedCase(id) ?? fogCase(id) ?? missing(reason);
   if (id === 157) {
     // The strip oracle numbers positions 0–3. The editable grid uses 1–4.
     return define(
@@ -430,7 +431,7 @@ contract(
 );
 contract(
   56,
-  "Visibility of an outer ring around a lit 2×2 interior, encoded as a 4×4 bitmap.",
+  "Visibility of an outer ring around a lit 2×2 interior. The 4×4 bitmap describes the interior grid. A separate covered frame holds an outside clue that needs two triggers.",
   fog,
   (a) => a.every((v, i) => v === Number([5, 6, 9, 10].includes(i))),
   "0000011001100000",
