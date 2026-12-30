@@ -1,0 +1,260 @@
+import { type Puzzle } from "./model.js";
+import { type Board, type Rule, bit, compile, digit, low, size } from "./rules.js";
+
+export interface Search {
+  count: number;
+  capped: boolean;
+  visits: number;
+  solution: number[];
+  samples: number[][];
+  workers?: number;
+}
+
+export class Engine {
+  readonly rules: Rule[];
+  readonly root: Board;
+  private readonly interchangeable: number;
+  private readonly watchers: number[][];
+  private readonly queued: Uint8Array;
+  private readonly queue: Uint32Array;
+  private readonly previous: Board;
+  private readonly stack: Board[] = [];
+  visits = 0;
+
+  constructor(p: Puzzle, rules = compile(p)) {
+    this.rules = rules;
+    this.root = Uint16Array.from(p.givens, (d) => (d ? bit(d) : (1 << p.n) - 1));
+    // Permuting any two unused symbols preserves a puzzle of only equality
+    // and inequality constraints. One witness then proves every unused symbol.
+    const free = ((1 << p.n) - 1) & ~p.givens.reduce((m, d) => (d ? m | bit(d) : m), 0);
+    this.interchangeable = rules.every(
+      (r) =>
+        !r.source ||
+        ["diag", "antiDiag", "king", "knight", "palindrome", "unique", "disjoint"].includes(r.source.kind),
+    )
+      ? free
+      : 0;
+    this.watchers = p.givens.map(() => []);
+    rules.forEach((r, j) => {
+      for (const i of r.cells) this.watchers[i].push(j);
+    });
+    this.queued = new Uint8Array(rules.length);
+    this.queue = new Uint32Array(rules.length);
+    this.previous = new Uint16Array(this.root.length);
+  }
+
+  propagate(board: Board, changed = -1): boolean {
+    const { rules, queue, queued, previous, watchers } = this;
+    let length = 0;
+    queued.fill(0);
+    if (changed < 0) {
+      if (board.includes(0)) return false;
+      for (let j = rules.length - 1; j >= 0; j--) {
+        queue[length++] = j;
+        queued[j] = 1;
+      }
+    } else {
+      for (const j of watchers[changed]) {
+        queue[length++] = j;
+        queued[j] = 1;
+      }
+    }
+    while (length) {
+      const id = queue[--length],
+        rule = rules[id],
+        cells = rule.cells;
+      queued[id] = 0;
+      for (let j = 0; j < cells.length; j++) previous[j] = board[cells[j]];
+      if (!rule.filter(board)) return false;
+      for (let j = 0; j < cells.length; j++) {
+        const i = cells[j];
+        if (board[i] === previous[j]) continue;
+        if (!board[i]) return false;
+        const affected = watchers[i];
+        for (let t = 0; t < affected.length; t++) {
+          const index = affected[t];
+          if (!queued[index]) {
+            queue[length++] = index;
+            queued[index] = 1;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  private branch(b: Board) {
+    let best = -1,
+      min = 17,
+      degree = -1;
+    for (let i = 0; i < b.length; i++) {
+      const k = size[b[i]];
+      if (k > 1 && (k < min || (k === min && this.watchers[i].length > degree))) {
+        best = i;
+        min = k;
+        degree = this.watchers[i].length;
+      }
+    }
+    return best;
+  }
+
+  // Every worker builds the same small breadth-first frontier. Round-robin
+  // assignment partitions the solution space without sharing mutable boards.
+  partition(target: number): Board[] {
+    const b = this.root.slice();
+    if (!this.propagate(b)) return [];
+    const queue = [b],
+      solved: Board[] = [];
+    let next = 0;
+    while (next < queue.length && queue.length - next + solved.length < target) {
+      const current = queue[next++];
+      const i = this.branch(current);
+      if (i < 0) {
+        solved.push(current);
+        continue;
+      }
+      for (let m = current[i]; m; m &= m - 1) {
+        const child = current.slice();
+        child[i] = low(m);
+        if (this.propagate(child, i)) queue.push(child);
+      }
+    }
+    return solved.concat(queue.slice(next));
+  }
+
+  // Progress reports are cumulative per worker. Counting one extra solution
+  // is essential for distinguishing exactly the limit from a lower bound.
+  countPart(limit: number, index: number, workers: number, progress?: (r: Search) => void): Search {
+    const frontier = this.partition(workers * 8);
+    const samples: number[][] = [];
+    let count = 0;
+    this.visits = 0;
+    const result = () => ({
+      count: Math.min(limit, count),
+      capped: count > limit,
+      visits: this.visits,
+      solution: samples[0] ?? [],
+      samples,
+    });
+    for (let i = index; i < frontier.length && count <= limit; i += workers) {
+      this.walk(frontier[i], 0, limit + 1 - count, (b) => {
+        if (samples.length < 10) samples.push(Array.from(b, digit));
+        if ((++count & 8191) === 0) progress?.(result());
+      });
+    }
+    return result();
+  }
+
+  // Each recursion depth owns one reusable board, independent of the number of nodes.
+  private walk(b: Board, depth: number, remaining: number, visit?: (b: Board) => void): number {
+    this.visits++;
+    const i = this.branch(b);
+    if (i === -1) {
+      visit?.(b);
+      return 1;
+    }
+    const next = (this.stack[depth] ??= new Uint16Array(b.length));
+    let found = 0;
+    for (let m = b[i]; m && found < remaining; m &= m - 1) {
+      next.set(b);
+      next[i] = low(m);
+      if (this.propagate(next, i)) found += this.walk(next, depth + 1, remaining - found, visit);
+    }
+    return found;
+  }
+
+  search(limit = 2, sampleLimit = 1, start = this.root): Search {
+    const b = start.slice(),
+      samples: number[][] = [];
+    this.visits = 0;
+    const count = this.propagate(b)
+      ? this.walk(
+          b,
+          0,
+          limit + 1,
+          sampleLimit
+            ? (solution) => {
+                if (samples.length < sampleLimit) samples.push(Array.from(solution, digit));
+              }
+            : undefined,
+        )
+      : 0;
+    return {
+      count: Math.min(count, limit),
+      capped: count > limit,
+      visits: this.visits,
+      solution: samples[0] ?? [],
+      samples,
+    };
+  }
+
+  // Each witness certifies one candidate in every cell. Only query still-unseen values.
+  trueCandidates(cap = 1) {
+    const b = this.root.slice(),
+      result = new Uint16Array(b.length);
+    const frequency = new Uint32Array(b.length * 16);
+    if (this.propagate(b)) {
+      if (cap > 1) {
+        // On a nearly finished puzzle, a single traversal often proves all
+        // per-digit counts. Fall back to bounded searches for larger spaces.
+        const budget = Math.max(128, cap);
+        const found = this.walk(b, 0, budget + 1, (sol) => {
+          for (let j = 0; j < b.length; j++) {
+            result[j] |= sol[j];
+            const idx = j * 16 + digit(sol[j]) - 1;
+            if (frequency[idx] < cap) frequency[idx]++;
+          }
+        });
+        if (found <= budget) return { masks: Array.from(result), frequency: Array.from(frequency) };
+      }
+      for (let i = 0; i < b.length; i++) {
+        for (let m = b[i]; m; m &= m - 1) {
+          const d = low(m);
+          if (cap === 1 && result[i] & d) {
+            frequency[i * 16 + digit(d) - 1] = 1;
+            continue;
+          }
+          if (frequency[i * 16 + digit(d) - 1] === cap) continue;
+          const test = b.slice();
+          test[i] = d;
+          if (this.propagate(test, i)) {
+            frequency[i * 16 + digit(d) - 1] = this.walk(test, 0, cap, (sol) => {
+              for (let j = 0; j < b.length; j++)
+                result[j] |= sol[j] & this.interchangeable ? this.interchangeable : sol[j];
+            });
+          }
+        }
+      }
+    }
+    return { masks: Array.from(result), frequency: Array.from(frequency) };
+  }
+
+  // Uniformly sample a branch at each decision. A completed leaf contributes
+  // the reciprocal of its selection probability, a dead end contributes zero.
+  estimate(trials = 512, random = Math.random) {
+    let total = 0,
+      hits = 0;
+    const root = this.root.slice();
+    if (!this.propagate(root)) return { estimate: 0, hits, trials };
+    const b = root.slice();
+    for (let t = 0; t < trials; t++) {
+      b.set(root);
+      let weight = 1;
+      for (;;) {
+        const i = this.branch(b);
+        if (i < 0) {
+          total += weight;
+          hits++;
+          break;
+        }
+        let m = b[i],
+          skip = Math.floor(random() * size[m]);
+        weight *= size[m];
+        while (skip--) m &= m - 1;
+        b[i] = low(m);
+        if (!this.propagate(b, i)) break;
+      }
+    }
+    return { estimate: total / trials, hits, trials };
+  }
+}

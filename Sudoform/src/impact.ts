@@ -1,0 +1,183 @@
+import {
+  type Puzzle,
+  type ElementSpec,
+  type Kind,
+  block,
+  edges,
+  outside,
+  range,
+  ray,
+  singles,
+} from "./model.js";
+import { Engine } from "./engine.js";
+import { bit, compileElement, digit } from "./rules.js";
+
+export interface Placement {
+  cells: number[];
+  count: number;
+  capped: boolean;
+}
+export interface Impact {
+  base: number;
+  capped: boolean;
+  tested: number;
+  placements: Placement[];
+}
+
+export function placements(n: number, k: Kind, length: number, bend: boolean, anchor?: number) {
+  const result: number[][] = [];
+  const seen = new Set<string>();
+  const symmetric = [
+    "dot",
+    "xv",
+    "multi",
+    "difference",
+    "ratio",
+    "clone",
+    "sum",
+    "killer",
+    "whispers",
+    "renban",
+    "between",
+    "double",
+    "zipper",
+    "palindrome",
+    "nabner",
+    "modular",
+    "entropy",
+    "regionSum",
+    "unique",
+  ].includes(k);
+  const len = singles.includes(k) ? 1 : edges.includes(k) ? 2 : length;
+  const add = (cells: number[]) => {
+    const key = symmetric && cells[0] > cells.at(-1)! ? [...cells].reverse().join() : cells.join();
+    if (!seen.has(key)) {
+      result.push(cells);
+      seen.add(key);
+    }
+  };
+  for (const i of anchor === undefined ? range(n * n) : [anchor]) {
+    if (k === "quad") {
+      const cells = block(n, i);
+      if (cells.length) result.push(cells);
+      continue;
+    }
+    for (const [dy, dx] of [
+      [0, 1],
+      [1, 0],
+      [0, -1],
+      [-1, 0],
+      [1, 1],
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+    ]) {
+      if (outside.includes(k)) {
+        if ((k === "little") !== !!(dx && dy)) continue;
+        const cells = ray(n, i, i + dy * n + dx, k === "little");
+        if ((i % n) + dx >= 0 && (i % n) + dx < n && cells.length >= 2) result.push(cells);
+        continue;
+      }
+      if (edges.includes(k) && dx && dy) continue;
+      // A three-cell arrow can leave the shaft's first cell at any
+      // angle, including diagonal bends. Never cross a grid boundary.
+      if (bend && len === 3 && k === "arrow") {
+        const y = Math.floor(i / n) + dy,
+          x = (i % n) + dx;
+        if (y < 0 || y >= n || x < 0 || x >= n) continue;
+        const middle = y * n + x;
+        for (let r = Math.max(y - 1, 0); r <= Math.min(n - 1, y + 1); r++)
+          for (let c = Math.max(x - 1, 0); c <= Math.min(n - 1, x + 1); c++) {
+            const last = r * n + c;
+            if (last !== i && last !== middle) add([i, middle, last]);
+          }
+        continue;
+      }
+      for (const turn of bend && len > 2 && (!dy || !dx) ? [0, -1, 1] : [0]) {
+        let x = i % n,
+          y = Math.floor(i / n);
+        const cells = [i];
+        for (let j = 1; j < len; j++) {
+          x += turn && j > 1 ? dy * turn : dx;
+          y += turn && j > 1 ? -dx * turn : dy;
+          if (x < 0 || y < 0 || x >= n || y >= n) break;
+          cells.push(y * n + x);
+        }
+        if (cells.length !== len) continue;
+        add(cells);
+      }
+    }
+  }
+  return result;
+}
+
+// On a small solution space score every placement against the same complete
+// set of witnesses. For large spaces independently solve each proposed puzzle
+// so a solution missing from the sample can never be misreported as impossible.
+export function impact(
+  p: Puzzle,
+  template: ElementSpec,
+  length: number,
+  bend: boolean,
+  anchor?: number,
+  cap = 1000,
+): Impact {
+  const engine = new Engine(p);
+  const { count, capped, samples } = engine.search(cap, cap);
+  const boards = samples.map((sol) => Uint16Array.from(sol, bit));
+  const paths = placements(p.n, template.kind, length, bend, anchor);
+  const placementsFound: Placement[] = [];
+  for (const cells of paths) {
+    const e = { ...template, cells };
+    const trial = { ...p, elements: [...p.elements, e] };
+    // Extrema can change which neighbors earlier markers must compare.
+    if (capped || e.kind === "min" || e.kind === "max") {
+      const rules =
+        e.kind === "min" || e.kind === "max" ? undefined : [...engine.rules, ...compileElement(trial, e)];
+      const check = new Engine(trial, rules).search(capped ? 100 : cap, 0);
+      if (check.count) placementsFound.push({ cells, count: check.count, capped: check.capped });
+    } else {
+      const rules = compileElement(trial, e);
+      let kept = 0;
+      const copy = new Uint16Array(p.n * p.n);
+      for (const b of boards) {
+        // A failing filter may have modified its board.
+        copy.set(b);
+        if (rules.every((r) => r.filter(copy))) kept++;
+      }
+      if (kept) placementsFound.push({ cells, count: kept, capped: false });
+    }
+  }
+  return {
+    base: count,
+    capped,
+    tested: paths.length,
+    placements: placementsFound.sort((a, b) => a.count - b.count || +a.capped - +b.capped),
+  };
+}
+
+// A greedy hitting set over counterexamples to the first solution. Recheck
+// against the full space on every pass, then prune redundant additions.
+export function makeUnique(p: Puzzle) {
+  const engine = new Engine(p);
+  const board = engine.root.slice();
+  const additions: number[] = [];
+  for (;;) {
+    const result = engine.search(256, 256, board);
+    if (!result.count) throw Error("No solution to preserve.");
+    if (result.count === 1) break;
+    const score = new Uint16Array(board.length);
+    for (const s of result.samples) {
+      for (let i = 0; i < s.length; i++) if (s[i] !== result.solution[i]) score[i]++;
+    }
+    const index = score.indexOf(Math.max(...score));
+    board[index] = bit(result.solution[index]);
+    additions.push(index);
+  }
+  for (const i of additions.reverse()) {
+    const saved = board[i];
+    board[i] = engine.root[i];
+    if (engine.search(1, 0, board).capped) board[i] = saved;
+  }
+  return p.givens.map((value, i) => (board[i] === engine.root[i] ? value : digit(board[i])));
+}

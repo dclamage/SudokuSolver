@@ -14,6 +14,10 @@
 
 > *Created and maintained by David Clamage (Rangsk)*
 
+## Web setter
+
+[Sudoform](Sudoform/README.md) is a standalone desktop and mobile puzzle editor with a TypeScript solver, constraint placement analysis, dynamic fog, and SudokuPad export.
+
 ## First-Time Setup Guides
 * [Installation Guide](https://github.com/dclamage/SudokuSolver/wiki/installation-guide)
 * [Setting Up and Using f-puzzles.com Integration](https://github.com/dclamage/SudokuSolver/wiki/fpuzzles-integration)

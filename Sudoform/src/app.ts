@@ -1,0 +1,1416 @@
+import {
+  blank,
+  block,
+  cosmetics,
+  edges,
+  fog,
+  globals,
+  isKind,
+  minCells,
+  outside,
+  range,
+  ray,
+  rc,
+  singles,
+  symbol,
+  validate,
+  type ElementSpec,
+  type Kind,
+  type Puzzle,
+  type Tool,
+} from "./model.js";
+import { patternRule } from "./pattern.js";
+import { sample } from "./sample.js";
+import { board, type View } from "./board.js";
+import { padUrl, rulesText, scl, visibleCells } from "./scene.js";
+import { Workspace, Tasks } from "./session.js";
+import { icon, escapeHtml as esc } from "./icons.js";
+import {
+  button,
+  ib,
+  heading,
+  options,
+  toolList,
+  library,
+  settings,
+  editor,
+  layers,
+  layerDetails,
+  solverCard,
+  analysisPanel,
+  scanFields,
+  impactResults,
+  logicalPanel,
+  titleFor,
+  shortcut,
+  selectKind,
+  constraints,
+  countLabel,
+} from "./ui.js";
+import { startLogic, applyMove, describe, type Move, type Position, type trace } from "./logic.js";
+import type { Engine, Search } from "./engine.js";
+import type { Impact } from "./impact.js";
+import type { Job } from "./worker.js";
+import { bit, digits } from "./rules.js";
+
+const get = (id: string) => document.getElementById(id)!;
+const input = (id: string) => get(id) as HTMLInputElement;
+const value = (id: string) => input(id).value;
+const svg = get("board") as unknown as SVGSVGElement;
+const modal = get("modal") as HTMLDialogElement;
+const workspace = new Workspace(),
+  checker = new Tasks(),
+  tasks = new Tasks();
+const hidden = new Set<string>();
+let p = workspace.puzzle;
+let tool: Tool = "given",
+  selected = [Math.floor((p.n * p.n) / 2)],
+  zoom = 1,
+  region = 0;
+let play = false,
+  entries = p.givens.map(() => 0),
+  ink = "digit";
+let notes = entries.slice();
+type Attempt = { entries: number[]; notes: number[] };
+let past: Attempt[] = [],
+  future: Attempt[] = [];
+let edit: ElementSpec | undefined, template: ElementSpec | undefined;
+let live = true,
+  showSolution = false,
+  showCandidates = false,
+  waiting = false;
+let result: Search | undefined,
+  ms = 0,
+  error = "",
+  timer = 0,
+  toastTimer = 0;
+let candidateData: ReturnType<Engine["trueCandidates"]> | undefined;
+let panel = "home",
+  details = "",
+  preview: ElementSpec | undefined,
+  layer: Kind = "thermo";
+let scan: Impact | undefined,
+  fullScan: Impact,
+  scanAnchor: number | undefined,
+  scanTemplate: ElementSpec,
+  scanIndex = 0,
+  scanPage = 0;
+let logic: Position | undefined,
+  moves: Move[] = [],
+  moveIndex = 0,
+  applied = 0;
+let path: ReturnType<typeof trace> | undefined,
+  pathIndex = 0,
+  skipping = false;
+let samples: number[][] = [],
+  sampleIndex = 0,
+  suggested: number[] = [];
+let pointer: number | undefined,
+  drag: number[] = [],
+  added = false;
+let fogPreview = false;
+const playBoard = () => ({ ...p, givens: p.givens.map((d, i) => d || entries[i]) });
+const activeSolution = () => (result?.count === 1 ? result.solution : undefined);
+const at = (i: number) => rc(i, p.n);
+const isPhone = () => matchMedia("(max-width:950px)").matches;
+
+function notify(text: string) {
+  const el = get("message");
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (el.hidden = true), 3300);
+}
+function dialog(html: string) {
+  modal.innerHTML = html + '<p role="alert" class="danger" id="form-error"></p>';
+  if (!modal.open) modal.showModal();
+  modal.scrollTop = 0;
+}
+function warn(text: string) {
+  if (modal.open) get("form-error").textContent = text;
+  else notify(text);
+}
+function drawer(which = "") {
+  for (const id of ["left", "right"]) get(id).classList.toggle("open", id === which);
+  renderDock();
+}
+function renderDock() {
+  const active = (id: string) => (get(id).classList.contains("open") ? "active" : "");
+  get("dock").innerHTML =
+    button("drawer:left", play ? "Rules" : "Tools", play ? "logic" : "more", active("left")) +
+    button("set", "Set", "set", play ? "" : "active") +
+    button("play", "Playtest", "play", play ? "active" : "") +
+    button("drawer:right", "Solver", "analyze", active("right")) +
+    button("help", "Help", "help");
+}
+function renderHeader() {
+  get("header").innerHTML =
+    `<div class="flex grow"><div id="brand">${icon("logo")}<span>Sudoform</span></div><div class="divider"></div>
+    ${button("document", `<span>${esc(p.title)}</span>${icon("down")}`, "", "", 'id="title" title="Puzzle menu"')}
+    <div id="save" title="Browser storage">${icon("save")}${workspace.status}</div></div>
+    <div id="mode" class="segment">${button("set", "Set", "set", !play ? "active" : "")}${button("play", "Playtest", "play", play ? "active" : "")}</div>
+    <div class="flex actions">${ib("undo", "Undo", "undo", "", play ? !past.length : !workspace.canUndo)}
+    ${ib("redo", "Redo", "redo", "", play ? !future.length : !workspace.canRedo)}
+    <div class="divider"></div>${ib("help", "Help", "help", "wide")}
+    ${button("export", "<span>Export</span>" + icon("down"), "export", "primary", 'aria-label="Export"')}</div>`;
+  renderDock();
+  document.title = `${p.title} · Sudoform`;
+}
+function renderLeft() {
+  const title = play ? "Puzzle rules" : "Tools";
+  get("left").innerHTML =
+    `<div class="spread"><h2>${title}</h2>${ib("close-drawer", "Close tools", "close", "mobile")}</div>` +
+    (play
+      ? `<div class="stack"><hr><h3>${esc(p.title)}</h3><p class="help">${esc(rulesText(p))}</p>${button("restart", "Restart playtest")}</div>`
+      : `<div class="search">${icon("search")}<input id="find" type="search" placeholder="Find a tool" aria-label="Find a tool"><kbd>/</kbd></div><div id="tools">${toolList(tool)}</div>`);
+}
+function toolbar() {
+  get("toolbar").innerHTML =
+    `<div class="flex">${button(play ? "drawer:left" : "tool:grid", `${p.n} × ${p.n} ${icon("down")}`, "grid", "btn")}
+    ${!play && tool !== "given" ? button("drawer:left", titleFor(tool), "", "btn wide") : ""}</div>
+    <div class="flex"><div class="group">${ib("minus", "Zoom out")}${button("fit", Math.round(zoom * 100) + "%", "", "")}${ib("plus", "Zoom in")}</div>
+    ${ib("fit", "Fit grid", "fit", "btn")}</div>`;
+  get("keypad").classList.toggle("many", p.n > 10);
+  get("keypad").style.setProperty("--keys", String(p.n > 10 ? Math.ceil((p.n + 1) / 2) : p.n + 1));
+  get("keypad").innerHTML =
+    range(p.n)
+      .map((i) => button("digit:" + (i + 1), symbol(i + 1), "", ""))
+      .join("") + ib("zero", "Delete digit", "delete");
+  let hint = "";
+  if (fogPreview) hint = button("fog-preview", "Exit fog preview", "eye", "primary");
+  else if (play)
+    hint =
+      button("digit-mode", "Digit", "", "" + (ink === "digit" ? "primary" : "")) +
+      button("notes-mode", "Notes", "", ink === "notes" ? "primary" : "") +
+      button("play-check", "Check") +
+      button("restart", "Reset");
+  else if (tool === "region")
+    hint = `<label class="flex">Region <select id="region">${options(
+      range(p.n).map((i) => i + 1),
+      region + 1,
+    )}</select></label>${button("tool:given", "Done")}`;
+  else if (isKind(tool)) {
+    hint =
+      `<b>${titleFor(tool)}</b>` +
+      (["dot", "xv", "whispers", "text", "custom", "pattern", ...cosmetics].includes(tool)
+        ? button("style", "Style & rule", "", "link")
+        : "") +
+      button("finish", "Apply", "", "primary") +
+      button("tool:given", "Done");
+  } else if (tool === "select") hint = "Select an element to edit it. Drag to select multiple cells.";
+  else if (tool === "erase") hint = "Tap a digit or element to remove it.";
+  get("hint").innerHTML = hint;
+}
+function extent() {
+  const padding =
+    p.elements.some((e) => outside.includes(e.kind)) || (preview && outside.includes(preview.kind)) ? 0.8 : 0;
+  return { padding, scale: p.n + padding * 2 };
+}
+function renderBoard() {
+  const v: View = { selected, hidden, play, preview, regions: tool === "region" && !play };
+  v.fogEdit = !play && ((isKind(tool) && fog.includes(tool)) || (panel === "layer" && fog.includes(layer)));
+  if (play) {
+    v.values = entries;
+    v.mask = notes;
+  }
+  if (play || fogPreview) v.visible = visibleCells(p, play ? entries : [], activeSolution() ?? []);
+  if (showSolution) v.solution = result?.solution;
+  if (showCandidates && candidateData) {
+    v.mask = candidateData.masks;
+    v.frequency = panel === "frequency" ? candidateData.frequency : undefined;
+  }
+  if (panel === "placements" && scanAnchor === undefined) {
+    const starts = p.givens.map(() => 0);
+    for (const placement of fullScan.placements) starts[placement.cells[0]]++;
+    v.starts = starts;
+  }
+  if (panel === "count") v.solution = samples[sampleIndex];
+  if (panel === "unique") {
+    v.solution = suggested;
+    v.highlight = range(p.n * p.n).filter((i) => suggested[i] && !p.givens[i]);
+  }
+  if (panel === "frequency" && candidateData) {
+    v.mask = candidateData.masks;
+    v.frequency = candidateData.frequency;
+  }
+  if ((panel === "logic" || panel === "path") && logic) {
+    let s = logic;
+    if (panel === "path" && path) for (const m of path.steps.slice(0, pathIndex)) s = applyMove(p, s, m);
+    const move = panel === "path" ? path?.steps[pathIndex] : moves[moveIndex];
+    v.values = s.values;
+    v.mask = s.masks;
+    v.focus = move?.focus;
+    v.highlight = move?.place ? [move.place[0]] : move?.remove.map(([i]) => i);
+    v.eliminate = move?.remove;
+    v.chain = move?.chain;
+  }
+  if (drag.length) v.selected = drag;
+  if (
+    panel === "home" &&
+    !play &&
+    isKind(tool) &&
+    !v.preview &&
+    !fog.includes(tool) &&
+    v.selected.length >= minCells(tool)
+  ) {
+    v.preview = { ...template, kind: tool, cells: v.selected };
+  }
+  const { padding, scale } = extent();
+  svg.setAttribute("viewBox", `${-padding} ${-padding} ${scale} ${scale}`);
+  svg.style.width = zoom === 1 ? "" : `calc(min(100cqw - 1.6rem,100cqh - 1.6rem) * ${zoom})`;
+  svg.innerHTML = board(p, v);
+}
+function renderRight(reset = false) {
+  const right = get("right");
+  const top = reset ? 0 : right.scrollTop;
+  right.classList.toggle(
+    "short",
+    ["placements", "logic", "path", "count", "frequency", "unique"].includes(panel),
+  );
+  const cancel = button("cancel", "Cancel", "", "btn full");
+  switch (panel) {
+    case "home":
+      right.innerHTML =
+        solverCard(live, waiting, result, ms, error, showCandidates, showSolution) +
+        (tasks.pending ? cancel : "") +
+        '<hr style="margin-bottom:1.2rem">' +
+        (play
+          ? `<h2>Playtest</h2><p class="help">${esc(p.title)} · ${entries.filter(Boolean).length} entries</p>`
+          : layers(p, hidden));
+      break;
+    case "layer":
+      right.innerHTML = layerDetails(p, layer);
+      break;
+    case "analyze":
+      right.innerHTML = analysisPanel(p, play);
+      break;
+    case "busy":
+      right.innerHTML = heading("Working…") + cancel;
+      break;
+    case "placements":
+      right.innerHTML = impactResults(scan!, p.n, scanIndex, scanPage, scanAnchor);
+      break;
+    case "logic":
+      right.innerHTML = logicalPanel(p, moves, moveIndex, applied);
+      break;
+    case "path": {
+      const { steps, solved, bypass } = path!;
+      const title = skipping ? (bypass ? "Bypass found" : "No bypass found") : solved ? "Solved" : "Stalled";
+      right.innerHTML =
+        heading(title, "logic") +
+        `<p class="help">${steps.length} steps. ${
+          skipping
+            ? "One deterministic solve with the selected deduction withheld. A stalled route cannot rule out other bypasses."
+            : ""
+        }</p>` +
+        steps
+          .map((m, i) =>
+            button(
+              "frame:" + i,
+              `${i + 1}. ${esc(m.title)}<small>${describe(m, p.n)}</small>${i === pathIndex ? `<small>${esc(m.reason)}</small>` : ""}`,
+              "",
+              "choice" + (i === pathIndex ? " active" : ""),
+            ),
+          )
+          .join("");
+      break;
+    }
+    case "frequency": {
+      const i = selected[0] ?? 0;
+      right.innerHTML =
+        heading("Frequencies", "analyze") +
+        `<p class="help">${details}</p><h3>${at(i)}</h3>` +
+        digits(candidateData!.masks[i])
+          .map(
+            (d) =>
+              `<div class="stat">${symbol(d)}<span>${candidateData!.frequency[16 * i + d - 1]}</span></div>`,
+          )
+          .join("");
+      break;
+    }
+    case "count":
+      right.innerHTML =
+        heading("Solutions", "analyze") +
+        details +
+        samples
+          .map((_, i) =>
+            button("sample:" + i, `Solution ${i + 1}`, "", "choice" + (sampleIndex === i ? " active" : "")),
+          )
+          .join("");
+      break;
+    default:
+      right.innerHTML = heading("Analysis", "analyze") + details;
+  }
+  right.scrollTop = top;
+}
+function render() {
+  renderHeader();
+  renderLeft();
+  toolbar();
+  renderBoard();
+  renderRight();
+}
+function clearAnalysis() {
+  tasks.cancel();
+  showSolution = showCandidates = fogPreview = false;
+  candidateData = undefined;
+  preview = undefined;
+  logic = undefined;
+  path = undefined;
+  applied = moveIndex = 0;
+  panel = "home";
+}
+function check(delay = 0) {
+  clearTimeout(timer);
+  checker.cancel();
+  waiting = true;
+  error = "";
+  result = undefined;
+  renderRight();
+  timer = window.setTimeout(() => {
+    checker.run<Search>(
+      p,
+      { op: "check" },
+      (data, time) => {
+        result = data;
+        ms = time;
+        waiting = false;
+        if (panel === "home") renderRight();
+        renderBoard();
+      },
+      (message) => {
+        waiting = false;
+        error = message;
+        if (panel === "home") renderRight();
+      },
+    );
+  }, delay);
+}
+function changed(reset = false) {
+  const refresh = !reset && live && showCandidates && panel === "home";
+  p = workspace.puzzle;
+  clearAnalysis();
+  clearTimeout(timer);
+  checker.cancel();
+  waiting = false;
+  result = undefined;
+  error = "";
+  entries = p.givens.map(() => 0);
+  notes = entries.slice();
+  past = [];
+  future = [];
+  if (reset) {
+    selected = [Math.floor((p.n * p.n) / 2)];
+    play = false;
+    zoom = 1;
+    tool = "given";
+    region = 0;
+    hidden.clear();
+    template = undefined;
+  }
+  if (live) check(75);
+  if (refresh) candidates();
+  render();
+}
+function commit(change: (q: Puzzle) => void) {
+  const next = structuredClone(p);
+  change(next);
+  workspace.commit(next);
+  changed();
+  if (workspace.status !== "Saved")
+    notify("Local save failed. Export an editable file before leaving this tab.");
+}
+function create(q: Puzzle) {
+  workspace.create(q);
+  modal.close();
+  drawer();
+  changed(true);
+}
+function command<T>(job: Job, success: (data: T, time: number) => void, inline = false) {
+  if (!inline) {
+    panel = "busy";
+    drawer("right");
+  }
+  const target =
+    play && ["path", "moves", "candidates", "count", "estimate"].includes(job.op) ? playBoard() : p;
+  tasks.run<T>(
+    target,
+    job,
+    (data, time) => {
+      success(data, time);
+      renderRight(true);
+      renderBoard();
+    },
+    (message) => {
+      clearAnalysis();
+      notify(message);
+      renderRight();
+      renderBoard();
+    },
+  );
+  renderRight(true);
+}
+function back() {
+  clearAnalysis();
+  drawer();
+  renderRight(true);
+  renderBoard();
+}
+function changeTool(k: Tool, settings?: ElementSpec) {
+  const keep = showCandidates && panel === "home" && !!candidateData;
+  const last = candidateData;
+  clearAnalysis();
+  if (keep) {
+    showCandidates = true;
+    candidateData = last;
+  }
+  template = settings;
+  tool = k;
+  modal.close();
+  drawer();
+  if (isKind(k)) {
+    selected = [];
+    hidden.delete(k);
+    notify(
+      k === "quad"
+        ? "Tap the top left cell of a 2×2 block."
+        : outside.includes(k)
+          ? "Start on the outer edge and drag inward along the clue direction."
+          : k === "reveal"
+            ? "Drag from the trigger to cells it reveals."
+            : k === "light"
+              ? "Paint cells that start visible."
+              : singles.includes(k)
+                ? "Tap or drag across cells."
+                : "Drag a path, or tap cells in order and choose Apply.",
+    );
+  }
+  render();
+}
+function editElement(e: ElementSpec, index = -1) {
+  edit = e;
+  dialog(editor(e, p.n, index));
+}
+function addElement(e: ElementSpec, index = -1) {
+  hidden.delete(e.kind);
+  selected = [];
+  commit((q) => {
+    if (index >= 0) q.elements[index] = e;
+    else q.elements.push(e);
+  });
+  modal.close();
+  drawer();
+}
+function selectTool(k: string) {
+  if (k === "more" || k === "cosmetics" || k === "fog") {
+    dialog(
+      library(k, p) +
+        (k === "fog"
+          ? button("fog-preview", fogPreview ? "Stop preview" : "Preview starting fog", "eye", "btn full")
+          : ""),
+    );
+    return;
+  }
+  if (k === "grid") {
+    dialog(settings(p));
+    return;
+  }
+  if (isKind(k) && globals.includes(k)) {
+    const i = p.elements.findIndex((e) => e.kind === k);
+    if (i >= 0) editElement(p.elements[i], i);
+    else if (k === "distance") editElement({ kind: k, cells: [] });
+    else {
+      addElement({ kind: k, cells: [] });
+      notify(titleFor(k) + " enabled");
+    }
+    return;
+  }
+  if (k === "custom" || k === "pattern" || k === "text") {
+    editElement({ kind: k, cells: [] });
+    return;
+  }
+  if (k === "entropy" && p.n !== 9) {
+    warn("Entropic lines use a 9×9 grid.");
+    return;
+  }
+  changeTool(k as Tool);
+}
+function cloneLabel() {
+  const used = new Set(p.elements.filter((e) => e.kind === "clone").map((e) => e.label));
+  let i = 1;
+  while (used.has(String(i))) i++;
+  return String(i);
+}
+function numbersFor(k: Kind) {
+  const numbers = value("numbers").split(",").map(Number);
+  const max = k === "quad" ? p.n : (p.n * (p.n + 1)) / 2;
+  const limit = k === "quad" ? 4 : 16;
+  if (numbers.length > limit || !numbers.every((d) => Number.isInteger(d) && d >= 1 && d <= max))
+    throw Error(`Enter up to ${limit} comma-separated numbers from 1 to ${max}.`);
+  return numbers;
+}
+function finish(cells = selected) {
+  if (!isKind(tool) || play || panel !== "home") return;
+  if (tool === "quad" && cells.length) {
+    cells = block(p.n, cells[0]);
+    if (!cells.length) {
+      notify("Choose the top left cell of a 2×2 block.");
+      return;
+    }
+  }
+  if (cells.length < minCells(tool)) {
+    notify(`Choose at least ${minCells(tool)} cells.`);
+    return;
+  }
+  if (outside.includes(tool)) {
+    cells = ray(p.n, cells[0], cells[1], tool === "little");
+    if (cells.length < 2) {
+      notify("Start on an outer edge and draw into the grid.");
+      selected = [];
+      renderBoard();
+      return;
+    }
+  }
+  if (edges.includes(tool)) {
+    const [a, b] = cells;
+    if (
+      cells.length !== 2 ||
+      Math.abs((a % p.n) - (b % p.n)) + Math.abs(Math.floor(a / p.n) - Math.floor(b / p.n)) !== 1
+    ) {
+      selected = [];
+      renderBoard();
+      notify("Choose two orthogonally adjacent cells.");
+      return;
+    }
+  }
+  const e = { ...template, kind: tool, cells: [...cells] };
+  if (e.kind === "whispers") e.value ??= Math.ceil(p.n / 2);
+  if (e.kind === "clone") e.label = cloneLabel();
+  if (["killer", "sum", "ratio", "difference", "multi", "quad"].includes(tool) || outside.includes(tool))
+    editElement(e);
+  else addElement(e);
+}
+
+function enter(d: number) {
+  if (fogPreview) return;
+  if (!selected.length) {
+    notify("Choose a cell first.");
+    return;
+  }
+  if (play) {
+    if (selected.every((i) => p.givens[i])) return;
+    const refresh = showCandidates && panel === "home";
+    clearAnalysis();
+    past.push({ entries: entries.slice(), notes: notes.slice() });
+    future = [];
+    for (const i of selected)
+      if (!p.givens[i]) {
+        if (ink === "notes" && d) {
+          if (!entries[i]) notes[i] ^= bit(d);
+        } else {
+          entries[i] = d;
+          notes[i] = 0;
+        }
+      }
+    if (refresh) candidates();
+    renderHeader();
+    renderBoard();
+    renderRight();
+    return;
+  }
+  if (panel === "logic" || panel === "path" || panel === "placements" || panel === "unique") {
+    notify("Close analysis to edit givens.");
+    return;
+  }
+  hidden.delete("given");
+  commit((q) => {
+    for (const i of selected) q.givens[i] = d;
+  });
+}
+function history(redo: boolean) {
+  if (play) {
+    const previous = (redo ? future : past).pop();
+    if (!previous) return;
+    (redo ? past : future).push({ entries, notes });
+    ({ entries, notes } = previous);
+    clearAnalysis();
+    render();
+    return;
+  }
+  if (workspace.history(redo)) changed();
+}
+function pick(cells: number[]) {
+  get("message").hidden = true;
+  if (!cells.length || fogPreview) return;
+  const i = cells[0];
+  if (panel === "placements") {
+    filterScan(i);
+    renderRight(true);
+    renderBoard();
+    return;
+  }
+  if (play || ["frequency", "analyze", "logic", "path", "count", "unique"].includes(panel)) {
+    selected = cells;
+    renderBoard();
+    if (panel === "frequency") renderRight();
+    return;
+  }
+  if (tool === "region") {
+    commit((q) => {
+      for (const j of cells) q.regions[j] = region;
+    });
+    return;
+  }
+  if (tool === "erase") {
+    commit((q) => {
+      const removed = new Set<number>();
+      for (const j of cells) {
+        if (q.givens[j]) q.givens[j] = 0;
+        else removed.add(q.elements.findLastIndex((e) => e.cells.includes(j) && !hidden.has(e.kind)));
+      }
+      q.elements = q.elements.filter((_, index) => !removed.has(index));
+    });
+    return;
+  }
+  if (tool === "select" && cells.length === 1) {
+    const matching = p.elements.filter((e) => e.cells.includes(i) && !hidden.has(e.kind));
+    if (matching.length === 1) {
+      editElement(matching[0], p.elements.indexOf(matching[0]));
+      return;
+    }
+    if (matching.length > 1) {
+      dialog(
+        heading(at(i), "dismiss") +
+          matching
+            .map((e) => button("edit:" + p.elements.indexOf(e), titleFor(e.kind), e.kind, "tool"))
+            .join(""),
+      );
+      return;
+    }
+  }
+  if (isKind(tool)) {
+    if (cells.length > 1 || singles.includes(tool) || tool === "quad") {
+      selected = cells;
+      finish(cells);
+    } else {
+      selected = selected.includes(i) ? selected.filter((j) => j !== i) : [...selected, i];
+      if ((edges.includes(tool) || outside.includes(tool)) && selected.length === 2) finish();
+    }
+  } else selected = cells;
+  renderBoard();
+}
+
+function documentDialog() {
+  dialog(
+    heading("Puzzle menu", "dismiss") +
+      `<div class="stack">
+    ${workspace.status !== "Saved" ? '<p class="danger">Unsaved changes. Export an editable file before closing this page.</p>' : ""}
+    <label>Title<input id="name" maxlength="100" value="${esc(p.title)}"></label>
+    <label>Author<input id="author" maxlength="100" value="${esc(p.author)}"></label>
+    <label>Additional rules<textarea id="rules">${esc(p.rules)}</textarea></label>
+    ${button("metadata", "Save details", "", "primary")}
+    <div class="pair">${button("tool:grid", "New grid", "plus")}${button("open", "Open file")}</div>
+    <div class="pair">${button("copy", "Duplicate")}${button("example", "Load example")}</div>
+    <hr><h3>Local puzzles</h3><div>${workspace
+      .recent()
+      .map((doc) =>
+        button(
+          "recent:" + doc.index,
+          esc(doc.title) + `<small>${doc.n} × ${doc.n}${doc.current ? " · Current" : ""}</small>`,
+          "",
+          "choice",
+        ),
+      )
+      .join("")}</div></div>`,
+  );
+}
+function exportDialog() {
+  let pad = "";
+  try {
+    const url = padUrl(p, activeSolution());
+    pad = `<p class="help">${activeSolution() ? "Includes the verified unique solution." : "No verified unique solution. The link includes the current clues only."} Visible artwork and rules are included. SudokuPad may not enforce every variant.</p>
+      <label>SudokuPad link<input readonly id="url" value="${esc(url)}"></label>
+      <div class="pair">${button("copy-url", "Copy link")}<a class="primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open SudokuPad</a></div>
+      ${button("scl", "Download SudokuPad JSON")}`;
+  } catch (err) {
+    pad = `<p class="danger">${esc((err as Error).message)}</p>`;
+  }
+  dialog(
+    heading("Export", "dismiss") +
+      `<div class="stack">${pad}<hr>${button("file", "Save editable puzzle", "export")}${button("svg", "Download artwork (SVG)")}<p class="help">Export includes hidden layers. Solver annotations and playtest entries stay here.</p></div>`,
+  );
+}
+function download(data: string, type: string, ext: string) {
+  const url = URL.createObjectURL(new Blob([data], { type })),
+    a = document.createElement("a");
+  a.href = url;
+  a.download = (p.title.replace(/[^\p{L}\p{N}_ -]+/gu, "").trim() || "Puzzle") + ext;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+function analyze() {
+  clearAnalysis();
+  panel = "analyze";
+  drawer("right");
+  renderBoard();
+  renderRight(true);
+}
+function doScan() {
+  const key = value("scan-kind"),
+    k = key.startsWith("@") ? "custom" : (key as Kind);
+  const v = get("value") ? Number(value("value")) : undefined;
+  if (get("value") && !input("value").reportValidity()) return;
+  const length = get("length") ? Number(value("length")) : 2;
+  const anchor = input("anchor").checked ? selected[0] : undefined;
+  if (input("anchor").checked && anchor === undefined) {
+    notify("Select a starting cell first.");
+    return;
+  }
+  scanTemplate = k === "custom" ? p.elements[Number(key.slice(1))] : { kind: k, cells: [], value: v };
+  if (k === "clone") scanTemplate.label = cloneLabel();
+  if (get("numbers")) scanTemplate.numbers = numbersFor(k);
+  command<Impact>(
+    { op: "impact", template: scanTemplate, length, bend: !!input("bend")?.checked, anchor },
+    (data) => {
+      fullScan = data;
+      panel = "placements";
+      filterScan();
+    },
+  );
+}
+function filterScan(anchor?: number) {
+  scanAnchor = anchor;
+  scanIndex = scanPage = 0;
+  scan =
+    anchor === undefined
+      ? fullScan
+      : { ...fullScan, placements: fullScan.placements.filter((x) => x.cells[0] === anchor) };
+  preview = scan.placements.length ? { ...scanTemplate, cells: scan.placements[0].cells } : undefined;
+}
+function candidates(cap = 1) {
+  const freq = cap > 1;
+  clearAnalysis();
+  showCandidates = true;
+  command<ReturnType<Engine["trueCandidates"]>>(
+    { op: "candidates", cap },
+    (data) => {
+      candidateData = data;
+      if (freq) {
+        panel = "frequency";
+        details = `Solutions per digit in the selected cell, capped at ${cap}. Green means exactly one.`;
+      } else if (!data.masks.some(Boolean)) {
+        showCandidates = false;
+        notify("No solution.");
+      }
+    },
+    !freq,
+  );
+}
+function logical() {
+  get("message").hidden = true;
+  if (result?.count === 0) {
+    notify("Resolve the contradiction before exploring steps.");
+    return;
+  }
+  showCandidates = showSolution = false;
+  logic ??= startLogic(play ? playBoard() : p);
+  command<Move[]>({ op: "moves", position: logic }, (data) => {
+    moves = data;
+    moveIndex = 0;
+    panel = "logic";
+  });
+}
+function act(action: string) {
+  const [cmd, arg] = action.split(":"),
+    i = Number(arg);
+  switch (cmd) {
+    case "drawer":
+      drawer(get(arg).classList.contains("open") ? "" : arg);
+      break;
+    case "close-drawer":
+      drawer();
+      break;
+    case "dismiss":
+      modal.close();
+      break;
+    case "back":
+    case "cancel":
+      back();
+      break;
+    case "document":
+      documentDialog();
+      break;
+    case "metadata": {
+      const metadata = {
+        title: value("name").trim() || "Untitled puzzle",
+        author: value("author"),
+        rules: value("rules"),
+      };
+      commit((q) => Object.assign(q, metadata));
+      modal.close();
+      break;
+    }
+    case "copy":
+      create({ ...structuredClone(p), title: p.title + " copy" });
+      break;
+    case "open":
+      input("import").click();
+      break;
+    case "recent":
+      workspace.open(i);
+      modal.close();
+      drawer();
+      changed(true);
+      break;
+    case "example":
+      create(sample());
+      break;
+    case "export":
+      exportDialog();
+      break;
+    case "copy-url": {
+      const url = input("url");
+      url.select();
+      void navigator.clipboard.writeText(url.value).then(
+        () => {
+          modal.close();
+          notify("SudokuPad link copied.");
+        },
+        () => warn("Select the link and copy it manually."),
+      );
+      break;
+    }
+    case "file":
+      download(JSON.stringify(p, null, 2), "application/json", ".sudoform.json");
+      break;
+    case "scl":
+      download(JSON.stringify(scl(p, activeSolution()), null, 2), "application/json", ".scl.json");
+      break;
+    case "svg":
+      download(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="${-extent().padding - 0.06} ${-extent().padding - 0.06} ${extent().scale + 0.12} ${extent().scale + 0.12}" font-family="Arial,sans-serif">${board(p, { selected: [], hidden: new Set() })}</svg>`,
+        "image/svg+xml",
+        ".svg",
+      );
+      break;
+    case "new": {
+      const n = Number(value("size")),
+        q = blank(n, value("layout") === "Latin square" ? 1 : undefined);
+      const raw = value("givens").replace(/\s/g, "").toUpperCase();
+      if (raw) {
+        if (raw.length !== n * n || !/^[.0-9A-G]+$/.test(raw))
+          throw Error(`Enter ${n * n} digits, using 0 or . for blanks.`);
+        q.givens = Array.from(raw, (d) => (d === "." ? 0 : parseInt(d, 17)));
+      }
+      create(q);
+      break;
+    }
+    case "clear":
+      commit((q) => {
+        q.elements = [];
+        q.givens.fill(0);
+      });
+      modal.close();
+      drawer();
+      break;
+    case "set":
+    case "play":
+      play = cmd === "play";
+      clearAnalysis();
+      drawer();
+      selected = [];
+      render();
+      if (play && !result) check();
+      break;
+    case "digit-mode":
+    case "notes-mode":
+      ink = cmd === "notes-mode" ? "notes" : "digit";
+      toolbar();
+      break;
+    case "restart":
+      clearAnalysis();
+      past.push({ entries, notes });
+      future = [];
+      entries = entries.map(() => 0);
+      notes = entries.slice();
+      render();
+      break;
+    case "play-check": {
+      const trial = playBoard();
+      command<Search>(
+        { op: "check" },
+        (data) =>
+          notify(
+            !data.count
+              ? "These entries admit no solution."
+              : trial.givens.includes(0)
+                ? "The entries still allow a solution."
+                : "Puzzle solved!",
+          ),
+        true,
+      );
+      break;
+    }
+    case "undo":
+    case "redo":
+      history(cmd === "redo");
+      break;
+    case "minus":
+    case "plus":
+    case "fit":
+      zoom = cmd === "fit" ? 1 : Math.max(0.5, Math.min(3, zoom + (cmd === "plus" ? 0.25 : -0.25)));
+      toolbar();
+      renderBoard();
+      break;
+    case "tool":
+      selectTool(arg);
+      break;
+    case "finish":
+      finish();
+      break;
+    case "style":
+      if (isKind(tool)) editElement(template ?? { kind: tool, cells: [] });
+      break;
+    case "digit":
+    case "zero":
+      enter(i || 0);
+      break;
+    case "visibility":
+      if (hidden.has(arg)) hidden.delete(arg);
+      else hidden.add(arg);
+      renderBoard();
+      renderRight();
+      break;
+    case "layer":
+      if (arg === "given") {
+        changeTool("given");
+        break;
+      }
+      layer = arg as Kind;
+      panel = "layer";
+      renderRight(true);
+      renderBoard();
+      break;
+    case "edit":
+      editElement(p.elements[i], i);
+      break;
+    case "reuse":
+      changeTool(p.elements[i].kind, { ...p.elements[i], cells: [] });
+      break;
+    case "remove":
+      commit((q) => q.elements.splice(i, 1));
+      modal.close();
+      drawer();
+      break;
+    case "fog-preview":
+      fogPreview = !fogPreview;
+      modal.close();
+      drawer();
+      toolbar();
+      renderBoard();
+      if (fogPreview) notify("Starting fog preview · Escape to exit");
+      break;
+    case "matrix":
+      modal.querySelectorAll<HTMLButtonElement>("[data-pair]").forEach((b) => {
+        const [a, z] = b.dataset.pair!.split(",").map(Number);
+        setPair(b, arg === "less" ? a < z : arg === "parity" ? a % 2 !== z % 2 : false);
+      });
+      break;
+    case "live":
+      live = !live;
+      if (live) check();
+      else {
+        checker.cancel();
+        clearTimeout(timer);
+        waiting = false;
+        renderRight();
+      }
+      break;
+    case "check":
+      check();
+      break;
+    case "solution":
+      if (showSolution) {
+        showSolution = false;
+        renderBoard();
+        renderRight();
+        break;
+      }
+      clearAnalysis();
+      if (result?.solution.length) {
+        showSolution = true;
+        drawer();
+        renderBoard();
+        renderRight();
+      } else
+        command<Search>(
+          { op: "check" },
+          (data, time) => {
+            result = data;
+            ms = time;
+            showSolution = !!data.count;
+            drawer();
+          },
+          true,
+        );
+      break;
+    case "candidates":
+      if (showCandidates) back();
+      else {
+        drawer();
+        candidates();
+      }
+      break;
+    case "logic":
+      logical();
+      break;
+    case "reset-logic":
+      logic = undefined;
+      applied = 0;
+      logical();
+      break;
+    case "move":
+      moveIndex = i;
+      renderRight(true);
+      renderBoard();
+      break;
+    case "apply":
+      logic = applyMove(p, logic!, moves[moveIndex]);
+      applied++;
+      logical();
+      break;
+    case "bypass":
+    case "path":
+      skipping = cmd === "bypass";
+      command<ReturnType<typeof trace>>(
+        { op: "path", position: logic, skip: skipping ? moves[moveIndex] : undefined },
+        (data) => {
+          path = data;
+          panel = "path";
+          pathIndex = 0;
+        },
+      );
+      break;
+    case "frame":
+      pathIndex = i;
+      renderRight();
+      renderBoard();
+      break;
+    case "technique":
+      dialog(
+        heading("Custom technique", "dismiss") +
+          `<div class="stack"><p class="help">Define a forcing test. Assume each candidate on the selected constraint. If the rules contradict it within your pass limit, the solver offers an elimination.</p>
+      <label>Name<input maxlength="60" id="tech-name" value="Arrow forcing"></label>
+      <label>Constraint<select id="tech-kind">${selectKind(constraints, "arrow")}</select></label>
+      <label>Propagation passes<select id="depth">${options([1, 2, 3, 4], 2)}</select></label>${button("add-tech", "Save technique", "plus", "primary")}
+      ${p.techniques.map((t, j) => button("remove-tech:" + j, esc(t.name), "trash", "btn danger")).join("")}</div>`,
+      );
+      break;
+    case "add-tech":
+    case "remove-tech":
+      play = false;
+      commit((q) => {
+        if (cmd === "remove-tech") q.techniques.splice(i, 1);
+        else
+          q.techniques.push({
+            name: value("tech-name").trim() || "Forcing",
+            kind: value("tech-kind") as Kind,
+            depth: Number(value("depth")),
+          });
+      });
+      modal.close();
+      logical();
+      break;
+    case "analyze":
+      analyze();
+      break;
+    case "scan":
+      doScan();
+      break;
+    case "all-starts":
+      filterScan();
+      renderRight(true);
+      renderBoard();
+      break;
+    case "page":
+      scanPage += i;
+      scanIndex = scanPage * 50;
+      preview = { ...scanTemplate, cells: scan!.placements[scanIndex].cells };
+      renderRight(true);
+      renderBoard();
+      break;
+    case "preview":
+      scanIndex = i;
+      preview = { ...scanTemplate, cells: scan!.placements[i].cells };
+      renderRight();
+      renderBoard();
+      break;
+    case "use-placement":
+      if (preview) {
+        play = false;
+        addElement(preview);
+      }
+      break;
+    case "unique":
+      command<number[]>({ op: "unique" }, (digits) => {
+        suggested = digits;
+        panel = "unique";
+        const positions = range(p.n * p.n).filter((j) => digits[j] && !p.givens[j]);
+        details = positions.length
+          ? `<div class="stack"><h3>${positions.length} additional given${positions.length === 1 ? "" : "s"}</h3><p class="help">Each proposed digit is needed for uniqueness in this set. Other sets may be smaller.</p><p>${positions.map((j) => at(j) + " = " + symbol(digits[j])).join(" · ")}</p>
+          ${button("use-givens", "Apply givens", "plus", "primary")}</div>`
+          : "This puzzle is already unique.";
+      });
+      break;
+    case "use-givens":
+      play = false;
+      commit((q) => {
+        q.givens = suggested;
+      });
+      drawer();
+      break;
+    case "count": {
+      if (!input("cap").reportValidity()) break;
+      const cap = Math.min(1e9, Math.max(1, Number(value("cap"))));
+      command<Search>({ op: "count", cap }, (r, time) => {
+        panel = "count";
+        samples = r.samples;
+        sampleIndex = 0;
+        details = `<h3>${countLabel(r.count, r.capped)} solutions</h3><p class="help">${r.visits.toLocaleString()} nodes · ${r.workers ?? 1} worker${r.workers ? "s" : ""} · ${time.toFixed(2)} ms. Up to ten examples shown.</p>`;
+      });
+      break;
+    }
+    case "sample":
+      sampleIndex = i;
+      renderBoard();
+      renderRight();
+      break;
+    case "estimate":
+      command<ReturnType<Engine["estimate"]>>({ op: "estimate" }, (r) => {
+        panel = "estimate";
+        details = `<h3>${r.hits ? "≈ " + r.estimate.toLocaleString("en-US", { maximumSignificantDigits: 4 }) : "Inconclusive"}</h3><p class="help">${r.hits} completed paths in ${r.trials} random trials. This estimate can vary widely.</p>`;
+      });
+      break;
+    case "frequency":
+      if (input("freq").reportValidity()) candidates(Math.max(2, Number(value("freq"))));
+      break;
+    case "help":
+      dialog(
+        heading("Setting with Sudoform", "dismiss") +
+          `<div class="stack">
+      <p>Open the puzzle title to start a new grid, save details, import a project or return to a local puzzle. Changes save in this browser.</p>
+      <p>Choose a constraint and drag through its cells, or tap cells in order and choose Apply. Arrows start at the circle. Use Select to edit a mark or change its color.</p>
+      <p>Analyze tests placements, counts solutions, and measures candidate frequencies. Logical steps lists available deductions. Playtest keeps entries separate from givens.</p>
+      <p class="help">/ Find a tool · Arrows Move · Shift Extend · D Digits · E Erase · V Select · Enter Apply · Esc Exit · ⌘/Ctrl Z Undo · Shift Z Redo</p>
+      ${button("tool:grid", "Create a grid", "grid", "primary")}</div>`,
+      );
+      break;
+  }
+}
+
+function setPair(b: HTMLButtonElement, on: boolean) {
+  b.classList.toggle("active", on);
+  b.textContent = on ? "✓" : "";
+  b.setAttribute("aria-pressed", String(on));
+}
+document.addEventListener("click", (event) => {
+  const b = (event.target as Element).closest<HTMLButtonElement>("[data-do]");
+  if (!b) return;
+  if (b.dataset.pair) {
+    setPair(b, !b.classList.contains("active"));
+    return;
+  }
+  try {
+    act(b.dataset.do!);
+  } catch (err) {
+    warn((err as Error).message);
+  }
+});
+modal.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const index = Number((event.target as HTMLFormElement).dataset.index);
+  const e = { ...edit! };
+  if (get("value")) e.value = Number(value("value"));
+  if (get("color")) e.color = value("color");
+  if (get("width")) e.width = Number(value("width"));
+  if (get("label")) e.label = value("label");
+  if (e.kind === "custom") {
+    const table = range(p.n).map(() => 0);
+    modal.querySelectorAll<HTMLButtonElement>(".active[data-pair]").forEach((el) => {
+      const [a, b] = el.dataset.pair!.split(",").map(Number);
+      table[a] |= 1 << b;
+    });
+    if (!table.some(Boolean)) {
+      warn("Choose at least one allowed pair.");
+      return;
+    }
+    e.table = table;
+  }
+  try {
+    if (e.kind === "pattern") {
+      e.pattern = value("pattern");
+      e.description = value("description");
+      patternRule(e.pattern, p.n, e.cells);
+    }
+    if (get("numbers")) e.numbers = numbersFor(e.kind);
+    if (index < 0 && !e.cells.length && !globals.includes(e.kind)) changeTool(e.kind, e);
+    else addElement(e, index);
+  } catch (err) {
+    warn((err as Error).message);
+  }
+});
+document.addEventListener("input", (event) => {
+  const el = event.target as HTMLInputElement;
+  if (el.id === "find") get("tools").innerHTML = toolList(tool, el.value);
+});
+document.addEventListener("change", (event) => {
+  const el = event.target as HTMLInputElement;
+  if (el.id === "region") region = Number(el.value) - 1;
+  if (el.id === "scan-kind")
+    get("scan-fields").innerHTML = scanFields(el.value.startsWith("@") ? "custom" : (el.value as Kind), p.n);
+  if (el.id === "import" && el.files?.[0]) {
+    void el.files[0]
+      .text()
+      .then((raw) => create(validate(JSON.parse(raw))))
+      .catch(() => warn("Could not read this Sudoform file."));
+    el.value = "";
+  }
+});
+function hit(event: PointerEvent) {
+  const r = svg.getBoundingClientRect();
+  const { padding, scale } = extent();
+  const x = Math.floor(((event.clientX - r.left) / r.width) * scale - padding);
+  const y = Math.floor(((event.clientY - r.top) / r.height) * scale - padding);
+  return x >= 0 && x < p.n && y >= 0 && y < p.n ? y * p.n + x : -1;
+}
+svg.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 || pointer !== undefined) return;
+  const i = hit(e);
+  if (i < 0) return;
+  if (isPhone() && get("left").classList.contains("open")) {
+    drawer();
+    return;
+  }
+  svg.focus({ preventScroll: true });
+  pointer = e.pointerId;
+  svg.setPointerCapture(pointer);
+  added = e.shiftKey;
+  drag = added ? [...new Set([...selected, i])] : [i];
+  renderBoard();
+});
+svg.addEventListener("pointermove", (e) => {
+  if (e.pointerId !== pointer) return;
+  const i = hit(e);
+  if (i < 0 || drag.at(-1) === i) return;
+  if (drag.at(-2) === i) drag.pop();
+  else if (!drag.includes(i)) {
+    // Fast pointer movement can skip several cells between input events.
+    const from = drag.at(-1)!;
+    const dy = Math.floor(i / p.n) - Math.floor(from / p.n),
+      dx = (i % p.n) - (from % p.n);
+    if (!dx || !dy || Math.abs(dy) === Math.abs(dx)) {
+      const step = Math.sign(dy) * p.n + Math.sign(dx);
+      for (let j = from + step; j !== i; j += step) if (!drag.includes(j)) drag.push(j);
+    }
+    drag.push(i);
+  }
+  renderBoard();
+});
+svg.addEventListener("pointerup", (e) => {
+  if (e.pointerId !== pointer) return;
+  const cells = drag;
+  pointer = undefined;
+  drag = [];
+  if (added) {
+    selected = cells;
+    renderBoard();
+    return;
+  }
+  try {
+    pick(cells);
+  } catch (err) {
+    warn((err as Error).message);
+  }
+});
+svg.addEventListener("lostpointercapture", (e) => {
+  if (e.pointerId === pointer) {
+    pointer = undefined;
+    drag = [];
+    renderBoard();
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (modal.open) return;
+  const key = e.key.toLowerCase();
+  if (
+    e.target instanceof HTMLInputElement ||
+    e.target instanceof HTMLSelectElement ||
+    e.target instanceof HTMLTextAreaElement
+  ) {
+    if (e.target.id === "find") {
+      if (key === "enter") get("tools").querySelector("button")?.click();
+      if (key === "escape") {
+        renderLeft();
+        drawer();
+        svg.focus();
+      }
+    }
+    return;
+  }
+  if (e.metaKey || e.ctrlKey) {
+    if (key === "z" || key === "y") {
+      e.preventDefault();
+      history(e.shiftKey || key === "y");
+    }
+    return;
+  }
+  if (key === "escape") {
+    back();
+    if (!play) changeTool("given");
+    return;
+  }
+  if (key === "/" && !play) {
+    e.preventDefault();
+    drawer("left");
+    input("find").focus();
+    return;
+  }
+  if (key === "enter" && e.target instanceof HTMLButtonElement) return;
+  if (key === "enter" && !play) {
+    finish();
+    return;
+  }
+  if (key.startsWith("arrow")) {
+    e.preventDefault();
+    const i = selected.at(-1) ?? 0,
+      n = p.n;
+    const next =
+      key === "arrowup"
+        ? (i + n * n - n) % (n * n)
+        : key === "arrowdown"
+          ? (i + n) % (n * n)
+          : i - (i % n) + (((i % n) + (key === "arrowright" ? 1 : n - 1)) % n);
+    selected = e.shiftKey ? [...new Set([...selected, next])] : [next];
+    renderBoard();
+    if (panel === "frequency") renderRight();
+    return;
+  }
+  if (key === "backspace" || key === "delete" || key === "0") {
+    e.preventDefault();
+    enter(0);
+    return;
+  }
+  if (/^[1-9a-g]$/.test(key) && parseInt(key, 17) <= p.n) {
+    enter(parseInt(key, 17));
+    return;
+  }
+  if (!play) {
+    const k = ["given", "erase", "select", ...constraints, "cosmetics", "fog", "grid"].find(
+      (k) => shortcut(k)?.toLowerCase() === key,
+    );
+    if (k) selectTool(k);
+  }
+});
+render();
+check();

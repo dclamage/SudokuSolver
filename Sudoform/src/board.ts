@@ -1,0 +1,214 @@
+import { type Puzzle, type ElementSpec, symbol, range, rc } from "./model.js";
+import { scene, type Point, type Shape, type Cage, type Scene, type Path, towards, coord } from "./scene.js";
+import { escapeHtml } from "./icons.js";
+import { digits, bit } from "./rules.js";
+import type { LinkPoint } from "./chains.js";
+
+function drawShape(shape: Shape) {
+  const {
+    center: [y, x],
+    width: w,
+    height: h,
+    rounded,
+    backgroundColor: fill,
+    borderColor: border,
+    text,
+    color,
+    fontSize,
+  } = shape;
+  return (
+    `<rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="${rounded ? w / 2 : 0}" fill="${fill ?? "none"}" stroke="${border ?? "none"}" stroke-width="${fill === border ? 0 : 0.034}"/>` +
+    (text ? label(x, y, text, (fontSize ?? 16) / 64, color) : "")
+  );
+}
+
+function label(x: number, y: number, text: string, font: number, color = "#12121b", weight = 600) {
+  return `<text x="${x}" y="${y}" dy=".35em" text-anchor="middle" font-size="${font}" font-weight="${weight}" fill="${color}">${escapeHtml(text)}</text>`;
+}
+
+function drawPath({ wayPoints, color, thickness, headLength }: Path) {
+  const line = (points: Point[]) =>
+    `<polyline points="${points.map(([r, c]) => `${c},${r}`).join(" ")}" fill="none" stroke="${color}" stroke-width="${thickness / 64}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  if (!headLength) return line(wayPoints);
+  const z = wayPoints.at(-1)!,
+    [y, x] = towards(z, wayPoints.at(-2)!, headLength);
+  const dy = (z[1] - x) * 0.45,
+    dx = (y - z[0]) * 0.45;
+  return (
+    line(wayPoints) + `<path fill="${color}" d="M${z[1]} ${z[0]}L${x + dx} ${y + dy}L${x - dx} ${y - dy}Z"/>`
+  );
+}
+
+// Inset exposed sides only. Extend through shared edges for concave cages.
+function drawCage({ cells, value, borderColor }: Cage) {
+  const inside = new Set(cells.map((c) => c.join()));
+  const d = 0.105;
+  let path = "";
+  for (const [y, x] of cells) {
+    const has = (r: number, c: number) => inside.has(`${r},${c}`);
+    const t = !has(y - 1, x),
+      b = !has(y + 1, x),
+      l = !has(y, x - 1),
+      r = !has(y, x + 1);
+    const left = x + (l ? d : 0),
+      right = x + 1 - (r ? d : 0),
+      top = y + (t ? d : 0),
+      bottom = y + 1 - (b ? d : 0);
+    if (t) path += `M${left} ${top}H${right}`;
+    if (b) path += `M${left} ${bottom}H${right}`;
+    if (l) path += `M${left} ${top}V${bottom}`;
+    if (r) path += `M${right} ${top}V${bottom}`;
+    for (const dy of [-1, 1])
+      for (const dx of [-1, 1]) {
+        if (has(y + dy, x) && has(y, x + dx) && !has(y + dy, x + dx)) {
+          const cy = y + (dy > 0 ? 1 : 0),
+            cx = x + (dx > 0 ? 1 : 0);
+          path += `M${cx} ${cy - d * dy}h${-d * dx}v${d * dy}`;
+        }
+      }
+  }
+  const [y, x] = [...cells].sort(([a, b], [c, f]) => a - c || b - f)[0];
+  return (
+    `<path d="${path}" fill="none" stroke="${borderColor}" stroke-linecap="round" stroke-width=".029" stroke-dasharray=".069 .067"/>` +
+    (value ? label(x + 0.15 + 0.072 * value.length, y + 0.28, value, 0.255, borderColor) : "")
+  );
+}
+
+function art(s: Scene) {
+  return [
+    ...s.underlays.map(drawShape),
+    ...s.lines.map(drawPath),
+    ...s.arrows.map(drawPath),
+    ...s.overlays.map(drawShape),
+    ...s.cages.map(drawCage),
+  ].join("");
+}
+
+export interface View {
+  selected: number[];
+  hidden: Set<string>;
+  mask?: number[];
+  frequency?: number[];
+  solution?: number[];
+  values?: number[];
+  visible?: Set<number> | null;
+  preview?: ElementSpec;
+  focus?: number[];
+  chain?: LinkPoint[];
+  highlight?: number[];
+  eliminate?: [number, number][];
+  regions?: boolean;
+  play?: boolean;
+  fogEdit?: boolean;
+  starts?: number[];
+}
+
+export function board(p: Puzzle, v: View) {
+  const n = p.n,
+    all = range(n * n);
+  const fill = (i: number, color: string, opacity = 1) =>
+    `<rect x="${i % n}" y="${Math.floor(i / n)}" width="1" height="1" fill="${color}" opacity="${opacity}"/>`;
+  const bg = v.regions ? all.map((i) => fill(i, `hsl(${p.regions[i] * 137.5} 75% 86%)`)).join("") : "";
+  const colors =
+    (v.focus ?? []).map((i) => fill(i, "#e2ebff")).join("") +
+    (v.highlight ?? []).map((i) => fill(i, "#ffe4aa")).join("") +
+    v.selected.map((i) => fill(i, "#e9e2ff", 0.76)).join("");
+  let thin = "",
+    thick = "";
+  for (const i of all) {
+    const [y, x] = coord(i, n);
+    if (y) {
+      const line = `M${x} ${y}h1`;
+      if (p.regions[i] !== p.regions[i - n]) thick += line;
+      else thin += line;
+    }
+    if (x) {
+      const line = `M${x} ${y}v1`;
+      if (p.regions[i] !== p.regions[i - 1]) thick += line;
+      else thin += line;
+    }
+  }
+  const elements = p.elements.filter((e) => v.play || !v.hidden.has(e.kind));
+  const s = scene(n, elements);
+  let contents = `<rect width="${n}" height="${n}" fill="white"/>${bg}${s.underlays.map(drawShape).join("")}${colors}
+    <path d="${thin}" stroke="#9595a5" stroke-width=".014"/>
+    <path d="${thick}" stroke="#12111b" stroke-linecap="square" stroke-width=".053"/>
+    ${art({ ...s, underlays: [] })}`;
+  if (v.fogEdit && !v.visible) {
+    for (const e of elements) {
+      if (e.kind === "light") for (const i of e.cells) contents += fill(i, "#ffd255", 0.34);
+      if (e.kind === "reveal") {
+        const [from, ...targets] = e.cells;
+        const [y, x] = coord(from, n);
+        contents += fill(from, "#7944eb", 0.3);
+        for (const i of targets) {
+          const [ty, tx] = coord(i, n);
+          contents += fill(i, "#388dff", 0.22);
+          contents += `<path d="M${x + 0.5} ${y + 0.5}L${tx + 0.5} ${ty + 0.5}" stroke="#7042d0" fill="none" stroke-width=".026" stroke-dasharray=".07 .07"/>`;
+        }
+      }
+    }
+  }
+  if (v.preview) contents += `<g opacity=".7">${art(scene(n, [v.preview]))}</g>`;
+  const nodes = new Map<number, Point>();
+  for (const i of all) {
+    const [y, x] = coord(i, n);
+    const covered = v.visible && !v.visible.has(i);
+    if (covered)
+      contents +=
+        fill(i, "#b3b3c8") +
+        `<rect x="${x}" y="${y}" width="1" height="1" stroke="#9695ae" stroke-width=".016" fill="none"/>`;
+    const given = !covered && (v.play || !v.hidden.has("given")) && p.givens[i];
+    const d = given || v.values?.[i] || v.solution?.[i];
+    if (d)
+      contents += label(x + 0.5, y + 0.5, symbol(d), 0.705, given ? "#08080e" : "#5736cb", given ? 600 : 500);
+    else if (v.mask?.[i]) {
+      const cols = Math.ceil(Math.sqrt(n)),
+        rows = Math.ceil(n / cols);
+      const offset = s.cages.some((c) => c.value && c.cells.some(([r, j]) => r === y && j === x)) ? 0.22 : 0;
+      const remove = v.eliminate?.find(([j]) => j === i)?.[1] ?? 0;
+      for (const d of digits(v.mask[i])) {
+        const count = v.frequency?.[i * 16 + d - 1],
+          color = remove & bit(d) ? "#d21a48" : count === 1 ? "#086739" : count ? "#7940bd" : "#363554";
+        const cx = x + 0.07 + ((((d - 1) % cols) + 0.5) * 0.86) / cols;
+        const cy = y + 0.09 + offset + ((Math.floor((d - 1) / cols) + 0.5) * (0.82 - offset)) / rows;
+        if (v.chain) nodes.set(i * n + d, [cy, cx]);
+        contents += label(cx, cy, symbol(d), (offset ? 0.56 : 0.73) / cols, color);
+      }
+    }
+    if (v.regions) contents += label(x + 0.2, y + 0.19, String(1 + p.regions[i]), 0.24);
+  }
+  if (v.chain) {
+    let circles = "";
+    let previous: Point | undefined;
+    const radius = 0.41 / Math.ceil(Math.sqrt(n));
+    for (const point of v.chain) {
+      const pos = nodes.get(point.cell * n + point.digit);
+      if (!pos) continue;
+      const [y, x] = pos;
+      const color = point.on ? "#4630b6" : "#bd1740";
+      if (previous) {
+        const [a, b] = towards(previous, pos, radius);
+        const [c, d] = towards(pos, previous, radius);
+        contents += `<path d="M${b} ${a}L${d} ${c}" stroke="${color}" stroke-width=".038" stroke-dasharray="${point.on ? "none" : ".065 .05"}" opacity=".82"/>`;
+        circles += `<circle cx="${x}" cy="${y}" r="${radius}" fill="white" stroke="${color}" stroke-width=".03"/>`;
+        circles += label(x, y, symbol(point.digit), radius * 1.55, color, 700);
+      }
+      previous = pos;
+    }
+    contents += circles;
+  }
+  v.starts?.forEach((count, i) => {
+    if (!count) return;
+    const [r, c] = coord(i, n);
+    contents += `<circle cx="${c + 0.8}" cy="${r + 0.8}" r=".162" fill="#5534cb" stroke="#fff" stroke-width=".016"/>`;
+    contents += label(c + 0.8, r + 0.8, String(count), 0.169, "white");
+  });
+  if (v.visible) contents += `<path d="${thick}" stroke="#12111b" stroke-width=".053" fill="none"/>`;
+  for (const i of v.selected)
+    contents += `<rect x="${(i % n) + 0.015}" y="${Math.floor(i / n) + 0.015}" width=".97" height=".97" fill="none" stroke="#6743ea" stroke-width=".037"/>`;
+  contents += `<rect width="${n}" height="${n}" fill="none" stroke="#11101a" stroke-width=".059"/>`;
+  for (const i of all)
+    contents += `<rect x="${i % n}" y="${Math.floor(i / n)}" width="1" height="1" fill="transparent" data-cell="${i}" aria-label="${rc(i, n)}"/>`;
+  return contents;
+}

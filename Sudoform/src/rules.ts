@@ -1,0 +1,496 @@
+import { type Puzzle, type ElementSpec, range, groups } from "./model.js";
+
+import { patternRule } from "./pattern.js";
+
+export type Board = Uint16Array;
+export const bit = (digit: number) => 1 << (digit - 1);
+export const digit = (mask: number) => 32 - Math.clz32(mask);
+export const low = (mask: number) => mask & -mask;
+export const size = new Uint8Array(65536);
+for (let i = 1; i < size.length; i++) size[i] = size[i >> 1] + (i & 1);
+export const digits = (mask: number) => {
+  const result: number[] = [];
+  for (; mask; mask &= mask - 1) result.push(digit(low(mask)));
+  return result;
+};
+
+export interface Rule {
+  cells: number[];
+  // Mutate only these cells. The scheduler detects changes and requeues dependents.
+  filter: (b: Board) => boolean;
+  house?: boolean;
+  distinct?: boolean;
+  // Binary support and distinct groups also supply links for human deductions.
+  allowed?: Uint16Array;
+  source?: ElementSpec;
+}
+
+function distinct(cells: number[], n: number): Rule {
+  const full = cells.length === n;
+  return {
+    cells,
+    house: full,
+    distinct: true,
+    filter(b) {
+      let fixed = 0,
+        once = 0,
+        twice = 0;
+      for (let j = 0; j < cells.length; j++) {
+        const mask = b[cells[j]];
+        if ((mask & (mask - 1)) === 0) {
+          if (mask === 0 || fixed & mask) return false;
+          fixed |= mask;
+        }
+        twice |= once & mask;
+        once |= mask;
+      }
+      if (size[once] < cells.length) return false;
+      const required = full ? once & ~twice : 0;
+      for (let j = 0; j < cells.length; j++) {
+        const i = cells[j],
+          mask = b[i];
+        if (size[mask] === 1) continue;
+        const only = mask & required;
+        if (size[only] > 1 || !(b[i] = only || mask & ~fixed)) return false;
+      }
+      return true;
+    },
+  };
+}
+
+type Relation = (a: number, b: number) => boolean;
+function binary(n: number, test: Relation) {
+  const allowed = new Uint16Array(n + 1);
+  for (let a = 1; a <= n; a++) for (let b = 1; b <= n; b++) if (test(a, b)) allowed[a] |= bit(b);
+  return (i: number, j: number): Rule => ({
+    cells: [i, j],
+    allowed,
+    filter(b) {
+      let left = 0,
+        right = 0;
+      for (let m = b[i]; m; m &= m - 1) {
+        const d = low(m),
+          support = allowed[digit(d)] & b[j];
+        if (support) {
+          left |= d;
+          right |= support;
+        }
+      }
+      b[i] = left;
+      b[j] = right;
+      return left !== 0;
+    },
+  });
+}
+
+// For a small sum, retain exactly the digits in at least one valid tuple.
+// Long sums use bounds propagation to avoid enumerating factorially many tuples.
+function equation(positive: number[], negative: number[], total: number, unique = false): Rule {
+  const cells = [...positive, ...negative],
+    length = cells.length;
+  const signs = cells.map((_, i) => (i < positive.length ? 1 : -1));
+  const lo = new Int32Array(length + 1),
+    hi = lo.slice();
+  const support = new Uint16Array(length),
+    tuple = support.slice();
+  function visit(b: Board, j: number, rest: number, used: number): boolean {
+    if (j === length) {
+      if (rest !== 0) return false;
+      let done = true;
+      for (let t = 0; t < length; t++) {
+        support[t] |= tuple[t];
+        if (support[t] !== b[cells[t]]) done = false;
+      }
+      return done;
+    }
+    for (let m = b[cells[j]] & ~used; m; m &= m - 1) {
+      const d = low(m),
+        next = rest - signs[j] * digit(d);
+      if (next < lo[j + 1] || next > hi[j + 1]) continue;
+      tuple[j] = d;
+      if (visit(b, j + 1, next, unique ? used | d : 0)) return true;
+    }
+    return false;
+  }
+  return {
+    cells,
+    filter(b) {
+      let combinations = 1;
+      for (let j = length - 1; j >= 0; j--) {
+        const m = b[cells[j]],
+          a = digit(low(m)),
+          z = digit(m);
+        lo[j] = lo[j + 1] + (signs[j] > 0 ? a : -z);
+        hi[j] = hi[j + 1] + (signs[j] > 0 ? z : -a);
+        combinations *= size[m];
+      }
+      if (total < lo[0] || total > hi[0]) return false;
+      if (combinations <= 100000) {
+        support.fill(0);
+        if (visit(b, 0, total, 0)) return true;
+        if (!support[0]) return false;
+        for (let j = 0; j < length; j++) b[cells[j]] = support[j];
+      } else {
+        for (let j = 0; j < length; j++) {
+          const min = total - hi[0] + hi[j] - hi[j + 1],
+            max = total - lo[0] + lo[j] - lo[j + 1];
+          let valid = 0;
+          for (let m = b[cells[j]]; m; m &= m - 1) {
+            const v = signs[j] * digit(low(m));
+            if (v >= min && v <= max) valid |= low(m);
+          }
+          if (!(b[cells[j]] = valid)) return false;
+        }
+      }
+      return true;
+    },
+  };
+}
+
+// Prefix dynamic programming for outside clues. Prefixes with the same
+// used digits, running statistic and first digit have identical futures.
+// Cache their feasibility and record every digit on a successful path.
+function lineClue(e: ElementSpec): Rule {
+  const { cells, kind, value: target } = e;
+  const n = cells.length,
+    both = bit(n) | 1;
+  const support = new Uint16Array(n);
+  const cache = new Map<number, boolean>();
+  function scan(b: Board, pos: number, used: number, score: number, first: number): boolean {
+    if (score > target!) return false;
+    if (pos === n) return score === target;
+    if (kind === "sky" && score + n - digit(used) < target!) return false;
+    const key = (used * 257 + score) * 17 + first;
+    const answer = cache.get(key);
+    if (answer !== undefined) return answer;
+    let found = false;
+    for (let m = b[cells[pos]] & ~used; m; m &= m - 1) {
+      const d = low(m),
+        v = digit(d);
+      let delta = 0;
+      if (kind === "sky") delta = d > used ? 1 : 0;
+      if (kind === "sandwich" && !(d & both) && size[used & both] === 1) delta = v;
+      if (kind === "xsum" && (!pos || pos < first)) delta = v;
+      const heading = kind === "xsum" && !pos ? v : first;
+      if (scan(b, pos + 1, used | d, score + delta, heading)) {
+        support[pos] |= d;
+        found = true;
+      }
+    }
+    cache.set(key, found);
+    return found;
+  }
+  return {
+    cells,
+    filter(b) {
+      // Avoid a large subset table on sparse 16x16 boards. Revisit as the
+      // line narrows, always checking fully assigned lines.
+      if (n > 10 && cells.filter((i) => size[b[i]] > 1).length > 10) return true;
+      support.fill(0);
+      cache.clear();
+      if (!scan(b, 0, 0, 0, 0)) return false;
+      for (let j = 0; j < n; j++) b[cells[j]] &= support[j];
+      return true;
+    },
+  };
+}
+
+export function compileElement(p: Puzzle, e: ElementSpec): Rule[] {
+  const { n } = p,
+    { kind: k, cells: c } = e;
+  const rules: Rule[] = [];
+  const add = (rule: Rule) => rules.push({ ...rule, source: e });
+  const all = (cells: number[]) => add(distinct(cells, n));
+  const chain = (test: Relation, distance = 1) => {
+    const pair = binary(n, test);
+    for (let j = distance; j < c.length; j++) add(pair(c[j - distance], c[j]));
+  };
+  const offsets = (pairs: number[][], test: Relation) => {
+    const pair = binary(n, test);
+    for (let i = 0; i < n * n; i++)
+      for (const [dr, dc] of pairs) {
+        const r = Math.floor(i / n) + dr,
+          col = (i % n) + dc;
+        if (r >= 0 && r < n && col >= 0 && col < n) add(pair(i, r * n + col));
+      }
+  };
+  const end = c.length - 1;
+  switch (k) {
+    case "sandwich":
+    case "sky":
+    case "xsum":
+      add(lineClue(e));
+      break;
+    case "little":
+      add(equation(c, [], e.value!));
+      break;
+    case "rowIndex":
+    case "colIndex":
+    case "boxIndex": {
+      const houses = groups(p);
+      for (const i of c) {
+        const idx =
+          k === "rowIndex" ? n + (i % n) : k === "colIndex" ? Math.floor(i / n) : 2 * n + p.regions[i];
+        const house = houses[idx],
+          position = house.indexOf(i) + 1;
+        house.forEach((j, t) => {
+          if (i !== j) add(binary(n, (a, b) => (a === t + 1) === (b === position))(i, j));
+        });
+      }
+      break;
+    }
+    case "distance":
+    case "taxicab":
+      for (let d = k === "distance" ? e.value! : 1; d <= (k === "distance" ? e.value! : n); d++) {
+        const steps: number[][] = [];
+        for (let r = 0; r <= d; r++) {
+          steps.push([r, d - r]);
+          if (r > 0 && r < d) steps.push([r, r - d]);
+        }
+        offsets(steps, (a, b) => (k === "distance" ? a !== b : a !== d || b !== d));
+      }
+      break;
+    case "diag":
+    case "antiDiag":
+      all(range(n).map((i) => i * n + (k === "diag" ? i : n - 1 - i)));
+      break;
+    case "knightmare":
+    case "knight":
+      offsets(
+        [
+          [1, 2],
+          [2, 1],
+          [1, -2],
+          [2, -1],
+        ],
+        (a, b) => (k === "knightmare" ? a + b !== 5 && a + b !== 15 : a !== b),
+      );
+      break;
+    case "diagonalNC":
+    case "king":
+      offsets(
+        [
+          [1, 1],
+          [1, -1],
+        ],
+        (a, b) => (k === "diagonalNC" ? Math.abs(a - b) !== 1 : a !== b),
+      );
+      break;
+    case "nc":
+      offsets(
+        [
+          [1, 0],
+          [0, 1],
+        ],
+        (a, b) => Math.abs(a - b) !== 1,
+      );
+      break;
+    case "disjoint": {
+      const boxes = groups(p).slice(2 * n);
+      for (let i = 0; i < n; i++) all(boxes.map((box) => box[i]));
+      break;
+    }
+    case "clone":
+      chain((a, b) => a === b);
+      break;
+    case "difference":
+      chain((a, b) => Math.abs(a - b) === e.value);
+      break;
+    case "ratio":
+      chain((a, b) => a === e.value! * b || b === e.value! * a);
+      break;
+    case "quad": {
+      const required = e.numbers!.map(bit);
+      const support = new Uint16Array(4);
+      const tuple = support.slice();
+      // Assign each required occurrence to a different cell. Unallocated
+      // cells in a successful assignment support every current candidate.
+      function visit(b: Board, used: number, at: number) {
+        if (at === required.length) {
+          for (let j = 0; j < 4; j++) support[j] |= used & (1 << j) ? tuple[j] : b[c[j]];
+          return;
+        }
+        for (let j = 0; j < 4; j++) {
+          if (used & (1 << j) || !(b[c[j]] & required[at])) continue;
+          tuple[j] = required[at];
+          visit(b, used | (1 << j), at + 1);
+        }
+      }
+      add({
+        cells: c,
+        filter(b) {
+          support.fill(0);
+          visit(b, 0, 0);
+          if (!support[0]) return false;
+          for (let j = 0; j < 4; j++) b[c[j]] = support[j];
+          return true;
+        },
+      });
+      break;
+    }
+    case "multi": {
+      all(c);
+      const options = e.numbers!.map((total) => equation(c, [], total, true));
+      const supported = new Uint16Array(n * n);
+      const trial = supported.slice();
+      add({
+        cells: c,
+        filter(b) {
+          for (const i of c) supported[i] = 0;
+          for (const option of options) {
+            for (const i of c) trial[i] = b[i];
+            if (option.filter(trial)) for (const i of c) supported[i] |= trial[i];
+          }
+          if (!supported[c[0]]) return false;
+          for (const i of c) b[i] = supported[i];
+          return true;
+        },
+      });
+      break;
+    }
+    case "unique":
+      all(c);
+      break;
+    case "killer":
+    case "sum":
+      if (k === "killer") all(c);
+      add(equation(c, [], e.value!, k === "killer"));
+      break;
+    case "arrow":
+      add(equation(c.slice(1), [c[0]], 0));
+      break;
+    case "double":
+      add(equation(c.slice(1, -1), [c[0], c[end]], 0));
+      break;
+    case "regionSum": {
+      const runs: number[][] = [];
+      c.forEach((i, j) => {
+        if (!j || p.regions[i] !== p.regions[c[j - 1]]) runs.push([]);
+        runs.at(-1)!.push(i);
+      });
+      for (const run of runs.slice(1)) add(equation(run, runs[0], 0));
+      break;
+    }
+    case "zipper": {
+      const mid = Math.floor(c.length / 2);
+      const target = c.length % 2 ? [c[mid]] : [c[0], c[end]];
+      for (let j = c.length % 2 ? 0 : 1; j < mid; j++) add(equation([c[j], c[end - j]], target, 0));
+      break;
+    }
+    case "thermo":
+      chain((a, b) => a < b);
+      break;
+    case "slow":
+      chain((a, b) => a <= b);
+      break;
+    case "less":
+      chain((a, b) => a < b);
+      break;
+    case "whispers":
+      chain((a, b) => Math.abs(a - b) >= (e.value ?? 5));
+      break;
+    case "dot":
+      chain((a, b) => (e.value === 2 ? a === 2 * b || b === 2 * a : Math.abs(a - b) === 1));
+      break;
+    case "xv":
+      chain((a, b) => a + b === (e.value === 5 ? 5 : 10));
+      break;
+    case "pattern":
+      add(patternRule(e.pattern!, n, c));
+      break;
+    case "custom":
+      chain((a, b) => !!(e.table![a - 1] & bit(b)));
+      break;
+    case "nabner": {
+      const pair = binary(n, (a, b) => Math.abs(a - b) > 1);
+      for (let j = 0; j < c.length; j++) for (let t = 0; t < j; t++) add(pair(c[j], c[t]));
+      break;
+    }
+    case "entropy":
+    case "modular": {
+      const band = k === "entropy" ? (a: number) => Math.floor((a - 1) / 3) : (a: number) => a % 3;
+      for (const distance of [1, 2]) chain((a, b) => band(a) !== band(b), distance);
+      break;
+    }
+    case "palindrome": {
+      const pair = binary(n, (a, b) => a === b);
+      for (let j = 0; j < end - j; j++) add(pair(c[j], c[end - j]));
+      break;
+    }
+    case "min":
+    case "max": {
+      const marked = new Set(p.elements.filter((x) => x.kind === k).flatMap((x) => x.cells));
+      const pair = binary(n, (a, b) => (k === "min" ? a < b : a > b));
+      for (const i of c)
+        for (const j of [i - n, i + n, i - 1, i + 1]) {
+          if (j >= 0 && j < n * n && Math.abs((j % n) - (i % n)) <= 1 && !marked.has(j)) add(pair(i, j));
+        }
+      break;
+    }
+    case "even":
+    case "odd": {
+      const mask = k === "even" ? 0xaaaa : 0x5555;
+      for (const i of c) add({ cells: [i], filter: (b) => !!(b[i] &= mask) });
+      break;
+    }
+    case "renban":
+      all(c);
+      add({
+        cells: c,
+        filter(b) {
+          let possible = 0,
+            union = 0;
+          for (const i of c) union |= b[i];
+          for (let left = 0; left <= n - c.length; left++) {
+            const window = ((1 << c.length) - 1) << left;
+            if ((union & window) !== window) continue;
+            let ok = true;
+            for (const i of c)
+              if (!(b[i] & window)) {
+                ok = false;
+                break;
+              }
+            if (ok) possible |= window;
+          }
+          for (const i of c) if (!(b[i] &= possible)) return false;
+          return true;
+        },
+      });
+      break;
+    case "between":
+      add({
+        cells: c,
+        filter(b) {
+          let first = 0,
+            last = 0,
+            inside = 0;
+          for (let a = b[c[0]]; a; a &= a - 1)
+            for (let z = b[c[end]]; z; z &= z - 1) {
+              const x = low(a),
+                y = low(z),
+                mask = (Math.max(x, y) - 1) & ~(Math.min(x, y) * 2 - 1);
+              let ok = true;
+              for (let j = 1; j < end; j++)
+                if (!(b[c[j]] & mask)) {
+                  ok = false;
+                  break;
+                }
+              if (ok) {
+                first |= x;
+                last |= y;
+                inside |= mask;
+              }
+            }
+          b[c[0]] = first;
+          b[c[end]] = last;
+          for (let j = 1; j < end; j++) b[c[j]] &= inside;
+          return !!first;
+        },
+      });
+  }
+  return rules;
+}
+
+export function compile(p: Puzzle): Rule[] {
+  return [...groups(p).map((g) => distinct(g, p.n)), ...p.elements.flatMap((e) => compileElement(p, e))];
+}

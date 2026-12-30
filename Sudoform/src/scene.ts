@@ -1,0 +1,407 @@
+import {
+  type Puzzle,
+  type ElementSpec,
+  tools,
+  groups,
+  range,
+  physical,
+  rc,
+  ruleFor,
+  nameOf,
+  symbol,
+} from "./model.js";
+
+// Coordinates and stroke sizes use SudokuPad's row, column order and 64-unit cells.
+export type Point = [number, number];
+export interface Shape {
+  center: Point;
+  width: number;
+  height: number;
+  rounded: boolean;
+  borderColor?: string;
+  backgroundColor?: string;
+  text?: string;
+  fontSize?: number;
+  color?: string;
+}
+export interface Path {
+  wayPoints: Point[];
+  thickness: number;
+  color: string;
+  headLength?: number;
+}
+export interface Cage {
+  cells: Point[];
+  unique: boolean;
+  value?: string;
+  sum?: number;
+  borderColor: string;
+}
+export interface Scene {
+  underlays: Shape[];
+  overlays: Shape[];
+  lines: Path[];
+  arrows: Path[];
+  cages: Cage[];
+}
+export const coord = (i: number, n: number): Point => [Math.floor(i / n), i % n];
+export const center = (i: number, n: number): Point => [Math.floor(i / n) + 0.5, (i % n) + 0.5];
+const mid = ([y, x]: Point, [b, a]: Point): Point => [(y + b) / 2, (x + a) / 2];
+export function towards([y, x]: Point, [b, a]: Point, r: number): Point {
+  const f = r / (Math.hypot(b - y, a - x) || 1);
+  return [y + f * (b - y), x + f * (a - x)];
+}
+export const stroke = (e: ElementSpec) =>
+  e.width ?? (["arrow", "between", "double", "line", "diag", "antiDiag"].includes(e.kind) ? 3 : 11);
+
+export function scene(n: number, elements: ElementSpec[]): Scene {
+  const s: Scene = { underlays: [], overlays: [], lines: [], arrows: [], cages: [] };
+  for (const e of elements) {
+    const { cells, kind: k, value: v } = e,
+      color = e.color ?? tools[k][2],
+      thickness = stroke(e);
+    const path = cells.map((i) => center(i, n));
+    const a = path[0],
+      z = path.at(-1)!;
+    const disk = (pos: Point, width: number, fill?: string, rounded = true): Shape => ({
+      center: pos,
+      width,
+      height: width,
+      rounded,
+      borderColor: color,
+      backgroundColor: fill,
+    });
+    switch (k) {
+      case "sandwich":
+      case "xsum":
+      case "sky":
+      case "little":
+        if (path.length > 1) {
+          const y = a[0] - path[1][0],
+            x = a[1] - path[1][1];
+          const pos: Point = [a[0] + y * 0.91, a[1] + x * 0.91];
+          s.overlays.push({
+            center: pos,
+            width: 0.01,
+            height: 0.01,
+            rounded: false,
+            text: String(v ?? ""),
+            fontSize: 24,
+            color,
+          });
+          if (k === "little")
+            s.arrows.push({
+              wayPoints: [towards(pos, a, 0.24), towards(pos, a, 0.53)],
+              color,
+              thickness: 2,
+              headLength: 0.14,
+            });
+        }
+        break;
+      case "diag":
+      case "antiDiag":
+        s.lines.push({
+          color,
+          thickness,
+          wayPoints:
+            k === "diag"
+              ? [
+                  [0, 0],
+                  [n, n],
+                ]
+              : [
+                  [0, n],
+                  [n, 0],
+                ],
+        });
+        break;
+      case "multi":
+      case "unique":
+      case "killer":
+      case "sum":
+        s.cages.push({
+          cells: cells.map((i) => coord(i, n)),
+          unique: k !== "sum",
+          value: k === "multi" ? e.numbers?.join("/") : v?.toString(),
+          sum: v,
+          borderColor: color,
+        });
+        break;
+      case "thermo":
+      case "slow":
+        s.underlays.push(disk(a, 0.54, color));
+        s.lines.push({ color, thickness, wayPoints: path });
+        break;
+      case "arrow":
+      case "double":
+      case "between":
+        if (path.length > 1) {
+          const radius = k === "arrow" ? 0.22 : 0.31;
+          s.overlays.push(disk(a, 2 * radius));
+          path[0] = towards(a, path[1], radius);
+          if (k === "arrow") s.arrows.push({ wayPoints: path, color, thickness, headLength: 0.24 });
+          else {
+            path[path.length - 1] = towards(z, path[path.length - 2], radius);
+            s.overlays.push(disk(z, 2 * radius));
+            s.lines.push({ wayPoints: path, color, thickness });
+          }
+        }
+        break;
+      case "ratio":
+      case "difference":
+        s.overlays.push({
+          ...disk(mid(a, z), 0.32, k === "ratio" ? color : "#ffffff"),
+          color: k === "ratio" ? "#ffffff" : color,
+          fontSize: 13,
+          text: String(v ?? (k === "ratio" ? 2 : 1)),
+        });
+        break;
+      case "quad": {
+        if (path.length !== 4) break;
+        const pos = mid(a, z);
+        s.overlays.push(disk(pos, 0.52, "#ffffff"));
+        e.numbers?.forEach((d, j) => {
+          const more = e.numbers!.length > 2;
+          const dx = e.numbers!.length === 1 ? 0 : ((j % 2) - 0.5) * 0.2;
+          const dy = more ? (Math.floor(j / 2) - 0.5) * 0.2 : 0;
+          s.overlays.push({
+            center: [pos[0] + dy, pos[1] + dx],
+            width: 0.01,
+            height: 0.01,
+            rounded: false,
+            color,
+            text: symbol(d),
+            fontSize: more ? 12 : 14,
+          });
+        });
+        break;
+      }
+      case "clone":
+      case "rowIndex":
+      case "colIndex":
+      case "boxIndex":
+        for (const [y, x] of path)
+          s.overlays.push({
+            center: [y + 0.16, x + 0.19],
+            width: 0.01,
+            height: 0.01,
+            rounded: false,
+            color,
+            fontSize: 12,
+            text: k === "clone" ? e.label : k[0].toUpperCase(),
+          });
+        break;
+      case "dot":
+        s.overlays.push(disk(mid(a, z), 0.245, v === 2 ? color : "#ffffff"));
+        break;
+      case "less":
+      case "xv": {
+        const text =
+          k === "xv"
+            ? v === 5
+              ? "V"
+              : "X"
+            : a[0] === z[0]
+              ? a[1] < z[1]
+                ? "<"
+                : ">"
+              : a[0] < z[0]
+                ? "∧"
+                : "∨";
+        s.overlays.push({
+          center: mid(a, z),
+          width: 0.34,
+          height: 0.34,
+          rounded: false,
+          text,
+          fontSize: 19,
+          color,
+          backgroundColor: "#ffffff",
+        });
+        break;
+      }
+      case "shade":
+      case "odd":
+      case "even":
+      case "min":
+      case "max":
+      case "circle":
+        for (const pos of path)
+          s.underlays.push(
+            disk(
+              pos,
+              k === "shade" ? 1 : 0.74,
+              k === "circle" ? undefined : color,
+              k === "circle" || k === "odd",
+            ),
+          );
+        break;
+      case "square":
+        s.underlays.push({
+          center: mid(a, z),
+          height: Math.abs(a[0] - z[0]) + 0.8,
+          width: Math.abs(a[1] - z[1]) + 0.8,
+          borderColor: color,
+          rounded: false,
+        });
+        break;
+      case "text":
+        for (const [y, x] of path)
+          s.overlays.push({
+            center: [y - 0.31, x],
+            width: 0.05,
+            height: 0.05,
+            rounded: false,
+            color,
+            text: e.label,
+            fontSize: e.width ?? 14,
+          });
+        break;
+      case "distance":
+      case "knightmare":
+      case "diagonalNC":
+      case "taxicab":
+      case "knight":
+      case "nc":
+      case "king":
+      case "disjoint":
+      case "light":
+      case "reveal":
+        break;
+      default:
+        if (k === "custom" || k === "pattern") s.underlays.push(disk(a, 0.38, color));
+        s.lines.push({ color, thickness, wayPoints: path });
+    }
+  }
+  return s;
+}
+
+export function rulesText(p: Puzzle) {
+  const rules = new Set([`Place 1–${p.n} once in each row, column and outlined region.`]);
+  for (const e of p.elements) if (physical(e.kind)) rules.add(`${nameOf(e)} — ${ruleFor(e)}`);
+  if (p.elements.some((e) => e.kind === "reveal"))
+    rules.add("Dynamic fog lifts at linked cells when the correct trigger digit is entered.");
+  else if (p.elements.some((e) => e.kind === "light"))
+    rules.add("Correct digits reveal their surrounding cells.");
+  if (p.rules) rules.add(p.rules);
+  return [...rules].join("\n");
+}
+
+export function visibleCells(p: Puzzle, values: number[], solution: number[]) {
+  const { n } = p,
+    triggers = p.elements.filter((e) => e.kind === "reveal");
+  const visible = new Set(p.elements.filter((e) => e.kind === "light").flatMap((e) => e.cells));
+  if (!triggers.length && !visible.size) return null;
+  values.forEach((v, i) => {
+    if (!v || v !== solution[i]) return;
+    if (triggers.length) {
+      for (const e of triggers)
+        if (e.cells[0] === i) for (const target of e.cells.slice(1)) visible.add(target);
+    } else {
+      const [y, x] = coord(i, n);
+      for (let r = Math.max(0, y - 1); r <= Math.min(n - 1, y + 1); r++)
+        for (let c = Math.max(0, x - 1); c <= Math.min(n - 1, x + 1); c++) visible.add(r * n + c);
+    }
+  });
+  return visible;
+}
+
+export function scl(p: Puzzle, solution?: number[]) {
+  const { n } = p;
+  const lights = visibleCells(p, [], []);
+  const links = p.elements.filter((e) => e.kind === "reveal");
+  if (n > 9) throw Error("SudokuPad export supports sizes 4–9 here. Save a Sudoform file for larger grids.");
+  if (lights && solution?.length !== n * n)
+    throw Error("Fog needs a unique solution. Run the live check first.");
+  const sceneData = scene(n, p.elements);
+  const grid = range(n).map((y) =>
+    range(n).map((x) => (p.givens[y * n + x] ? { value: String(p.givens[y * n + x]) } : {})),
+  );
+  return {
+    metadata: {
+      title: p.title,
+      author: p.author,
+      rules: rulesText(p),
+      solution: solution?.map(symbol).join(""),
+    },
+    cells: grid,
+    regions: groups(p)
+      .slice(2 * n)
+      .map((g) => g.map((i) => coord(i, n))),
+    ...sceneData,
+    foglight: lights ? [...lights].map((i) => coord(i, n)) : undefined,
+    triggereffect: links.length
+      ? links.map((e) => ({
+          trigger: { type: "cellvalue", cell: rc(e.cells[0], n) },
+          effect: {
+            type: "foglight",
+            cells: e.cells
+              .slice(1)
+              .map((i) => rc(i, n))
+              .join(""),
+          },
+        }))
+      : undefined,
+  };
+}
+
+// SudokuPad accepts an LZ dictionary stream with six bits per Base64 symbol.
+// Codes 0/1 introduce an 8/16-bit literal. Code 2 terminates the stream.
+export function compress(text: string) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const dictionary = new Map<string, number>(),
+    literals = new Set<string>();
+  let buffer = 0,
+    used = 0,
+    result = "",
+    width = 2,
+    remaining = 2;
+  function write(value: number, count: number) {
+    for (let i = 0; i < count; i++) {
+      buffer = (buffer << 1) | ((value >> i) & 1);
+      if (++used === 6) {
+        result += alphabet[buffer];
+        buffer = used = 0;
+      }
+    }
+  }
+  function grow() {
+    if (--remaining === 0) {
+      remaining = 1 << width;
+      width++;
+    }
+  }
+  function emit(word: string) {
+    if (literals.delete(word)) {
+      const code = word.charCodeAt(0),
+        wide = code > 255;
+      write(+wide, width);
+      write(code, wide ? 16 : 8);
+      grow();
+    } else write(dictionary.get(word)!, width);
+    grow();
+  }
+  let word = "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (!dictionary.has(c)) {
+      dictionary.set(c, dictionary.size + 3);
+      literals.add(c);
+    }
+    if (dictionary.has(word + c)) word += c;
+    else {
+      emit(word);
+      dictionary.set(word + c, dictionary.size + 3);
+      word = c;
+    }
+  }
+  if (word) emit(word);
+  write(2, width);
+  write(0, 6 - used);
+  return result + "=".repeat((4 - (result.length % 4)) % 4);
+}
+
+export function padUrl(p: Puzzle, solution?: number[]) {
+  const json = JSON.stringify(scl(p, solution));
+  return "https://sudokupad.app/scl" + encodeURIComponent(compress(json));
+}

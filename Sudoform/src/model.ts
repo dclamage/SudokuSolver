@@ -1,0 +1,299 @@
+import { patternRule } from "./pattern.js";
+export const tools = {
+  thermo: ["Thermometer", "Digits strictly increase from the bulb.", "#b8b8c0", "T"],
+  arrow: ["Arrow", "The circle is the sum of the digits on the arrow.", "#909099", "A"],
+  killer: ["Killer cage", "Digits in each cage are distinct and add to the clue.", "#292931", "K"],
+  renban: ["Renban", "Each line contains a set of consecutive digits in any order.", "#e397ed", "R"],
+  whispers: ["Whispers", "Neighbors differ by at least the specified amount.", "#74d47c", "W"],
+  palindrome: ["Palindrome", "The line reads the same from either end.", "#999aa3", "P"],
+  dot: [
+    "Kropki dots",
+    "White dots join consecutive digits. Black dots join digits in a 1:2 ratio.",
+    "#181820",
+    "O",
+  ],
+  clone: ["Clone", "Matching labels mark cells that must contain the same digit.", "#7859bb"],
+  quad: [
+    "Quadruple",
+    "The four cells around a circle include every digit shown, counting repetitions.",
+    "#363240",
+  ],
+  multi: ["Multi-sum killer", "Digits are distinct and total one of the listed sums.", "#292931"],
+  ratio: ["Ratio", "The larger digit is the smaller digit times the number on the dark dot.", "#292931"],
+  difference: ["Difference", "The digits differ by the number on the white dot.", "#292931"],
+  rowIndex: ["Row indexer", "An R cell in row Y containing X places Y in row X of its column.", "#1547aa"],
+  colIndex: [
+    "Column indexer",
+    "A C cell in column Y containing X places Y in column X of its row.",
+    "#ad2150",
+  ],
+  boxIndex: [
+    "Region indexer",
+    "A B cell in position Y containing X places Y in position X of its region, in reading order.",
+    "#11815b",
+  ],
+  slow: ["Slow thermometer", "Digits never decrease from the bulb.", "#afc2ca"],
+  between: ["Between line", "Interior digits lie strictly between the two endpoints.", "#9999a1"],
+  double: ["Double arrow", "The endpoints add to the sum of the interior.", "#888892"],
+  regionSum: ["Region sum line", "Each visit to a region has the same sum.", "#74b8ee"],
+  zipper: [
+    "Zipper",
+    "Pairs equidistant from the ends have equal sums, equal to the center if present.",
+    "#b994c5",
+  ],
+  modular: ["Modular line", "Any three consecutive digits have distinct remainders modulo three.", "#f2ac53"],
+  entropy: [
+    "Entropic line",
+    "Any three consecutive digits come from three different bands (1–3, 4–6, 7–9).",
+    "#db9677",
+  ],
+  nabner: ["Nabner", "No two digits anywhere on the line are equal or consecutive.", "#d8b156"],
+  unique: ["Extra region", "Digits do not repeat in the outlined region.", "#8652de"],
+  sum: ["Sum cage", "Digits add to the clue. Repeats are allowed.", "#5e6e97"],
+  xv: ["XV", "Digits across X sum to 10 and across V sum to 5.", "#181820"],
+  less: ["Less than", "The smaller digit is at the pointed end.", "#181820"],
+  even: ["Even", "Squares contain even digits.", "#d3d4dc"],
+  odd: ["Odd", "Circles contain odd digits.", "#d3d4dc"],
+  min: ["Minimum", "Each marked digit is below all unmarked orthogonal neighbors.", "#9bcfef"],
+  max: ["Maximum", "Each marked digit exceeds all unmarked orthogonal neighbors.", "#f3a6a6"],
+  sandwich: [
+    "Sandwich",
+    "The clue is the sum between 1 and the highest digit in the indicated row or column.",
+    "#14141c",
+  ],
+  xsum: [
+    "X-sum",
+    "The first digit X gives the length of the run starting at the clue. Its sum is the clue.",
+    "#14141c",
+  ],
+  sky: ["Skyscraper", "The clue counts the record highs seen looking along the row or column.", "#14141c"],
+  little: ["Little killer", "The indicated diagonal sums to the clue. Digits may repeat.", "#14141c"],
+  knightmare: ["Knightmare", "Cells a knight’s move apart cannot sum to 5 or 15.", "#6253ad"],
+  diagonalNC: ["Diagonal nonconsecutive", "Diagonally touching digits cannot be consecutive.", "#6253ad"],
+  distance: ["Fixed taxicab", "Equal digits cannot be the specified Manhattan distance apart.", "#6253ad"],
+  taxicab: ["Anti-taxicab", "Equal digits cannot be their own value apart in Manhattan distance.", "#6253ad"],
+  diag: ["Main diagonal", "Digits do not repeat along the descending diagonal.", "#91bbf0"],
+  antiDiag: ["Other diagonal", "Digits do not repeat along the ascending diagonal.", "#91bbf0"],
+  knight: ["Anti-knight", "Equal digits cannot be a knight’s move apart.", "#6253ad"],
+  king: ["Anti-king", "Equal digits cannot touch diagonally.", "#6253ad"],
+  nc: ["Nonconsecutive", "Orthogonal neighbors cannot be consecutive.", "#6253ad"],
+  disjoint: ["Disjoint groups", "Digits in corresponding positions in the regions are distinct.", "#6253ad"],
+  pattern: ["Pattern line", "Match the whole line from the bulb using a sequence of digit tests.", "#439fa6"],
+  custom: ["Custom line", "Define which pairs of neighboring digits are allowed along a path.", "#5a9fe4"],
+  shade: ["Cell color", "Paint the selected cells.", "#ffe395"],
+  line: ["Decorative line", "Draw a path through cell centers.", "#a599ef"],
+  circle: ["Circle", "Draw a circle around each digit.", "#e37786"],
+  square: ["Rectangle", "Outline a rectangle between opposite cells.", "#5e8eda"],
+  text: ["Text", "Add a label to a cell.", "#342354"],
+  light: ["Initial light", "Select cells that start visible.", "#ffd86d"],
+  reveal: ["Dynamic reveal", "Start with the trigger, then select the cells it reveals.", "#6957df"],
+} satisfies Record<string, [string, string, string, string?]>;
+
+export type Kind = keyof typeof tools;
+export type Tool = Kind | "given" | "select" | "erase" | "region";
+export const kinds = Object.keys(tools) as Kind[];
+export const globals: Kind[] = [
+  "diag",
+  "antiDiag",
+  "king",
+  "knight",
+  "nc",
+  "disjoint",
+  "taxicab",
+  "distance",
+  "knightmare",
+  "diagonalNC",
+];
+export const cosmetics: Kind[] = ["shade", "line", "circle", "square", "text"];
+export const fog: Kind[] = ["light", "reveal"];
+export const physical = (k: Kind) => !cosmetics.includes(k) && !fog.includes(k);
+export const outside: Kind[] = ["sandwich", "xsum", "sky", "little"];
+export const edges: Kind[] = ["dot", "xv", "less", "difference", "ratio"];
+export const singles: Kind[] = [
+  "even",
+  "odd",
+  "min",
+  "max",
+  "rowIndex",
+  "colIndex",
+  "boxIndex",
+  "light",
+  "shade",
+  "circle",
+  "text",
+];
+export const cages: Kind[] = ["killer", "unique", "sum", "multi"];
+export const minCells = (k: Kind) =>
+  globals.includes(k)
+    ? 0
+    : singles.includes(k) || cages.includes(k)
+      ? 1
+      : ["between", "double", "modular", "entropy", "zipper", "regionSum"].includes(k)
+        ? 3
+        : 2;
+
+export interface ElementSpec {
+  kind: Kind;
+  cells: number[];
+  color?: string;
+  width?: number;
+  value?: number;
+  label?: string;
+  pattern?: string;
+  description?: string;
+  // Required digits for a quadruple or allowed totals for a multi-sum cage.
+  numbers?: number[];
+  // A directed binary relation. Row i is the bit mask allowed after i + 1.
+  table?: number[];
+}
+export interface Technique {
+  name: string;
+  kind: Kind;
+  depth: number;
+}
+export interface Puzzle {
+  version: 1;
+  n: number;
+  title: string;
+  author: string;
+  rules: string;
+  regions: number[];
+  givens: number[];
+  elements: ElementSpec[];
+  techniques: Technique[];
+}
+
+export const range = (n: number) => Array.from({ length: n }, (_, i) => i);
+export const rc = (i: number, n: number) => `r${1 + Math.floor(i / n)}c${1 + (i % n)}`;
+export const symbol = (d: number) => (d ? d.toString(17).toUpperCase() : "");
+export const isKind = (key: string): key is Kind => typeof key === "string" && Object.hasOwn(tools, key);
+export const nameOf = (e: ElementSpec) =>
+  (e.kind === "custom" || e.kind === "pattern") && e.label ? e.label : tools[e.kind][0];
+export function ruleFor(e: ElementSpec) {
+  if (e.kind === "pattern")
+    return e.description?.trim() || `From the bulb, the entire line matches the pattern ${e.pattern}.`;
+  if (e.kind === "distance")
+    return `Equal digits cannot be exactly ${e.value} orthogonal steps apart by the shortest route.`;
+  if (e.kind === "clone") return `All cells marked ${e.label} contain the same digit.`;
+  if (e.kind === "custom")
+    return `Starting at the bulb, adjacent digits must form one of these ordered pairs ${e
+      .table!.flatMap((mask, i) =>
+        range(e.table!.length)
+          .filter((j) => mask & (1 << j))
+          .map((j) => symbol(i + 1) + symbol(j + 1)),
+      )
+      .join(", ")}.`;
+  return e.kind === "whispers" ? `Neighbors differ by at least ${e.value ?? 5}.` : tools[e.kind][1];
+}
+
+export function blank(n = 9, boxHeight?: number): Puzzle {
+  let h = boxHeight ?? Math.floor(Math.sqrt(n));
+  while (n % h) h--;
+  return {
+    version: 1,
+    n,
+    title: "Untitled puzzle",
+    author: "",
+    rules: "",
+    regions: range(n * n).map((i) => Math.floor(i / (n * h)) * h + Math.floor(((i % n) * h) / n)),
+    givens: Array(n * n).fill(0),
+    elements: [],
+    techniques: [],
+  };
+}
+
+export function groups(p: Puzzle) {
+  const { n, regions } = p;
+  const idx = range(n);
+  const rows = idx.map((r) => idx.map((c) => r * n + c));
+  const cols = idx.map((c) => idx.map((r) => r * n + c));
+  const boxes = idx.map(() => [] as number[]);
+  regions.forEach((r, i) => boxes[r].push(i));
+  if (boxes.some((box) => box.length !== n)) throw Error(`Each region needs ${n} cells.`);
+  return [...rows, ...cols, ...boxes];
+}
+
+export function ray(n: number, a: number, b: number, diagonal: boolean) {
+  const y = Math.floor(a / n),
+    x = a % n;
+  const dy = Math.sign(Math.floor(b / n) - y),
+    dx = Math.sign((b % n) - x);
+  const on = (r: number, c: number) => r >= 0 && r < n && c >= 0 && c < n;
+  if (!on(y, x) || (!dy && !dx) || (!!dy && !!dx) !== diagonal || on(y - dy, x - dx)) return [];
+  const cells: number[] = [];
+  for (let r = y, c = x; on(r, c); r += dy, c += dx) cells.push(r * n + c);
+  return cells;
+}
+
+export function block(n: number, i: number) {
+  if (i % n === n - 1 || i >= n * (n - 1)) return [];
+  return [i, i + 1, i + n, i + n + 1];
+}
+
+export function validate(p: Puzzle): Puzzle {
+  const { n } = p;
+  const integer = (v: number, lo: number, hi: number) => Number.isInteger(v) && v >= lo && v <= hi;
+  const array = (a: number[], len: number, lo: number, hi: number) =>
+    Array.isArray(a) && a.length === len && a.every((v) => integer(v, lo, hi));
+  if (
+    p.version !== 1 ||
+    !integer(n, 4, 16) ||
+    !array(p.givens, n * n, 0, n) ||
+    !array(p.regions, n * n, 0, n - 1) ||
+    !Array.isArray(p.elements) ||
+    p.elements.length > 2000 ||
+    ![p.title, p.author, p.rules].every((s) => typeof s === "string") ||
+    !Array.isArray(p.techniques) ||
+    !p.techniques.every(
+      (t) => typeof t.name === "string" && isKind(t.kind) && physical(t.kind) && integer(t.depth, 1, 4),
+    )
+  )
+    throw Error("Invalid Sudoform puzzle.");
+  for (const e of p.elements) {
+    const k = e.kind,
+      len = e.cells.length;
+    if (
+      !isKind(k) ||
+      !array(e.cells, len, 0, n * n - 1) ||
+      len > n * n ||
+      len < minCells(k) ||
+      new Set(e.cells).size !== len ||
+      (edges.includes(k) && len !== 2) ||
+      (e.color !== undefined && (typeof e.color !== "string" || !/^#[0-9a-f]{6}$/i.test(e.color))) ||
+      (e.value !== undefined && !integer(e.value, 0, n * n * n)) ||
+      (e.width !== undefined && !(typeof e.width === "number" && e.width >= 1 && e.width <= 48)) ||
+      (e.label !== undefined && typeof e.label !== "string") ||
+      (["sum", "killer"].includes(k) && !integer(e.value!, 1, n * n * n)) ||
+      (outside.includes(k) &&
+        (!integer(e.value!, k === "sandwich" ? 0 : 1, n * n) ||
+          ray(n, e.cells[0], e.cells[1], k === "little").join() !== e.cells.join())) ||
+      (edges.includes(k) &&
+        Math.abs((e.cells[0] % n) - (e.cells[1] % n)) +
+          Math.abs(Math.floor(e.cells[0] / n) - Math.floor(e.cells[1] / n)) !==
+          1) ||
+      (k === "quad" &&
+        (len !== 4 ||
+          block(n, e.cells[0]).join() !== e.cells.join() ||
+          !e.numbers?.length ||
+          e.numbers.length > 4 ||
+          !array(e.numbers, e.numbers.length, 1, n))) ||
+      (k === "multi" &&
+        (!e.numbers?.length ||
+          e.numbers.length > 16 ||
+          !array(e.numbers, e.numbers.length, 1, (n * (n + 1)) / 2))) ||
+      (k === "clone" &&
+        (typeof e.label !== "string" ||
+          !/^[A-Z0-9]{1,3}$/.test(e.label) ||
+          p.elements.some((other) => other !== e && other.kind === k && other.label === e.label))) ||
+      (k === "distance" && !integer(e.value!, 1, 2 * n - 2)) ||
+      (k === "difference" && !integer(e.value!, 1, n - 1)) ||
+      (k === "ratio" && !integer(e.value!, 2, n)) ||
+      (k === "whispers" && !integer(e.value!, 1, n - 1)) ||
+      (k === "pattern" && (typeof e.pattern !== "string" || typeof e.description !== "string")) ||
+      (k === "custom" && !array(e.table!, n, 0, (1 << n) - 1))
+    )
+      throw Error("Invalid element or parameter.");
+    if (k === "pattern") patternRule(e.pattern!, n, e.cells);
+  }
+  return p;
+}

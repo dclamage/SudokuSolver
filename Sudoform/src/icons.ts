@@ -1,0 +1,61 @@
+import { isKind, tools } from "./model.js";
+
+const paths: Record<string, string> = {
+  logo: '<g fill="currentColor" stroke="none"><rect x="1" y="1" width="10" height="10" rx="2"/><rect x="13" y="1" width="10" height="10" rx="2"/><rect x="1" y="13" width="10" height="10" rx="2"/><rect x="13" y="13" width="10" height="10" rx="2"/></g>',
+  down: "M6 9l6 6 6-6",
+  right: "M9 6l6 6-6 6",
+  close: "M6 6l12 12M6 18L18 6",
+  search: "M20.5 20.5L16 16M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0",
+  save: "M7 18H6a4.5 4.5 0 0 1-.2-9A6.5 6.5 0 0 1 18.5 8a5 5 0 0 1-.5 10H7m2-6 2 2 4-4",
+  set: "M3 21l1-5L17 3a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20zM15 5l4 4",
+  play: "M6 3l14 9-14 9z",
+  undo: "M9 4l-6 6 6 6M3 10h11a6 6 0 0 1 0 12h-2",
+  redo: "M15 4l6 6-6 6m6-6H10a6 6 0 0 0 0 12h2",
+  help: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4.5 2.6Q12 12 12 14M12 17v.25",
+  export: "M12 15V2M7 7l5-5 5 5M3 11v8q0 2 2 2h14q2 0 2-2v-8",
+  given:
+    '<rect x="2" y="2" width="20" height="20" rx="4"/><path stroke-width="2.4" d="M9 9l3.5-2v10M9 17h7"/>',
+  select: "M3 2l17 10-8 1.5-4 7zM12 14l5 7",
+  erase: "M3 13l10-10q1-1 2 0l6 6q1 1 0 2L11 21H8l-5-5q-1-1 0-3M8 9l8 8M11 21h10",
+  thermo:
+    '<path stroke="#a0a0a8" stroke-width="4" d="M6 18L20 4"/><circle fill="#a0a0a8" stroke="none" r="5" cx="6" cy="18"/>',
+  arrow: "M12 17a5.3 5.3 0 1 1-10.6 0 5.3 5.3 0 1 1 10.6 0M11 13L22 3m-6 1 6-1-1 6",
+  killer: '<rect x="1.5" y="2" width="21" height="20" rx="4" stroke-dasharray="3 3"/>',
+  palindrome: '<path stroke-width="3.6" stroke="#9898a0" d="M2 15l6-6 5 5 7-7"/>',
+  dot: '<circle r="4.5" cx="5.5" cy="12"/><circle fill="currentColor" r="4.5" cx="18.5" cy="12"/>',
+  more: Array.from(
+    { length: 9 },
+    (_, i) =>
+      `<circle fill="currentColor" stroke="none" r="1.65" cx="${5 + 7 * (i % 3)}" cy="${5 + 7 * Math.floor(i / 3)}"/>`,
+  ).join(""),
+  cosmetics:
+    '<path d="M12 22A10 10 0 1 1 22 12c0 5-4 4-7 4-5 0 1 6-3 6Z"/><path stroke-width="3" d="M6.5 12h.1M9 7.5h.1M14.5 7h.1M18 11h.1"/>',
+  fog: "M7 19H6a4.5 4.5 0 0 1-.2-9A6.5 6.5 0 0 1 18.5 9a5 5 0 0 1-.5 10H7Z",
+  grid: '<rect x="2" y="2" width="20" height="20" rx="2"/><path d="M2 11h20M11 2v20"/>',
+  plus: "M5 12h14M12 5v14",
+  minus: "M5 12h14",
+  fit: "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6",
+  delete: "M2 12l6-8h12q2 0 2 2v12q0 2-2 2H8zM11 9l6 6m-6 0 6-6",
+  check: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7.5 12l3 3 6-6",
+  candidates:
+    '<rect x="3" y="3" width="18" height="18" rx="3"/><path stroke-width="2.6" d="M8 8h.1M16 8h.1M8 16h.1M16 16h.1"/>',
+  eye: "M1 12Q12-3 23 12Q12 27 1 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  hide: "M2 2l20 20M9 5q8-2 14 7l-3 4M5 7l-4 5q7 10 16 6",
+  logic: "M4 6h.5M4 12h.5M4 18h.5M9 6h12M9 12h12M9 18h12",
+  analyze: '<path stroke-width="3.5" d="M5 20v-6m7 6V8m7 12V3"/>',
+  trash: "M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7",
+};
+export function icon(name: string) {
+  const data =
+    paths[name] ?? (isKind(name) ? `<path d="M3 19 21 5" stroke="${tools[name][2]}" stroke-width="5"/>` : "");
+  return `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${data.startsWith("<") ? data : `<path d="${data}"/>`}</svg>`;
+}
+
+export function escapeHtml(value: unknown) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
