@@ -1,3 +1,4 @@
+import type { BypassOptions } from "./bypass.js";
 import { hasDigits } from "./route.js";
 import { fieldTitles } from "./fields.js";
 import { isGlobal, isStamp, needsDots, outsideRecipe } from "./recipe.js";
@@ -29,7 +30,7 @@ import {
 } from "./model.js";
 import { categories, isMarker, markers, mainGlobals, markerKeys, matchingTools, toolKey } from "./editing.js";
 import { stroke } from "./scene.js";
-import { describe, type Move } from "./logic.js";
+import { describe, revealedBy, type Move, type Position, type trace } from "./logic.js";
 import type { Search } from "./engine.js";
 import type { Impact } from "./impact.js";
 
@@ -613,11 +614,68 @@ export function impactResults(r: Impact, n: number, current: number, page: numbe
   );
 }
 
-export function logicalPanel(p: Puzzle, moves: Move[], selected: number, step: number) {
+function fogStatus(p: Puzzle, s: Position, m?: Move) {
+  if (!s.visible) return "";
+  const cells = revealedBy(p, s, m);
+  return `<small class="fog-status">${s.visible.length} of ${p.n * p.n} lit${cells.length ? " · Reveals " + cells.map((i) => rc(i, p.n)).join(", ") : ""}</small>`;
+}
+
+export function pathPanel(
+  p: Puzzle,
+  s: Position,
+  path: ReturnType<typeof trace>,
+  index: number,
+  quick: boolean,
+  skip: Move | undefined,
+  options: BypassOptions,
+) {
+  const { steps, bypass, solved, examined, limited } = path;
+  const title = skip
+    ? bypass
+      ? "Bypass found"
+      : "Inconclusive"
+    : solved
+      ? p.field || p.route || p.chaos
+        ? "Digits filled"
+        : "Solved"
+      : "Stalled";
+  const m = steps[index];
+  return (
+    heading(title, quick ? "back" : "logic") +
+    `<div class="stack trace-nav">${skip ? `<small>Withheld ${options.wholeTechnique ? "all steps using " : ""}<b>${esc(skip.title)}</b> · ${describe(skip, p.n)}<br>${examined} position${examined === 1 ? "" : "s"} examined. ${bypass ? "The same conclusion follows." : (limited ? "Search limit reached. " : "") + "Other routes may exist."}</small>` : ""}
+      <div class="spread">${button("frame:" + (index - 1), "Previous", "", "btn", index === 0 ? "disabled" : "")}
+      <small>${m ? index + 1 + " / " + steps.length : steps.length + " applied"}</small>
+      ${button("frame:" + (index + 1), "Next", "", "btn", !m ? "disabled" : "")}</div>
+      ${fogStatus(p, s, m)}
+      ${m ? `<div class="trace-current"><b>${esc(m.title)}</b><p class="help">${esc(m.reason)}</p><b class="violet help">${describe(m, p.n)}</b></div>` : `<small>${solved ? "All digits filled." : bypass ? "Reached the intended conclusion." : "No further steps on this route."}</small>`}
+      ${button("resume-logic", "Explore from here", "", "link")}
+      </div>` +
+    steps
+      .map((step, i) =>
+        button(
+          "frame:" + i,
+          `${i + 1}. ${esc(step.title)}<small>${describe(step, p.n)}</small>`,
+          "",
+          "choice" + (i === index ? " active" : ""),
+        ),
+      )
+      .join("")
+  );
+}
+
+export function logicalPanel(
+  p: Puzzle,
+  moves: Move[],
+  selected: number,
+  step: number,
+  s: Position,
+  options: BypassOptions,
+) {
   const m = moves[selected];
   return (
     heading("Logical steps") +
     `<div class="stack"><div class="spread"><b>${moves.length} available</b><small>${step} applied</small></div>
+    ${fogStatus(p, s, m)}
     ${
       m
         ? `<h3>${esc(m.title)}</h3><p class="help">${esc(m.reason)}</p><b class="violet help">${describe(m, p.n)}</b>
@@ -625,6 +683,14 @@ export function logicalPanel(p: Puzzle, moves: Move[], selected: number, step: n
         : "<p>No further moves found.</p>"
     }
     <div class="pair">${button("path", "Solve path")}${button("reset-logic", "Reset")}</div>
+    ${step ? button("undo-logic", "Undo step", "", "link") : ""}
+    <details id="logic-options"><summary>Logic &amp; bypass options</summary>
+    ${p.elements.some((e) => e.kind === "light" || e.kind === "reveal") ? `<label class="flex"><input id="logic-fog" type="checkbox" ${s.visible ? "checked" : ""}> Respect fog and restart</label>` : ""}
+    <label class="flex"><input id="logic-chains" type="checkbox" ${options.chains === false ? "" : "checked"}> Include inference chains</label>
+    <label class="flex"><input id="logic-whole" type="checkbox" ${options.wholeTechnique ? "checked" : ""}> Withhold the entire technique</label>
+    <label>Bypass search limit<select id="logic-budget">${[24, 96, 512].map((n) => `<option value="${n}" ${n === (options.budget ?? 96) ? "selected" : ""}>${n} positions</option>`).join("")}</select></label>
+    <small>A different reason for the same conclusion counts as a bypass. A failed search is inconclusive.</small>
+    </details>
     ${button("technique", "Custom technique", "plus", "btn")}
     </div>${moves.map((move, i) => button("move:" + i, `${esc(move.title)}<small>${describe(move, p.n)}</small>`, "", "choice" + (selected === i ? " active" : ""))).join("")}`
   );

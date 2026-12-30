@@ -3758,3 +3758,18 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
   #rule-library .lab-foot {flex-wrap:wrap;gap:.45rem}
   #rule-library .lab-foot small {flex-basis:6rem}
 }
+
+.fog-status {
+  display:block;
+  background:var(--lavender);
+  border-radius:8px;
+  padding:.5em .75em;
+  color:#48328e;
+}
+#logic-options {font-size:.9rem}
+#logic-options summary {color:var(--accent);font-weight:600;cursor:pointer}
+#logic-options label,#logic-options small {margin-top:.6rem}
+#logic-options select {padding:.35rem}
+.trace-nav small,.trace-current {overflow-wrap:anywhere}
+.trace-nav .btn {padding:.5em .7em}
+.trace-current .help {margin:.4em 0}

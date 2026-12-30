@@ -102,6 +102,7 @@ import {
   scanFields,
   impactResults,
   logicalPanel,
+  pathPanel,
   titleFor,
   shortcut,
   selectKind,
@@ -109,7 +110,8 @@ import {
   countLabel,
   statusText,
 } from "./ui.js";
-import { startLogic, applyMove, describe, type Move, type Position, type trace } from "./logic.js";
+import type { BypassOptions } from "./bypass.js";
+import { startLogic, applyMove, type Move, type Position, type trace } from "./logic.js";
 import type { alternatives } from "./layout-analysis.js";
 import type { Engine, Search } from "./engine.js";
 import type { Impact } from "./impact.js";
@@ -175,6 +177,18 @@ let scan: Impact | undefined,
   scanTemplate: ElementSpec,
   scanIndex = 0,
   scanPage = 0;
+const logicOptions: BypassOptions = {};
+let respectFog = true;
+const logicHistory: Position[] = [];
+function firstPosition() {
+  return startLogic(p, play ? entries : [], play ? activeSolution() : [], respectFog);
+}
+function framePosition() {
+  let position = logic!;
+  if (panel === "path" && path)
+    for (const m of path.steps.slice(0, pathIndex)) position = applyMove(p, position, m);
+  return position;
+}
 let logic: Position | undefined,
   moves: Move[] = [],
   moveIndex = 0,
@@ -603,8 +617,10 @@ function renderBoard() {
     v.frequency = candidateData.frequency;
   }
   if ((panel === "logic" || panel === "path") && logic) {
-    let s = logic;
-    if (panel === "path" && path) for (const m of path.steps.slice(0, pathIndex)) s = applyMove(p, s, m);
+    const s = framePosition();
+    v.visible = s.visible ? new Set(s.visible) : null;
+    v.hidden = new Set();
+    v.selected = [];
     const move = panel === "path" ? path?.steps[pathIndex] : moves[moveIndex];
     v.values = s.values;
     v.mask = s.masks;
@@ -749,36 +765,18 @@ function renderRight(reset = false) {
       right.innerHTML = impactResults(scan!, p.n, scanIndex, scanPage, scanAnchor);
       break;
     case "logic":
-      right.innerHTML = logicalPanel(p, moves, moveIndex, applied);
+      right.innerHTML = logicalPanel(p, moves, moveIndex, applied, logic!, logicOptions);
       break;
     case "path": {
-      const { steps, solved, bypass } = path!;
-      const title = skipping
-        ? bypass
-          ? "Bypass found"
-          : "No bypass found"
-        : solved
-          ? p.field
-            ? "Digits filled"
-            : "Solved"
-          : "Stalled";
-      right.innerHTML =
-        heading(title, quickAnalysis ? "back" : "logic") +
-        `<p class="help">${steps.length} steps. ${
-          skipping
-            ? "One deterministic solve with the selected deduction withheld. A stalled route cannot rule out other bypasses."
-            : ""
-        }</p>` +
-        steps
-          .map((m, i) =>
-            button(
-              "frame:" + i,
-              `${i + 1}. ${esc(m.title)}<small>${describe(m, p.n)}</small>${i === pathIndex ? `<small>${esc(m.reason)}</small>` : ""}`,
-              "",
-              "choice" + (i === pathIndex ? " active" : ""),
-            ),
-          )
-          .join("");
+      right.innerHTML = pathPanel(
+        p,
+        framePosition(),
+        path!,
+        pathIndex,
+        quickAnalysis,
+        skipping ? moves[moveIndex] : undefined,
+        logicOptions,
+      );
       break;
     }
     case "frequency": {
@@ -831,6 +829,8 @@ function clearAnalysis() {
   logic = undefined;
   path = undefined;
   applied = moveIndex = 0;
+  logicHistory.length = 0;
+  respectFog = true;
   panel = "home";
 }
 function checkPrivateGoals() {
@@ -1761,18 +1761,18 @@ function candidates(cap = 1) {
     !freq,
   );
 }
-function logical() {
+function logical(keepMove = false) {
   get("message").hidden = true;
   quickAnalysis = false;
-  if (result?.count === 0) {
+  if (result?.count === 0 && !(respectFog && p.elements.some((e) => fog.includes(e.kind)))) {
     notify("Resolve the contradiction before exploring steps.");
     return;
   }
   showCandidates = showSolution = false;
-  logic ??= startLogic(play ? playBoard() : p);
-  command<Move[]>({ op: "moves", position: logic }, (data) => {
+  logic ??= firstPosition();
+  command<Move[]>({ op: "moves", position: logic, options: logicOptions }, (data) => {
     moves = data;
-    moveIndex = 0;
+    if (!keepMove || moveIndex >= moves.length) moveIndex = 0;
     panel = "logic";
   });
 }
@@ -2260,9 +2260,23 @@ function act(action: string) {
       }
       break;
     case "logic":
+      logical(panel === "path");
+      break;
+    case "resume-logic":
+      for (const m of path!.steps.slice(0, pathIndex)) {
+        logicHistory.push(logic!);
+        logic = applyMove(p, logic!, m);
+      }
+      applied = logicHistory.length;
+      logical();
+      break;
+    case "undo-logic":
+      logic = logicHistory.pop();
+      applied = logicHistory.length;
       logical();
       break;
     case "reset-logic":
+      logicHistory.length = 0;
       logic = undefined;
       applied = 0;
       logical();
@@ -2273,6 +2287,7 @@ function act(action: string) {
       renderBoard();
       break;
     case "apply":
+      logicHistory.push(logic!);
       logic = applyMove(p, logic!, moves[moveIndex]);
       applied++;
       logical();
@@ -2282,11 +2297,11 @@ function act(action: string) {
       quickAnalysis = panel === "home";
       if (quickAnalysis) {
         clearAnalysis();
-        logic = startLogic(play ? playBoard() : p);
+        logic = firstPosition();
       }
       skipping = cmd === "bypass";
       command<ReturnType<typeof trace>>(
-        { op: "path", position: logic, skip: skipping ? moves[moveIndex] : undefined },
+        { op: "path", position: logic, skip: skipping ? moves[moveIndex] : undefined, options: logicOptions },
         (data) => {
           path = data;
           panel = "path";
@@ -2296,7 +2311,7 @@ function act(action: string) {
       break;
     case "frame":
       pathIndex = i;
-      renderRight();
+      renderRight(true);
       renderBoard();
       break;
     case "technique":
@@ -2535,6 +2550,16 @@ document.addEventListener("input", (event) => {
 });
 document.addEventListener("change", (event) => {
   const el = event.target as HTMLInputElement;
+  if (el.id === "logic-fog") {
+    respectFog = el.checked;
+    act("reset-logic");
+  }
+  if (el.id === "logic-whole") logicOptions.wholeTechnique = el.checked;
+  if (el.id === "logic-chains") {
+    logicOptions.chains = el.checked;
+    logical();
+  }
+  if (el.id === "logic-budget") logicOptions.budget = Number(el.value);
   if (el.dataset.pref && Object.hasOwn(preferences, el.dataset.pref)) {
     preferences[el.dataset.pref as keyof typeof preferences] = el.checked;
     savePreferences();
@@ -2882,6 +2907,10 @@ document.addEventListener("keydown", (e) => {
 });
 function openLayout() {
   const kind = location.hash.slice(1);
+  if (kind === "logic" && !modal.open && !pure() && !p.fill) {
+    logical();
+    return;
+  }
   if (
     (kind === "intentions" ||
       kind === "suggest" ||

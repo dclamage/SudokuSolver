@@ -8,15 +8,21 @@ import {
   nameOf,
   ruleFor,
   initialMask,
+  leaves,
+  negatives,
+  physical,
 } from "./model.js";
 import { bit, digits, digit, size, type Board, type Rule, compile } from "./rules.js";
 
+import { visibleCells } from "./scene.js";
+import { searchBypass, type BypassOptions } from "./bypass.js";
 import { splitAt } from "./segments.js";
 import { chains, type LinkPoint } from "./chains.js";
 
 export interface Position {
   values: number[];
   masks: number[];
+  visible?: number[];
 }
 export interface Move {
   title: string;
@@ -38,13 +44,82 @@ function peers(p: Puzzle) {
   };
 }
 
-export function startLogic(p: Puzzle): Position {
-  const masks = p.givens.map((_, i) => initialMask(p, i));
+function propagateKnown(p: Puzzle, s: Position) {
   for (const g of groups(p)) {
-    const fixed = g.reduce((m, i) => m | (p.givens[i] ? bit(p.givens[i]) : 0), 0);
-    for (const i of g) if (!p.givens[i]) masks[i] &= ~fixed;
+    let fixed = 0;
+    for (const i of g)
+      if (s.values[i]) {
+        if (fixed & bit(s.values[i])) s.masks[i] = 0;
+        fixed |= bit(s.values[i]);
+      }
+    for (const i of g) if (!s.values[i]) s.masks[i] &= ~fixed;
   }
-  return { values: p.givens.slice(), masks };
+}
+
+export function startLogic(
+  p: Puzzle,
+  entries: number[] = [],
+  solution: number[] = [],
+  respectFog = true,
+): Position {
+  const visible = respectFog ? visibleCells(p, entries, solution) : null;
+  const values = p.givens.map((v, i) => entries[i] || (!visible || visible.has(i) ? v : 0));
+  const masks = values.map(
+    (v, i) => (v ? bit(v) : (1 << p.n) - 1) & (!visible || visible.has(i) ? initialMask(p, i) : -1),
+  );
+  const s: Position = { values, masks };
+  if (visible) s.visible = [...visible].sort((a, b) => a - b);
+  propagateKnown(p, s);
+  return s;
+}
+
+// Only a player entry or a deduced placement can lift fog. A newly
+// revealed given does not itself fire another trigger.
+export function revealedBy(p: Puzzle, s: Position, move?: Move) {
+  if (!s.visible || !move?.place) return [];
+  const [i, d] = move.place,
+    placed: number[] = [];
+  placed[i] = d;
+  return [...(visibleCells(p, placed, placed) ?? [])].filter((j) => !s.visible!.includes(j));
+}
+
+function context(p: Puzzle, s: Position) {
+  const rules = compile(p);
+  if (!s.visible || s.visible.length === p.n * p.n) return { p, rules };
+  const visible = new Set(s.visible);
+  const lit = (i: number) => visible.has(i);
+  const known = (e: ElementSpec) => {
+    if (!physical(e.kind)) return false;
+    if (
+      e.group &&
+      leaves([e]).some(
+        (child) =>
+          negatives.includes(child.kind) ||
+          child.marks ||
+          child.kind === "min" ||
+          child.kind === "max" ||
+          child.shading,
+      )
+    )
+      return false;
+    if (e.shading && e.shading.clues.some((v, i) => v && !lit(i))) return false;
+    return e.cells.every(lit);
+  };
+  const elements = p.elements.filter(known),
+    included = new Set(elements);
+  return {
+    p: { ...p, elements },
+    rules: rules.filter((r) => {
+      const e = r.source;
+      if (!e) return true;
+      if (!included.has(e)) return false;
+      // Missing markers and adjacent extrema only convey information on
+      // revealed edges. Preserve the original exemptions during compilation.
+      if (negatives.includes(e.kind) || e.marks || e.kind === "min" || e.kind === "max")
+        return r.cells.every(lit);
+      return true;
+    }),
+  };
 }
 
 export function applyMove(p: Puzzle, s: Position, move: Move): Position {
@@ -60,7 +135,20 @@ export function applyMove(p: Puzzle, s: Position, move: Move): Position {
       }
   }
   for (const [i, remove] of move.remove) masks[i] &= ~remove;
-  return { values, masks };
+  if (!s.visible) return { values, masks };
+  const revealed = revealedBy(p, s, move);
+  const next = {
+    values,
+    masks,
+    visible: revealed.length ? s.visible.concat(revealed).sort((a, b) => a - b) : s.visible,
+  };
+  for (const j of revealed) {
+    masks[j] &= initialMask(p, j);
+    if (p.givens[j]) values[j] = p.givens[j];
+    if (!masks[j]) throw Error("The revealed clue conflicts with this step.");
+  }
+  if (revealed.length) propagateKnown(p, next);
+  return next;
 }
 
 export function describe(m: Move, n: number) {
@@ -414,33 +502,40 @@ function basicMoves(p: Puzzle, s: Position, rules: Rule[]) {
   return moves;
 }
 
-export function movesFor(p: Puzzle, s: Position) {
-  const rules = compile(p);
-  return [...basicMoves(p, s, rules), ...chains(p, s, rules)];
+export function movesFor(p: Puzzle, s: Position, includeChains = true) {
+  const c = context(p, s);
+  const moves = basicMoves(c.p, s, c.rules);
+  return includeChains ? moves.concat(chains(c.p, s, c.rules)) : moves;
 }
 
-export function trace(p: Puzzle, start: Position, skip?: Move) {
+export function trace(p: Puzzle, start: Position, skip?: Move, options: BypassOptions = {}) {
+  let c = context(p, start);
+  let visible = start.visible?.join();
+  const optionsFor = (s: Position, all: boolean) => {
+    const key = s.visible?.join();
+    if (visible !== key) {
+      c = context(p, s);
+      visible = key;
+    }
+    const moves = basicMoves(c.p, s, c.rules);
+    if (options.chains === false || (!all && moves.length)) return moves;
+    return moves.concat(chains(c.p, s, c.rules));
+  };
+  if (skip) return searchBypass(start, skip, options, (s, m) => applyMove(p, s, m), optionsFor);
   const steps: Move[] = [];
   let s = start;
-  // An alternate justification for the same conclusion counts as a bypass.
-  const reached = () =>
-    skip &&
-    (skip.place
-      ? s.values[skip.place[0]] === skip.place[1]
-      : skip.remove.every(([i, m]) => !(s.masks[i] & m)));
-  const rules = compile(p);
-  const allowed = (m: Move) =>
-    !skip ||
-    m.title !== skip.title ||
-    m.focus.join() !== skip.focus.join() ||
-    (skip.place
-      ? m.place?.join() !== skip.place.join()
-      : !m.remove.some(([i, mask]) => skip.remove.some(([j, d]) => i === j && mask & d)));
-  while (!reached() && s.values.includes(0)) {
-    const next = basicMoves(p, s, rules).find(allowed) ?? chains(p, s, rules).find(allowed);
+  while (s.values.includes(0)) {
+    const next = optionsFor(s, false)[0];
     if (!next) break;
     steps.push(next);
     s = applyMove(p, s, next);
   }
-  return { steps, solved: !s.values.includes(0), bypass: !!reached(), end: s };
+  return {
+    steps,
+    solved: !s.values.includes(0),
+    bypass: false,
+    end: s,
+    examined: steps.length,
+    limited: false,
+  };
 }

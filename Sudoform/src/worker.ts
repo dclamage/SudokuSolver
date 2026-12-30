@@ -1,3 +1,4 @@
+import type { BypassOptions } from "./bypass.js";
 import { combinations } from "./branch-analysis.js";
 import { review } from "./review.js";
 import { suggest, type Request } from "./suggest.js";
@@ -28,7 +29,7 @@ export type Job =
   | { op: "count"; cap: number }
   | { op: "candidates"; cap: number; layoutOnly?: boolean }
   | { op: "partition"; cap: number; index: number; workers: number }
-  | { op: "moves" | "path"; position?: Position; skip?: Move }
+  | { op: "moves" | "path"; position?: Position; skip?: Move; options?: BypassOptions }
   | { op: "impact"; template: ElementSpec; length: number; bend: boolean; anchor?: number };
 
 function run(p: Puzzle, job: Job, id: number) {
@@ -85,11 +86,15 @@ function run(p: Puzzle, job: Job, id: number) {
     case "moves":
     case "path": {
       const position = job.position ?? startLogic(p);
-      const engine = new Engine(p);
-      const domains = engine.root.slice();
-      domains.set(position.masks);
-      if (!engine.propagate(domains)) throw Error("This position has a contradiction.");
-      return job.op === "moves" ? movesFor(p, position) : trace(p, position, job.skip);
+      if (!position.visible) {
+        const engine = new Engine(p);
+        const domains = engine.root.slice();
+        for (let i = 0; i < position.masks.length; i++) domains[i] &= position.masks[i];
+        if (!engine.propagate(domains)) throw Error("This position has a contradiction.");
+      }
+      return job.op === "moves"
+        ? movesFor(p, position, job.options?.chains)
+        : trace(p, position, job.skip, job.options);
     }
     case "impact":
       return impact(p, job.template, job.length, job.bend, job.anchor);
