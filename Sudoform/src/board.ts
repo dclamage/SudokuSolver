@@ -1,4 +1,4 @@
-import { type Puzzle, type ElementSpec, symbol, range, rc } from "./model.js";
+import { type Marks, type Puzzle, type ElementSpec, symbol, range, rc } from "./model.js";
 import { scene, type Point, type Shape, type Cage, type Scene, type Path, towards, coord } from "./scene.js";
 import { toolKey } from "./editing.js";
 import { escapeHtml } from "./icons.js";
@@ -90,6 +90,9 @@ export interface View {
   hidden: Set<string>;
   mask?: number[];
   frequency?: number[];
+  cap?: number;
+  notes?: Marks;
+  compact?: boolean;
   solution?: number[];
   values?: number[];
   visible?: Set<number> | null;
@@ -184,13 +187,68 @@ export function board(p: Puzzle, v: View) {
               : count === 1
                 ? "#086739"
                 : count
-                  ? `hsl(218 80% ${55 - (Math.min(8, count) - 2) * 5}%)`
+                  ? `hsl(218 80% ${53 - (29 * Math.log(count / 2)) / Math.log(Math.max(3, v.cap ?? 8) / 2)}%)`
                   : "#363554";
         const cx = x + 0.07 + ((((d - 1) % cols) + 0.5) * 0.86) / cols;
         const cy = y + 0.09 + offset + ((Math.floor((d - 1) / cols) + 0.5) * (0.82 - offset)) / rows;
         if (v.chain) nodes.set(i * n + d, [cy, cx]);
         contents += label(cx, cy, symbol(d), (offset ? 0.56 : 0.73) / cols, color);
       }
+    }
+    if (!d && !v.mask && !v.regions && !v.starts && (!covered || v.play)) {
+      const marks = (k: keyof Marks) => {
+        const authored = p.givenMarks?.[k][i] ?? 0;
+        const given = covered || (!v.play && v.hidden.has("givenMarks")) ? 0 : authored;
+        const working = (v.notes?.[k][i] ?? 0) & (covered ? ~authored : -1);
+        const values = digits(v.play ? working : given | working);
+        if (!values.length) return "";
+        const cage = s.cages.some((c) => c.value && Math.min(...c.cells.map(([r, c]) => r * n + c)) === i);
+        const mark = (d: number, dx: number, dy: number, font: number) =>
+          label(
+            x + dx,
+            y + dy,
+            symbol(d),
+            font,
+            given & bit(d) ? "#161522" : "#165cb6",
+            given & bit(d) ? 700 : 500,
+          );
+        if (k === "center") {
+          const rows = values.length > (v.compact ? 9 : 5) ? 2 : 1;
+          const cols = Math.ceil(values.length / rows);
+          const w = Math.min(0.2, 0.87 / cols);
+          return values
+            .map((d, j) => {
+              const row = Math.floor(j / cols);
+              const len = Math.min(cols, values.length - row * cols);
+              return mark(
+                d,
+                0.5 + ((j % cols) - (len - 1) / 2) * w,
+                0.5 + (row - (rows - 1) / 2) * 0.22 + (cage ? 0.05 : 0),
+                Math.min(rows === 1 ? 0.29 : 0.215, w * 1.45),
+              );
+            })
+            .join("");
+        }
+        // Fill the four corners first. Keep the cage total's corner free.
+        const top = values.length === 2 ? 2 : Math.ceil(values.length / 2),
+          bottom = values.length - top;
+        const cols = Math.max(2, top, bottom);
+        const index = (j: number, len: number) => (j === 1 ? len - 1 : j > 1 ? j - 1 : 0);
+        return values
+          .map((d, j) => {
+            const upper = j < Math.min(2, top) || (j >= 4 && j % 2 === 0);
+            const rowIndex = j < 4 ? (upper ? j : j - Math.min(2, top)) : Math.floor(j / 2);
+            const left = cage && upper ? 0.49 : 0.145;
+            const len = upper ? top : bottom;
+            const dx =
+              len === 1 && cage && upper
+                ? 0.855
+                : left + (index(rowIndex, len) * (0.855 - left)) / Math.max(1, len - 1);
+            return mark(d, dx, upper ? 0.165 : 0.835, Math.min(0.205, (upper && cage ? 0.6 : 1.22) / cols));
+          })
+          .join("");
+      };
+      contents += marks("center") + marks("corner");
     }
     if (v.regions) contents += label(x + 0.2, y + 0.19, String(1 + p.regions[i]), 0.24);
   }

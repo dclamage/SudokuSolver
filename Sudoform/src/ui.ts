@@ -8,9 +8,13 @@ import {
   fog,
   globals,
   isKind,
+  isLineDefinition,
+  negatives,
+  negativeValues,
   kinds,
   minCells,
   nameOf,
+  ruleFor,
   outside,
   physical,
   range,
@@ -47,7 +51,7 @@ export const defaults: Record<string, [string, string]> = {
   erase: ["Erase", "E"],
   region: ["Edit regions", ""],
   more: ["All constraints", ""],
-  cosmetics: ["Cosmetics", "C"],
+  cosmetics: ["Cosmetics", ""],
   fog: ["Fog of war", "F"],
   grid: ["Grid settings", "G"],
 };
@@ -64,7 +68,7 @@ export const switcher = (label: string, action: string, on: boolean, glyph = "",
     `role="switch" aria-checked="${on}"`,
   );
 export const constraints = kinds.filter(physical);
-export const scannable = constraints.filter((k) => !globals.includes(k) && k !== "custom" && k !== "pattern");
+export const scannable = constraints.filter((k) => !globals.includes(k) && !isLineDefinition(k));
 export const toolButton = (k: string, active?: string, compact = false) => {
   const key = shortcut(k);
   const title = titleFor(k);
@@ -81,14 +85,15 @@ export const toolButton = (k: string, active?: string, compact = false) => {
 };
 
 function toggleRule(p: Puzzle, k: Kind) {
-  const on = p.elements.some((e) => e.kind === k);
+  const enabled = p.elements.find((e) => e.kind === k);
+  const on = !!enabled;
   const label = tools[k][0];
   return button(
     "tool:" + k,
     `<span class="tick">${on ? icon("check") : ""}</span><span>${label}</span>`,
     "",
     "tool toggle-rule" + (on ? " enabled" : ""),
-    `role="checkbox" aria-checked="${on}" title="${tools[k][1]}"`,
+    `role="checkbox" aria-checked="${on}" title="${enabled && negatives.includes(k) ? esc(ruleFor(enabled)) : tools[k][1]}"`,
   );
 }
 
@@ -111,7 +116,7 @@ export function toolList(p: Puzzle, active: string, query = "") {
     rows(markerKeys, "marker-tools") +
     `<hr><div class="category spread">Global rules${enabled ? " (" + enabled + ")" : ""}${button("tool:global", "All rules " + icon("right"), "", "link")}</div>` +
     `<div class="tool-group">${mainGlobals.map((k) => toggleRule(p, k)).join("")}</div><hr>` +
-    rows(["cosmetics", "fog", "grid"])
+    rows(["machine", "cosmetics", "fog", "grid"])
   );
 }
 
@@ -125,7 +130,7 @@ export function catalog(p: Puzzle, query: string) {
   const keys = categories.flatMap(([, keys]) => keys);
   const matches = matchingTools(query, keys);
   const custom = p.elements.flatMap((e, i) =>
-    (e.kind === "custom" || e.kind === "pattern") && nameOf(e).toLowerCase().includes(query.toLowerCase())
+    isLineDefinition(e.kind) && nameOf(e).toLowerCase().includes(query.toLowerCase())
       ? [button("reuse:" + i, esc(nameOf(e)), "custom", "tool")]
       : [],
   );
@@ -159,7 +164,16 @@ export function library(type: string, p: Puzzle) {
   if (type === "global")
     return (
       heading("Global rules", "dismiss") +
-      `<div id="globals">${globals.map((k) => toggleRule(p, k)).join("")}</div>`
+      `<h3>Negative constraints</h3><p class="help">Either dot color covers that edge. X and V cover only sums. Nonconsecutive applies even on marked edges.</p>
+      <div class="negative-rules">${negatives
+        .map((k) => {
+          const i = p.elements.findIndex((e) => e.kind === k);
+          return `<div class="spread">${toggleRule(p, k)}${button(i < 0 ? "configure:" + k : "edit:" + i, negativeValues(p.elements[i] ?? { kind: k, cells: [] }).join(", ") + " " + icon("set"), "", "btn", `title="Edit ${tools[k][0]} values"`)}</div>`;
+        })
+        .join("")}</div><hr><h3>Other rules</h3><div id="globals">${globals
+        .filter((k) => !negatives.includes(k))
+        .map((k) => toggleRule(p, k))
+        .join("")}</div>`
     );
   const keys = type === "fog" ? fog : cosmetics;
   return (
@@ -190,6 +204,8 @@ export function settings(p: Puzzle) {
 
 export function parameterFields(e: ElementSpec, n: number) {
   const k = e.kind;
+  if (negatives.includes(k))
+    return `<label>Forbidden ${k === "negativeXV" ? "sums" : k === "negativeRatio" ? "ratios" : "differences"} on unmarked edges<input id="numbers" required value="${negativeValues(e).join(", ")}"></label><p class="help">Separate multiple values with commas. ${k === "negativeXV" ? "Use 10 for X, 5 for V, or both." : "All dots, including numbered dots, exempt that edge."}</p>`;
   if (outside.includes(k))
     return `<label>Clue<input required id="value" type="number" min="${k === "sandwich" ? 0 : 1}" max="${n * n}" value="${e.value ?? ""}"></label>`;
   if (k === "killer" || k === "sum" || k === "whispers")
@@ -248,7 +264,7 @@ export function editor(e: ElementSpec, n: number, index: number) {
   return (
     heading(custom ? "Custom line" : tools[k][0], "dismiss") +
     `<form class="stack" id="properties" data-index="${index}">
-    <p class="help">${tools[k][1]} ${e.cells.map((i) => rc(i, n)).join(" → ")}</p>
+    <p class="help">${negatives.includes(k) ? "Choose which values must be marked." : tools[k][1]} ${e.cells.map((i) => rc(i, n)).join(" → ")}</p>
     ${parameterFields(e, n)}
     ${
       k === "pattern"
@@ -261,7 +277,7 @@ export function editor(e: ElementSpec, n: number, index: number) {
     ${
       custom
         ? `<label>Rule name<input required id="label" maxlength="60" value="${esc(e.label ?? "")}"></label>
-    ${!e.cells.length ? button("tool:pattern", "Match a whole sequence instead", "more", "btn") : ""}
+    ${!e.cells.length ? button("tool:pattern", "Match a whole sequence instead", "more", "btn") + button("tool:machine", "Build a state machine", "machine", "btn") : ""}
     <p class="help">Select allowed pairs. Rows are the digit nearer the bulb, columns the next digit.</p>
     <div class="pair">${button("matrix:less", "Increasing")}${button("matrix:parity", "Opposite parity")}${button("matrix:clear", "Clear")}</div>
     <div class="matrix" style="grid-template-columns:repeat(${n + 1},1fr)"><span></span>${range(n)
@@ -300,16 +316,19 @@ export function editor(e: ElementSpec, n: number, index: number) {
 
 export function layers(p: Puzzle, hidden: Set<string>, active: string) {
   const given = p.givens.filter(Boolean).length;
+  const marked = p.givenMarks?.center.filter((mask, i) => mask || p.givenMarks!.corner[i]).length ?? 0;
   const kindsUsed = [...new Set(p.elements.map((e) => toolKey(e.kind, e)))];
   return (
-    `<div class="spread"><h2>Elements <span class="badge">${p.elements.length + given}</span></h2>${button("tool:more", "Add", "plus", "link")}</div><div class="layer-list">` +
-    ["given", ...kindsUsed]
+    `<div class="spread"><h2>Elements <span class="badge">${p.elements.length + given + marked}</span></h2>${button("tool:more", "Add", "plus", "link")}</div><div class="layer-list">` +
+    ["given", ...(marked ? ["givenMarks"] : []), ...kindsUsed]
       .map((k) => {
         const matches = p.elements.filter((e) => toolKey(e.kind, e) === k);
         const count = k === "given" ? given : matches.length;
         const kind = matches[0]?.kind ?? "given";
         const off = hidden.has(k);
         const global = isKind(kind) && globals.includes(kind);
+        if (k === "givenMarks")
+          return `<div class="layer-row">${button("resume-marks", `<span>Given marks</span><small>${marked}</small>`, "center", "layer")}${ib("visibility:givenMarks", (off ? "Show" : "Hide") + " given marks", off ? "hide" : "eye", off ? "off" : "")}</div>`;
         const name = k === "given" ? "Given digits" : titleFor(k);
         return `<div class="layer-row${active === k ? " current" : ""}">${button((global ? "layer:" : "resume:") + k, `<span class="truncate">${name}</span><small>${global ? "On" : count}</small>`, global ? "global" : k, "layer", `title="${global ? "Manage" : "Use"} ${name}"`)}
         ${k !== "given" && !global ? ib("layer:" + k, "Edit " + name, "details") : ""}
@@ -349,6 +368,7 @@ export function solverCard(
   candidates: boolean,
   reveal: boolean,
   colorCounts: boolean,
+  candidateCap: number,
 ) {
   const status = statusText(pending, result, error);
   const good = result?.count === 1;
@@ -358,7 +378,7 @@ export function solverCard(
     ${error ? `<p class="help danger">${esc(error)}</p>` : ""}
     ${!live ? button("check", "Check now", "", "btn full") : ""}</div><hr>
     ${switcher("True candidates", "candidates", candidates, "candidates")}
-    ${candidates ? `<div class="count-option">${switcher("Color by solution count", "color-counts", colorCounts)}${colorCounts ? "<small>Green leaves one solution. Blue darkens from 2 through 8+.</small>" : ""}</div>` : ""}
+    ${candidates ? `<div class="count-option">${switcher("Color by solution count", "color-counts", colorCounts)}${colorCounts ? `<form id="candidate-settings" class="cap-row"><label for="candidate-cap">Count cap</label><input type="number" required min="2" max="10000" id="candidate-cap" value="${candidateCap}"><button class="btn">Apply</button></form><small>Green means one solution. Blue darkens up to ${candidateCap}+.</small><div id="cell-counts" class="precise"></div>` : ""}</div>` : ""}
     ${button("solution", reveal ? "Hide solution" : "Show solution", reveal ? "hide" : "eye", "control")}
     <div id="solver-actions">${button("logic", "Logical steps", "logic", "outline")}${button("path", "Solve path", "path", "outline")}${button("count", "Count", "count", "outline")}${button("analyze", "Analyze", "analyze", "outline")}</div>`;
 }
@@ -379,7 +399,13 @@ export function statusText(pending: boolean, result: Search | undefined, error: 
 
 export const countLabel = (count: number, capped: boolean) =>
   (capped ? "More than " : "") + count.toLocaleString("en-US");
-export function analysisPanel(p: Puzzle, play = false, selected = "arrow", template?: ElementSpec) {
+export function analysisPanel(
+  p: Puzzle,
+  play = false,
+  selected = "arrow",
+  template?: ElementSpec,
+  candidateCap = 8,
+) {
   return (
     heading("Analyze") +
     `<div class="stack">
@@ -391,7 +417,7 @@ export function analysisPanel(p: Puzzle, play = false, selected = "arrow", templ
     <label>Constraint<select id="scan-kind">${selectKind(
       scannable.filter((k) => k !== "entropy" || p.n === 9),
       selected as Kind,
-    )}${p.elements.map((e, i) => (e.kind === "custom" || e.kind === "pattern" ? `<option value="@${i}" ${selected === "@" + i ? "selected" : ""}>${esc(nameOf(e))}</option>` : "")).join("")}</select></label>
+    )}${selected === "@draft" && template ? `<option value="@draft" selected>${esc(nameOf(template))} · current tool</option>` : ""}${p.elements.map((e, i) => (isLineDefinition(e.kind) ? `<option value="@${i}" ${selected === "@" + i ? "selected" : ""}>${esc(nameOf(e))}</option>` : "")).join("")}</select></label>
     <div id="scan-fields" class="stack">${scanFields(selected.startsWith("@") ? "custom" : (selected as Kind), p.n, template)}</div>
     <label class="flex"><input type="checkbox" id="anchor">Start at selected cell only</label>
     ${button("scan", "Find placements", "search", "primary")}
@@ -400,7 +426,7 @@ export function analysisPanel(p: Puzzle, play = false, selected = "arrow", templ
     <hr><h3>Solution space</h3>
     <label>Count limit<input id="cap" type="number" value="10000" min="1" max="1000000000"></label>
     <div class="pair">${button("count", "Count")}${button("estimate", "Estimate")}</div>
-    <label>Per-candidate limit<input id="freq" type="number" value="10" min="2" max="10000"></label>
+    <label>Per-candidate limit<input id="freq" type="number" value="${candidateCap}" required min="2" max="10000"></label>
     ${button("frequency", "Candidate frequencies", "candidates")}
     </div>`
   );

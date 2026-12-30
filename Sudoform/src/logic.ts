@@ -1,4 +1,4 @@
-import { type Puzzle, type ElementSpec, groups, range, rc, nameOf, ruleFor } from "./model.js";
+import { type Puzzle, type ElementSpec, groups, range, rc, nameOf, ruleFor, initialMask } from "./model.js";
 import { bit, digits, digit, size, type Board, type Rule, compile } from "./rules.js";
 
 import { chains, type LinkPoint } from "./chains.js";
@@ -26,7 +26,7 @@ function peers(p: Puzzle) {
 }
 
 export function startLogic(p: Puzzle): Position {
-  const masks = p.givens.map((d) => (d ? bit(d) : (1 << p.n) - 1));
+  const masks = p.givens.map((_, i) => initialMask(p, i));
   for (const g of groups(p)) {
     const fixed = g.reduce((m, i) => m | (p.givens[i] ? bit(p.givens[i]) : 0), 0);
     for (const i of g) if (!p.givens[i]) masks[i] &= ~fixed;
@@ -293,6 +293,8 @@ function variants(p: Puzzle, s: Position, moves: Move[], all: Rule[]) {
         reason += ` The sum of ${rest.map((i) => rc(i, p.n)).join(" + ")} restricts the circle to ${digits(b[a]).join(" or ")}.`;
       else if (e.kind === "killer" || e.kind === "sum")
         reason += ` To reach ${e.value}, ${show(remove[0][0])}.`;
+      else if (e.kind === "machine")
+        reason += ` Reading from ${rc(a, p.n)}, only digits on a path from a start to an accepting state can remain. ${show(remove[0][0])}.`;
       else if (e.kind === "dot")
         reason += ` This ${e.value === 2 ? "black" : "white"} dot leaves ${digits(b[a]).join(", ")} in ${rc(a, p.n)} and ${digits(b[rest[0]]).join(", ")} in ${rc(rest[0], p.n)}.`;
       else reason += ` Here ${show(remove[0][0])}.`;

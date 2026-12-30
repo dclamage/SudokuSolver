@@ -1,3 +1,4 @@
+import { compileMachine, type Machine } from "./machine.js";
 import { patternRule } from "./pattern.js";
 export const tools = {
   thermo: ["Thermometer", "Digits strictly increase from the bulb.", "#b8b8c0", "T"],
@@ -77,6 +78,18 @@ export const tools = {
   knight: ["Anti-knight", "Equal digits cannot be a knight’s move apart.", "#6253ad"],
   king: ["Anti-king", "Equal digits cannot touch diagonally.", "#6253ad"],
   nc: ["Nonconsecutive", "Orthogonal neighbors cannot be consecutive.", "#6253ad"],
+  negativeRatio: ["Negative ratio", "An edge without a dot cannot have a 1:2 ratio.", "#6253ad"],
+  negativeDifference: [
+    "Negative difference",
+    "Digits across an edge without a dot cannot be consecutive.",
+    "#6253ad",
+  ],
+  negativeXV: ["Negative XV", "Digits across an edge without X or V cannot sum to 5 or 10.", "#6253ad"],
+  machine: [
+    "State machine",
+    "Follow transitions along the line from the bulb. Finish in an accepting state.",
+    "#188483",
+  ],
   disjoint: ["Disjoint groups", "Digits in corresponding positions in the regions are distinct.", "#6253ad"],
   pattern: ["Pattern line", "Match the whole line from the bulb using a sequence of digit tests.", "#439fa6"],
   custom: ["Custom line", "Define which pairs of neighboring digits are allowed along a path.", "#5a9fe4"],
@@ -98,12 +111,19 @@ export const globals: Kind[] = [
   "king",
   "knight",
   "nc",
+  "negativeRatio",
+  "negativeDifference",
+  "negativeXV",
   "disjoint",
   "taxicab",
   "distance",
   "knightmare",
   "diagonalNC",
 ];
+export const negatives: Kind[] = ["negativeRatio", "negativeDifference", "negativeXV"];
+export const negativeValues = (e: ElementSpec) =>
+  e.numbers ?? (e.kind === "negativeRatio" ? [2] : e.kind === "negativeDifference" ? [1] : [5, 10]);
+export const isLineDefinition = (k: string) => k === "machine" || k === "custom" || k === "pattern";
 export const cosmetics: Kind[] = ["shade", "line", "circle", "square", "text"];
 export const fog: Kind[] = ["light", "reveal"];
 export const physical = (k: Kind) => !cosmetics.includes(k) && !fog.includes(k);
@@ -140,6 +160,7 @@ export interface ElementSpec {
   value?: number;
   label?: string;
   pattern?: string;
+  machine?: Machine;
   description?: string;
   // Required digits for a quadruple or allowed totals for a multi-sum cage.
   numbers?: number[];
@@ -151,7 +172,14 @@ export interface Technique {
   kind: Kind;
   depth: number;
 }
+export interface Marks {
+  center: number[];
+  corner: number[];
+}
 export interface Puzzle {
+  givenMarks?: Marks;
+  centerHints?: boolean;
+  notes?: Marks;
   version: 1;
   n: number;
   title: string;
@@ -167,9 +195,16 @@ export const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 export const rc = (i: number, n: number) => `r${1 + Math.floor(i / n)}c${1 + (i % n)}`;
 export const symbol = (d: number) => (d ? d.toString(17).toUpperCase() : "");
 export const isKind = (key: string): key is Kind => typeof key === "string" && Object.hasOwn(tools, key);
-export const nameOf = (e: ElementSpec) =>
-  (e.kind === "custom" || e.kind === "pattern") && e.label ? e.label : tools[e.kind][0];
+export const nameOf = (e: ElementSpec) => (isLineDefinition(e.kind) && e.label ? e.label : tools[e.kind][0]);
 export function ruleFor(e: ElementSpec) {
+  if (e.kind === "machine") return e.description!;
+  if (negatives.includes(e.kind)) {
+    const list = negativeValues(e)
+      .map((v) => (e.kind === "negativeRatio" ? "1:" + v : v))
+      .join(" or ");
+    if (e.kind === "negativeXV") return `Orthogonal neighbors without X or V cannot sum to ${list}.`;
+    return `Orthogonal neighbors without a dot of either color cannot have a ${e.kind === "negativeRatio" ? "ratio" : "difference"} of ${list}.`;
+  }
   if (e.kind === "pattern")
     return e.description?.trim() || `From the bulb, the entire line matches the pattern ${e.pattern}.`;
   if (e.kind === "distance")
@@ -200,6 +235,15 @@ export function blank(n = 9, boxHeight?: number): Puzzle {
     elements: [],
     techniques: [],
   };
+}
+
+// A given center list is a domain restriction, even when a playtest
+// value has been entered over it. Corner lists are positional hints.
+export function initialMask(p: Puzzle, i: number) {
+  const full = (1 << p.n) - 1;
+  return (
+    (p.givens[i] ? 1 << (p.givens[i] - 1) : full) & (p.centerHints ? full : p.givenMarks?.center[i] || full)
+  );
 }
 
 export function groups(p: Puzzle) {
@@ -237,6 +281,7 @@ export function validate(p: Puzzle): Puzzle {
     Array.isArray(a) && a.length === len && a.every((v) => integer(v, lo, hi));
   if (
     p.version !== 1 ||
+    (p.centerHints !== undefined && typeof p.centerHints !== "boolean") ||
     !integer(n, 4, 16) ||
     !array(p.givens, n * n, 0, n) ||
     !array(p.regions, n * n, 0, n - 1) ||
@@ -249,6 +294,12 @@ export function validate(p: Puzzle): Puzzle {
     )
   )
     throw Error("Invalid Sudoform puzzle.");
+  for (const marks of [p.givenMarks, p.notes])
+    if (
+      marks !== undefined &&
+      (!marks || !array(marks.center, n * n, 0, (1 << n) - 1) || !array(marks.corner, n * n, 0, (1 << n) - 1))
+    )
+      throw Error("Invalid pencilmarks.");
   for (const e of p.elements) {
     const k = e.kind,
       len = e.cells.length;
@@ -293,6 +344,21 @@ export function validate(p: Puzzle): Puzzle {
       (k === "custom" && !array(e.table!, n, 0, (1 << n) - 1))
     )
       throw Error("Invalid element or parameter.");
+    if (negatives.includes(k) && e.numbers !== undefined) {
+      const lo = k === "negativeDifference" ? 1 : k === "negativeRatio" ? 2 : 3;
+      const hi = k === "negativeDifference" ? n - 1 : k === "negativeRatio" ? n : Math.max(10, 2 * n - 1);
+      if (
+        !e.numbers.length ||
+        !array(e.numbers, e.numbers.length, lo, hi) ||
+        new Set(e.numbers).size !== e.numbers.length
+      )
+        throw Error(`Use distinct numbers from ${lo} to ${hi}.`);
+    }
+    if (k === "machine") {
+      if (!e.label?.trim() || typeof e.description !== "string" || !e.description.trim())
+        throw Error("Name the state machine and give solvers a rule.");
+      compileMachine(e.machine!, n);
+    }
     if (k === "pattern") patternRule(e.pattern!, n, e.cells);
   }
   return p;

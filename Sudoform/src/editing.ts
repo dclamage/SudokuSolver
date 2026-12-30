@@ -14,7 +14,7 @@ import {
 export const markers = {
   white: { kind: "dot", value: 1, title: "White dot", hint: "Kropki · consecutive", key: "O" },
   black: { kind: "dot", value: 2, title: "Black dot", hint: "Kropki · ratio 1:2", key: "B" },
-  x: { kind: "xv", value: 10, title: "Sum 10", hint: "XV · adjacent digits sum to 10", key: "X" },
+  x: { kind: "xv", value: 10, title: "Sum 10", hint: "XV · adjacent digits sum to 10", key: "" },
   v: { kind: "xv", value: 5, title: "Sum 5", hint: "XV · adjacent digits sum to 5", key: "" },
 } as const;
 export type Marker = keyof typeof markers;
@@ -88,7 +88,7 @@ export const categories: [string, string[]][] = [
   ["Cell markers", ["even", "odd", "min", "max", "rowIndex", "colIndex", "boxIndex"]],
   ["Outside clues", ["sandwich", "xsum", "little", "sky"]],
   ["Global constraints", globals],
-  ["Custom constraints", ["custom", "pattern"]],
+  ["Custom constraints", ["machine", "custom", "pattern"]],
 ];
 const synonyms: Record<string, string> = {
   diag: "negative diagonal descending",
@@ -114,6 +114,10 @@ const synonyms: Record<string, string> = {
   cosmetics: "cosmetics",
   fog: "fog of war",
   nc: "non consecutive",
+  machine: "state machines finite automaton automata custom line fsm nfa dfa",
+  negativeRatio: "negative black kropki dots ratio all given",
+  negativeDifference: "negative white kropki dots difference all given",
+  negativeXV: "negative xv x v sums all given",
 };
 const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 export function matchingTools(
@@ -137,7 +141,7 @@ export function matchingTools(
     const aliases = normalize(synonyms[k] ?? "");
     let rank = 4;
     if (!q || name === q || name + "s" === q || (isMarker(k) && q === k)) rank = 0;
-    else if (name.startsWith(q)) rank = 1;
+    else if (name.startsWith(q) || (aliases.startsWith(q) && isMarker(k))) rank = 1;
     else if (name.includes(q)) rank = 2;
     else if (
       aliases.includes(q) ||
@@ -164,6 +168,7 @@ export function toolHint(tool: Tool, template?: ElementSpec) {
   if (tool === "reveal") return "Start with the trigger, then tap the cells it reveals.";
   if (tool === "killer" || tool === "sum")
     return "Drag a cage, type the sum, then press Enter. Tap an existing cage to edit.";
+  if (tool === "machine") return "Draw from the bulb. Open Edit & test to try a sequence.";
   if (tool === "arrow") return "Drag from the circle to the tip, or tap cells in order.";
   if (tool === "thermo" || tool === "slow") return "Start at the bulb. Drag or tap each cell in order.";
   if (tool === "region") return "Choose a region, then drag across its cells.";

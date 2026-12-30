@@ -262,6 +262,9 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
       case "diagonalNC":
       case "taxicab":
       case "knight":
+      case "negativeRatio":
+      case "negativeDifference":
+      case "negativeXV":
       case "nc":
       case "king":
       case "disjoint":
@@ -269,7 +272,7 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
       case "reveal":
         break;
       default:
-        if (k === "custom" || k === "pattern") s.underlays.push(disk(a, 0.38, color));
+        if (k === "custom" || k === "pattern" || k === "machine") s.underlays.push(disk(a, 0.38, color));
         s.lines.push({ color, thickness, wayPoints: path });
     }
   }
@@ -278,6 +281,13 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
 
 export function rulesText(p: Puzzle) {
   const rules = new Set([`Place 1–${p.n} once in each row, column and outlined region.`]);
+  if (p.givenMarks?.center.some(Boolean))
+    rules.add(
+      p.centerHints
+        ? "Starting center marks are optional hints."
+        : "Each cell with starting center marks must contain one of those digits.",
+    );
+  if (p.givenMarks?.corner.some(Boolean)) rules.add("Starting corner marks are optional hints.");
   for (const e of p.elements) if (physical(e.kind)) rules.add(`${nameOf(e)} — ${ruleFor(e)}`);
   if (p.elements.some((e) => e.kind === "reveal"))
     rules.add("Dynamic fog lifts at linked cells when the correct trigger digit is entered.");
@@ -315,7 +325,18 @@ export function scl(p: Puzzle, solution?: number[]) {
     throw Error("Fog needs a unique solution. Run the live check first.");
   const sceneData = scene(n, p.elements);
   const grid = range(n).map((y) =>
-    range(n).map((x) => (p.givens[y * n + x] ? { value: String(p.givens[y * n + x]) } : {})),
+    range(n).map((x) => {
+      const i = y * n + x;
+      if (p.givens[i]) return { value: String(p.givens[i]) };
+      const list = (mask: number) =>
+        range(n)
+          .filter((d) => mask & (1 << d))
+          .map((d) => String(d + 1));
+      return {
+        ...(p.givenMarks?.center[i] ? { centremarks: list(p.givenMarks.center[i]) } : {}),
+        ...(p.givenMarks?.corner[i] ? { pencilMarks: list(p.givenMarks.corner[i]) } : {}),
+      };
+    }),
   );
   return {
     metadata: {

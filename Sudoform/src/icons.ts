@@ -5,6 +5,11 @@ const paths: Record<string, string> = {
   down: "M6 9l6 6 6-6",
   right: "M9 6l6 6-6 6",
   close: "M6 6l12 12M6 18L18 6",
+  machine:
+    '<g stroke="#167b7b"><circle cx="5" cy="12" r="3.5"/><circle cx="18" cy="12" r="4.8"/><circle cx="18" cy="12" r="2"/><path d="M8 12h5M4 8C4 1 18 1 18 7m-3-2 3 2 2-3"/></g>',
+  center:
+    '<rect x="2" y="2" width="20" height="20" rx="4"/><path d="M6 10l2-1v6m-1 0h2m3-5q4-3 4 0l-4 5h5"/>',
+  corner: '<rect x="2" y="2" width="20" height="20" rx="4"/><path d="M5 7l2-1v5m8-4q3-3 3 0l-3 4h4"/>',
   search: "M20.5 20.5L16 16M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0",
   save: "M7 18H6a4.5 4.5 0 0 1-.2-9A6.5 6.5 0 0 1 18.5 8a5 5 0 0 1-.5 10H7m2-6 2 2 4-4",
   set: "M3 21l1-5L17 3a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20zM15 5l4 4",

@@ -1,5 +1,6 @@
-import { type Puzzle, type ElementSpec, range, groups } from "./model.js";
+import { type Puzzle, type ElementSpec, range, groups, negativeValues } from "./model.js";
 
+import { machineRule } from "./machine.js";
 import { patternRule } from "./pattern.js";
 
 export type Board = Uint16Array;
@@ -276,6 +277,30 @@ export function compileElement(p: Puzzle, e: ElementSpec): Rule[] {
         (a, b) => (k === "diagonalNC" ? Math.abs(a - b) !== 1 : a !== b),
       );
       break;
+    case "negativeRatio":
+    case "negativeDifference":
+    case "negativeXV": {
+      const values = negativeValues(e);
+      const pair = binary(n, (a, b) =>
+        k === "negativeXV"
+          ? !values.includes(a + b)
+          : k === "negativeDifference"
+            ? !values.includes(Math.abs(a - b))
+            : !values.includes(Math.max(a, b) / Math.min(a, b)),
+      );
+      const marks = new Set<number>();
+      const key = (i: number, j: number) => Math.min(i, j) * n * n + Math.max(i, j);
+      for (const mark of p.elements) {
+        // As in SudokuSolver, either color covers 1–2. XV has its own family.
+        if (k === "negativeXV" ? mark.kind === "xv" : ["dot", "ratio", "difference"].includes(mark.kind))
+          marks.add(key(mark.cells[0], mark.cells[1]));
+      }
+      for (let i = 0; i < n * n; i++) {
+        if (i % n < n - 1 && !marks.has(key(i, i + 1))) add(pair(i, i + 1));
+        if (i + n < n * n && !marks.has(key(i, i + n))) add(pair(i, i + n));
+      }
+      break;
+    }
     case "nc":
       offsets(
         [
@@ -394,6 +419,9 @@ export function compileElement(p: Puzzle, e: ElementSpec): Rule[] {
       break;
     case "xv":
       chain((a, b) => a + b === (e.value === 5 ? 5 : 10));
+      break;
+    case "machine":
+      add(machineRule(e.machine!, n, c));
       break;
     case "pattern":
       add(patternRule(e.pattern!, n, c));

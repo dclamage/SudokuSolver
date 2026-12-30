@@ -1,4 +1,4 @@
-import { type Puzzle } from "./model.js";
+import { initialMask, type Puzzle } from "./model.js";
 import { type Board, type Rule, bit, compile, digit, low, size } from "./rules.js";
 
 export interface Search {
@@ -23,17 +23,19 @@ export class Engine {
 
   constructor(p: Puzzle, rules = compile(p)) {
     this.rules = rules;
-    this.root = Uint16Array.from(p.givens, (d) => (d ? bit(d) : (1 << p.n) - 1));
+    this.root = Uint16Array.from(p.givens, (_, i) => initialMask(p, i));
     // Permuting any two unused symbols preserves a puzzle of only equality
     // and inequality constraints. One witness then proves every unused symbol.
     const free = ((1 << p.n) - 1) & ~p.givens.reduce((m, d) => (d ? m | bit(d) : m), 0);
-    this.interchangeable = rules.every(
-      (r) =>
-        !r.source ||
-        ["diag", "antiDiag", "king", "knight", "palindrome", "unique", "disjoint"].includes(r.source.kind),
-    )
-      ? free
-      : 0;
+    this.interchangeable =
+      !p.givenMarks?.center.some(Boolean) &&
+      rules.every(
+        (r) =>
+          !r.source ||
+          ["diag", "antiDiag", "king", "knight", "palindrome", "unique", "disjoint"].includes(r.source.kind),
+      )
+        ? free
+        : 0;
     this.watchers = p.givens.map(() => []);
     rules.forEach((r, j) => {
       for (const i of r.cells) this.watchers[i].push(j);
@@ -190,10 +192,24 @@ export class Engine {
 
   // Each witness certifies one candidate in every cell. Only query still-unseen values.
   trueCandidates(cap = 1) {
+    if (!Number.isInteger(cap) || cap < 1 || cap > 10000)
+      throw Error("Choose a per-candidate limit from 1 to 10,000.");
     const b = this.root.slice(),
       result = new Uint16Array(b.length);
     const frequency = new Uint32Array(b.length * 16);
     if (this.propagate(b)) {
+      if (cap > 1 && size[this.interchangeable] === Math.sqrt(b.length)) {
+        // With full digit symmetry, any fixed cell partitions the solutions
+        // into n equally sized sets. One bounded count suffices for every cell.
+        b[0] = 1;
+        const count = this.propagate(b, 0) ? this.walk(b, 0, cap) : 0;
+        if (count) {
+          result.fill(this.interchangeable);
+          for (let i = 0; i < b.length; i++)
+            frequency.fill(count, i * 16, i * 16 + size[this.interchangeable]);
+        }
+        return { masks: Array.from(result), frequency: Array.from(frequency) };
+      }
       if (cap > 1) {
         // On a nearly finished puzzle, a single traversal often proves all
         // per-digit counts. Fall back to bounded searches for larger spaces.
@@ -214,7 +230,26 @@ export class Engine {
             frequency[i * 16 + digit(d) - 1] = 1;
             continue;
           }
-          if (frequency[i * 16 + digit(d) - 1] === cap) continue;
+          if (cap > 1) {
+            // A permutation of unused digits is a bijection between their
+            // solution sets. Count one representative per cell, without
+            // materializing every completed board along the way.
+            const equivalent = d & this.interchangeable ? this.interchangeable : d;
+            // The loop increment will consume d itself.
+            m &= ~equivalent | d;
+            let count = frequency[i * 16 + digit(d) - 1];
+            if (count < cap) {
+              const test = b.slice();
+              test[i] = d;
+              count = this.propagate(test, i) ? this.walk(test, 0, cap) : 0;
+            }
+            if (count) {
+              result[i] |= equivalent;
+              for (let bits = equivalent; bits; bits &= bits - 1)
+                frequency[i * 16 + digit(low(bits)) - 1] = count;
+            }
+            continue;
+          }
           const test = b.slice();
           test[i] = d;
           if (this.propagate(test, i)) {

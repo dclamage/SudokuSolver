@@ -75,7 +75,37 @@ const separate = (values) => new Set(values).size === values.length;
 const sum = (a) => a.reduce((s, d) => s + d, 0);
 const consecutive = (a) => separate(a) && Math.max(...a) - Math.min(...a) === a.length - 1;
 const path = [0, 1, 6];
+const unmarked = (allowed) => (_, v) =>
+  v.every((d, i) => (i % 4 === 3 || allowed(d, v[i + 1])) && (i >= 12 || allowed(d, v[i + 4])));
 const cases = [
+  ["negativeRatio", [], unmarked((a, b) => a !== 2 * b && b !== 2 * a)],
+  ["negativeDifference", [], unmarked((a, b) => Math.abs(a - b) !== 1)],
+  ["negativeXV", [], unmarked((a, b) => a + b !== 5 && a + b !== 10)],
+  ["negativeRatio", [], unmarked((a, b) => a !== 3 * b && b !== 3 * a), undefined, { numbers: [3] }],
+  ["negativeDifference", [], unmarked((a, b) => Math.abs(a - b) !== 3), undefined, { numbers: [3] }],
+  ["negativeXV", [], unmarked((a, b) => a + b !== 7), undefined, { numbers: [7] }],
+  [
+    "machine",
+    path,
+    (v) => v.filter((x) => x % 2).length === 1,
+    undefined,
+    {
+      label: "One odd",
+      description: "Exactly one odd digit.",
+      machine: {
+        states: [
+          { name: "None", start: true, accept: false },
+          { name: "One", start: false, accept: true },
+        ],
+        transitions: [
+          { from: 0, to: 0, on: "even" },
+          { from: 0, to: 1, on: "odd" },
+          { from: 1, to: 1, on: "even" },
+        ],
+        examples: [],
+      },
+    },
+  ],
   ["thermo", path, ([a, b, c]) => a < b && b < c],
   ["slow", path, ([a, b, c]) => a <= b && b <= c],
   ["arrow", path, ([a, b, c]) => a === b + c],

@@ -5,6 +5,7 @@ import {
   block,
   edges,
   outside,
+  negatives,
   range,
   ray,
   singles,
@@ -127,13 +128,20 @@ export function impact(
   const boards = samples.map((sol) => Uint16Array.from(sol, bit));
   const paths = placements(p.n, template.kind, length, bend, anchor);
   const placementsFound: Placement[] = [];
+  // A newly marked edge or extremum can remove an existing restriction,
+  // so filtering only the old solutions would undercount these trials.
+  const rebuild =
+    template.kind === "min" ||
+    template.kind === "max" ||
+    (["dot", "difference", "ratio", "xv"].includes(template.kind) &&
+      p.elements.some(
+        (e) => negatives.includes(e.kind) && (e.kind === "negativeXV") === (template.kind === "xv"),
+      ));
   for (const cells of paths) {
     const e = { ...template, cells };
     const trial = { ...p, elements: [...p.elements, e] };
-    // Extrema can change which neighbors earlier markers must compare.
-    if (capped || e.kind === "min" || e.kind === "max") {
-      const rules =
-        e.kind === "min" || e.kind === "max" ? undefined : [...engine.rules, ...compileElement(trial, e)];
+    if (capped || rebuild) {
+      const rules = rebuild ? undefined : [...engine.rules, ...compileElement(trial, e)];
       const check = new Engine(trial, rules).search(capped ? 100 : cap, 0);
       if (check.count) placementsFound.push({ cells, count: check.count, capped: check.capped });
     } else {
