@@ -18,6 +18,9 @@ import {
   ruleFor,
   globals,
 } from "./model.js";
+import { edgeGesture } from "./edge-gesture.js";
+import { toggleEdge, edgeKey } from "./recipe.js";
+import { latest, readLibrary, instantiate } from "./library.js";
 import { type Join, branchLabel, comparisons, joins } from "./blocks.js";
 import { heading, selectKind, parameterFields, button } from "./ui.js";
 import { clueOverlay } from "./board.js";
@@ -80,6 +83,13 @@ export function choiceEditor(
   const root = original.group
     ? structuredClone(original)
     : ruleGroup("any", [fresh("sum", p.n, selection.length > 1 ? [...selection] : [])]);
+  let saved: ReturnType<typeof latest> = [];
+  try {
+    saved = latest(readLibrary(), p.n);
+  } catch {
+    /* Local storage may be unavailable. */
+  }
+  const adjustable = new WeakMap<ElementSpec, Map<string, ElementSpec[]>>();
   const moved = new Map<ElementSpec, number>();
   let active = root.group!.children[0],
     parent = root,
@@ -97,6 +107,7 @@ export function choiceEditor(
     globals.includes(e.kind) ||
     (["recipe", "shading"].includes(e.kind) && !e.cells.length);
   function summary(e: ElementSpec) {
+    if (e.library) return e.library.name + " · v" + e.library.revision;
     if (e.group) return branchLabel(e.group);
     const param =
       e.kind === "values"
@@ -113,11 +124,13 @@ export function choiceEditor(
     if (e === active) parent = container;
     const detail = e.group
       ? e.group.children.length + (e.group.children.length === 1 ? " rule" : " rules")
-      : e.cells.length
-        ? e.cells.map((i) => rc(i, p.n)).join(" → ")
-        : fixed(e)
-          ? "On the grid"
-          : "Choose cells";
+      : e.marks
+        ? e.marks.length + (e.marks.length === 1 ? " marked edge" : " marked edges")
+        : e.cells.length
+          ? e.cells.map((i) => rc(i, p.n)).join(" → ")
+          : fixed(e)
+            ? "On the grid"
+            : "Choose cells";
     return (
       `<button class="node-row ${active === e ? "chosen" : ""}" data-node="${number}" aria-pressed="${active === e}" style="--depth:${Math.min(depth, 5)}">
       <span class="token" style="--tone:${e.color ?? tools[e.kind][2]}">${e.group ? "⋯" : number}</span><span><b>${esc(summary(e))}</b><small>${esc(detail)}</small></span></button>` +
@@ -147,6 +160,7 @@ export function choiceEditor(
     wrap.querySelector(".paint-context")?.remove();
     const rest = p.elements.filter((_, i) => i !== index && !nodes.some((x) => moved.get(x) === i));
     if (root.group!.shared) rest.push(root);
+    else if (active.marks) rest.push(active);
     wrap.insertAdjacentHTML("beforeend", clueOverlay({ ...p, elements: rest }, witness));
     buttons.forEach((b, i) => {
       const pos = active.cells.indexOf(i);
@@ -269,7 +283,7 @@ export function choiceEditor(
       b.className = j >= 0 ? "picked" : root.cells.includes(i) ? "other" : "";
 
       b.setAttribute("aria-pressed", String(j >= 0));
-      b.disabled = fixed(active);
+      b.disabled = fixed(active) && !active.marks;
     });
     view();
     check();
@@ -282,6 +296,10 @@ export function choiceEditor(
     tree(root, root, 0);
     const target = group ? active : parent;
     const shared = root.group!.shared;
+    const inputs = [...(adjustable.get(active) ?? [])].filter(([, refs]) =>
+      refs.every((e) => nodes.includes(e)),
+    );
+
     const rsl = leaves([root]).filter((e) => e.kind === "regionSum");
     const branches = root.group!.children.length;
     const skip = new Set(nodes.map((e) => moved.get(e)));
@@ -310,6 +328,7 @@ export function choiceEditor(
         <div class="lab-actions">${action("add", "+ Rule")}${action("nest", "+ Group")}${active !== root ? action("remove", "Remove", "link") : ""}</div>
         ${branches >= 2 && branches <= 5 ? action("cases", showCases ? "Hide combinations" : "Check combinations", "link") : ""}
         <div id="choice-results"></div>
+        ${saved.length ? `<label>Insert a saved rule<select id="insert-rule"><option value="">Choose a definition…</option>${saved.map((d, i) => `<option value="${i}">${esc(d.name)} · v${d.revision}</option>`).join("")}</select></label>` : ""}
         ${available ? `<label>Move an existing clue into this group<select id="adopt"><option value="">Choose a drawn clue…</option>${available}</select></label>` : ""}
         <details><summary>Rule text &amp; name</summary>
           <label>Name<input id="group-name" value="${esc(root.label ?? "")}" placeholder="Rule group"></label>
@@ -324,7 +343,8 @@ export function choiceEditor(
               ? `<label>Rule<select id="rule-type">${selectKind(simple, active.kind)}</select></label>${parameterFields(active, p.n)}`
               : `<b>${esc(nameOf(active))}</b>`
         }</div>
-        <div class="spread"><small>${fixed(active) ? "Select a branch to edit its cells." : "Tap or drag in order. Tap again to remove."}</small>${!fixed(active) ? action("reset", "Clear", "link") : ""}</div>
+        ${inputs.map(([name, refs], i) => `<label>${esc(name)}<input type="number" data-linked="${i}" min="0" max="${p.n ** 3}" value="${refs.every((e) => e.value === refs[0].value) ? refs[0].value : ""}" placeholder="Mixed"></label>`).join("")}
+        <div class="spread"><small>${active.marks ? "Tap an edge or drag through adjacent cells to place marks." : fixed(active) ? "Select a branch to edit its cells." : "Tap or drag in order. Tap again to remove."}</small>${!fixed(active) || active.marks ? action("reset", "Clear", "link") : ""}</div>
         <div class="paint-grid" id="branch-board"></div>
         ${!fixed(active) ? `<div class="lab-actions">${action("reverse", "Reverse", "link")}${action("copy", "Duplicate rule", "link")}</div>` : ""}
       </section>
@@ -344,6 +364,27 @@ export function choiceEditor(
       else if (!cells.includes(i)) cells.push(i);
       refresh();
     });
+    if (active.marks)
+      edgeGesture(
+        get("branch-board"),
+        p.n,
+        () => true,
+        () => {},
+        ([a, b], start) => {
+          const marks = active.marks!;
+          const exists = marks.some(([x, y]) => edgeKey(x, y) === edgeKey(a, b));
+          if (start) erase = exists;
+          if (erase === exists) toggleEdge(marks, [a, b]);
+          refresh();
+        },
+        (i) => buttons.forEach((b, j) => b.classList.toggle("picked", i === j)),
+      );
+    host.querySelectorAll<HTMLInputElement>("[data-linked]").forEach((el, i) => {
+      el.oninput = () => {
+        for (const e of inputs[i][1]) e.value = el.valueAsNumber;
+        refresh();
+      };
+    });
     refresh();
     get("choice-tree").scrollTop = previousY;
     const row = host.querySelector<HTMLElement>(".chosen")!;
@@ -358,14 +399,14 @@ export function choiceEditor(
   function insert(next: ElementSpec) {
     const into = active.group ? active : parent;
     const children = into.group!.children;
-    if (moved.has(next) && !fixed(active) && !active.cells.length)
+    if ((moved.has(next) || next.library) && !fixed(active) && !active.cells.length)
       children.splice(children.indexOf(active), 1);
     if (root.group!.shared) {
       if (canSharePath(next)) bindPath(next, root.cells);
       else root.group!.shared = false;
     }
     children.push(next);
-    active = next.group && !moved.has(next) ? next.group.children[0] : next;
+    active = next.group && !moved.has(next) && !next.library ? next.group.children[0] : next;
   }
   host.onclick = (ev) => {
     const b = (ev.target as Element).closest("button");
@@ -444,6 +485,10 @@ export function choiceEditor(
           refresh();
           return;
         case "reset":
+          if (active.marks) {
+            active.marks = [];
+            break;
+          }
           active.cells = [];
           refresh();
           return;
@@ -470,6 +515,27 @@ export function choiceEditor(
       case "cross-regions":
         for (const e of leaves([root])) if (e.kind === "regionSum") e.crossRegions = el.checked;
         break;
+      case "insert-rule": {
+        if (el.value === "") return;
+        const definition = saved[+el.value];
+        const next = instantiate(definition);
+        if (next.group && definition.parameters.length) {
+          const refs = leaves([next]),
+            links = new Map<string, ElementSpec[]>();
+          for (const { leaf, name } of definition.parameters)
+            links.set(name, [...(links.get(name) ?? []), refs[leaf]]);
+          adjustable.set(next, links);
+        }
+        if (
+          !fixed(active) &&
+          active.cells.length &&
+          (next.group?.shared || (!next.group && canSharePath(next)))
+        )
+          bindPath(next, active.cells);
+        insert(next);
+        draw();
+        return;
+      }
       case "adopt": {
         if (!el.value) return;
         const i = Number(el.value);

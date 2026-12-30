@@ -74,6 +74,12 @@ These categories describe the intended scope. They are independent of release or
 - Fixed segmentation uses a dot **between** cells. The machine can restart or consume a boundary symbol. Inferred segmentation must support Ten Lines and relationships between adjacent segment aggregates. Preserve ordering for outside clues, rays, arrows, indexed values, sandwich, skyscrapers, killer and psycho killer examples. Use the [Sudoku Maker catalog](https://docs.google.com/spreadsheets/d/1C5rQaYlDJb3HVzHJSp5UibgM9uo57fwRdxgUOl8t7nA/edit?gid=0) and [ISS index](https://sigh.github.io/iss-sudoku-index/) as real coverage checks.
 - Reuse and sharing should start with portable definitions containing stable identifiers, pinned versions, inputs, geometry requirements, visuals, gestures, examples, tests and bundled dependencies. Check cycles, missing dependencies and resource limits. Upgrades should be explicit. Future accounts, synced projects and a moderated community library are ideas for later. Local setting and export should remain available.
 
+### Portable rule library
+
+Save one public clue as a versioned definition with an example on a specific board size. A shared line binds one gesture to every branch. Independent branches retain their relative coordinates, with optional rotation and reflection. A standalone symbol set carries the relation and coverage settings while the destination supplies the marks. A named numeric input may refer to several leaves of a nested definition. All linked defaults must agree.
+
+A puzzle carries an independent copy with the original identifier, name and revision. Nested copies are fully included, so loading a puzzle requires no library lookup or network access. Rule packs use a versioned JSON envelope and the same validation as puzzle elements, with size, nesting and count limits. Duplicate identifiers and revisions with conflicting content stop an import before writing anything. Multi-device sync, migration across grid sizes and bundled author test suites remain open.
+
 ## Reference scenarios and acceptance tests
 
 ### Snake Egg

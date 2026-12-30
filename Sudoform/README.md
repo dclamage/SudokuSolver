@@ -117,6 +117,14 @@ Choose **Global rules → All rules**. Use the checkboxes for default negative r
 
 Only orthogonal pairs are affected. **Either dot color covers ratios and differences** is checked by default, including in existing puzzles. A 1–2 pair can carry just one dot with both negative rules enabled. Uncheck it to require black for ratios and white for differences. A single dot then cannot cover both relations on 1–2. Numbered dots follow their color. The setting belongs to the puzzle and appears in its exported rules. X and V exempt only their own marker family. Positive clues still apply. **Nonconsecutive** is the strict rule on all edges, even marked ones. Use **Negative difference** for all white dots given.
 
+## Saving and sharing rules
+
+Open **Rule library** or `#library`. Choose a clue from the puzzle or save it from Elements. Give adjustable numbers names. Use the same name on several branches to change them together, starting from the same value. For example, link two sum cages as **Total**. When placing them again, change Total once, then rotate or mirror the pair and tap to position its first cell. A shared line can be drawn repeatedly. For a custom edge symbol, the library remembers its behavior, including negative coverage, and starts with a fresh set of marks.
+
+**Rule group → Insert a saved rule** adds the latest matching version for this grid size as a branch. When inserting a group with adjustable values, select the group to change them together. Change individual branches to customize a copy. Edge symbols support tapping a boundary, tapping adjacent cells, dragging through cells or using the arrow keys.
+
+**Export rule** or **Export all** downloads a `.sudoform-rules.json` file. Import merges versions, skips exact duplicates and stops on conflicting content. A pack contains examples with coordinates, labels, visuals, formulas and any nested rules. It omits the surrounding puzzle, givens and private intentions. A library belongs to this browser and site. Use a pack to transfer definitions between devices or the portable file. Placed rules are self-contained. Updating or deleting a saved version leaves existing puzzles unchanged.
+
 ## Rule builder
 
 Open **Rule builder** from Tools or use the [direct link](http://127.0.0.1:4173/#builder). Choose a starting rule, rename it and adjust its tests. The preview tests one relation at a time. It ignores other rules and the puzzle’s givens. Use the live solver to test the full puzzle. On a phone, **Graph** or **Test** jumps to the preview and **Edit** returns to the controls.

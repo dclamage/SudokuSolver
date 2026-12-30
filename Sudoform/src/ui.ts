@@ -51,6 +51,10 @@ export const selectKind = (list: Kind[], chosen?: Kind) =>
   list.map((k) => `<option value="${k}" ${k === chosen ? "selected" : ""}>${tools[k][0]}</option>`).join("");
 export const defaults: Record<string, [string, string]> = {
   intentions: ["Intentions", ""],
+  library: ["Rule library", ""],
+  ambiguous: ["Ambiguous line", ""],
+  review: ["Review clues", ""],
+  suggest: ["Find clues", ""],
   fill: ["Fillomino", ""],
   chaos: ["Chaos Construction", ""],
   route: ["Paths & loops", ""],
@@ -133,6 +137,11 @@ function fieldTools(query = "") {
 export function toolList(p: Puzzle, active: string, query = "") {
   if (query.trim()) {
     const results = [
+      ...["library", "ambiguous", "review", "suggest"].filter((k) =>
+        (titleFor(k) + " " + k + (k === "library" ? " saved import export custom definitions" : ""))
+          .toLowerCase()
+          .includes(query.trim().toLowerCase()),
+      ),
       ...("intentions goals targets".includes(query.trim().toLowerCase()) ? ["intentions"] : []),
       ...fieldTools(query),
       ...matchingTools(query),
@@ -153,7 +162,7 @@ export function toolList(p: Puzzle, active: string, query = "") {
     rows(markerKeys, "marker-tools") +
     `<hr><div class="category spread">Global rules${enabled ? " (" + enabled + ")" : ""}${button("tool:global", "All rules " + icon("right"), "", "link")}</div>` +
     `<div class="tool-group">${mainGlobals.map((k) => toggleRule(p, k)).join("")}</div><hr>` +
-    rows(["recipe", "group", "machine", "shading", "intentions", "cosmetics", "fog", "grid"]) +
+    rows(["recipe", "group", "machine", "library", "shading", "intentions", "cosmetics", "fog", "grid"]) +
     '<hr><div class="category">Puzzle layouts</div>' +
     rows(fieldTools())
   );
@@ -425,6 +434,14 @@ export function layerDetails(p: Puzzle, k: string) {
               "",
               "choice",
             ) +
+            (physical(e.kind)
+              ? button(
+                  "save-rule:" + i,
+                  e.library ? "Save version" : "Save rule",
+                  "library",
+                  "link to-intent",
+                )
+              : "") +
             (e.group?.shared ? button("reuse:" + i, "Draw another", "group", "link to-intent") : "") +
             (physical(e.kind) && (p.intentions?.length ?? 0) < 256
               ? button("privatize:" + i, "Move to Intentions", "intentions", "link to-intent")

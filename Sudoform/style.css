@@ -2944,6 +2944,7 @@ dialog:has(.lab) {
   background: var(--lavender);
 }
 .paint-grid {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(var(--n), minmax(0, 1fr));
   grid-template-rows: repeat(var(--n), minmax(0, 1fr));
@@ -3737,3 +3738,23 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
 #branch-board.shared .picked {background:#eeeaff;color:var(--ink);box-shadow:inset 0 0 0 1px var(--accent)}
 #branch-board.shared .picked small {color:#5434c7}
 #branch-board.shared .paint-context {z-index:1}
+
+#rule-library #lib-list {max-height:42dvh;overflow:auto}
+#lib-list .choice {display:block; width:100%; overflow-wrap:anywhere}
+#lib-list small {display:block}
+#rule-library #lib-preview {max-width:min(38dvh,22rem);align-self:center}
+#lib-preview:has([data-cell]) {cursor:crosshair}
+#lib-preview rect[data-cell]:hover {fill:#6442eb22}
+#rule-library .spread {flex-wrap:wrap}
+#lib-detail,#lib-description {overflow-wrap:anywhere}
+#lib-source {text-overflow:ellipsis}
+#lib-detail summary {font-weight:600}
+#lib-detail details label {margin-block:.4rem}
+#rule-library .lab-controls>label {flex:none}
+#rule-library .lab-actions .btn {flex:auto;min-height:36px}
+#rule-library .lab-foot button {padding-inline:.7em}
+@media(max-width:720px){
+  #rule-library #lib-list {max-height:24dvh}
+  #rule-library .lab-foot {flex-wrap:wrap;gap:.45rem}
+  #rule-library .lab-foot small {flex-basis:6rem}
+}

@@ -1,6 +1,8 @@
 import { isKind, tools } from "./model.js";
 
 const paths: Record<string, string> = {
+  library:'<g stroke="#6045cb"><rect x="3" y="3" width="4" height="18" rx="1"/><rect x="8" y="3" width="4" height="18" rx="1"/><path d="m14 5 4-1 4 15-4 1zM3 8h9"/></g>',
+  ambiguous:'<path d="M4 18 12 6 20 18" stroke="#6b7e99" stroke-width="5" stroke-linecap="round"/>',
   intentions:'<g stroke="#7557c8"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill="#7557c8"/></g>',
   route:'<path d="M4 5h12a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h12" stroke="#087970" stroke-width="2.5"/><circle cx="4" cy="5" r="3" fill="#5741bb"/><circle cx="20" cy="19" r="3" fill="#5741bb"/>',
   fill:'<path d="M2 2h20v20H2zM10 2v9h12M2 16h8v6" stroke="#5b42c2"/><path d="M14 5h4l-4 3h4M14 14h4v3h-3h3v3h-4" stroke="#087970" stroke-width="1.55"/>',

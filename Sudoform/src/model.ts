@@ -204,6 +204,7 @@ export interface Shading {
   dark: number[];
 }
 export interface ElementSpec {
+  library?: { id: string; revision: number; name: string };
   shading?: Shading;
   kind: Kind;
   cells: number[];
@@ -543,6 +544,15 @@ export function validate(p: Puzzle): Puzzle {
         len = e.cells.length;
       if (
         !isKind(k) ||
+        (e.library !== undefined &&
+          (!e.library ||
+            typeof e.library.id !== "string" ||
+            !/^[a-zA-Z0-9_-]{1,80}$/.test(e.library.id) ||
+            !Number.isSafeInteger(e.library.revision) ||
+            e.library.revision < 1 ||
+            typeof e.library.name !== "string" ||
+            !e.library.name.trim() ||
+            e.library.name.length > 80)) ||
         (e.crossRegions !== undefined && (k !== "regionSum" || typeof e.crossRegions !== "boolean")) ||
         !array(e.cells, len, 0, n * n - 1) ||
         len > n * n ||

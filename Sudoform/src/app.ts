@@ -26,6 +26,7 @@ import {
   type Tool,
 } from "./model.js";
 import type { IntentionCheck } from "./intentions.js";
+import { libraryEditor } from "./library-editor.js";
 import { reviewEditor } from "./review-editor.js";
 import { suggestionEditor } from "./suggestion-editor.js";
 import { intentionEditor } from "./intention-editor.js";
@@ -1012,6 +1013,30 @@ function openVisual() {
   });
 }
 let closeEditor: (() => void) | undefined;
+function openLibrary(from = -1) {
+  if (play || pure() || p.fill) {
+    notify("Switch to a digit puzzle in Set to use the rule library.");
+    return;
+  }
+  dialog('<div id="rule-library" class="lab"></div>');
+  try {
+    libraryEditor(
+      get("rule-library"),
+      p,
+      selected,
+      (e, fixed) => {
+        if (fixed) {
+          addElement(e);
+          if (!isStamp(e.recipe)) return;
+        }
+        changeTool(e.kind, { ...e, cells: [] });
+      },
+      from,
+    );
+  } catch (err) {
+    warn(String(err));
+  }
+}
 function findClues(index?: number, review = false) {
   closeEditor?.();
   dialog('<div class="lab" id="suggestions"></div>');
@@ -1126,6 +1151,7 @@ function addElement(e: ElementSpec, index = -1) {
   drawer();
 }
 function selectTool(k: string) {
+  if (k === "library") return openLibrary();
   if (k === "suggest") return findClues();
   if (k === "review") return findClues(undefined, true);
   if (k === "fill") {
@@ -1352,6 +1378,8 @@ function finish(cells = selected) {
     } else addElement(e);
     return;
   }
+  if (e.library && ["killer", "sum", "values", "multi", "difference", "ratio", "quad"].includes(e.kind))
+    return addElement(e);
   if (e.kind === "whispers") e.value ??= Math.ceil(p.n / 2);
   if (e.kind === "clone") e.label = cloneLabel();
   if (tool === "dot" || tool === "xv") {
@@ -2116,6 +2144,9 @@ function act(action: string) {
       renderRight(true);
       renderBoard();
       break;
+    case "save-rule":
+      openLibrary(i);
+      break;
     case "privatize":
       editIntentions(i);
       break;
@@ -2856,6 +2887,7 @@ function openLayout() {
       kind === "suggest" ||
       kind === "review" ||
       kind === "ambiguous" ||
+      kind === "library" ||
       kind === "chaos" ||
       kind === "fill" ||
       kind === "route" ||
