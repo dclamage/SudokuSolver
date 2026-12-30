@@ -139,11 +139,104 @@ export function compileMachine(m: Machine, n: number) {
 }
 type Compiled = ReturnType<typeof compileMachine>;
 
+// Preselect transitions that can occur at each position on a stream of
+// this length. Separators occupy a real input position but never a cell.
+function activeEdges(a: Compiled, stream: number[]) {
+  const { on, from, to, count } = a;
+  const reach = new Uint8Array(count * (stream.length + 1));
+  reach.set(a.start);
+  const edges: number[][] = [];
+  for (let j = 0; j < stream.length; j++) {
+    const pos = j * count;
+    const layer: number[] = [];
+    const dot = stream[j] < 0;
+    for (let k = 0; k < on.length; k++)
+      if (dot === (on[k] === separator) && reach[pos + from[k]]) {
+        reach[pos + count + to[k]] = 1;
+        layer.push(k);
+      }
+    edges.push(layer);
+  }
+  reach.fill(0);
+  reach.set(a.accept, stream.length * count);
+  for (let j = stream.length - 1; j >= 0; j--) {
+    const pos = j * count;
+    edges[j] = edges[j].filter((k) => {
+      if (!reach[pos + count + to[k]]) return false;
+      reach[pos + from[k]] = 1;
+      return true;
+    });
+  }
+  return edges;
+}
+
+function smallMachine(a: Compiled, cells: number[], stream: number[], edges: number[][]): Rule {
+  const packed = (flags: Uint8Array) => flags.reduce((bits, v, i) => bits | (v << i), 0);
+  const start = packed(a.start),
+    accept = packed(a.accept);
+  const from = Int32Array.from(a.from, (x) => 1 << x),
+    to = Int32Array.from(a.to, (x) => 1 << x);
+  const prefix = new Int32Array(stream.length + 1);
+  const previous = new Uint32Array(stream.length);
+  const on = a.on;
+  prefix[0] = start;
+  let saved = false;
+  return {
+    cells,
+    filter(b) {
+      let begin = 0;
+      if (saved) {
+        while (begin < stream.length && (stream[begin] < 0 || b[stream[begin]] === previous[begin])) begin++;
+        if (begin === stream.length) return true;
+      }
+      saved = false;
+      for (let j = begin; j < stream.length; j++) {
+        const mask = stream[j] < 0 ? separator : b[stream[j]],
+          live = prefix[j],
+          layer = edges[j];
+        let next = 0;
+        for (let i = 0; i < layer.length; i++) {
+          const k = layer[i];
+          if (from[k] & live && on[k] & mask) next |= to[k];
+        }
+        if (!next) return false;
+        prefix[j + 1] = next;
+        previous[j] = mask;
+      }
+      let live = accept;
+      for (let j = stream.length - 1; j >= 0; j--) {
+        const head = prefix[j],
+          mask = previous[j],
+          layer = edges[j];
+        let prev = 0,
+          support = 0;
+        for (let i = 0; i < layer.length; i++) {
+          const k = layer[i];
+          if (to[k] & live && from[k] & head && on[k] & mask) {
+            prev |= from[k];
+            support |= on[k];
+          }
+        }
+        if (!support) return false;
+        if (stream[j] >= 0) b[stream[j]] &= support;
+        live = prev;
+      }
+      // Prefixes are valid for the original input masks. Save them only
+      // after success and reapply support when revisiting those inputs.
+      for (let j = 0; j < stream.length; j++) if (stream[j] >= 0 && b[stream[j]] !== previous[j]) return true;
+      saved = true;
+      return true;
+    },
+  };
+}
+
 // A digit is supported exactly when a prefix can reach its transition and
 // its destination can still reach an accepting state in the remaining cells.
 // Shared scratch space belongs to this rule, never to the puzzle document.
 function bind(a: Compiled, cells: number[], stream = cells) {
   const { count, start, accept, from, to, on } = a;
+  const sliced = stream.length * on.length <= 100000 ? activeEdges(a, stream) : undefined;
+  if (sliced && count <= 32) return smallMachine(a, cells, stream, sliced);
   const prefix = new Uint8Array(count * (stream.length + 1));
   prefix.set(start);
   const suffix = [new Uint8Array(count), new Uint8Array(count)];
@@ -155,7 +248,9 @@ function bind(a: Compiled, cells: number[], stream = cells) {
           mask = stream[j] < 0 ? separator : board[stream[j]];
         prefix.fill(0, pos + count, pos + 2 * count);
         let found = false;
-        for (let k = 0; k < on.length; k++) {
+        const layer = sliced?.[j];
+        for (let h = 0; h < (layer?.length ?? on.length); h++) {
+          const k = layer ? layer[h] : h;
           if (on[k] & mask && prefix[pos + from[k]]) {
             prefix[pos + count + to[k]] = 1;
             found = true;
@@ -170,7 +265,9 @@ function bind(a: Compiled, cells: number[], stream = cells) {
           mask = stream[j] < 0 ? separator : board[stream[j]];
         prev.fill(0);
         let support = 0;
-        for (let k = 0; k < on.length; k++) {
+        const layer = sliced?.[j];
+        for (let h = 0; h < (layer?.length ?? on.length); h++) {
+          const k = layer ? layer[h] : h;
           if (mask & on[k] && live[to[k]] && prefix[pos + from[k]]) {
             prev[from[k]] = 1;
             support |= on[k];

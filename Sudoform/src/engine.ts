@@ -1,3 +1,5 @@
+import { cageSchedule } from "./cage-support.js";
+import { sumNetwork } from "./sum-network.js";
 import { fillRules } from "./fillomino.js";
 import { hasDigits, routeLength } from "./route.js";
 import { routeRules, seedRoute, routePicker } from "./route-rules.js";
@@ -20,6 +22,8 @@ const exhausted = Symbol("probe budget");
 export class Engine {
   private maxVisits = Infinity;
   readonly rules: Rule[];
+  private readonly schedule: Rule[];
+  private readonly sums?: number[];
   readonly root: Board;
   private readonly plan?: RegionPlan;
   private readonly probe?: RegionProbe;
@@ -79,17 +83,39 @@ export class Engine {
       )
         ? free
         : 0;
-    this.watchers = Array.from(this.root, () => []);
+    rules = cageSchedule(p, rules);
+    const network = sumNetwork(p, rules, this.root.length);
+    if (network) {
+      this.sums = network.slots;
+      rules = network.schedule;
+    }
+    this.schedule = rules;
+    const length = this.root.length + (this.sums?.length ?? 0);
+    this.watchers = Array.from({ length }, () => []);
     rules.forEach((r, j) => {
       for (const i of r.cells) this.watchers[i].push(j);
     });
     this.queued = new Uint8Array(rules.length);
     this.queue = new Uint32Array(rules.length);
-    this.previous = new Uint16Array(this.root.length);
+    this.previous = new Uint16Array(length);
+  }
+
+  private expand(start: Board) {
+    if (!this.sums || start.length === this.watchers.length) return start.slice();
+    const b = new Uint16Array(this.watchers.length);
+    b.set(start);
+    b.set(this.sums, this.root.length);
+    return b;
   }
 
   propagate(board: Board, changed = -1): boolean {
-    const { rules, queue, queued, previous, watchers } = this;
+    if (this.sums && board.length === this.root.length) {
+      const b = this.expand(board);
+      if (!this.propagate(b)) return false;
+      board.set(b.subarray(0, board.length));
+      return true;
+    }
+    const { schedule: rules, queue, queued, previous, watchers } = this;
     let length = 0;
     queued.fill(0);
     if (changed < 0) {
@@ -128,7 +154,7 @@ export class Engine {
     return true;
   }
 
-  private branch(b: Board) {
+  private branch(b: Board, length = b.length) {
     if (this.pickRoute) {
       const edge = this.pickRoute(b);
       if (edge >= 0) return edge;
@@ -136,7 +162,7 @@ export class Engine {
     let best = -1,
       min = 17,
       degree = -1;
-    for (let i = 0; i < b.length; i++) {
+    for (let i = 0; i < length; i++) {
       const k = size[b[i]];
       if (k > 1 && (k < min || (k === min && this.watchers[i].length > degree))) {
         best = i;
@@ -150,7 +176,13 @@ export class Engine {
   // Every worker builds the same small breadth-first frontier. Round-robin
   // assignment partitions the solution space without sharing mutable boards.
   partition(target: number): Board[] {
-    const b = this.root.slice();
+    // Returning digit domains must preserve a disjoint partition even if
+    // multiple partial sums could project to overlapping digit masks.
+    const parts = this.frontier(target, true);
+    return this.sums ? parts.map((b) => b.slice(0, this.root.length)) : parts;
+  }
+  private frontier(target: number, publicOnly = false): Board[] {
+    const b = this.expand(this.root);
     if (!this.propagate(b)) return [];
     if (this.plan) return [b];
     const queue = [b],
@@ -158,7 +190,7 @@ export class Engine {
     let next = 0;
     while (next < queue.length && queue.length - next + solved.length < target) {
       const current = queue[next++];
-      const i = this.branch(current);
+      const i = this.branch(current, publicOnly ? this.root.length : current.length);
       if (i < 0) {
         solved.push(current);
         continue;
@@ -181,7 +213,7 @@ export class Engine {
       return index === 0
         ? this.search(limit, 10)
         : { count: 0, capped: false, visits: 0, solution: [], samples: [] };
-    const frontier = this.partition(workers * 8);
+    const frontier = this.frontier(workers * 8);
     const samples: number[][] = [];
     let count = 0;
     this.visits = 0;
@@ -219,7 +251,7 @@ export class Engine {
     const choice = this.prefer?.(b);
     const i = choice ? choice[0] : this.branch(b);
     if (i === -1) {
-      visit?.(b);
+      visit?.(this.sums ? b.subarray(0, this.root.length) : b);
       return 1;
     }
     const next = (this.stack[depth] ??= new Uint16Array(b.length));
@@ -236,7 +268,7 @@ export class Engine {
   }
 
   search(limit = 2, sampleLimit = 1, start = this.root): Search {
-    const b = start.slice(),
+    const b = this.expand(start),
       samples: number[][] = [];
     this.visits = 0;
     const count = this.propagate(b)
@@ -283,7 +315,7 @@ export class Engine {
   trueCandidates(cap = 1, firstCell = 0) {
     if (!Number.isInteger(cap) || cap < 1 || cap > 10000)
       throw Error("Choose a per-candidate limit from 1 to 10,000.");
-    const b = this.root.slice(),
+    const b = this.expand(this.root),
       result = new Uint16Array(this.answerLength);
     const frequency = new Uint32Array(this.answerLength * 16);
     if (this.propagate(b)) {
@@ -299,7 +331,7 @@ export class Engine {
         }
         return { masks: Array.from(result), frequency: Array.from(frequency) };
       }
-      if (cap > 1 || this.plan || this.pickRoute) {
+      if (cap > 1 || this.plan || this.pickRoute || this.sums) {
         // On a nearly finished puzzle, a single traversal often proves all
         // per-digit counts. Fall back to bounded searches for larger spaces.
         const budget = Math.max(this.plan ? 8 : 128, cap);
@@ -359,7 +391,7 @@ export class Engine {
   estimate(trials = 512, random = Math.random) {
     let total = 0,
       hits = 0;
-    const root = this.root.slice();
+    const root = this.expand(this.root);
     if (!this.propagate(root)) return { estimate: 0, hits, trials };
     const b = root.slice();
     for (let t = 0; t < trials; t++) {

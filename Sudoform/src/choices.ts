@@ -4,9 +4,9 @@ import { type Rule, type Board, bit, low, size, digit, binary, compileElement } 
 
 // A branch can expand to several propagators. They must succeed together,
 // and no tentative eliminations may escape into another branch.
-export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>): Rule[] {
+export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>, withHouses = false): Rule[] {
   const branches = group.children.map((child) => {
-    const rules = compileElement(p, child);
+    const rules = compileElement(p, child, withHouses);
     return { rules, cells: [...new Set(rules.flatMap((r) => r.cells))] };
   });
   if (group.join === "all") return branches.flatMap((b) => b.rules);
@@ -34,6 +34,28 @@ export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>)
     for (let a = 1; a <= p.n; a++) if (test(a, 0)) mask |= bit(a);
     return [{ cells, filter: (b) => !!(b[i] &= mask) }];
   }
+  // An OR of individual candidate tests is a clause. Repeated tests
+  // on the same cell share a mask. Only the last live cell can be forced.
+  if (group.join === "any" && group.children.every((e) => e.kind === "values" && e.cells.length === 1)) {
+    const masks = new Uint16Array(scratch.length);
+    for (const e of group.children) for (const d of e.numbers!) masks[e.cells[0]] |= bit(d);
+    return [
+      {
+        cells,
+        filter(b) {
+          let last = -1;
+          for (const i of cells)
+            if (b[i] & masks[i]) {
+              if (last !== -1) return true;
+              last = i;
+            }
+          if (last < 0) return false;
+          b[last] &= masks[last];
+          return true;
+        },
+      },
+    ];
+  }
   const lost = new Uint16Array(cells.length * 16);
   const base = new Uint16Array(scratch.length);
   cells.forEach((i, j) => (base[i] = j * 16));
@@ -58,6 +80,7 @@ export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>)
             }
           if (!ok) continue;
           possible++;
+          if (fixed && group.join === "any") return true;
           if (fixed) required++;
           else
             for (const i of child.cells)

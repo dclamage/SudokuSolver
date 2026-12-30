@@ -1,3 +1,4 @@
+import { equalTotals } from "./sum-support.js";
 import { matching } from "./matching.js";
 import { followsRegions } from "./chaos.js";
 import { shadeRule } from "./shading.js";
@@ -32,6 +33,7 @@ export const digits = (mask: number) => {
 };
 
 export interface Rule {
+  runs?: number[][];
   prefer?: (board: Board) => [number, number] | undefined;
   regionProbe?: import("./region-plan.js").RegionProbe;
   regionCheck?: import("./region-plan.js").RegionPlan;
@@ -216,7 +218,7 @@ function lineClue(e: ElementSpec, unique: boolean): Rule {
   };
 }
 
-export function compileElement(p: Puzzle, e: ElementSpec): Rule[] {
+export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false): Rule[] {
   // These rules are compiled against each actual partition by RegionPlan.
   if (p.chaos && followsRegions(e)) return [];
   const { n } = p,
@@ -243,7 +245,7 @@ export function compileElement(p: Puzzle, e: ElementSpec): Rule[] {
       add(shadeRule(n, e.shading!));
       break;
     case "group":
-      for (const rule of choiceRules(p, e.group!)) add(rule);
+      for (const rule of choiceRules(p, e.group!, withHouses)) add(rule);
       break;
     case "values": {
       const mask = e.numbers!.reduce((m, d) => m | bit(d), 0);
@@ -259,7 +261,7 @@ export function compileElement(p: Puzzle, e: ElementSpec): Rule[] {
       add(lineClue(e, Math.abs(c[1] - c[0]) === 1 ? enabled(p).rows : enabled(p).columns));
       break;
     case "little":
-      add(equation(c, [], e.value!));
+      add(c.length > 3 ? equalTotals(p, [c], e.value!, false, withHouses) : equation(c, [], e.value!));
       break;
     case "rowIndex":
     case "colIndex":
@@ -416,18 +418,30 @@ export function compileElement(p: Puzzle, e: ElementSpec): Rule[] {
     case "killer":
     case "sum":
       if (k === "killer") all(c);
-      add(equation(c, [], e.value!, k === "killer"));
+      add(
+        c.length >= 3
+          ? equalTotals(p, [c], e.value!, k === "killer", withHouses)
+          : equation(c, [], e.value!, k === "killer"),
+      );
       break;
     case "arrow":
-      add(equation(c.slice(1), [c[0]], 0));
+      add(
+        c.length > 3
+          ? equalTotals(p, [c.slice(1), [c[0]]], undefined, false, withHouses)
+          : equation(c.slice(1), [c[0]], 0),
+      );
       break;
     case "double":
-      add(equation(c.slice(1, -1), [c[0], c[end]], 0));
+      add(
+        c.length > 3
+          ? equalTotals(p, [c.slice(1, -1), [c[0], c[end]]], undefined, false, withHouses)
+          : equation(c.slice(1, -1), [c[0], c[end]], 0),
+      );
       break;
     case "segmentSum":
     case "regionSum": {
       const runs = splitAt(c, k === "regionSum" ? regionCuts(c, p.regions) : e.cuts!);
-      for (const run of runs.slice(1)) add(equation(run, runs[0], 0));
+      if (runs.length > 1) add({ ...equalTotals(p, runs, undefined, false, withHouses), runs });
       break;
     }
     case "zipper": {
@@ -556,6 +570,6 @@ export function compileElement(p: Puzzle, e: ElementSpec): Rule[] {
 export function compile(p: Puzzle): Rule[] {
   return [
     ...groups(p).map((g) => (p.chaos ? matching(g) : distinct(g, p.n))),
-    ...p.elements.flatMap((e) => compileElement(p, e)),
+    ...p.elements.flatMap((e) => compileElement(p, e, true)),
   ];
 }

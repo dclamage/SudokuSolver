@@ -1,0 +1,212 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { blank, validate, range, ruleGroup } from "../dist/model.js";
+import { equalTotals } from "../dist/sum-support.js";
+import { Engine } from "../dist/engine.js";
+import { bit } from "../dist/rules.js";
+
+test("shared totals retain exactly the supported values with and without repeats", () => {
+  const p = blank(4);
+  let seed = 179;
+  const next = () => (seed = (seed * 16807) % 2147483647);
+  const runs = [
+    [0, 1],
+    [2, 3, 4],
+    [5, 6],
+  ];
+  for (const distinct of [false, true]) {
+    const r = equalTotals(p, runs, undefined, distinct);
+    for (let round = 0; round < 120; round++) {
+      const masks = Uint16Array.from(range(7), () => 1 + (next() % 15));
+      const union = new Uint16Array(7);
+      const v = [];
+      function walk(i) {
+        if (i < 7) {
+          for (let d = 1; d <= 4; d++)
+            if (masks[i] & bit(d)) {
+              v[i] = d;
+              walk(i + 1);
+            }
+        } else {
+          if (distinct && runs.some((g) => new Set(g.map((k) => v[k])).size !== g.length)) return;
+          if (v[0] + v[1] !== v[2] + v[3] + v[4] || v[0] + v[1] !== v[5] + v[6]) return;
+          v.forEach((d, j) => (union[j] |= bit(d)));
+        }
+      }
+      walk(0);
+      assert.equal(r.filter(masks), !!union[0]);
+      if (union[0]) assert.deepEqual(masks, union);
+    }
+  }
+});
+
+test("overlapping region and manual sum lines preserve public partitions and candidate counts", () => {
+  const p = blank(4),
+    all = new Engine(p).search(300, 300).samples;
+  const a = { kind: "regionSum", cells: [0, 1, 2, 3] };
+  const b = { kind: "regionSum", cells: [0, 4, 8, 12] };
+  const c = { kind: "segmentSum", cells: [1, 2, 5, 6], cuts: [2] };
+  const d = { kind: "regionSum", cells: [5, 4, 8, 9] };
+  const ok = (e, v) => v[e.cells[0]] + v[e.cells[1]] === v[e.cells[2]] + v[e.cells[3]];
+  for (const es of [
+    [a, b],
+    [a, c],
+    [a, b, d],
+    [a, b, c, d],
+  ]) {
+    p.elements = es;
+    const expected = all.filter((v) => es.every((e) => ok(e, v)));
+    const engine = new Engine(validate(p));
+    const key = (a) => a.join();
+    const actual = engine.search(300, 300);
+    assert.deepEqual(actual.samples.map(key).sort(), expected.map(key).sort());
+    assert.equal(actual.count, expected.length);
+    assert.equal(engine.root.length, 16);
+    const partitions = engine.partition(16);
+    assert.ok(partitions.every((b) => b.length === 16));
+    assert.equal(
+      partitions.reduce((n, b) => n + engine.search(300, 0, b).count, 0),
+      actual.count,
+    );
+    const total = range(4).map((i) => engine.countPart(300, i, 4));
+    assert.equal(
+      total.reduce((n, r) => n + r.count, 0),
+      actual.count,
+    );
+    assert.ok(total.every((r) => r.samples.every((v) => v.length === 16)));
+    const candidates = engine.trueCandidates(300);
+    assert.equal(candidates.masks.length, 16);
+    for (let j = 0; j < 16; j++)
+      for (let k = 1; k <= 4; k++)
+        assert.equal(candidates.frequency[j * 16 + k - 1], expected.filter((v) => v[j] === k).length);
+  }
+  p.elements = [ruleGroup("any", [a, b]), d];
+  assert.equal(
+    new Engine(validate(p)).search(300).count,
+    all.filter((v) => ok(d, v) && (ok(a, v) || ok(b, v))).length,
+  );
+});
+
+test("large sums that share a search bucket still have to match exactly", () => {
+  const p = blank(9);
+  const solution = range(81).map((i) => (((i % 9) + 3 * Math.floor(i / 9) + Math.floor(i / 27)) % 9) + 1);
+  p.givens = solution;
+  const cells = (region, ds) =>
+    ds.map((v) => solution.findIndex((d, i) => d === v && p.regions[i] === region));
+  function line(i, j, a, b) {
+    return { kind: "regionSum", cells: cells(i, a).concat(cells(j, b)) };
+  }
+  p.elements = [line(0, 1, [7, 8, 9], [7, 8, 9]), line(2, 3, [6, 8, 9], [6, 8, 9])];
+  assert.deepEqual(new Engine(validate(p)).firstAnswer(), solution);
+  p.elements[0] = line(0, 1, [7, 8, 9], [6, 8, 9]);
+  assert.deepEqual(new Engine(validate(p)).firstAnswer(), []);
+  p.houses = { rows: false, columns: false, regions: false };
+  p.givens.fill(5);
+  assert.equal(new Engine(validate(p)).search(2).count, 1);
+});
+
+import { machineRule } from "../dist/machine.js";
+
+test("cage locks and long arrows across shared houses preserve the complete answer set", () => {
+  const p = blank(4),
+    all = new Engine(p).search(300, 300).samples;
+  p.elements = [{ kind: "killer", cells: [0, 1, 5], value: 8 }];
+  for (const cells of [
+    [0, 1, 5],
+    [0, 3, 5, 9],
+    [1, 2, 10],
+    [0, 1, 5, 12],
+    [0, 1, 2, 3],
+  ]) {
+    for (let total = 5; total <= 10; total++) {
+      for (const kind of ["killer", "sum", "arrow", "double"]) {
+        p.elements = [{ kind, cells, ...(kind === "killer" || kind === "sum" ? { value: total } : {}) }];
+        const expected = all.filter((a) => {
+          const values = cells.map((i) => a[i]);
+          const sum = values.reduce((x, y) => x + y);
+          if (kind === "arrow") return sum === 2 * values[0];
+          if (kind === "double") return sum === 2 * (values[0] + values.at(-1));
+          return total === sum && (kind !== "killer" || values.length === new Set(values).size);
+        });
+        const r = new Engine(validate(p)).search(300, 300);
+        assert.deepEqual(r.samples.map((a) => a.join()).sort(), expected.map((a) => a.join()).sort());
+      }
+    }
+  }
+});
+test("cached machine prefixes, signed bit 32 and wide states agree after backtracking across cuts", () => {
+  for (const n of [32, 33, 128]) {
+    const m = {
+      boundary: "symbol",
+      examples: [],
+      states: range(n).map((i) => ({ name: "q" + i, start: i === 0, accept: i === n - 1 })),
+      transitions: [
+        { from: 0, on: "odd", to: 1 },
+        { from: 0, on: "2", to: 2 },
+        { from: 0, on: "1", to: 2 },
+        { from: 1, on: "|", to: n - 1 },
+        { from: 2, on: "|", to: 3 },
+        { from: n - 1, on: "even", to: n - 1 },
+        { from: 3, on: "4", to: n - 1 },
+      ],
+    };
+    const r = machineRule(m, 4, [0, 1], [1]);
+    for (let a = 1; a <= 15; a++)
+      for (let b = 15; b >= 1; b--) {
+        const pair = Uint16Array.of(a, b);
+        const supported = [0, 0];
+        for (let i = 1; i <= 4; i++)
+          for (let j = 1; j <= 4; j++) {
+            if (a & bit(i) && b & bit(j) && ((i % 2 && j % 2 === 0) || (i <= 2 && j === 4))) {
+              supported[0] |= bit(i);
+              supported[1] |= bit(j);
+            }
+          }
+        assert.equal(r.filter(pair), !!supported[0]);
+        if (supported[0]) assert.deepEqual([...pair], supported);
+      }
+  }
+});
+
+test("large cage locks and overlapping cages agree with a six-by-six oracle", () => {
+  const p = blank(6);
+  const first = new Engine(p).firstAnswer();
+  p.givens = first.map((v, i) => (i % 6 >= 4 || i >= 28 ? v : 0));
+  const boards = new Engine(p).search(10000, 10000);
+  assert.ok(!boards.capped && boards.count > 1);
+  const paths = [
+    [0, 1, 2, 3, 4],
+    [4, 5],
+    [6, 7, 12, 13, 14],
+    [8, 9, 10, 11],
+    [3, 9, 15, 21, 27],
+  ];
+  for (const cells of paths) {
+    if (new Set(cells.map((i) => first[i])).size !== cells.length) continue;
+    p.elements.push({ kind: "killer", cells, value: cells.reduce((v, i) => v + first[i], 0) });
+    const good = boards.samples.filter((a) =>
+      p.elements.every(
+        (e) =>
+          e.cells.reduce((v, i) => v + a[i], 0) === e.value &&
+          new Set(e.cells.map((i) => a[i])).size === e.cells.length,
+      ),
+    );
+    const got = new Engine(validate(p)).search(10000, 10000);
+    assert.deepEqual(got.samples.map((a) => a.join()).sort(), good.map((a) => a.join()).sort());
+  }
+});
+test("repeated cells in a large candidate disjunction share one remaining choice", () => {
+  const p = blank(4);
+  p.houses = { rows: false, columns: false, regions: false };
+  p.elements = [
+    ruleGroup(
+      "any",
+      [0, 0, 1, 2, 3].map((i, k) => ({ kind: "values", cells: [i], numbers: [1 + (k % 4)] })),
+    ),
+  ];
+  const e = new Engine(validate(p)),
+    b = e.root.slice();
+  b[1] = b[2] = b[3] = 2;
+  assert.ok(e.propagate(b));
+  assert.equal(b[0], 3);
+});
