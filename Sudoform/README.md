@@ -2,6 +2,8 @@
 
 Sudoform is a desktop and mobile Sudoku setter. The browser runs the editor and a TypeScript solver locally. It uses Web Workers and SVG, has no runtime package dependencies, and requires no account, solver service, .NET runtime, or WebAssembly.
 
+[Requirements, design decisions and reference puzzles](DESIGN.md)
+
 ## Run locally
 
 Use Node 24 and npm from the `Sudoform` directory.
