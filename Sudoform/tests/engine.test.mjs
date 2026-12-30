@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { blank, groups, validate, kinds, physical } from "../dist/model.js";
-import { linkExample } from "../dist/link-presets.js";
+import { blank, groups, validate, kinds, physical, ruleGroup, range } from "../dist/model.js";
+import { linkExample, linkedClue } from "../dist/link-presets.js";
 import { Engine } from "../dist/engine.js";
 import { sample } from "../dist/sample.js";
 import { impact, placements } from "../dist/impact.js";
@@ -633,5 +633,48 @@ test("workspace history cannot overwrite a newer edit from another tab", async (
     assert.equal(new Workspace().puzzle.title, "First tab");
   } finally {
     delete globalThis.localStorage;
+  }
+});
+
+test("Shared meanings inside nested logic preserve exact board sets and projected frequencies", () => {
+  // Fixed seed. Compare each generated clue with the same 288 independent
+  // grids. A board can pass through several assignments of the two meanings.
+  let seed = 937528;
+  function random(n) {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return Math.floor((seed * n) / 2 ** 32);
+  }
+  function pair(a, b, key) {
+    return [false, Math.abs(a - b) === 1, a === 2 * b || b === 2 * a, a + b === 5, a + b === 10][key];
+  }
+  for (let j = 0; j < 320; j++) {
+    const p = blank(4), pool = range(16);
+    const indices = range(5).map(() => pool.splice(random(pool.length), 1)[0]);
+    const [a, b, c, d, f] = indices;
+    const target = random(9) + 2;
+    const link = linkedClue("Shared meanings", "", [[a, b], [c, d], [f]],
+      "different(x,y)\npair(A,x)\npair(B,y)\nx+y+C == " + target, "x = 1..4\ny = 1..4");
+    const sum = { kind: "sum", cells: [a, c], value: random(6) + 2 };
+    const join = ["all", "any", "one"][j % 3];
+    const alone = j % 4 === 0;
+    p.elements = [alone ? link : ruleGroup(join, [link, sum])];
+    const expected = all.filter((board) => {
+      let ok = false;
+      for (let x = 1; x <= 4; x++)
+        for (let y = 1; y <= 4; y++)
+          if (x !== y && pair(board[a], board[b], x) && pair(board[c], board[d], y) &&
+              x + y + board[f] === target) ok = true;
+      if (alone) return ok;
+      const equal = board[a] + board[c] === sum.value;
+      return join === "all" ? ok && equal : join === "any" ? ok || equal : ok !== equal;
+    });
+    const engine = new Engine(validate(p));
+    const { samples, capped } = engine.search(300, 300);
+    assert.equal(capped, false);
+    assert.deepEqual(new Set(samples.map(x => x.join())), new Set(expected.map(x => x.join())), "Trial " + j);
+    const { frequency } = engine.trueCandidates(300);
+    for (const id of indices)
+      for (let digit = 1; digit <= 4; digit++)
+        assert.equal(frequency[id * 16 + digit - 1], expected.filter(b => b[id] === digit).length, "Trial " + j);
   }
 });
