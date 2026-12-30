@@ -13,6 +13,7 @@ import {
   type Marks,
   isKind,
   minCells,
+  nameOf,
   leaves,
   outside,
   range,
@@ -25,6 +26,7 @@ import {
   type Tool,
 } from "./model.js";
 import type { IntentionCheck } from "./intentions.js";
+import { linkedEditor } from "./linked-editor.js";
 import { libraryEditor } from "./library-editor.js";
 import { reviewEditor } from "./review-editor.js";
 import { suggestionEditor } from "./suggestion-editor.js";
@@ -349,6 +351,10 @@ function renderToolList(query = "") {
     }
   }
 }
+function layerLinks() {
+  return button("tool:linked", "Linked clues", "linked") + p.elements.map((e,i) =>
+    e.linked ? button("edit:" + i, esc(nameOf(e)), "linked", "link") : "").join("");
+}
 function renderLeft() {
   if (p.fill && !play) {
     get("left").innerHTML =
@@ -360,7 +366,7 @@ function renderLeft() {
   if (p.route && pure() && !p.field && !play) {
     get("left").innerHTML =
       `<div class="spread"><h2>${routeNames[p.route.kind]}</h2>${button("tool:grid", "New grid", "plus", "link")}${ib("close-drawer", "Close tools", "close", "mobile")}</div>
-    <div class="stack">${button("tool:route", "Edit clues and route", "route", "primary")}${button("tool:cosmetics", "Cosmetics", "cosmetics")}
+    <div class="stack">${button("tool:route", "Edit clues and route", "route", "primary")}${layerLinks()}${button("tool:cosmetics", "Cosmetics", "cosmetics")}
     ${button("tool:intentions", "Intentions", "intentions")}<h3>Rules</h3><p class="help">${esc(rulesText(p))}</p></div>`;
     return;
   }
@@ -369,7 +375,7 @@ function renderLeft() {
       `<div class="spread"><h2>${fieldTitles[p.field.kind]}</h2>${button("tool:grid", "New grid", "plus", "link")}${ib("close-drawer", "Close tools", "close", "mobile")}</div>
     <div class="stack">${button("tool:" + p.field.kind, "Edit clues and rules", p.field.kind, "primary")}
     ${p.field.kind === "stars" ? button("tool:region", "Edit regions", "grid") : ""}
-    ${button("tool:route", p.route ? "Edit route" : "Add a path or loop", "route")}
+    ${button("tool:route", p.route ? "Edit route" : "Add a path or loop", "route")}${layerLinks()}
     ${button("tool:cosmetics", "Cosmetics", "cosmetics")}
     <h3>Rules</h3><p class="help">${esc(rulesText(p))}</p>
     <h3>New layout</h3>${(Object.keys(fieldTitles) as Genre[])
@@ -1118,6 +1124,11 @@ function editIntentions(privateIndex = -1) {
 }
 function editElement(e: ElementSpec, index = -1) {
   edit = e;
+  if (e.kind === "linked") {
+    dialog('<div id="linked-editor" class="lab"></div>');
+    closeEditor = linkedEditor(get("linked-editor"), p, e, index, selected, (next) => addElement(next, index));
+    return;
+  }
   if (e.kind === "shading") {
     dialog('<div id="shade-editor" class="lab"></div>');
     closeEditor = shadeEditor(get("shade-editor"), p, index, (shading, linked) => {
@@ -1238,6 +1249,7 @@ function selectTool(k: string) {
   }
   if (p.fill && !["intentions", "grid", "given", "cosmetics", "select", "erase", ...cosmetics].includes(k))
     return;
+  if (k === "linked") return editElement({ kind: k, cells: [] });
   if (k === "route") {
     dialog('<div class="lab" id="route-editor"></div>');
     closeEditor = routeEditor(get("route-editor"), p, (next, fresh) => {
@@ -3052,6 +3064,7 @@ function openLayout() {
       kind === "suggest" ||
       kind === "review" ||
       kind === "ambiguous" ||
+      kind === "linked" ||
       kind === "library" ||
       ["grids", "samurai", "hex", "overlap", "deconstruction"].includes(kind) ||
       kind === "escape" ||

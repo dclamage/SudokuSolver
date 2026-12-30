@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { blank, groups, validate, kinds, physical } from "../dist/model.js";
+import { linkExample } from "../dist/link-presets.js";
 import { Engine } from "../dist/engine.js";
 import { sample } from "../dist/sample.js";
 import { impact, placements } from "../dist/impact.js";
@@ -78,6 +79,8 @@ const path = [0, 1, 6];
 const unmarked = (allowed) => (_, v) =>
   v.every((d, i) => (i % 4 === 3 || allowed(d, v[i + 1])) && (i >= 12 || allowed(d, v[i + 4])));
 const cases = [
+  ["linked", [0, 1, 2, 5, 6, 7], ([a, b, c, d, e, f]) => a + b + c === d + e + f, undefined,
+    linkExample("match", blank(4)).rule],
   [
     "shading",
     [],

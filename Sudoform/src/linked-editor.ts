@@ -1,0 +1,439 @@
+import { clueOverlay } from "./board.js";
+import type { Search } from "./engine.js";
+import { type ElementSpec, type Puzzle, range, symbol, validate } from "./model.js";
+import { hasDigits } from "./route.js";
+import { Tasks } from "./session.js";
+import { paintGrid } from "./paint-grid.js";
+import { heading, button } from "./ui.js";
+import {
+  type LinkInput,
+  letter,
+  appearances,
+  readings,
+  resolveInputs,
+  bindInputs,
+  linkProgram,
+  type testLinked,
+} from "./linked.js";
+import { linkNames, tones, type LinkExample, linkExample } from "./link-presets.js";
+
+export function linkedEditor(
+  host: HTMLElement,
+  p: Puzzle,
+  initial: ElementSpec,
+  index: number,
+  selected: number[],
+  save: (e: ElementSpec) => void,
+) {
+  const n = p.n;
+  const digits = hasDigits(p);
+  const layer = digits ? "digit" : p.field ? "field" : "visit";
+  const get = (id: string) => host.querySelector<HTMLElement>("#lk-" + id)!;
+  const input = (id: string) => get(id) as HTMLInputElement;
+  const btn = (id: string) => get(id) as HTMLButtonElement;
+  const examples = (Object.keys(linkNames) as LinkExample[]).filter((k) => {
+    if (k === "custom") return true;
+    if (k === "occupied") return !!(p.field || p.route);
+    if (!digits || (k === "layers" && !p.field) || ((k === "visits" || k === "steps") && !p.route))
+      return false;
+    if (k === "chameleon" && p.chaos) return false;
+    return linkExample(k, p).sample.every((s) => [...s].every((x) => Number(x) <= n));
+  });
+  host.innerHTML =
+    heading("Linked clues", "dismiss") +
+    `
+    <div class="lab-body">
+      <section class="lab-board">
+        <div class="spread"><label class="lk-preset">Start from<select id="lk-preset">
+        ${initial.linked ? '<option value="original">Saved clue</option>' : ""}
+        ${examples.map((k) => `<option value="${k}">${linkNames[k]}</option>`).join("")}
+        </select></label><button class="link" id="lk-back" disabled>Undo</button></div>
+        <div class="lab-actions" id="lk-inputs"></div>
+        <div id="lk-grid" class="paint-grid"></div>
+        <div class="lab-actions" id="lk-actions">
+         <button id="lk-row">Row</button><button id="lk-col">Column</button>
+         <button id="lk-reverse">Reverse</button><button id="lk-clear">Clear</button>
+         <button id="lk-remove" class="link">Remove</button>
+        </div>
+        <small id="lk-hint"></small>
+        <label class="flex" ${digits ? "" : "hidden"}><input type="checkbox" id="lk-preview">Show sample digits on grid</label>
+        <div class="lab-line"><label>Read<select id="lk-read">
+        ${(Object.keys(readings) as LinkInput["read"][])
+          .filter((k) => (k === "digit" ? digits : k === "field" ? p.field : p.route))
+          .map((k) => `<option value="${k}">${readings[k]}</option>`)
+          .join("")}
+        </select></label>
+        <label>Draw<select id="lk-shape">${Object.entries(appearances)
+          .map(([k, v]) => `<option value="${k}">${v}</option>`)
+          .join("")}</select></label>
+        <label>Color<input id="lk-color" type="color"></label></div>
+      </section>
+      <section class="lab-controls">
+        <label>Rule name<input id="lk-name" maxlength="80" placeholder="Name this clue"></label>
+        <label>Rules for solvers<textarea id="lk-description" maxlength="2000" rows="2" placeholder="Explain what the markings mean"></textarea></label>
+        <label>Shared unknowns · optional<textarea id="lk-unknowns" rows="1" maxlength="500" spellcheck="false" autocapitalize="off" placeholder="target = 1..9"></textarea></label>
+        <label>Checks · one per line<textarea id="lk-checks" rows="3" maxlength="4096" spellcheck="false" autocapitalize="off" placeholder="sum(A) == target"></textarea></label>
+        <details id="lk-help"><summary>Insert a check or look up syntax</summary>
+        <div class="lab-actions" id="lk-snippets"></div>
+        <p class="help">A or A1 reads the first value. A2 reads the second. at(A,i) gives 0 outside the input. Use len(A), sum(A), unique(A) or number(A) for a decimal number.</p>
+        <p class="help">In all(A,…), any(A,…), count(A,…) or sum(A,…), d is the value and i is its position from 1. row, col and fixed box also start at 1. n is the size. For layers, 1 means present and 2 absent. Steps read consecutive edges.</p>
+        <p class="help">Use ==, !=, &lt;, &gt;, &lt;=, &gt;=, +, − (type -), *, / (integer), %, &amp;&amp;, ||, ! and test ? yes : no. Also abs, min, max, different, hits (count true tests) and inversions(A,9) to ignore 9.</p>
+        <p class="help">pair(A,key) uses 1 for consecutive, 2 for double, 3 for sum 5 and 4 for sum 10. Write up to eight unknowns like key = 1..4 on separate lines. One assignment must satisfy every check. Limit 4,096 combinations.</p></details>
+        <div class="preview-box">
+          <div class="spread"><b>Try inputs</b><button id="lk-answer" class="link" hidden>Load solution</button><button id="lk-blank" class="link">Use blanks</button></div>
+          <label id="lk-format" for="lk-sample"></label>
+          <input id="lk-sample" aria-label="Sample values" spellcheck="false" autocapitalize="characters" maxlength="6750">
+          <small id="lk-result" role="status"></small>
+          <small>Tests only this clue. Separate inputs with spaces. Use . for blanks.</small>
+        </div>
+      </section>
+    </div>
+    <div class="lab-foot"><small id="lk-status" role="status"></small>
+    <button id="lk-count" class="link">Count puzzle</button>
+    ${index >= 0 ? button("remove:" + index, "Delete", "", "link") : ""}
+    <button id="lk-save" class="primary">${index < 0 ? "Add clue" : "Save"}</button></div>`;
+
+  const tester = new Tasks(),
+    count = new Tasks();
+  let timer = 0;
+  const stop = () => {
+    clearTimeout(timer);
+    tester.cancel();
+    count.cancel();
+  };
+  let e: ElementSpec,
+    paths: number[][],
+    active = 0,
+    erasing = false;
+  type Snapshot = { e: ElementSpec; active: number; sample: string; preset: string };
+  const history: Snapshot[] = [];
+  let preset = "";
+  const push = () => {
+    history.push({ e: structuredClone(e), active, sample: input("sample").value, preset });
+    if (history.length > 100) history.shift();
+    btn("back").disabled = false;
+  };
+  const boards = paintGrid(get("grid"), p, (id, start) => {
+    const cells = paths[active];
+    if (start) {
+      push();
+      erasing = cells.includes(id);
+    }
+    if (erasing) paths[active] = cells.filter((x) => x !== id);
+    else if (!cells.includes(id)) cells.push(id);
+    update();
+  });
+  const current = () => e.linked!.inputs[active];
+  function placeholders() {
+    return paths
+      .map((cells, i) =>
+        ".".repeat(Math.max(0, cells.length - (e.linked!.inputs[i].read === "step" ? 1 : 0))),
+      )
+      .join(" ");
+  }
+  function showExample(key: string) {
+    preset = key;
+    if (key === "original") {
+      e = structuredClone(initial);
+      input("sample").value = "";
+    } else {
+      const { rule, sample } = linkExample(key as LinkExample, p);
+      e = rule;
+      if (key === "custom") {
+        e.label = "";
+        e.linked!.inputs[0].read = layer;
+        bindInputs(e, [selected.length > 1 ? [...selected] : []]);
+      }
+      input("sample").value = sample.join(" ");
+    }
+    active = 0;
+    populate();
+  }
+  function populate() {
+    paths = resolveInputs(e);
+    input("preset").value = preset;
+    input("name").value = e.label!;
+    input("description").value = e.description!;
+    input("checks").value = e.linked!.checks;
+    input("unknowns").value = e.linked!.unknowns;
+    rows();
+    update();
+  }
+  function rows() {
+    for (const id of ["checks", "unknowns"]) {
+      const area = get(id) as HTMLTextAreaElement;
+      area.rows = Math.min(7, Math.max(id === "checks" ? 3 : 1, area.value.split("\n").length));
+    }
+  }
+  function draw() {
+    const a = current();
+    input("shape").value = a.shape;
+    input("read").value = a.read;
+    input("color").value = a.color;
+    input("color").disabled = a.shape === "none";
+    get("inputs").innerHTML =
+      paths
+        .map(
+          (path, i) =>
+            `<button style="--tone:${e.linked!.inputs[i].color}" data-lk="${i}" aria-pressed="${i === active}">${letter(i)} <small>${path.length}</small></button>`,
+        )
+        .join("") + (paths.length < 26 ? '<button data-lk="add" class="link">+ Input</button>' : "");
+    get("remove").hidden = paths.length <= 1 || active !== paths.length - 1;
+    for (const id of ["row", "col", "clear", "reverse"]) btn(id).disabled = !paths[active].length;
+    get("hint").textContent =
+      `Tap or drag in order for ${letter(active)}. Tap again to erase. Row and Column use the first cell.`;
+    const format = paths
+      .map(
+        (g, i) => letter(i) + " · " + Math.max(0, g.length - (e.linked!.inputs[i].read === "step" ? 1 : 0)),
+      )
+      .join("     ");
+    get("format").textContent = format;
+    input("sample").placeholder = placeholders();
+    const grid = get("grid");
+    grid.querySelector(".paint-context")?.remove();
+    grid.insertAdjacentHTML(
+      "beforeend",
+      clueOverlay({ ...p, elements: [...p.elements.filter((_, i) => i !== index), e] }),
+    );
+    boards.forEach((b, i) => {
+      const at = paths[active].indexOf(i);
+      b.classList.toggle("lk-chosen", at >= 0);
+      b.setAttribute("aria-pressed", String(at >= 0));
+      b.innerHTML = `<span>${symbol(p.givens[i])}</span>` + (at < 0 ? "" : `<small>${at + 1}</small>`);
+    });
+    showValues();
+    const id = letter(active);
+    const snippets = [
+      `sum(${id}) == 10`,
+      `unique(${id})`,
+      `count(${id}, d == 1) == 2`,
+      `all(${id}, i == 1 || d > at(${id},i-1))`,
+      `any(${id}, d % 2 == 0)`,
+    ];
+    get("snippets").replaceChildren(
+      ...snippets.map((text) => {
+        const b = document.createElement("button");
+        b.textContent = text;
+        b.onclick = () => {
+          push();
+          const area = get("checks") as HTMLTextAreaElement;
+          area.value = (area.value.trim() ? area.value.trimEnd() + "\n" : "") + text;
+          area.focus();
+          formula();
+        };
+        return b;
+      }),
+    );
+  }
+  const draft = () => ({ ...p, elements: [...p.elements.filter((_, i) => i !== index), e] });
+  function update() {
+    bindInputs(e, paths);
+    draw();
+    changed();
+  }
+  function changed() {
+    stop();
+    get("answer").hidden = true;
+    get("count").textContent = "Count puzzle";
+    const status = get("status");
+    const result = get("result");
+    status.className = result.className = "";
+    result.textContent = "";
+    btn("count").disabled = btn("save").disabled = true;
+    try {
+      const empty = paths.findIndex((path) => !path.length);
+      if (empty >= 0) throw Error("Draw input " + letter(empty) + " on the grid.");
+      if (!e.label?.trim()) throw Error("Name this clue.");
+      validate(draft());
+      status.textContent = "Ready to test on the puzzle";
+      btn("count").disabled = btn("save").disabled = false;
+      test();
+    } catch (err) {
+      status.textContent = (err as Error).message;
+      status.className = "danger";
+    }
+  }
+  function showValues() {
+    const words = input("sample")
+      .value.trim()
+      .toUpperCase()
+      .split(/[\s|,]+/);
+    const example = new Map<number, string>();
+    if (input("preview").checked)
+      paths.forEach((cells, k) => {
+        if (e.linked!.inputs[k].read !== "digit") return;
+        cells.forEach((i, j) => {
+          const d = parseInt(words[k]?.[j], 17);
+          if (d > 0 && d <= n) example.set(i, symbol(d));
+        });
+      });
+    boards.forEach((b, i) => {
+      const text = b.querySelector("span")!;
+      text.textContent = input("preview").checked ? (example.get(i) ?? "") : symbol(p.givens[i]);
+      text.classList.toggle("lab-ok", example.has(i));
+    });
+  }
+  input("preview").onchange = showValues;
+  function test() {
+    showValues();
+    clearTimeout(timer);
+    tester.cancel();
+    const result = get("result");
+    result.className = "";
+    const sample = input("sample").value;
+    if (!sample.trim() || btn("save").disabled) {
+      result.textContent = "";
+      return;
+    }
+    result.textContent = "Testing…";
+    timer = window.setTimeout(() => {
+      const q = draft();
+      tester.run<ReturnType<typeof testLinked>>(
+        q,
+        { op: "test-link", index: q.elements.length - 1, sample },
+        (r) => {
+          if (!r.valid) {
+            result.className = "danger";
+            result.textContent = "Fails at check " + r.failure;
+            return;
+          }
+          result.className = r.complete ? "lab-ok" : "";
+          result.textContent =
+            (r.complete ? "Pass" : "Partial · not ruled out") +
+            (r.values.length
+              ? ` · ${r.complete ? "" : "up to "}${r.combinations} mapping${r.combinations === 1 ? "" : "s"}\n` +
+                r.values
+                  .map(
+                    (x) =>
+                      x.name +
+                      " = " +
+                      (x.values.length > 10 ? x.values.length + " options" : x.values.join("/")),
+                  )
+                  .join(" · ")
+              : "");
+        },
+        (message) => (result.textContent = message),
+      );
+    }, 100);
+  }
+  function formula() {
+    e.label = input("name").value;
+    e.description = input("description").value;
+    e.linked!.checks = input("checks").value;
+    e.linked!.unknowns = input("unknowns").value;
+    rows();
+    changed();
+  }
+  for (const key of ["name", "description", "checks", "unknowns"]) {
+    input(key).onfocus = push;
+    input(key).oninput = formula;
+  }
+  input("preset").onchange = () => {
+    push();
+    showExample(input("preset").value);
+  };
+  get("back").onclick = () => {
+    const old = history.pop();
+    if (!old) return;
+    ({ e, active, preset } = old);
+    input("sample").value = old.sample;
+    btn("back").disabled = !history.length;
+    populate();
+  };
+  get("inputs").onclick = (ev) => {
+    const k = (ev.target as HTMLElement).closest("button")?.dataset.lk;
+    if (k === "add") {
+      push();
+      active = paths.length;
+      paths.push([]);
+      e.linked!.inputs.push({ shape: "line", indices: [], color: tones[active % tones.length], read: layer });
+      update();
+    } else if (k !== undefined) {
+      active = Number(k);
+      draw();
+    }
+  };
+  get("remove").onclick = () => {
+    push();
+    paths.pop();
+    e.linked!.inputs.pop();
+    active--;
+    update();
+  };
+  get("clear").onclick = () => {
+    push();
+    paths[active] = [];
+    update();
+  };
+  get("reverse").onclick = () => {
+    push();
+    paths[active].reverse();
+    update();
+  };
+  for (const key of ["row", "col"])
+    get(key).onclick = () => {
+      push();
+      const id = paths[active][0];
+      paths[active] = range(n).map((i) => (key === "row" ? id - (id % n) + i : i * n + (id % n)));
+      update();
+    };
+  input("shape").onchange = () => {
+    push();
+    current().shape = input("shape").value as LinkInput["shape"];
+    update();
+  };
+  input("read").onchange = () => {
+    push();
+    current().read = input("read").value as LinkInput["read"];
+    update();
+  };
+  input("color").onchange = () => {
+    push();
+    current().color = input("color").value;
+    update();
+  };
+  input("sample").oninput = test;
+  get("blank").onclick = () => {
+    input("sample").value = placeholders();
+    test();
+    input("sample").focus();
+  };
+  get("count").onclick = () => {
+    if (count.pending) {
+      count.cancel();
+      get("status").textContent = "Count stopped";
+      get("count").textContent = "Count puzzle";
+      return;
+    }
+    get("status").textContent = "Counting with all clues…";
+    get("count").textContent = "Stop";
+    count.run<Search>(
+      draft(),
+      { op: "count", cap: 100 },
+      (r) => {
+        get("status").textContent =
+          `${r.count}${r.capped ? "+" : ""} solution${r.count === 1 ? "" : "s"} with all clues`;
+        get("status").className = !r.count ? "danger" : r.count === 1 ? "lab-ok" : "";
+        get("answer").hidden = !r.count;
+        let next = 0;
+        get("answer").textContent = "Load solution";
+        get("answer").onclick = () => {
+          const answer = r.samples[next++ % r.samples.length];
+          input("sample").value = linkProgram(p, e)
+            .inputs.map((group) => group.map((i) => symbol(answer[i])).join(""))
+            .join(" ");
+          if (r.samples.length > 1) get("answer").textContent = "Next solution";
+          test();
+        };
+        get("count").textContent = "Count puzzle";
+      },
+      (err) => {
+        get("status").textContent = err;
+        get("count").textContent = "Count puzzle";
+      },
+    );
+  };
+  get("save").onclick = () => save(e);
+  showExample(initial.linked ? "original" : selected.length > 1 ? "custom" : digits ? "match" : "occupied");
+  return stop;
+}

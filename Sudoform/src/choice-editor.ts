@@ -103,6 +103,7 @@ export function choiceEditor(
   const get = (id: string) => host.querySelector<HTMLElement>("#" + id)!;
   const fixed = (e: ElementSpec) =>
     !!e.group ||
+    !!e.linked ||
     !!e.marks ||
     globals.includes(e.kind) ||
     (["recipe", "shading"].includes(e.kind) && !e.cells.length);

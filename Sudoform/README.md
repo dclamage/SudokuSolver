@@ -168,6 +168,18 @@ Open **Rule builder** from Tools or use the [direct link](http://127.0.0.1:4173/
 
 Reuse placed definitions from **All constraints** or **Elements**. Non-global rules can be surveyed in **Analyze**. Sudoform stores definitions with the editable puzzle. SudokuPad receives drawing data, rule text and an optional solution. Use **Custom rules text** to replace the generated explanation for solvers.
 
+## Linked clues
+
+**Linked clues** (`#linked`) lets several markings share one test. Start with **Candy Dots**. A and B are red. Both must use the same interpretation even if one of them is a 1–2 pair. Change the sample from `12 23 24 14 37` to `12 23 24 14 38` and the sixth check fails. Restore the 7 and the four possible meanings each have one color. Use **Count puzzle** and **Load solution** to test a real assignment.
+
+1. Pick an input letter and draw its cells in order, or select multiple cells before opening the tool. **Row** and **Column** expand from the first cell. **Reverse** flips reading order. One cell can belong to several groups.
+2. Choose what to read. **Digits** reads the numbers. **Layout** reads occupancy or shading, **Visits** reads route membership and **Steps** reads each successive edge. Binary inputs use 1 for present and 2 for absent. Pick a color and line, cage, circles, dot or no marking independently.
+3. Add one test per line. `sum(A) == sum(B)` compares totals. `count(A,d==1) == 2` counts occurrences. `sum(B,at(A,i)==1 ? d : 0) == 3` counts only digits where the corresponding layout cell is occupied. Use **Insert a check** for more examples.
+4. Declare unknowns like `target = 1..9`. A single assignment must pass all checks within the clue. Different assignments for the same filled board count once. Each placed copy has its own unknowns. The limits are eight unknowns, 4,096 assignments, 26 inputs and 32 checks.
+5. Try one string per input, separated by spaces. Use a dot for an unknown value. Partial tests only report contradictions or remaining possibilities. A full sample checks the linked rule in isolation. **Count puzzle** includes every public clue and stops after proving more than 100 answers. Only the clue is saved.
+
+Use the rule library for a reusable stamp or combine a placed clue with other branches. SudokuPad gets the public description and artwork. Sudoform retains the executable checks, ordered inputs and hidden-variable ranges.
+
 ## Segment dots
 
 Choose **All constraints → Lines and arrows → Segment sum line**. Draw the line, then tap gaps in the numbered path or the coordinate strip. Each dot lies between two cells. **Use region borders** starts you with a dot at every region change. You can move or remove those dots independently of the regions. Choose **Apply line** when ready. Use **Select** to edit a placed line.
@@ -234,7 +246,7 @@ Use **Move an existing clue** for authored state machines, custom patterns, outs
 Open **Tools → Shading** or `#shading`. Paint dark or light clues, drag to extend a stroke, or tap the same color to erase. Use **Undo stroke** to back up. Choose connectivity and the 2×2 restriction independently for both colors, either color or neither.
 
 - **Shading only** treats the square grid as a two-color puzzle independent of Sudoku rows, givens and clues. **Forced** shows colors shared by all completions up to 100. When there are more, the preview shows only proven local deductions. **Example** previews one completion. **Save sketch** stores a single draft in the Sudoform project, separate from the Sudoku and its export.
-- **Link to digits** maps each digit to one color. Choose the dark digits and check the resulting Sudoku count. **Add rule** adds a real constraint with the painted clues. SudokuPad receives clue circles and rule text. Inferred shades stay private. Use **Elements → Shading** to edit a linked rule. For independent color choices, use the Yin-Yang layout. Arbitrary custom rules cannot yet read layout variables.
+- **Link to digits** maps each digit to one color. Choose the dark digits and check the resulting Sudoku count. **Add rule** adds a real constraint with the painted clues. SudokuPad receives clue circles and rule text. Inferred shades stay private. Use **Elements → Shading** to edit a linked rule. For independent color choices, use the Yin-Yang layout. Linked clues can read that layout along with digits and steps.
 
 ## Try the visual rule preview
 

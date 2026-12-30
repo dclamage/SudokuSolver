@@ -6,7 +6,7 @@ export interface Formula {
   accept: string;
 }
 type Expr = (state: number, digit: number) => number;
-const binary: Record<string, [number, (x: number, y: number) => number]> = {
+export const binary: Record<string, [number, (x: number, y: number) => number]> = {
   "||": [1, (x, y) => +(!!x || !!y)],
   "&&": [2, (x, y) => +(!!x && !!y)],
   "==": [3, (x, y) => +(x === y)],

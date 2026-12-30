@@ -24,9 +24,9 @@ export function constraintTest(p: Puzzle, e: ElementSpec, positive: boolean, pri
   let rules = dynamic ? [] : compileElement(q, e);
   const length = p.n * p.n;
   const cells = dynamic
-    ? [...range(length), ...range(length).map((i) => i + regionOffset(p))]
+    ? [...range(regionOffset(p)), ...range(length).map((i) => i + regionOffset(p))]
     : [...new Set(rules.flatMap((r) => r.cells))];
-  const scratch = new Uint16Array(length);
+  const scratch = new Uint16Array(regionOffset(p));
   let last: Uint16Array | undefined;
   return {
     cells,

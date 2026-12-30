@@ -82,7 +82,7 @@ export class Engine {
         this.pickRoute = routePicker(p);
       }
       if (!rules) {
-        rules = digits ? compile(p) : [];
+        rules = digits || p.elements.some((e) => e.linked) ? compile(p) : [];
         if (p.fill) rules.push(...fillRules(p));
         if (f) rules.push(...fieldRules(p, f));
         if (p.route) rules.push(...routeRules(p));

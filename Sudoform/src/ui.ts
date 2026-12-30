@@ -90,7 +90,9 @@ export const switcher = (label: string, action: string, on: boolean, glyph = "",
 export const constraints = kinds.filter(physical);
 export const scannable = constraints.filter(
   (k) =>
-    !["recipe", "group", "values", "shading"].includes(k) && !globals.includes(k) && !isLineDefinition(k),
+    !["recipe", "linked", "group", "values", "shading"].includes(k) &&
+    !globals.includes(k) &&
+    !isLineDefinition(k),
 );
 export const toolButton = (k: string, active?: string, compact = false) => {
   const key = shortcut(k);
@@ -175,6 +177,7 @@ export function toolList(p: Puzzle, active: string, query = "") {
     `<div class="tool-group">${mainGlobals.map((k) => toggleRule(p, k)).join("")}</div><hr>` +
     rows([
       "recipe",
+      "linked",
       "group",
       "machine",
       "library",
@@ -434,7 +437,7 @@ export function layers(p: Puzzle, hidden: Set<string>, active: string) {
         if (k === "givenMarks")
           return `<div class="layer-row">${button("resume-marks", `<span>Given marks</span><small>${marked}</small>`, "center", "layer")}${ib("visibility:givenMarks", (off ? "Show" : "Hide") + " given marks", off ? "hide" : "eye", off ? "off" : "")}</div>`;
         const name = k === "given" ? "Given digits" : titleFor(k);
-        return `<div class="layer-row${active === k ? " current" : ""}">${button((global || ["recipe", "group", "shading"].includes(kind) ? "layer:" : "resume:") + k, `<span class="truncate">${name}</span><small>${global ? "On" : count}</small>`, global ? "global" : k, "layer", `title="${global ? "Manage" : "Use"} ${name}"`)}
+        return `<div class="layer-row${active === k ? " current" : ""}">${button((global || ["recipe", "linked", "group", "shading"].includes(kind) ? "layer:" : "resume:") + k, `<span class="truncate">${name}</span><small>${global ? "On" : count}</small>`, global ? "global" : k, "layer", `title="${global ? "Manage" : "Use"} ${name}"`)}
         ${k !== "given" && !global ? ib("layer:" + k, "Edit " + name, "details") : ""}
         ${!global || kind === "diag" || kind === "antiDiag" ? ib("visibility:" + k, (off ? "Show " : "Hide ") + name, off ? "hide" : "eye", off ? "off" : "") : ""}</div>`;
       })

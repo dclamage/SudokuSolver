@@ -100,7 +100,8 @@ export function revealedBy(p: Puzzle, s: Position, move?: Move) {
 }
 
 function context(p: Puzzle, s: Position) {
-  const rules = compile(p);
+  // Digit walkthroughs cannot assume a value for an unknown layout.
+  const rules = compile(p).filter((r) => r.cells.every((i) => i < p.n * p.n));
   if (!s.visible || s.visible.length === p.n * p.n) return { p, rules };
   const visible = new Set(s.visible);
   const lit = (i: number) => visible.has(i);

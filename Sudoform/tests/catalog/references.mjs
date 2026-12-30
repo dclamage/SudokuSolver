@@ -1,10 +1,22 @@
 // Independent specifications with labeled examples. Only cases backed
 // by a Sudoform project earn solver credit.
+import { linkedCase } from "./linked-cases.mjs";
 import { gridCase } from "./grid-cases.mjs";
 import { exteriorCell, spot } from "../../dist/exterior.js";
 import { define, built, missing, seq, sum, distinct } from "./fixtures.mjs";
 function contract(id, scope, reason, predicate, ...samples) {
-  define(id, scope, predicate, gridCase(id) ?? missing(reason), samples);
+  const setup = gridCase(id) ?? linkedCase(id) ?? missing(reason);
+  if (id === 157) {
+    // The strip oracle numbers positions 0–3. The editable grid uses 1–4.
+    return define(
+      id,
+      scope + " Grid positions use 1–4.",
+      (a) => predicate(a.map((d) => d - 1)),
+      setup,
+      samples.map((a) => Array.from(a, (d) => Number(d) + 1)),
+    );
+  }
+  define(id, scope, predicate, setup, samples);
 }
 const layout = "Board topology or digit alphabet";
 const links = "Shared variables across clues";
@@ -237,7 +249,7 @@ contract(
       const r = Math.floor(i / 8),
         c = i % 8;
       // Translate the original zero-based symbols to the same equality classes on 1–8.
-      return 1+((r + c) % 4) + (Math.floor(r / 4) === Math.floor(c / 4) || f ? 0 : 4);
+      return 1 + ((r + c) % 4) + (Math.floor(r / 4) === Math.floor(c / 4) || f ? 0 : 4);
     }),
   ),
 );

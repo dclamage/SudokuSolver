@@ -7,15 +7,17 @@ import { compileElement } from "../../dist/rules.js";
 // Test the requested relation independently of Latin houses. This exercises
 // real masks, scheduling and propagation even on non-Sudoku test strings.
 export function isolated(puzzle, cells) {
-  if(puzzle.field||puzzle.route||puzzle.fill){
-    const e=new Engine(puzzle);
-    const binary=!puzzle.fill;
-    return (digits,partial=false)=>{
-      const b=e.root.slice();
-      const mask=d=>binary?(d?1:2):1<<(d-1);
-      cells.forEach((i,j)=>{if(!partial||j%3===1)b[i]&=mask(digits[j]);});
-      if(!e.propagate(b))return false;
-      return partial?cells.every((i,j)=>b[i]&mask(digits[j])):e.search(0,0,b).capped;
+  if (puzzle.field || puzzle.route || puzzle.fill) {
+    const e = new Engine(puzzle);
+    const binary = !puzzle.fill;
+    return (digits, partial = false) => {
+      const b = e.root.slice();
+      const mask = (d) => (binary ? (d ? 1 : 2) : 1 << (d - 1));
+      cells.forEach((i, j) => {
+        if (!partial || j % 3 === 1) b[i] &= mask(digits[j]);
+      });
+      if (!e.propagate(b)) return false;
+      return partial ? cells.every((i, j) => b[i] & mask(digits[j])) : e.search(0, 0, b).capped;
     };
   }
   if (puzzle.format === "sudoform-grid-1") {
@@ -85,14 +87,14 @@ export function verify(entry) {
   witnesses.forEach((a, i) => probe(a, i % 2 === 0));
   let strategy = "Labeled examples";
   if (puzzle) {
-    const bitmap=!!(puzzle.field||puzzle.route);
-    const n = bitmap?2:puzzle.fill?9:puzzle.symbols ?? puzzle.n,
+    const bitmap = !!(puzzle.field || puzzle.route);
+    const n = bitmap ? 2 : puzzle.fill ? 9 : (puzzle.symbols ?? puzzle.n),
       k = cells.length;
-    if (n ** k <= 10000 || bitmap&&k<=16) {
+    if (n ** k <= 10000 || (bitmap && k <= 16)) {
       strategy = "All tuples";
       for (let v = 0; v < n ** k; v++) {
         const a = [];
-        for (let i = 0; i < k; i++) a.push((bitmap?0:1) + (Math.floor(v / n ** i) % n));
+        for (let i = 0; i < k; i++) a.push((bitmap ? 0 : 1) + (Math.floor(v / n ** i) % n));
         probe(a);
       }
     } else {

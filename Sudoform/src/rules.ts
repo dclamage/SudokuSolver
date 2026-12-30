@@ -1,3 +1,4 @@
+import { linkProgram } from "./linked.js";
 import { equalTotals } from "./sum-support.js";
 import { matching } from "./matching.js";
 import { followsRegions } from "./chaos.js";
@@ -241,6 +242,9 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false): R
   };
   const end = c.length - 1;
   switch (k) {
+    case "linked":
+      add(linkProgram(p, e).rule);
+      break;
     case "shading":
       add(shadeRule(n, e.shading!));
       break;

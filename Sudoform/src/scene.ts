@@ -108,6 +108,21 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
       backgroundColor: fill,
     });
     switch (k) {
+      case "linked":
+        for (const group of e.linked!.inputs) {
+          const ids = group.indices.map((i) => cells[i]),
+            points = ids.map((i) => center(i, n)),
+            ink = group.color;
+          if (group.shape === "line" && points.length > 1)
+            s.lines.push({ wayPoints: points, color: ink, thickness: e.width ?? 10 });
+          if (group.shape === "ring" || (group.shape === "line" && points.length === 1))
+            for (const pos of points) s.overlays.push({ ...disk(pos, 0.78), borderColor: ink });
+          if (group.shape === "cage")
+            s.cages.push({ cells: ids.map((i) => coord(i, n)), unique: false, borderColor: ink });
+          if (group.shape === "dot" && points.length === 2)
+            s.overlays.push({ ...disk(mid(points[0], points[1]), 0.3, ink), borderColor: "#34314a" });
+        }
+        break;
       case "shading":
         e.shading!.clues.forEach((shade, i) => {
           if (!shade) return;

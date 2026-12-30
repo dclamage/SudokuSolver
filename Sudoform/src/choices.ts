@@ -11,7 +11,7 @@ export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>,
   });
   if (group.join === "all") return branches.flatMap((b) => b.rules);
   const cells = [...new Set(branches.flatMap((b) => b.cells))];
-  const scratch = new Uint16Array(p.n * p.n);
+  const scratch = new Uint16Array(Math.max(p.n * p.n, ...cells.map((i) => i + 1)));
   const allowed = Array.from({ length: branches.length + 1 }, (_, i) =>
     acceptsCount(group, i, branches.length),
   );

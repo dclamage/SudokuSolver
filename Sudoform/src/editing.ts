@@ -89,9 +89,10 @@ export const categories: [string, string[]][] = [
   ["Cell markers", ["values", "even", "odd", "min", "max", "rowIndex", "colIndex", "boxIndex"]],
   ["Outside clues", ["sandwich", "xsum", "little", "sky"]],
   ["Global constraints", globals],
-  ["Custom constraints", ["shading", "group", "recipe", "machine", "custom", "pattern"]],
+  ["Custom constraints", ["shading", "group", "linked", "recipe", "machine", "custom", "pattern"]],
 ];
 const synonyms: Record<string, string> = {
+  linked: "linked clues shared variables unknowns candy dots conditional math formula trigger",
   diag: "negative diagonal descending",
   antiDiag: "positive diagonal ascending",
   white: "white kropki dots difference consecutive",

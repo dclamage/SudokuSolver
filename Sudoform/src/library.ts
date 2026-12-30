@@ -11,6 +11,8 @@ import {
   nameOf,
   outside,
 } from "./model.js";
+import { newField } from "./fields.js";
+import { emptyRoute } from "./route.js";
 import { type Edge, isStamp, isGlobal, needsValue, outsideRecipe } from "./recipe.js";
 
 export interface Parameter {
@@ -35,6 +37,7 @@ export const packLimit = 2_000_000;
 export const emptyPack = (): Pack => ({ format: "sudoform-rules", version: 1, rules: [] });
 
 export function placement(e: ElementSpec) {
+  if (e.linked) return "stamp";
   if (e.group) return e.group.shared ? "line" : "stamp";
   if (isStamp(e.recipe)) return "edges";
   if (globals.includes(e.kind) || isGlobal(e.recipe) || e.shading) return "global";
@@ -70,13 +73,24 @@ export function parameters(d: Definition) {
   }));
 }
 
+// A portable definition carries its input types, not a copy of the source puzzle.
+// Supply temporary domains while checking the pack, then check actual layers on placement.
+function validateRule(n: number, e: ElementSpec) {
+  const p = blank(n);
+  const inputs = leaves([e]).flatMap((r) => r.linked?.inputs ?? []);
+  if (inputs.some((i) => i.read === "field")) p.field = newField(n, "yin", true);
+  if (inputs.some((i) => i.read === "visit" || i.read === "step"))
+    p.route = { ...emptyRoute(n, "loop", true), diagonal: true };
+  return validate({ ...p, elements: [e] }).elements[0];
+}
+
 export function instantiate(d: Definition, args = new Map<string, number>()) {
   const rule = structuredClone(d.rule);
   const children = leaves([rule]);
   for (const { name, leaf } of d.parameters) if (args.has(name)) children[leaf].value = args.get(name);
   rule.library = { id: d.id, revision: d.revision, name: d.name };
   if (isStamp(rule.recipe)) rule.marks = [];
-  return validate({ ...blank(d.size), elements: [rule] }).elements[0];
+  return validateRule(d.size, rule);
 }
 
 export function makeDefinition(
@@ -114,7 +128,7 @@ function validateDefinition(d: Definition) {
     d.parameters.length > 64
   )
     throw Error("Invalid rule definition. Check its name, version and grid size.");
-  validate({ ...blank(d.size), elements: [d.rule] });
+  validateRule(d.size, d.rule);
   const slots = parameterSlots(d.rule);
   const used = new Set<number>();
   const defaults = new Map<string, number>();
@@ -217,5 +231,5 @@ export function stampAt(
   }
   const copy = structuredClone(rule);
   shift(copy);
-  return validate({ ...blank(n), elements: [copy] }).elements[0];
+  return validateRule(n, copy);
 }

@@ -1,6 +1,7 @@
 import { isKind, tools } from "./model.js";
 
 const paths: Record<string, string> = {
+  linked:'<path d="M5 6h7l6 12M5 18h7l6-12" stroke="#6045cb" stroke-width="2"/><circle cx="5" cy="6" r="3" fill="#c56192"/><circle cx="5" cy="18" r="3" fill="#329473"/><circle cx="18" cy="6" r="3" fill="#329473"/><circle cx="18" cy="18" r="3" fill="#c56192"/>',
   grids:'<path d="M2 2h8v8H2zM14 2h8v8h-8zM2 14h8v8H2zM14 14h8v8h-8z" fill="#cdc4fa" stroke="#6147c9"/><path d="M8 8h8v8H8z" stroke="#155e60" fill="#93e2d5"/>',
   escape:'<g stroke="#6045cb" fill="none"><rect x="3" y="7" width="18" height="15" rx="2"/><rect x="10" y="1" width="5" height="5" rx="1"/><path d="m6 13 6-9 5 12" stroke-width="2.5" stroke-linejoin="round"/></g>',
   library:'<g stroke="#6045cb"><rect x="3" y="3" width="4" height="18" rx="1"/><rect x="8" y="3" width="4" height="18" rx="1"/><path d="m14 5 4-1 4 15-4 1zM3 8h9"/></g>',

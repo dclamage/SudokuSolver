@@ -1,4 +1,5 @@
 import { validateExterior, type Exterior } from "./exterior.js";
+import { checkLinked, type Linked } from "./linked.js";
 import { hasDigits, validateRoute, type Route } from "./route.js";
 import type { Fillomino } from "./fillomino.js";
 import { valueCount } from "./values.js";
@@ -115,6 +116,7 @@ export const tools = {
     "#6253ad",
   ],
   negativeXV: ["Negative XV", "Digits across an edge without X or V cannot sum to 5 or 10.", "#6253ad"],
+  linked: ["Linked clues", "Tie input groups to the same unknowns, formulas and visuals.", "#6546cd"],
   machine: [
     "State machine",
     "Follow transitions along the line from the bulb. Finish in an accepting state.",
@@ -191,7 +193,7 @@ export const cages: Kind[] = ["killer", "unique", "sum", "multi"];
 export const minCells = (k: Kind) =>
   globals.includes(k) || k === "recipe" || k === "group" || k === "shading"
     ? 0
-    : singles.includes(k) || cages.includes(k)
+    : k === "linked" || singles.includes(k) || cages.includes(k)
       ? 1
       : ["between", "double", "modular", "entropy", "zipper", "regionSum"].includes(k)
         ? 3
@@ -216,6 +218,7 @@ export interface ElementSpec {
   value?: number;
   label?: string;
   recipe?: Recipe;
+  linked?: Linked;
   marks?: Edge[];
   pattern?: string;
   machine?: Machine;
@@ -282,7 +285,7 @@ export function canSharePath(e: ElementSpec): boolean {
     !globals.includes(e.kind) &&
     !edges.includes(e.kind) &&
     !outside.includes(e.kind) &&
-    !["quad", "shading", "clone", "min", "max"].includes(e.kind) &&
+    !["linked", "quad", "shading", "clone", "min", "max"].includes(e.kind) &&
     (!e.recipe || (!!e.cells.length && !isStamp(e.recipe) && !outsideRecipe(e.recipe)))
   );
 }
@@ -310,7 +313,7 @@ export function ruleGroup(join: Join["join"], children: ElementSpec[]): ElementS
   return { kind: "group", cells: groupCells(children), group: { join, children } };
 }
 export const nameOf = (e: ElementSpec) =>
-  (isLineDefinition(e.kind) || e.kind === "recipe" || e.kind === "group") && e.label
+  (isLineDefinition(e.kind) || e.kind === "linked" || e.kind === "recipe" || e.kind === "group") && e.label
     ? e.label
     : tools[e.kind][0];
 export function ruleFor(e: ElementSpec, p: Puzzle): string {
@@ -360,6 +363,8 @@ export function ruleFor(e: ElementSpec, p: Puzzle): string {
   if (e.kind === "sandwich" && (!enabled(p).rows || !enabled(p).columns))
     return `The clued line contains exactly one 1 and one ${p.n}. Digits between them sum to the clue.`;
   if (e.kind === "values") return `Each marked cell contains one of ${e.numbers!.map(symbol).join(", ")}.`;
+  if (e.linked)
+    return e.description?.trim() || [e.linked.unknowns, e.linked.checks].filter(Boolean).join("\n");
   if (e.kind === "recipe") return e.description?.trim() || describeRecipe(e);
   if (e.kind === "machine") {
     const mode = e.machine?.boundary;
@@ -511,7 +516,7 @@ export function validate(p: Puzzle): Puzzle {
     (p.givens.some(Boolean) ||
       p.givenMarks ||
       p.notes ||
-      p.elements.some((e) => !cosmetics.includes(e.kind)) ||
+      p.elements.some((e) => e.kind !== "linked" && !cosmetics.includes(e.kind)) ||
       Object.values(enabled(p)).some(Boolean))
   )
     throw Error("Digit rules, givens and notes require a digit grid.");
@@ -596,6 +601,10 @@ export function validate(p: Puzzle): Puzzle {
         (k === "custom" && !array(e.table!, n, 0, (1 << n) - 1))
       )
         throw Error("Invalid element or parameter.");
+      if (k === "linked") {
+        checkLinked(p, e);
+        if (p.chaos && /\bbox\b/.test(e.linked!.checks)) throw Error("Box numbers need fixed regions.");
+      } else if (e.linked !== undefined) throw Error("Unexpected linked inputs.");
       if (k === "shading") {
         if (len) throw Error("Shading applies to the entire board.");
         checkShading(e.shading!);

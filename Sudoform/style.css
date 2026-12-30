@@ -3886,3 +3886,29 @@ dialog:has(#custom-grid) { width:min(96vw,1140px); }
  #custom-grid #cg-kind, #custom-grid #cg-value {padding-inline:.24rem}
  #custom-grid #cg-clue:has(#cg-parameter:not([hidden])) #cg-parameter {max-width:none}
 }
+
+#linked-editor label {gap:0}
+#linked-editor .lk-preset {display:flex;align-items:center;gap:.6rem;white-space:nowrap}
+#lk-grid .paint-context {opacity:.83}
+#lk-grid .lk-chosen {background:#efeaff;box-shadow:inset 0 0 0 2px #8f76db}
+#lk-grid span,#lk-grid small {position:relative;z-index:1;pointer-events:none}
+#lk-grid small {position:absolute;top:2%;left:6%;color:#5233ac;font-size:.64em;line-height:1.05;font-weight:650}
+#lk-inputs button {padding:.45em .7em;gap:.36em;border:1px solid var(--line)}
+#lk-inputs button[data-lk]:not(.link)::before {content:"";background:var(--tone);width:.7em;height:.7em;border-radius:50%}
+#lk-inputs [aria-pressed=true] {box-shadow:inset 0 0 0 2px var(--accent);background:var(--lavender)}
+#lk-actions {gap:.2rem}
+#lk-actions button {padding:.35rem;font-size:.88rem}
+#lk-result,#lk-format {display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+#lk-result:not(:empty) {margin:.5rem 0}
+#lk-checks,#lk-unknowns,#lk-sample,#lk-snippets button {font-family:ui-monospace,monospace;line-height:1.35}
+#lk-snippets button {font-size:.82rem;text-align:left;background:var(--lavender)}
+#lk-help p {margin:.4rem 0}
+#linked-editor .lab-foot {flex-wrap:wrap}
+#lk-status {min-width:9rem}
+@media(max-width:540px) {
+  #linked-editor .lab-foot {gap:.15rem;padding:.5rem 0;justify-content:flex-end}
+  #linked-editor #lk-status {flex-basis:100%}
+  #linked-editor .lab-line > label {flex:1}
+  #linked-editor .lab-line > label:last-child {flex:.6}
+  #linked-editor select {padding:.52rem .35rem}
+}
