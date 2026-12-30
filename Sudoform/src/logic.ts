@@ -286,7 +286,7 @@ function variants(p: Puzzle, s: Position, moves: Move[], all: Rule[]) {
     if (remove.length) {
       const [a, ...rest] = e.cells;
       const show = (i: number) => `${rc(i, p.n)} can be ${digits(b[i]).join(" or ")}`;
-      let reason = ruleFor(e);
+      let reason = ruleFor(e, p);
       if (e.kind === "thermo" || e.kind === "slow")
         reason += ` ${show(a)}. Working back from ${rc(rest.at(-1)!, p.n)}, each earlier cell needs room for the rest of the line.`;
       else if (e.kind === "arrow")

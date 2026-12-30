@@ -5,7 +5,7 @@ import {
   block,
   edges,
   outside,
-  negatives,
+  coversNegative,
   range,
   ray,
   singles,
@@ -133,10 +133,7 @@ export function impact(
   const rebuild =
     template.kind === "min" ||
     template.kind === "max" ||
-    (["dot", "difference", "ratio", "xv"].includes(template.kind) &&
-      p.elements.some(
-        (e) => negatives.includes(e.kind) && (e.kind === "negativeXV") === (template.kind === "xv"),
-      ));
+    p.elements.some((e) => coversNegative(p, e.kind, template));
   for (const cells of paths) {
     const e = { ...template, cells };
     const trial = { ...p, elements: [...p.elements, e] };

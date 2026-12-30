@@ -1,4 +1,4 @@
-import { type Puzzle, type ElementSpec, range, groups, negativeValues } from "./model.js";
+import { type Puzzle, type ElementSpec, range, groups, coversNegative, negativeValues } from "./model.js";
 
 import { machineRule } from "./machine.js";
 import { patternRule } from "./pattern.js";
@@ -291,9 +291,7 @@ export function compileElement(p: Puzzle, e: ElementSpec): Rule[] {
       const marks = new Set<number>();
       const key = (i: number, j: number) => Math.min(i, j) * n * n + Math.max(i, j);
       for (const mark of p.elements) {
-        // As in SudokuSolver, either color covers 1–2. XV has its own family.
-        if (k === "negativeXV" ? mark.kind === "xv" : ["dot", "ratio", "difference"].includes(mark.kind))
-          marks.add(key(mark.cells[0], mark.cells[1]));
+        if (coversNegative(p, k, mark)) marks.add(key(mark.cells[0], mark.cells[1]));
       }
       for (let i = 0; i < n * n; i++) {
         if (i % n < n - 1 && !marks.has(key(i, i + 1))) add(pair(i, i + 1));

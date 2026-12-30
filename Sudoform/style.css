@@ -1599,6 +1599,13 @@ dialog:has(#catalog) {
 #cell-counts b {
   color: var(--ink);
 }
+.dot-exception {
+  margin: 0.8em 0 0.35em;
+  cursor: pointer;
+}
+.dot-exception input {
+  flex-shrink: 0;
+}
 .negative-rules {
   margin-top: 0.5rem;
 }

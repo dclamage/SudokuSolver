@@ -93,7 +93,7 @@ function toggleRule(p: Puzzle, k: Kind) {
     `<span class="tick">${on ? icon("check") : ""}</span><span>${label}</span>`,
     "",
     "tool toggle-rule" + (on ? " enabled" : ""),
-    `role="checkbox" aria-checked="${on}" title="${enabled && negatives.includes(k) ? esc(ruleFor(enabled)) : tools[k][1]}"`,
+    `role="checkbox" aria-checked="${on}" title="${negatives.includes(k) ? esc(ruleFor(enabled ?? { kind: k, cells: [] }, p)) : tools[k][1]}"`,
   );
 }
 
@@ -164,13 +164,21 @@ export function library(type: string, p: Puzzle) {
   if (type === "global")
     return (
       heading("Global rules", "dismiss") +
-      `<h3>Negative constraints</h3><p class="help">Either dot color covers that edge. X and V cover only sums. Nonconsecutive applies even on marked edges.</p>
+      `<h3>Negative constraints</h3>
+      <label class="flex dot-exception"><input type="checkbox" id="either-dot-color" aria-describedby="dot-example" ${p.eitherDotColor !== false ? "checked" : ""}>Either dot color covers ratios and differences</label>
+      <p class="help" id="dot-example">${
+        p.eitherDotColor !== false
+          ? "A 1–2 pair can have just a white or a black dot, even with both negative rules on."
+          : "Only black dots cover ratios and only white dots cover differences. With both default rules on, one dot cannot cover 1–2."
+      }</p>
       <div class="negative-rules">${negatives
         .map((k) => {
           const i = p.elements.findIndex((e) => e.kind === k);
           return `<div class="spread">${toggleRule(p, k)}${button(i < 0 ? "configure:" + k : "edit:" + i, negativeValues(p.elements[i] ?? { kind: k, cells: [] }).join(", ") + " " + icon("set"), "", "btn", `title="Edit ${tools[k][0]} values"`)}</div>`;
         })
-        .join("")}</div><hr><h3>Other rules</h3><div id="globals">${globals
+        .join(
+          "",
+        )}</div><p class="help">Numbered dots follow their color. XV is separate. Nonconsecutive applies on every edge.</p><hr><h3>Other rules</h3><div id="globals">${globals
         .filter((k) => !negatives.includes(k))
         .map((k) => toggleRule(p, k))
         .join("")}</div>`
@@ -205,7 +213,7 @@ export function settings(p: Puzzle) {
 export function parameterFields(e: ElementSpec, n: number) {
   const k = e.kind;
   if (negatives.includes(k))
-    return `<label>Forbidden ${k === "negativeXV" ? "sums" : k === "negativeRatio" ? "ratios" : "differences"} on unmarked edges<input id="numbers" required value="${negativeValues(e).join(", ")}"></label><p class="help">Separate multiple values with commas. ${k === "negativeXV" ? "Use 10 for X, 5 for V, or both." : "All dots, including numbered dots, exempt that edge."}</p>`;
+    return `<label>Forbidden ${k === "negativeXV" ? "sums" : k === "negativeRatio" ? "ratios" : "differences"} on unmarked edges<input id="numbers" required value="${negativeValues(e).join(", ")}"></label><p class="help">Separate multiple values with commas. ${k === "negativeXV" ? "Use 10 for X, 5 for V, or both." : "Choose which dot colors count in Global rules."}</p>`;
   if (outside.includes(k))
     return `<label>Clue<input required id="value" type="number" min="${k === "sandwich" ? 0 : 1}" max="${n * n}" value="${e.value ?? ""}"></label>`;
   if (k === "killer" || k === "sum" || k === "whispers")
@@ -343,7 +351,7 @@ export function layerDetails(p: Puzzle, k: string) {
   const kind = isMarker(k) ? markers[k].kind : (k as Kind);
   return (
     heading(titleFor(k)) +
-    `<p class="help">${isMarker(k) ? markers[k].hint : tools[kind][1]}</p>${p.elements
+    `<p class="help">${isMarker(k) ? markers[k].hint : negatives.includes(kind) ? esc(ruleFor(p.elements.find((e) => e.kind === kind) ?? { kind, cells: [] }, p)) : tools[kind][1]}</p>${p.elements
       .map((e, i) =>
         toolKey(e.kind, e) === k
           ? button(

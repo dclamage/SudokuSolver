@@ -42,7 +42,7 @@ Open [the local editor](http://127.0.0.1:4173/). Set `PORT` to choose another po
 
 Choose **Global rules → All rules**. Use the checkboxes for default negative ratio (1:2), difference (1) and XV (5 and 10). The edit buttons accept comma-separated values. Enter 10 alone for negative X, 5 alone for negative V, or 2, 3 for both double and triple ratios.
 
-Only orthogonal pairs are affected. Any Kropki or numbered ratio or difference dot exempts that edge from the negative dot rules, including the ambiguous 1–2 pair. X and V exempt only their own marker family. Positive clues still apply. **Nonconsecutive** is the strict rule on all edges, even marked ones. Use **Negative difference** for all white dots given.
+Only orthogonal pairs are affected. **Either dot color covers ratios and differences** is checked by default, including in existing puzzles. A 1–2 pair can carry just one dot with both negative rules enabled. Uncheck it to require black for ratios and white for differences. A single dot then cannot cover both relations on 1–2. Numbered dots follow their color. The setting belongs to the puzzle and appears in its exported rules. X and V exempt only their own marker family. Positive clues still apply. **Nonconsecutive** is the strict rule on all edges, even marked ones. Use **Negative difference** for all white dots given.
 
 ## Build and test a state machine
 

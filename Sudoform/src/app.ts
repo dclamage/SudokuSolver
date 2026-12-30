@@ -1678,6 +1678,15 @@ document.addEventListener("change", (event) => {
     renderLeft();
     renderBoard();
   }
+  if (el.id === "either-dot-color" && !play) {
+    commit((q) => {
+      q.eitherDotColor = el.checked;
+    });
+    const scroll = modal.scrollTop;
+    dialog(library("global", p));
+    input("either-dot-color").focus({ preventScroll: true });
+    modal.scrollTop = scroll;
+  }
   if (el.id === "center-restriction" && !play)
     commit((q) => {
       q.centerHints = !el.checked;

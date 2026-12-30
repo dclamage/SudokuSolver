@@ -288,7 +288,7 @@ export function rulesText(p: Puzzle) {
         : "Each cell with starting center marks must contain one of those digits.",
     );
   if (p.givenMarks?.corner.some(Boolean)) rules.add("Starting corner marks are optional hints.");
-  for (const e of p.elements) if (physical(e.kind)) rules.add(`${nameOf(e)} — ${ruleFor(e)}`);
+  for (const e of p.elements) if (physical(e.kind)) rules.add(`${nameOf(e)} — ${ruleFor(e, p)}`);
   if (p.elements.some((e) => e.kind === "reveal"))
     rules.add("Dynamic fog lifts at linked cells when the correct trigger digit is entered.");
   else if (p.elements.some((e) => e.kind === "light"))

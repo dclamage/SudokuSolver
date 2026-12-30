@@ -123,6 +123,15 @@ export const globals: Kind[] = [
 export const negatives: Kind[] = ["negativeRatio", "negativeDifference", "negativeXV"];
 export const negativeValues = (e: ElementSpec) =>
   e.numbers ?? (e.kind === "negativeRatio" ? [2] : e.kind === "negativeDifference" ? [1] : [5, 10]);
+// Older documents and the C# solver treat either Kropki color as a mark.
+export function coversNegative(p: Puzzle, kind: Kind, mark: ElementSpec) {
+  if (kind === "negativeXV") return mark.kind === "xv";
+  if (kind !== "negativeRatio" && kind !== "negativeDifference") return false;
+  if (mark.kind !== "dot" && mark.kind !== "ratio" && mark.kind !== "difference") return false;
+  if (p.eitherDotColor !== false) return true;
+  const black = mark.kind === "ratio" || (mark.kind === "dot" && mark.value === 2);
+  return black === (kind === "negativeRatio");
+}
 export const isLineDefinition = (k: string) => k === "machine" || k === "custom" || k === "pattern";
 export const cosmetics: Kind[] = ["shade", "line", "circle", "square", "text"];
 export const fog: Kind[] = ["light", "reveal"];
@@ -179,6 +188,7 @@ export interface Marks {
 export interface Puzzle {
   givenMarks?: Marks;
   centerHints?: boolean;
+  eitherDotColor?: boolean;
   notes?: Marks;
   version: 1;
   n: number;
@@ -196,14 +206,16 @@ export const rc = (i: number, n: number) => `r${1 + Math.floor(i / n)}c${1 + (i 
 export const symbol = (d: number) => (d ? d.toString(17).toUpperCase() : "");
 export const isKind = (key: string): key is Kind => typeof key === "string" && Object.hasOwn(tools, key);
 export const nameOf = (e: ElementSpec) => (isLineDefinition(e.kind) && e.label ? e.label : tools[e.kind][0]);
-export function ruleFor(e: ElementSpec) {
+export function ruleFor(e: ElementSpec, p: Puzzle) {
   if (e.kind === "machine") return e.description!;
   if (negatives.includes(e.kind)) {
     const list = negativeValues(e)
       .map((v) => (e.kind === "negativeRatio" ? "1:" + v : v))
       .join(" or ");
     if (e.kind === "negativeXV") return `Orthogonal neighbors without X or V cannot sum to ${list}.`;
-    return `Orthogonal neighbors without a dot of either color cannot have a ${e.kind === "negativeRatio" ? "ratio" : "difference"} of ${list}.`;
+    const ratio = e.kind === "negativeRatio";
+    const dot = p.eitherDotColor !== false ? "a dot of either color" : ratio ? "a black dot" : "a white dot";
+    return `Orthogonal neighbors without ${dot} cannot have a ${ratio ? "ratio" : "difference"} of ${list}.`;
   }
   if (e.kind === "pattern")
     return e.description?.trim() || `From the bulb, the entire line matches the pattern ${e.pattern}.`;
@@ -282,6 +294,7 @@ export function validate(p: Puzzle): Puzzle {
   if (
     p.version !== 1 ||
     (p.centerHints !== undefined && typeof p.centerHints !== "boolean") ||
+    (p.eitherDotColor !== undefined && typeof p.eitherDotColor !== "boolean") ||
     !integer(n, 4, 16) ||
     !array(p.givens, n * n, 0, n) ||
     !array(p.regions, n * n, 0, n - 1) ||

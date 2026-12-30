@@ -75,6 +75,49 @@ test("all dots cover ambiguous edges, independently of XV and strict nonconsecut
     }
   }
 });
+test("Kropki color policy controls both kinds of negative rule and placement trials", () => {
+  const grid = blank(4);
+  grid.givens = new Engine(grid).search(1).solution;
+  const edges = [];
+  for (let i = 0; i < 16; i++)
+    for (const j of [i + 1, i + 4]) {
+      if (j >= 16 || (j === i + 1 && j % 4 === 0)) continue;
+      const a = grid.givens[i],
+        b = grid.givens[j];
+      edges.push({ cells: [i, j], ratio: a === 2 * b || b === 2 * a, difference: Math.abs(a - b) === 1 });
+    }
+  const pair = edges.find((e) => e.ratio && e.difference).cells;
+  for (const ratio of [true, false]) {
+    const kind = ratio ? "negativeRatio" : "negativeDifference";
+    const mark = { kind: "dot", value: ratio ? 2 : 1, cells: pair };
+    const other = { ...mark, value: ratio ? 1 : 2 };
+    const base = [
+      { kind, cells: [] },
+      ...edges
+        .filter((e) => e.cells !== pair && (ratio ? e.ratio : e.difference))
+        .map((e) => ({ ...mark, cells: e.cells })),
+    ];
+    const p = { ...grid, elements: [...base, other] };
+    assert.equal(new Engine(validate(p)).search().count, 1);
+    assert.match(scl(p).metadata.rules, /either color/);
+    p.eitherDotColor = false;
+    assert.equal(new Engine(validate(p)).search().count, 0);
+    assert.match(scl(p).metadata.rules, ratio ? /without a black dot/ : /without a white dot/);
+    p.elements = [...base, { kind: ratio ? "difference" : "ratio", value: other.value, cells: pair }];
+    assert.equal(new Engine(validate(p)).search().count, 0);
+    p.elements = [...base, { kind: ratio ? "ratio" : "difference", value: mark.value, cells: pair }];
+    assert.equal(new Engine(validate(p)).search().count, 1);
+    p.elements = base;
+    const possible = (template) =>
+      impact(p, template, 2, false).placements.some((x) => pair.every((i) => x.cells.includes(i)));
+    assert.equal(possible(mark), true);
+    assert.equal(possible(other), false);
+    p.eitherDotColor = true;
+    assert.equal(possible(other), true);
+  }
+  assert.throws(() => validate({ ...grid, eitherDotColor: "false" }));
+});
+
 test("given center marks restrict solving, private and corner marks never do", () => {
   const p = blank(4),
     options = {};
