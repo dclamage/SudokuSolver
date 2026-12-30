@@ -15,7 +15,10 @@ export interface Search {
   workers?: number;
 }
 
+const exhausted = Symbol("probe budget");
+
 export class Engine {
+  private maxVisits = Infinity;
   readonly rules: Rule[];
   readonly root: Board;
   private readonly plan?: RegionPlan;
@@ -200,7 +203,7 @@ export class Engine {
 
   // Each recursion depth owns one reusable board, independent of the number of nodes.
   private walk(b: Board, depth: number, remaining: number, visit?: (b: Board) => void): number {
-    this.visits++;
+    if (++this.visits > this.maxVisits) throw exhausted;
     const region = this.plan?.choices(b, this.probe);
     if (region) {
       const next = (this.stack[depth] ??= new Uint16Array(b.length));
@@ -255,6 +258,20 @@ export class Engine {
       solution: samples[0] ?? [],
       samples,
     };
+  }
+
+  // Optional budgets for bulk what-if probes only. An incomplete proof
+  // has no count and must never be read as a contradiction or uniqueness.
+  boundedSearch(limit: number, sampleLimit: number, budget: number): Search | undefined {
+    this.maxVisits = budget;
+    try {
+      return this.search(limit, sampleLimit);
+    } catch (error) {
+      if (error !== exhausted) throw error;
+      return undefined;
+    } finally {
+      this.maxVisits = Infinity;
+    }
   }
 
   firstAnswer() {

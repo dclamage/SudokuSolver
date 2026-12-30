@@ -423,7 +423,10 @@ export function layerDetails(p: Puzzle, k: string) {
               `${esc(nameOf(e))} ${e.recipe ? (isStamp(e.recipe) ? e.marks!.length + " marks" : isGlobal(e.recipe) ? "Global" : "") : (e.value ?? "")}<small>${e.cells.map((j) => rc(j, p.n)).join(" → ")}</small>`,
               "",
               "choice",
-            )
+            ) +
+            (physical(e.kind) && (p.intentions?.length ?? 0) < 256
+              ? button("privatize:" + i, "Move to Intentions", "intentions", "link to-intent")
+              : "")
           : "",
       )
       .join("")}` +

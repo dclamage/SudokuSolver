@@ -34,6 +34,15 @@ For example, select r1c1 and r1c2 in classic Sudoku, choose 5 and **At least one
 - **Forced** means the public clues already guarantee that outcome. **Still open** means both outcomes are possible. **Impossible** means no public solution achieves it. Two individually possible goals can conflict. The editor checks compatibility separately.
 - **Live** updates the summary as you edit. In Set, **Show solution** respects all saved intentions. Playtest, uniqueness checks, public candidate counts, placement surveys and logical steps ignore them. Intentions are private construction data in the browser and the **editable Sudoform file**. They are absent from SVG and SudokuPad.
 
+### Private rules and clue suggestions
+
+Select **Move to Intentions** on an element, or choose an existing clue inside Intentions. Require the entire rule to match or fail. **Make public** returns a positive rule to the grid. A private dot does not grant an exemption from an all-given rule. Moving a mark can therefore make the intention impossible. Negative rules use the remaining public marks. A region-dependent private rule uses each answer’s actual partition.
+
+Use **Save & find clues** on an open intention, or **Solver → Find clues** (also available at `#suggest`). Pick an intention to force, or aim for one complete solution. All proposals preserve the same answer satisfying all intentions. Inspect the clue, intended answer, an alternative it rules out and, when available, an alternative that survives it. Gold marks differences. The suggested clue stays private until **Add clue**, and the addition is undoable. Restrict placements to the selected area or keep them away from the goal cells.
+
+- Choose givens, dots, XV, two-cell killers, three-cell arrows, thermometers and renbans. Layout givens, route visits and steps, Fillomino sizes, joins and borders appear on the matching layers.
+- With a complete answer set the finder ranks by counterexamples removed and then flexibility preserved. It lists up to 300 results. Above the cap it ranks from a sample and probes up to 48 suggestions. A forced label still requires a proof against the public clues. An unfinished check stays unresolved. It skips markers that might alter negative rules. It searches around one compatible answer, so useful clues for a different intended answer can be absent.
+
 ## Grid rules and layouts
 
 Open **Grid settings** for standard boxes, a Latin square, free digits or a standalone layout. On the current digit grid, toggle row, column and region uniqueness independently. Uncheck all three to allow repeats. Regions stay available for drawing and Region Sum Lines. Box indexers, disjoint groups and region uniqueness still need full-sized regions. On a repeating line, Sandwich requires exactly one of each end digit.

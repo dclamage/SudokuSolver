@@ -63,6 +63,8 @@ These categories describe the intended scope. They are independent of release or
 
 **Progressive reveals.** Model trigger conditions over correct digits, paths, regions and other achievements. A trigger can reveal cells, graphics, constraints, rules or a new grid. Distinguish omniscient verification from logical analysis with only currently available information. Check reachability of reveals and unintended shortcuts. Keep this separate from an action-dependent state space.
 
+**Whole clues and guided placement.** A private clue is one validated rule tree, with either polarity. A negative intention negates the conjunction of its propagators. It never negates each propagator separately. Use the current partition for region-dependent clues. Keep public mark exemptions, artwork and candidate data separate from the private overlay. For suggestions, preserve one joint intended witness, prefer placements away from the target, compare rejected and surviving alternatives, and test the public problem again when the sample is incomplete. Use a separate stopped or unknown state when a proof budget expires. The first implementation targets one goal or joint uniqueness and supports the families listed in [Find clues](README.md#private-rules-and-clue-suggestions).
+
 ## Custom constraints
 
 - Allow native rules, saved custom definitions and nested groups to be nodes. Support AND, inclusive OR, none, exactly one and comparisons of a count of true children against N. Count each nested child once. Nodes can have independent selected cells or bind to shared inputs such as the same ordered path.

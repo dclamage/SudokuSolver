@@ -1,6 +1,8 @@
 import { routeOffset, stepVariables } from "./route.js";
-import { type Puzzle, groups } from "./model.js";
-import { type Rule, bit, size } from "./rules.js";
+import { followsRegions } from "./chaos.js";
+import { normalizeRegions, regionOffset, unplaced } from "./region-plan.js";
+import { type Puzzle, groups, range, type ElementSpec } from "./model.js";
+import { type Rule, bit, size, compileElement } from "./rules.js";
 import { regionQuantity } from "./region-analysis.js";
 import { Engine } from "./engine.js";
 
@@ -10,6 +12,45 @@ export interface IntentionCheck {
   possible: number[];
   publicAnswer: number[];
   tests: { verdict: Verdict; counterexample: number[] }[];
+}
+
+// A private clue tests its own relation. Its artwork and exemptions from
+// negative rules never enter the public puzzle. A false target negates the
+// whole conjunction, not every propagator of a multi-cell constraint.
+function relation(p: Puzzle, e: ElementSpec, positive: boolean): Rule {
+  const q = { ...p, elements: [...p.elements, e] };
+  const dynamic = !!p.chaos && followsRegions(e);
+  let rules = dynamic ? [] : compileElement(q, e);
+  const length = p.n * p.n;
+  const cells = dynamic
+    ? [...range(length), ...range(length).map((i) => i + regionOffset(p))]
+    : [...new Set(rules.flatMap((r) => r.cells))];
+  const scratch = new Uint16Array(length);
+  let last: Uint16Array | undefined;
+  return {
+    cells,
+    filter(b) {
+      if (dynamic) {
+        const labels = b.subarray(regionOffset(p), regionOffset(p) + length);
+        if (labels.includes(unplaced)) return true;
+        if (!last || !last.every((x, i) => x === labels[i])) {
+          last = labels.slice();
+          rules = compileElement({ ...q, chaos: undefined, regions: normalizeRegions(last) }, e);
+        }
+      }
+      if (positive) return rules.every((r) => r.filter(b));
+      let pending = false;
+      for (const r of rules) {
+        if (r.cells.some((i) => size[b[i]] > 1)) {
+          pending = true;
+          continue;
+        }
+        for (const i of r.cells) scratch[i] = b[i];
+        if (!r.filter(scratch)) return true;
+      }
+      return pending;
+    },
+  };
 }
 
 function bounds(t: Intention) {
@@ -33,6 +74,7 @@ function bounds(t: Intention) {
 // The count of hits can range from the guaranteed matches to all possible
 // matches. Disallowing an interval can leave either or both tails feasible.
 export function intentionRule(p: Puzzle, t: Intention, negate = false): Rule {
+  if (t.layer === "constraint") return relation(p, t.constraint!, (t.mask === 1) !== negate);
   if (t.layer === "region") {
     const [lo, hi] = bounds(t);
     return regionQuantity(p, t.anchor!, t.cells, t.mask === 1, lo, hi, negate);

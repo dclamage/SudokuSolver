@@ -120,7 +120,13 @@ export class Tasks {
     }
     this.pending = false;
   }
-  run<T>(p: Puzzle, job: Job, success: (data: T, ms: number) => void, failure: (message: string) => void) {
+  run<T>(
+    p: Puzzle,
+    job: Job,
+    success: (data: T, ms: number) => void,
+    failure: (message: string) => void,
+    progress?: (data: T) => void,
+  ) {
     this.cancel();
     const id = this.id;
     this.pending = true;
@@ -132,6 +138,10 @@ export class Tasks {
     const worker = (this.worker ??= solverWorker());
     worker.onmessage = ({ data }) => {
       if (id !== this.id || data.id !== id) return;
+      if (data.progress) {
+        progress?.(data.result);
+        return;
+      }
       this.pending = false;
       if (data.error) failure(data.error);
       else success(data.result, data.ms);

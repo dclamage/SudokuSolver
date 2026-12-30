@@ -621,5 +621,6 @@ export function validate(p: Puzzle): Puzzle {
     }
   }
   check(p.elements, 0);
+  for (const t of p.intentions ?? []) if (t.constraint) check([t.constraint], 1);
   return p;
 }

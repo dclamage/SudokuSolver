@@ -24,6 +24,7 @@ import {
   type Tool,
 } from "./model.js";
 import type { IntentionCheck } from "./intentions.js";
+import { suggestionEditor } from "./suggestion-editor.js";
 import { intentionEditor } from "./intention-editor.js";
 import { routeEditor, standaloneRoute } from "./route-editor.js";
 import {
@@ -695,6 +696,7 @@ function renderRight(reset = false) {
               "intentions",
               "control full",
             ) +
+            button("tool:suggest", "Find clues", "scan", "control full") +
             (p.intentions?.length
               ? `<small id="live-intentions" role="status">${esc(intentionStatus)}</small>`
               : "") +
@@ -1006,6 +1008,41 @@ function openVisual() {
   });
 }
 let closeEditor: (() => void) | undefined;
+function findClues(index?: number) {
+  closeEditor?.();
+  dialog('<div class="lab" id="suggestions"></div>');
+  closeEditor = suggestionEditor(
+    get("suggestions"),
+    p,
+    selected,
+    (next) => {
+      selected = [];
+      commit((q) => Object.assign(q, next));
+      modal.close();
+      drawer();
+    },
+    index,
+  );
+}
+function editIntentions(privateIndex = -1) {
+  dialog('<div class="lab" id="intentions"></div>');
+  closeEditor = intentionEditor(
+    get("intentions"),
+    p,
+    selected,
+    (list, elements, find) => {
+      commit((q) => {
+        q.elements = elements;
+        if (list.length) q.intentions = list;
+        else delete q.intentions;
+      });
+      if (find !== undefined) return findClues(find);
+      modal.close();
+      drawer();
+    },
+    privateIndex,
+  );
+}
 function editElement(e: ElementSpec, index = -1) {
   edit = e;
   if (e.kind === "shading") {
@@ -1084,6 +1121,7 @@ function addElement(e: ElementSpec, index = -1) {
   drawer();
 }
 function selectTool(k: string) {
+  if (k === "suggest") return findClues();
   if (k === "fill") {
     dialog('<div id="fill-editor" class="lab"></div>');
     closeEditor = fillEditor(get("fill-editor"), p, selected, (next, fresh) => {
@@ -1135,18 +1173,7 @@ function selectTool(k: string) {
     });
     return;
   }
-  if (k === "intentions") {
-    dialog('<div class="lab" id="intentions"></div>');
-    closeEditor = intentionEditor(get("intentions"), p, selected, (list) => {
-      commit((q) => {
-        if (list.length) q.intentions = list;
-        else delete q.intentions;
-      });
-      modal.close();
-      drawer();
-    });
-    return;
-  }
+  if (k === "intentions") return editIntentions();
   if (Object.hasOwn(fieldTitles, k)) {
     dialog('<div id="field-editor" class="lab"></div>');
     closeEditor = fieldEditor(get("field-editor"), p, k as Genre, (next, fresh) => {
@@ -2071,6 +2098,9 @@ function act(action: string) {
       renderRight(true);
       renderBoard();
       break;
+    case "privatize":
+      editIntentions(i);
+      break;
     case "edit":
       editElement(p.elements[i], i);
       break;
@@ -2805,6 +2835,7 @@ function openLayout() {
   const kind = location.hash.slice(1);
   if (
     (kind === "intentions" ||
+      kind === "suggest" ||
       kind === "chaos" ||
       kind === "fill" ||
       kind === "route" ||

@@ -1,7 +1,8 @@
 import { afterRoute, hasDigits } from "./route.js";
 import { valueCount, valueText } from "./values.js";
-import { type Puzzle, range, rc } from "./model.js";
-import { type Intention, validIntentions } from "./intention-model.js";
+import { escapeHtml as esc } from "./icons.js";
+import { type Puzzle, type ElementSpec, range, rc, physical, nameOf, validate } from "./model.js";
+import { type Intention, validIntentions, clueGoal } from "./intention-model.js";
 import type { IntentionCheck } from "./intentions.js";
 import { fieldName, fieldSymbol, fieldTitles } from "./fields.js";
 import { heading } from "./ui.js";
@@ -23,8 +24,10 @@ export function intentionEditor(
   host: HTMLElement,
   p: Puzzle,
   selected: number[],
-  save: (list: Intention[]) => void,
+  save: (list: Intention[], elements: ElementSpec[], find?: number) => void,
+  privateIndex = -1,
 ) {
+  p = { ...p, elements: p.elements.slice() };
   const tasks = new Tasks(),
     list = structuredClone(p.intentions ?? []);
   const get = (id: string) => host.querySelector<HTMLElement>("#" + id)!;
@@ -61,6 +64,9 @@ export function intentionEditor(
       </div>
     </section>
     <section class="lab-controls">
+      <label id="intent-move" hidden>Move a public clue to Intentions<select id="intent-public"></select></label>
+      <div class="lab-actions" id="intent-relation" hidden><button id="intent-change">Invert goal</button><button id="intent-restore">Make public</button><button id="intent-back">New area</button></div>
+      <div id="intent-form">
       ${layers.length > 1 ? `<div class="brushes">${layers.map((k) => `<button class="btn" id="want-${k}">${k === "layout" ? fieldTitles[p.field!.kind] : k === "region" ? "Regions" : k === "route" ? "Visits" : k === "steps" ? "Steps" : "Digits"}</button>`).join("")}</div>` : ""}
       <button class="btn" id="intent-anchor" hidden></button>
       <b id="intent-want"></b><div id="intent-values" class="dark-digits"></div>
@@ -69,13 +75,14 @@ export function intentionEditor(
         .join("")}</select></label>
       <label id="intent-amount">Count<input type="number" min="0" value="1" max="${p.n * p.n}" id="intent-count"></label></div>
       <div class="brushes"><button id="intent-new" class="btn">New area</button><button id="intent-add" class="primary">Add intention</button></div>
-      <div id="intent-list"></div>
+      </div><div id="intent-list"></div>
     </section>
     </div><div class="lab-foot"><small>Private to this editable file. Counts and exports to SudokuPad use public clues only.</small><button class="primary" id="intent-save">Save intentions</button></div>`;
   const mode = get("intent-mode") as HTMLSelectElement,
     qty = get("intent-count") as HTMLInputElement;
   const message = get("intent-status");
   const grid = paintGrid(get("intent-grid"), p, (i, start) => {
+    if (layer === "constraint") return;
     dirty = true;
     if (choosing) {
       anchor = i;
@@ -90,6 +97,7 @@ export function intentionEditor(
   });
   get("intent-grid").insertAdjacentHTML("beforeend", clueOverlay(p));
   function target(): Intention {
+    if (layer === "constraint") return list[editing];
     const how = mode.value as Intention["mode"];
     return {
       ...(layer === "region" ? { anchor } : {}),
@@ -117,7 +125,20 @@ export function intentionEditor(
             ? fieldName(p.field!, d)
             : symbol(d);
   }
+  function clueName(e: ElementSpec) {
+    return esc(
+      nameOf(e) +
+        (e.kind === "dot"
+          ? e.value === 2
+            ? " · Black"
+            : " · White"
+          : e.value != null
+            ? " · " + e.value
+            : ""),
+    );
+  }
   function label(t: Intention) {
+    if (t.constraint) return (t.mask === 1 ? "Satisfy · " : "Violate · ") + clueName(t.constraint);
     const values =
       t.layer === "digits"
         ? targets
@@ -135,19 +156,32 @@ export function intentionEditor(
       layer === "steps"
         ? `${Math.max(0, cells.size - 1)} steps`
         : `${cells.size} cell${cells.size === 1 ? "" : "s"} selected`;
+    const relation = t.constraint;
+    get("intent-form").hidden = !!relation;
+    get("intent-relation").hidden = !relation;
+    button("intent-change").textContent = t.mask === 1 ? "Require violation" : "Require match";
+    button("intent-restore").disabled = t.mask !== 1;
+    get("intent-clear").hidden = !!relation;
+    if (relation) get("intent-area").textContent = "Private clue preview";
     if (layer === "steps" && !answer)
       get("intent-note").textContent =
         cells.size > 1 && !validIntentions(p, [t])
           ? "Check that each pair is adjacent and the count fits the path."
           : "Drag through neighboring cells in order. Select at least two.";
     get("intent-amount").hidden = !numeric(t.mode);
-    button("intent-all").hidden = layer === "steps";
-    if (p.route) {
+    button("intent-all").hidden = layer === "steps" || !!relation;
+    {
       const g = get("intent-grid");
       g.querySelector(".paint-context")?.remove();
       const links =
         layer === "steps" ? t.cells.slice(1).map((i, k) => [t.cells[k], i] as [number, number]) : [];
-      g.insertAdjacentHTML("beforeend", clueOverlay(p, answer, { links, blocked: [] }));
+      g.insertAdjacentHTML(
+        "beforeend",
+        clueOverlay(relation ? { ...p, elements: [...p.elements, relation] } : p, answer, {
+          links,
+          blocked: [],
+        }),
+      );
     }
     button("intent-add").disabled = !validIntentions(p, [t]) || (editing === -1 && list.length >= 256);
     button("intent-add").textContent = editing < 0 ? "Add intention" : "Update intention";
@@ -211,6 +245,12 @@ export function intentionEditor(
   }
   function reset() {
     dirty = false;
+    choosing = false;
+    if (layer === "constraint") {
+      layer = "digits";
+      mask = 0;
+      mode.value = "every";
+    }
     cells.clear();
     editing = -1;
     answer = undefined;
@@ -219,14 +259,27 @@ export function intentionEditor(
     renderList();
   }
   function renderList() {
+    const opts = p.elements
+      .map((e, i) =>
+        physical(e.kind)
+          ? `<option value="${i}">${clueName(e)} · ${
+              clueGoal(e)
+                .cells.map((c) => rc(c, p.n))
+                .join(" → ") || "Global"
+            }</option>`
+          : "",
+      )
+      .join("");
+    get("intent-move").hidden = !opts || list.length >= 256;
+    get("intent-public").innerHTML = '<option value="">Choose a clue…</option>' + opts;
     get("intent-list").innerHTML =
       list
         .map((t, i) => {
           const test = check?.tests[i];
           const area = t.cells.map((c) => rc(c, p.n)).join(", ");
-          return `<div class="intent-row"><button class="choice ${editing === i ? "active" : ""}" data-intent="${i}" title="${area}">${label(t)}<small>${area}</small></button>
+          return `<div class="intent-row"><button class="choice ${editing === i ? "active" : ""}" data-intent="${i}" title="${area}">${label(t)}<small>${area || "Global"}</small></button>
         <button class="link danger" data-drop="${i}" aria-label="Remove intention ${i + 1}">Remove</button>
-        ${test ? `<div class="spread"><b class="${test.verdict === "forced" ? "lab-ok" : test.verdict === "impossible" ? "danger" : ""}">${{ open: "Still open", forced: "Forced", impossible: "Impossible" }[test.verdict]}</b>${test.counterexample.length ? `<button class="link" data-counter="${i}">Counterexample</button>` : ""}</div>` : ""}</div>`;
+        ${test ? `<div class="spread"><b class="${test.verdict === "forced" ? "lab-ok" : test.verdict === "impossible" ? "danger" : ""}">${{ open: "Still open", forced: "Forced", impossible: "Impossible" }[test.verdict]}</b>${test.verdict === "open" && check?.possible.length ? `<button class="link" data-find="${i}">Save & find clues</button>` : ""}${test.counterexample.length ? `<button class="link" data-counter="${i}">Counterexample</button>` : ""}</div>` : ""}</div>`;
         })
         .join("") || "<small>No intentions yet. Add one to test it against the public puzzle.</small>";
   }
@@ -265,13 +318,20 @@ export function intentionEditor(
   get("intent-list").onclick = (e) => {
     const b = (e.target as HTMLElement).closest("button");
     if (!b) return;
+    if (b.dataset.find !== undefined) {
+      save(list, p.elements, +b.dataset.find);
+      return;
+    }
     if (b.dataset.drop !== undefined) {
       list.splice(+b.dataset.drop, 1);
       analyze();
       return;
     }
+    select(Number(b.dataset.intent ?? b.dataset.counter), b.dataset.counter !== undefined);
+  };
+  function select(index: number, counter = false) {
     dirty = false;
-    editing = Number(b.dataset.intent ?? b.dataset.counter);
+    editing = index;
     const t = list[editing];
     cells = new Set(t.cells);
     mask = t.mask;
@@ -281,14 +341,45 @@ export function intentionEditor(
     mode.value = t.mode;
     qty.value = String(t.count || 1);
     if (numeric(t.mode)) qty.value = String(t.count);
-    answer = b.dataset.counter !== undefined ? check?.tests[editing].counterexample : undefined;
+    answer = counter ? check?.tests[editing].counterexample : undefined;
     get("intent-note").textContent = answer
       ? `This public solution violates intention ${editing + 1}. Other intentions were ignored.`
-      : "Edit this area or start a new one.";
+      : t.constraint
+        ? "The highlighted clue is private. Public solutions ignore it."
+        : "Edit this area or start a new one.";
     renderList();
     paint();
-    if (matchMedia("(max-width:720px)").matches) get("intent-grid").scrollIntoView({ block: "start" });
+    if (matchMedia("(max-width:720px)").matches) host.closest("dialog")?.scrollTo({ top: 0 });
+  }
+  function privatize(i: number) {
+    if (list.length >= 256 || !p.elements[i] || !physical(p.elements[i].kind)) return;
+    list.push(clueGoal(p.elements.splice(i, 1)[0]));
+    analyze();
+    select(list.length - 1);
+  }
+  get("intent-public").onchange = (ev) => {
+    const v = (ev.target as HTMLSelectElement).value;
+    if (v !== "") privatize(+v);
   };
+  button("intent-change").onclick = () => {
+    const i = editing;
+    list[i].mask = 3 - list[i].mask;
+    analyze();
+    select(i);
+  };
+  button("intent-restore").onclick = () => {
+    const elements = [...p.elements, list[editing].constraint!];
+    try {
+      validate({ ...p, intentions: undefined, elements });
+    } catch (error) {
+      message.textContent = String(error);
+      return;
+    }
+    p.elements = elements;
+    list.splice(editing, 1);
+    analyze();
+  };
+  button("intent-back").onclick = reset;
   button("intent-all").onclick = () => {
     dirty = true;
     cells = new Set(range(p.n * p.n));
@@ -339,10 +430,13 @@ export function intentionEditor(
   };
   button("intent-save").onclick = () => {
     if (dirty && cells.size) list[editing < 0 ? list.length : editing] = target();
-    save(list);
+    save(list, p.elements);
   };
-  analyze();
-  cells = new Set(selected);
-  paint();
+  if (privateIndex >= 0) privatize(privateIndex);
+  else {
+    analyze();
+    cells = new Set(selected);
+    paint();
+  }
   return () => tasks.cancel();
 }

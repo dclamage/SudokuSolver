@@ -151,3 +151,64 @@ test("capped preview is never treated as absence of a star, shade or route", () 
     assert.ok(e.search().count);
   }
 });
+
+import { clueGoal } from "../dist/intention-model.js";
+import { emptyChaos } from "../dist/chaos.js";
+import { ruleGroup } from "../dist/model.js";
+
+test("whole clue goals and their complements partition the public answers", () => {
+  const p = blank(4),
+    line = { kind: "thermo", cells: [0, 1, 2] };
+  const g = ruleGroup("any", [line, { kind: "arrow", cells: [0, 1, 5] }]);
+  for (const clue of [line, g, { kind: "knight", cells: [] }]) {
+    const count = new Engine(validate({ ...p, elements: [clue] })).search(288).count;
+    for (const positive of [true, false]) {
+      const t = clueGoal(clue, positive);
+      const q = validate({ ...p, intentions: [t] });
+      const base = new Engine(q);
+      const actual = new Engine(q, [...base.rules, intentionRule(q, t)]).search(288).count;
+      assert.equal(actual, positive ? count : 288 - count);
+      assert.deepEqual(scl(q), scl(p));
+      assert.equal(base.search(300).count, 288);
+    }
+  }
+});
+test("a private dot cannot exempt an edge from a public negative rule", () => {
+  const p = blank(4);
+  p.houses = { rows: false, columns: false, regions: false };
+  p.elements = [{ kind: "negativeRatio", cells: [] }];
+  p.intentions = [clueGoal({ kind: "dot", value: 2, cells: [0, 1] })];
+  assert.equal(checkIntentions(validate(p)).tests[0].verdict, "impossible");
+  p.intentions[0].mask = 2;
+  assert.equal(checkIntentions(p).tests[0].verdict, "forced");
+  for (const clue of [
+    { kind: "thermo", cells: [0, 55] },
+    { kind: "fog", cells: [0] },
+    { kind: "group", cells: [0] },
+  ]) {
+    assert.throws(() => validate({ ...p, intentions: [clueGoal(clue)] }));
+  }
+});
+test("private region sums use the actual shape of each chaos answer", () => {
+  const p = blank(4);
+  p.chaos = emptyChaos();
+  const e = { kind: "regionSum", cells: [0, 1, 2] };
+  const t = clueGoal(e);
+  const q = validate({ ...p, intentions: [t] });
+  const base = new Engine(q);
+  const all = base.search(14000, 14000).samples;
+  const expected = all.filter((a) => {
+    const sums = [];
+    for (const c of e.cells) {
+      if (c === 0 || a[16 + c] !== a[15 + c]) sums.push(0);
+      sums[sums.length - 1] += a[c];
+    }
+    return sums.every((x) => x === sums[0]);
+  }).length;
+  assert.ok(expected > 0 && expected < all.length);
+  for (const no of [true, false])
+    assert.equal(
+      new Engine(q, [...base.rules, intentionRule(q, t, no)]).search(14000).count,
+      no ? all.length - expected : expected,
+    );
+});

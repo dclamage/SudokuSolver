@@ -1,3 +1,4 @@
+import { suggest, type Request } from "./suggest.js";
 import { tileSurvey } from "./tile-survey.js";
 import { analyzeRoute } from "./route-analysis.js";
 import { hasDigits } from "./route.js";
@@ -11,6 +12,7 @@ import { impact, makeUnique } from "./impact.js";
 import { movesFor, startLogic, trace, type Move, type Position } from "./logic.js";
 
 export type Job =
+  | { op: "suggest"; request: Request }
   | { op: "tiles"; cell: number; cap: number }
   | { op: "route"; cap: number; prove: boolean }
   | { op: "regions"; request: RegionRequest }
@@ -29,6 +31,8 @@ function run(p: Puzzle, job: Job, id: number) {
   if (!hasDigits(p) && ["moves", "path", "impact", "unique"].includes(job.op))
     throw Error("This analysis requires a digit grid.");
   switch (job.op) {
+    case "suggest":
+      return suggest(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
     case "tiles":
       return tileSurvey(p, job.cell, job.cap);
     case "route":
