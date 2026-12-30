@@ -1015,7 +1015,11 @@ function command<T>(job: Job, success: (data: T, time: number) => void, inline =
     job,
     (data, time) => {
       success(data, time);
-      renderRight(true);
+      // The board refresh also updates cell counts. Leave the active cap
+      // field intact if the worker finishes while the setter is typing.
+      if (inline && job.op === "candidates" && panel === "home")
+        get("right").querySelector('[data-do="cancel"]')?.remove();
+      else renderRight(true);
       renderBoard();
     },
     (message) => {
