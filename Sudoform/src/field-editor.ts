@@ -166,7 +166,8 @@ export function fieldEditor(
       button("field-impact").disabled = !result?.count || !brush;
       button("field-example").disabled = !result?.count;
       button("field-forced").disabled = !result?.count;
-      get("field-total").textContent = f.clues.filter(Boolean).length + " clues";
+      const clueCount = f.clues.filter(Boolean).length;
+      get("field-total").textContent = clueCount + (clueCount === 1 ? " clue" : " clues");
       const sol = mode === "example" ? result?.samples[sample] : undefined;
       get("field-note").textContent = sol
         ? `Example ${sample + 1} of ${result!.samples.length}. ${result!.samples.length > 1 ? "Tap Example again to cycle. " : ""}Only clues are saved.`
@@ -177,11 +178,11 @@ export function fieldEditor(
           : "Drag to paint. Tap a matching clue to erase.";
       const impact = mode === "impact" ? survey : undefined;
       if (mode === "impact") {
-        get("impact-key").textContent = "After " + fieldName(f, brush).toLowerCase() + " · × impossible";
+        get("impact-key").textContent = fieldName(f, brush) + " · × impossible";
         get("field-note").textContent = impact
           ? "Tap to place. " +
             (impact.edges.length ? "Solid links are forced. Dashes are possible. " : "") +
-            "Counts include the current clues."
+            "Numbers show answers left after adding this clue."
           : "Checking placements…";
       }
       tiles.forEach((b, i) => {
@@ -261,7 +262,7 @@ export function fieldEditor(
         if (brush > 3) brush = sizes.value ? +sizes.value + 3 : 1;
         const length = n * n - f.sizes.reduce((a, b) => a + b, 0);
         get("egg-summary").textContent =
-          `${f.sizes.length} eggs · ${length} snake cells · ${f.clues.filter((v) => v === 3).length} of 2 ends marked`;
+          `${f.sizes.length} egg${f.sizes.length === 1 ? "" : "s"} · ${length} snake cells · ${f.clues.filter((v) => v === 3).length} of 2 ends marked`;
       }
       paint();
       button("field-save").disabled = true;
