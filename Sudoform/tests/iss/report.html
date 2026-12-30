@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ISS solution comparisons · Sudoform</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font:
+        16px/1.5 -apple-system,
+        BlinkMacSystemFont,
+        Segoe UI,
+        sans-serif;
+      color: #25213b;
+      background: #f8f8fc;
+      max-width: 1120px;
+      margin: auto;
+      padding: 26px 24px 80px;
+    }
+    a {
+      color: #5037ae;
+      text-underline-offset: 3px;
+    }
+    header,
+    nav,
+    footer,
+    .grid {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    header,
+    footer {
+      justify-content: space-between;
+    }
+    header b {
+      letter-spacing: -0.04em;
+      font-size: 20px;
+    }
+    header b:before {
+      content: "✜";
+      color: #6043ca;
+      margin-right: 8px;
+    }
+    h1 {
+      font-size: clamp(31px, 5vw, 46px);
+      letter-spacing: -0.045em;
+      line-height: 1.1;
+      margin: 36px 0 10px;
+    }
+    p {
+      max-width: 87ch;
+      margin: 8px 0 18px;
+    }
+    p,
+    small,
+    #count,
+    footer {
+      color: #56516a;
+    }
+    .grid {
+      margin: 20px 0;
+      align-items: stretch;
+    }
+    button,
+    input,
+    select,
+    details {
+      font: inherit;
+      padding: 10px;
+      border: 1px solid #c6c4d6;
+      border-radius: 8px;
+      background: white;
+      color: inherit;
+      min-width: 0;
+    }
+    button,
+    select,
+    summary {
+      cursor: pointer;
+    }
+    .grid button {
+      flex: 1;
+      text-align: left;
+      padding: 14px;
+      min-width: 140px;
+    }
+    button:hover {
+      background: #f3efff;
+    }
+    .grid b {
+      display: block;
+      font-size: 28px;
+      font-variant-numeric: tabular-nums;
+    }
+    [aria-pressed="true"] {
+      background: #ede8ff;
+      border-color: #6749ce;
+      color: #422796;
+    }
+    summary {
+      font-weight: 600;
+    }
+    details {
+      padding: 14px 18px;
+      margin: 16px 0;
+    }
+    details p:last-child {
+      margin: 0;
+    }
+    nav input {
+      flex: 1;
+      min-width: 9em;
+    }
+    nav select {
+      max-width: 36%;
+    }
+    #count {
+      margin: 14px 0;
+    }
+    main {
+      border: 1px solid #d6d4e1;
+      border-radius: 10px;
+      background: white;
+    }
+    article {
+      display: grid;
+      grid-template-columns: 150px minmax(140px, 1fr) minmax(0, 2fr);
+      padding: 14px 17px;
+      gap: 8px;
+      overflow-wrap: anywhere;
+      font-size: 15px;
+    }
+    article + article {
+      border-top: 1px solid #e4e2f0;
+    }
+    article b {
+      color: #51428b;
+    }
+    article .ok {
+      color: #12644d;
+    }
+    article .review {
+      color: #804707;
+    }
+    footer {
+      margin: 14px 0;
+    }
+    @media (max-width: 700px) {
+      body {
+        padding: 18px 12px 60px;
+      }
+      .grid,
+      nav {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 7px;
+      }
+      .grid button {
+        min-width: 0;
+        padding: 8px;
+      }
+      .grid b {
+        font-size: 20px;
+      }
+      nav input {
+        grid-column: 1/-1;
+      }
+      nav select {
+        max-width: 100%;
+      }
+      article {
+        grid-template-columns: 1fr auto;
+        gap: 4px;
+        padding: 14px;
+      }
+      article small {
+        grid-column: 1/-1;
+      }
+    }
+  </style>
+  <header><b>Sudoform</b><a href="compatibility.html">Sudoku Maker comparisons</a></header>
+  <h1>ISS solution comparisons</h1>
+  <p id="summary"></p>
+  <div class="grid"></div>
+  <details>
+    <summary>What’s in the constraint trees?</summary>
+    <p id="trees"></p>
+    <p id="children"></p>
+    <p id="nfa"></p>
+  </details>
+  <details>
+    <summary>How to read the results</summary>
+    <p>
+      A match requires both solvers to enumerate exactly the same full grids and prove there are no more. The
+      generated ISS encoding can differ from the setter’s intended rules. These tests measure solver agreement
+      on that encoding.
+    </p>
+    <p>
+      Unsupported means the adapter stopped at the first unsupported feature or format limit. A search timeout
+      means Sudoform accepted each ISS solution but the comparison did not finish. Other timeouts can include
+      parsing, translation and running ISS. Unverified, partial, unsupported and unfinished upstream cases
+      stay outside the comparison.
+    </p>
+    <p>
+      Times depend on the machine. Tags count distinct puzzles. Click a puzzle ID to read its upstream
+      encoding. The mappings and solver come from
+      <a href="https://sigh.github.io/iss-sudoku-index/">sigh’s index</a> and
+      <a href="https://github.com/sigh/Interactive-Sudoku-Solver">Interactive Sudoku Solver</a>.
+    </p>
+  </details>
+  <nav>
+    <input type="search" placeholder="Filter by ID, tag or result" aria-label="Search" />
+    <select id="tag" aria-label="Tag"></select
+    ><select id="reason" aria-label="First blocker"></select>
+  </nav>
+  <div id="count" role="status"></div>
+  <main></main>
+  <footer><button id="prev">Previous</button><span></span><button id="next">Next</button></footer>
+  <script id="results" type="application/json">
+    /* results */
+  </script>
+  <script>
+    const $ = (selector) => document.querySelector(selector);
+    const { generated_at, limit, stats, results } = JSON.parse($("#results").textContent);
+    const number = (n) => n.toLocaleString("en-US");
+    const names = {
+      all: "All puzzles",
+      matched: "Same solutions",
+      unsupported: "Unsupported",
+      timeout: "Timed out",
+      "no completed reference": "Outside comparison",
+      error: "Error",
+      mismatch: "Mismatch",
+      "reference drift": "Reference changed",
+    };
+    const selected = (r, state) => state === "all" || state === r.status;
+    let active = "all",
+      page = 0;
+    const totals = results.length,
+      completed = results.filter((r) => r.status !== "no completed reference").length;
+    $("#summary").textContent =
+      number(completed) +
+      " of " +
+      number(totals) +
+      " entries have a validated, completed reference. The comparison gives each eligible puzzle " +
+      number(limit) +
+      " ms across both solvers. Index snapshot " +
+      generated_at.slice(0, 10) +
+      " UTC.";
+    $("#trees").textContent =
+      number(stats.encoded) +
+      " encodings parsed. Of " +
+      number(stats.or) +
+      " puzzles with OR, " +
+      number(stats.wide) +
+      " have an OR with at least three branches and " +
+      number(stats.nonlocal) +
+      " have one referencing more than two cells. The deepest AND/OR tree has " +
+      Math.max(...Object.keys(stats.depth)) +
+      " levels.";
+    $("#children").textContent =
+      "Most frequent direct children of OR by puzzle · " +
+      Object.entries(stats.children)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 8)
+        .map(([k, v]) => k + " (" + number(v) + ")")
+        .join(", ") +
+      ".";
+    $("#nfa").textContent =
+      number(stats.withinStateLimit) +
+      " of " +
+      number(stats.machines) +
+      " distinct machine encodings fit Sudoform’s 128-state limit. Other constraints, transitions and repeated cells can still prevent import.";
+    const tag = $("#tag"),
+      reason = $("#reason"),
+      search = $("input"),
+      count = $("#count");
+    function options(control, label, list) {
+      control.add(new Option(label, ""));
+      const sizes = new Map();
+      for (const name of list) if (name) sizes.set(name, (sizes.get(name) || 0) + 1);
+      for (const [name, n] of [...sizes].sort((a, b) => b[1] - a[1]))
+        control.add(new Option(name + " (" + number(n) + ")", name));
+    }
+    options(
+      tag,
+      "All tags",
+      results.flatMap((x) => x.types),
+    );
+    options(
+      reason,
+      "All blockers",
+      results.map((x) => x.reason || x.stage),
+    );
+    function add(el, name, text) {
+      const out = document.createElement(name);
+      out.textContent = text ?? "";
+      el.append(out);
+      return out;
+    }
+    function render() {
+      const term = search.value.trim().toLowerCase();
+      const group = results.filter(
+        (x) =>
+          (!tag.value || x.types.includes(tag.value)) &&
+          (!reason.value || reason.value === (x.reason || x.stage)) &&
+          [x.id, x.types, x.source, x.reason, x.stage, x.status].join(" ").toLowerCase().includes(term),
+      );
+      $(".grid").replaceChildren();
+      for (const [state, name] of Object.entries(names)) {
+        const n = group.filter((x) => selected(x, state)).length;
+        if (!n && ["error", "mismatch", "reference drift"].includes(state) && active !== state) continue;
+        const b = add($(".grid"), "button");
+        add(b, "b", number(n));
+        b.append(name);
+        b.setAttribute("aria-pressed", active === state);
+        b.onclick = () => {
+          active = state;
+          page = 0;
+          render();
+        };
+      }
+      const rows = group.filter((x) => selected(x, active)),
+        k = 40;
+      const pages = Math.max(1, Math.ceil(rows.length / k));
+      count.textContent = number(rows.length) + " results · " + names[active];
+      const root = $("main");
+      root.replaceChildren();
+      for (const x of rows.slice(page * k, (page + 1) * k)) {
+        const a = add(root, "article");
+        if (x.source === "unsupported") add(a, "span", x.id);
+        else
+          add(a, "a", x.id).href =
+            "https://sigh.github.io/iss-sudoku-index/data/puzzles/" +
+            encodeURIComponent(x.id) +
+            "/puzzle.iss";
+        const outcome =
+          x.status === "matched"
+            ? x.expected + " solution" + (x.expected === 1 ? "" : "s") + " matched"
+            : x.status === "timeout"
+              ? "Timed out · " + x.stage
+              : x.reason || (x.status === "no completed reference" ? x.source : names[x.status]);
+        add(a, "b", outcome).className =
+          x.status === "matched" ? "ok" : x.status === "timeout" ? "review" : "";
+        add(a, "small", x.types.join(" · ") || "No tags");
+      }
+      $("footer span").textContent = "Page " + (page + 1) + " of " + pages;
+      $("#prev").disabled = page === 0;
+      $("#next").disabled = page + 1 >= pages;
+    }
+    tag.onchange =
+      reason.onchange =
+      search.oninput =
+        () => {
+          active = "all";
+          page = 0;
+          render();
+        };
+    function turn(d) {
+      page += d;
+      render();
+      count.scrollIntoView();
+    }
+    $("#prev").onclick = () => turn(-1);
+    $("#next").onclick = () => turn(1);
+    render();
+  </script>
+</html>

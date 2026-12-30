@@ -1,0 +1,372 @@
+// Developer-only adapter. Every output is an ordinary Sudoform puzzle.
+// Unknown constructs stop translation of the entire puzzle.
+import { blank, validate, range, symbol } from "../../dist/model.js";
+import { preset } from "../../dist/recipe-presets.js";
+import { generateMachine } from "../../dist/formula.js";
+
+import { weighted, Unsupported } from "./weighted.mjs";
+export { Unsupported };
+function gap(reason) {
+  throw new Unsupported(reason);
+}
+export function pairTable(key, n, codec) {
+  const bytes = codec.decodeTo6BitArray(key);
+  return range(n).map((i) =>
+    range(n).reduce((mask, j) => {
+      const k = i * n + j;
+      return mask | ((((bytes[Math.floor(k / 6)] ?? 0) >> (k % 6)) & 1) << j);
+    }, 0),
+  );
+}
+export function convertNFA(a, n, segmented) {
+  if (a.numStates() > 128) gap("NFA state limit");
+  const states = range(a.numStates()).map((i) => ({
+    name: String(i),
+    start: a.getStartIds().has(i),
+    accept: a.isAccepting(i),
+  }));
+  const transitions = [];
+  for (const from of range(states.length)) {
+    const arcs = new Map();
+    for (const { symbol: s, state: to } of a.getTransitions(from)) {
+      if (s.value === n + 1 && segmented) transitions.push({ from, to, on: "|" });
+      else if (s.value <= n) arcs.set(to, (arcs.get(to) ?? "") + symbol(s.value));
+    }
+    for (const [to, on] of arcs) transitions.push({ from, to, on });
+  }
+  if (transitions.length > 2048) gap("NFA transition limit");
+  return { states, transitions, examples: [], boundary: segmented ? "symbol" : undefined };
+}
+
+export function translate(parsed, api) {
+  const geo = parsed.getGeometry(),
+    n = geo.numRows;
+  if (
+    geo.gridType !== "Sudoku" ||
+    geo.numCols !== n ||
+    geo.numValues !== n ||
+    geo.valueOffset ||
+    n < 4 ||
+    n > 16
+  )
+    gap("Board or alphabet");
+  const index = (id) => geo.parseCellId(id).cellIndex;
+  const p = blank(n);
+  const has = (name) => parsed.constraints.some((c) => c.type === name);
+  if (has("YinYang")) gap("YinYang");
+  if (has("ChaosConstruction")) gap("ChaosConstruction");
+  if (has("Var")) gap("Auxiliary variables");
+  const boxes = has("NoBoxes") ? [] : geo.constructor.boxRegions(geo);
+  const jigsaw = parsed.constraints.filter((c) => c.type === "Jigsaw").map((c) => c.cells.map(index));
+  const regions = boxes.length ? boxes : jigsaw;
+  p.regions = range(n * n).map((i) => Math.floor(i / n));
+  if (regions.length) {
+    if (regions.length !== n || regions.some((g) => g.length !== n) || new Set(regions.flat()).size !== n * n)
+      gap("Irregular units");
+    regions.forEach((g, r) => g.forEach((i) => (p.regions[i] = r)));
+  }
+  function add(kind, cells = [], value, extra = {}) {
+    if (new Set(cells).size !== cells.length) gap("Repeated cell · " + kind);
+    if (p.elements.length >= 2000) gap("Element limit");
+    p.elements.push({ kind, cells, value, ...extra });
+  }
+  if (boxes.length) for (const cells of jigsaw) add("unique", cells);
+  function fix(i, values) {
+    if (!values.length || values.some((d) => d < 1 || d > n)) gap("Digit domain");
+    p.givenMarks ??= { center: Array(n * n).fill(0), corner: Array(n * n).fill(0) };
+    const prev = p.givenMarks.center[i] || (1 << n) - 1;
+    const mask = prev & values.reduce((m, d) => m | (1 << (d - 1)), 0);
+    if (!mask) gap("Conflicting domains");
+    p.givenMarks.center[i] = mask;
+    if (!(mask & (mask - 1))) p.givens[i] = 32 - Math.clz32(mask);
+  }
+  const chain = (cells, fn) => {
+    for (let j = 1; j < cells.length; j++) fn([cells[j - 1], cells[j]]);
+  };
+  function line(cells, table) {
+    if (cells.length < 2) return;
+    if (new Set(cells).size === cells.length) add("custom", cells, undefined, { table });
+    else chain(cells, (pair) => add("custom", pair, undefined, { table }));
+  }
+  function modulo(cells, m) {
+    if (!Number.isInteger(m) || m < 2 || m > n) gap("Modulus");
+    const table = range(n).map((x) => range(n).reduce((mask, y) => mask | (x % m === y % m ? 0 : 1 << y), 0));
+    for (let i = 1; i < m && i < cells.length; i++)
+      for (let j = i; j < cells.length; j++) line([cells[j - i], cells[j]], table);
+  }
+  function named(cells, machine, cuts) {
+    add("machine", cells, undefined, {
+      label: "ISS automaton",
+      description: "Accept the encoded sequence.",
+      machine,
+      cuts,
+    });
+  }
+  function convert(t) {
+    const type = t.type;
+    if (type === "And") {
+      t.constraints.forEach(convert);
+      return;
+    }
+    if (type === "Replicate") {
+      const origin = index(t.origin);
+      for (const id of t.getCells(geo)) {
+        const delta = index(id) - origin;
+        for (const c of t.constraints)
+          convert(c.makeShifted((cell) => geo.makeCellIdFromIndex(index(cell) + delta)));
+      }
+      return;
+    }
+    const global = {
+      AntiKnight: "knight",
+      AntiKing: "king",
+      AntiConsecutive: "nc",
+      AntiTaxicab: "taxicab",
+      DisjointSets: "disjoint",
+      StrictXV: "negativeXV",
+    };
+    if (Object.hasOwn(global, type)) {
+      add(global[type]);
+      return;
+    }
+    if (type === "Given") {
+      fix(index(t.cell), t.values);
+      return;
+    }
+    if (type === "NFA" || type === "Regex") {
+      const parts = type === "NFA" ? t.segments : [t.cells];
+      const a = type === "NFA" ? api.NFASerializer.deserialize(t.encodedNFA) : api.regexToNFA(t.pattern, n);
+      const cuts = [];
+      let length = 0;
+      for (const part of parts.slice(0, -1)) cuts.push((length += part.length));
+      named(parts.flat().map(index), convertNFA(a, n, cuts.length > 0), cuts.length ? cuts : undefined);
+      return;
+    }
+    if (t.cells?.includes("LOOP")) gap(type + " loop");
+    const cells = t.cells?.map(index) ?? [];
+    const direct = {
+      AllDifferent: "unique",
+      Arrow: "arrow",
+      DoubleArrow: "double",
+      Between: "between",
+      Renban: "renban",
+      Palindrome: "palindrome",
+      Zipper: "zipper",
+      Thermo: "thermo",
+    };
+    if (Object.hasOwn(direct, type)) {
+      add(direct[type], cells);
+      return;
+    }
+    switch (type) {
+      case "Shape":
+      case "Jigsaw":
+      case "NoBoxes":
+        return;
+      case "Diagonal":
+        add(t.direction === 1 ? "antiDiag" : "diag");
+        return;
+      case "StrictKropki":
+        add("negativeRatio");
+        add("negativeDifference");
+        return;
+      case "Cage":
+        add(t.sum ? "killer" : "unique", cells, t.sum);
+        return;
+      case "Sum":
+        if (t.coeffs) {
+          named(cells, weighted(t.coeffs, t.sum, n));
+          return;
+        }
+        add("sum", cells, t.sum);
+        return;
+      case "ContainAtLeast":
+      case "ContainExact": {
+        const values = t.values.split("_").map(Number);
+        for (const d of new Set(values)) {
+          const count = values.filter((x) => x === d).length;
+          const exact = type === "ContainExact";
+          if (count > 126) gap("Frequency limit");
+          named(
+            cells,
+            generateMachine(
+              { start: "0", next: `d!=${d}?s:s==${count}?${exact ? "-1" : "s"}:s+1`, accept: `s==${count}` },
+              n,
+            ),
+          );
+        }
+        return;
+      }
+      case "PillArrow": {
+        const size = t.pillSize;
+        const pill = cells.slice(0, size).sort((a, b) => a - b);
+        if (n > 9)
+          for (const i of pill.slice(1))
+            fix(
+              i,
+              range(9).map((j) => j + 1),
+            );
+        const weights = cells.map((_, i) => (i < size ? -(10 ** (size - i - 1)) : 1));
+        named([...pill, ...cells.slice(size)], weighted(weights, 0, n));
+        return;
+      }
+      case "WhiteDot":
+      case "BlackDot":
+      case "X":
+      case "V":
+      case "GreaterThan":
+        const adjacencies = t.adjacentPairs(geo);
+        if (!adjacencies.length) gap(type + " adjacency");
+        for (const cells of adjacencies) {
+          if (type === "GreaterThan") add("less", cells.toReversed());
+          else if (type === "V" || type === "X") add("xv", cells, type === "V" ? 5 : 10);
+          else add("dot", cells, type === "WhiteDot" ? 1 : 2);
+        }
+        return;
+      case "Whisper":
+        if (t.difference === 1) chain(cells, (pair) => add("unique", pair));
+        else if (new Set(cells).size < cells.length)
+          chain(cells, (pair) => add("whispers", pair, t.difference));
+        else add("whispers", cells, t.difference);
+        return;
+      case "Pair":
+      case "PairX": {
+        const table = pairTable(t.key, n, api.Base64Codec);
+        if (type === "Pair") line(cells, table);
+        else
+          for (let i = 1; i < cells.length; i++)
+            for (let j = 0; j < i; j++) line([cells[j], cells[i]], table);
+        return;
+      }
+      case "Modular":
+        modulo(cells, t.mod);
+        return;
+      case "Entropic":
+        if (n !== 9) gap("Entropy size");
+        if (cells.length < 3) add("entropy", cells);
+        else for (let i = 2; i < cells.length; i++) add("entropy", cells.slice(i - 2, i + 1));
+        return;
+      case "GlobalEntropy":
+      case "GlobalMod":
+        if (n !== 9) gap("Band size");
+        // Keep a 3-bit set of the bands occurring in each 2x2.
+        const band = type === "GlobalEntropy" ? "(d-1)/3" : "d%3";
+        const mask = generateMachine(
+          { start: "0", next: `${band}==0?s+1-s%2:${band}==1?s+2-2*(s/2%2):s<4?s+4:s`, accept: "s==7" },
+          9,
+        );
+        for (let i = 0; i < 72; i++) if (i % 9 < 8) named([i, i + 1, i + 9, i + 10], mask);
+        return;
+      case "RegionSumLine":
+        if (regions.length) add("regionSum", cells);
+        return;
+      case "EqualSum": {
+        const parts = t.segments.map((g) => g.map(index));
+        for (const b of parts.slice(1)) {
+          const a = parts[0];
+          const left = a.filter((i) => !b.includes(i)),
+            right = b.filter((i) => !a.includes(i));
+          if (!left.length && !right.length) continue;
+          if (!left.length || !right.length) gap("Nested sums");
+          add("segmentSum", [...left, ...right], undefined, { cuts: [left.length] });
+        }
+        return;
+      }
+      case "Sandwich":
+      case "Skyscraper":
+      case "LittleKiller":
+      case "XSum":
+        add(
+          { Sandwich: "sandwich", Skyscraper: "sky", LittleKiller: "little", XSum: "xsum" }[type],
+          t.getCells(geo).map(index),
+          t.value,
+        );
+        return;
+      case "NumberedRoom": {
+        const ray = t.getCells(geo).map(index);
+        const target = t.value;
+        named(
+          ray,
+          generateMachine(
+            {
+              start: "0",
+              next: `s==0?d==1?d==${target}?20:-1:d:s==20?20:s==2?d==${target}?20:-1:s-1`,
+              accept: "s==20",
+            },
+            n,
+          ),
+        );
+        return;
+      }
+      case "Quad": {
+        const i = index(t.topLeftCell);
+        add("quad", [i, i + 1, i + n, i + n + 1], undefined, { numbers: t.values.map(Number) });
+        return;
+      }
+      case "Indexing":
+        add(t.indexType === "R" ? "rowIndex" : "colIndex", cells);
+        return;
+      case "SameValues":
+        if (+t.numSets === cells.length) {
+          chain(cells, (pair) => add("palindrome", pair));
+        } else {
+          const [first, ...rest] = t.splitCells();
+          for (const other of rest) {
+            const left = first.filter((id) => !other.includes(id)),
+              right = other.filter((id) => !first.includes(id));
+            const len = left.length;
+            if (len !== right.length || len > 6) gap("Multiset size");
+            if (!len) continue;
+            if (len === 1) {
+              add("palindrome", [index(left[0]), index(right[0])]);
+              continue;
+            }
+            // Track the frequency difference for each digit, offset by len.
+            for (let d = 1; d <= n; d++)
+              named(
+                [...left, ...right].map(index),
+                generateMachine(
+                  {
+                    start: String(len),
+                    next: `s/20==${2 * len}?-1:s+20+(d!=${d}?0:s/20<${len}?1:-1)`,
+                    accept: `s==${41 * len}`,
+                  },
+                  n,
+                ),
+              );
+          }
+        }
+        return;
+      case "CountingCircles":
+        for (let d = 1; d <= n; d++)
+          named(
+            cells,
+            generateMachine({ start: "0", next: `d==${d}?s==${d}?-1:s+1:s`, accept: `s==0||s==${d}` }, n),
+          );
+        return;
+      case "SumLine":
+        p.elements.push({ ...preset("ten", n), cells, value: +t.sum });
+        return;
+      case "DutchFlatmates":
+        if (n !== 9) gap("Flatmates size");
+        p.elements.push(preset("flat", n));
+        return;
+      case "Windoku":
+        if (n !== 9) gap("Windoku size");
+        for (const i of [10, 14, 46, 50])
+          add(
+            "unique",
+            [0, 1, 2, 9, 10, 11, 18, 19, 20].map((j) => i + j),
+          );
+        return;
+      default:
+        gap(type);
+    }
+  }
+  parsed.constraints.forEach(convert);
+  try {
+    return validate(p);
+  } catch (e) {
+    gap("Document · " + e.message);
+  }
+}

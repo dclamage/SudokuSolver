@@ -74,6 +74,25 @@ The [catalog](https://docs.google.com/spreadsheets/d/1C5rQaYlDJb3HVzHJSp5UibgM9u
 - Reference-only rows test a specific requirement against positive and negative examples. They count as gaps. They establish neither impossibility nor complete puzzle behavior. No row guarantees drawing, export, technique parity or execution of third-party code.
 - To extend coverage, replace a `missing(...)` case under `tests/catalog` with a real project, preserve the independent predicate and witnesses, then remove the ID from the expected gaps in `tests/catalog.test.mjs`. Include the new row in `inventory.tsv` if adding to the snapshot. Regenerate the report after changing constraints or tests.
 
+## Comparing with Interactive Sudoku Solver
+
+The optional developer audit uses a [local index snapshot](https://github.com/sigh/iss-sudoku-index/tree/674e92b18b8c71ad869148dc434cce50693d8ad4) and a [trusted checkout of ISS](https://github.com/sigh/Interactive-Sudoku-Solver/tree/57ab5f92f9bdf4c4e68580cd5f3b207149262ee3). These links pin the versions used for the original comparison. Extract them separately outside Sudoform. The index supplies `data/mappings.json` and precomputed `puzzle.iss` files. The Node runner imports the solver's JavaScript only from the second directory. It never loads the generated `puzzle.js` scripts. Neither checkout is a dependency of the web app or required by `npm test`.
+
+```sh
+npm run iss -- /path/to/iss-sudoku-index /path/to/Interactive-Sudoku-Solver /tmp/iss-results.json 1000
+npm run iss-report -- /tmp/iss-results.json
+```
+
+Open `dist/iss-coverage.html`. For a focused rerun append a comma-separated list of puzzle IDs after the time budget on the first command. A run with IDs profiles only those IDs. Keep the JSON output outside the repo. The report lists the first blocking feature, without assuming that resolving it would suffice.
+
+- The runner parses ISS data with the upstream parser. The test adapter builds ordinary validated Sudoform documents, including pair tables, translated automata, and bounded weighted sums. Unsupported constructs stop translation of that puzzle. This is a test adapter, with no public ISS import command in the editor.
+- For validated entries with completed searches, no cap and 1–10 expected solutions, fresh ISS enumeration must reproduce the indexed count. Sudoform checks each returned grid with its own constraints, then independently searches from the original givens. A match requires an identical sorted set of completed grids and no additional solutions. Errors, disagreements or a changed reference fail the audit. Agreement measures the encoded puzzle and cannot establish that generated rules accurately reflect the setter’s intent.
+- Up to six Node workers run at once. The last numeric argument sets a wall-clock budget in milliseconds for each puzzle including translation, reference solving and Sudoform solving. A timed-out worker is terminated and replaced. Totals can vary with system load. Timeouts and unsupported puzzles earn no match credit. The profile separately counts Boolean tree depth, direct OR children and distinct encoded machine strings, including puzzles outside the comparison.
+
+The 2026-12-25 index snapshot had 6,345 entries, including 5,755 eligible puzzles. With a 1,000 ms budget on the Mac mini (Node 24.22.2 arm64), 3,320 solution sets matched, 1,919 translations were unsupported, and 516 timed out. There were no completed mismatches. For 498 timeouts, Sudoform had already accepted the ISS grids but had not finished searching independently. These are observations from one run.
+
+The three most common first blockers were OR branches (526), board or alphabet differences (502) and auxiliary variables (488). Of 1,200 indexed puzzles with OR, 1,178 contained an OR referencing more than two cells. The local visual group editor currently combines conditions for the same digit or pair.
+
 ## Try the visual rule preview
 
 Open **All constraints → Visual rule** or append `#visual` to the URL. Read digits or adjacent pairs. **+ Group** nests conditions. **All** requires every branch, **Any** accepts one or more, **None** negates the group’s OR and **Exactly one** excludes overlaps. **Count…** compares the number of true branches with a chosen integer. Each nested group counts once. The final **Require** control counts matching items on the line or within each segment. In the 9×9 example, try `18253`. The pair 8–2 has sum 10 and difference 6, so it satisfies both tests but counts once. Inspect any pair and try replacing its second digit. Green choices make the whole line pass in isolation.

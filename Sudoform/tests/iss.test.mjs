@@ -1,0 +1,110 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Engine } from "../dist/engine.js";
+import { compileMachine, testMachine, readSequence } from "../dist/machine.js";
+import { translate, pairTable, convertNFA, Unsupported } from "./iss/translate.mjs";
+import { weighted } from "./iss/weighted.mjs";
+
+function parsed(...constraints) {
+  const g = {
+    numRows: 4,
+    numCols: 4,
+    numValues: 4,
+    gridType: "Sudoku",
+    valueOffset: 0,
+    constructor: {
+      boxRegions: () => [
+        [0, 1, 4, 5],
+        [2, 3, 6, 7],
+        [8, 9, 12, 13],
+        [10, 11, 14, 15],
+      ],
+    },
+    parseCellId: (name) => ({ cellIndex: +name.slice(1) }),
+  };
+  return { getGeometry: () => g, constraints };
+}
+test("ISS bridge rejects the whole puzzle on an unsupported nested rule", () => {
+  assert.throws(
+    () => translate(parsed({ type: "And", constraints: [{ type: "Or", constraints: [] }] })),
+    Unsupported,
+  );
+  assert.throws(() => translate(parsed({ type: "Var" })), Unsupported);
+  assert.throws(() => translate(parsed({ type: "YinYang" })), Unsupported);
+  assert.throws(
+    () =>
+      translate(parsed({ type: "NFA", segments: [["c1", "c2"]] }), {
+        NFASerializer: { deserialize: () => ({ numStates: () => 129 }) },
+      }),
+    Unsupported,
+  );
+});
+
+test("ISS pair order and row-major six-bit packing are preserved", () => {
+  const codec = { decodeTo6BitArray: () => [0b000010, 0b100000] };
+  assert.deepEqual(pairTable("a", 4, codec), [2, 0, 8, 0]);
+  const puzzle = translate(parsed({ type: "Pair", key: "a", cells: ["c0", "c1"] }), { Base64Codec: codec });
+  const engine = new Engine(puzzle),
+    result = engine.search(300, 300);
+  assert.equal(result.count, 48);
+  assert.ok(result.samples.every((a) => a[1] === a[0] + 1 && a[0] % 2 === 1));
+});
+
+test("ISS automata preserve nondeterminism and segment separators", () => {
+  const arcs = [
+    [
+      [1, 1],
+      [1, 2],
+    ],
+    [[5, 2]],
+    [[2, 3]],
+    [],
+  ];
+  const graph = {
+    numStates: () => 4,
+    getStartIds: () => new Set([0]),
+    isAccepting: (i) => i === 3,
+    getTransitions: (i) => arcs[i].map(([value, state]) => ({ symbol: { value }, state })),
+  };
+  const m = compileMachine(convertNFA(graph, 4, true), 4);
+  for (const [input, ok] of [
+    ["12", true],
+    ["1|2", true],
+    ["1|1", false],
+    ["2|1", false],
+  ])
+    assert.equal(testMachine(m, readSequence(input, 4, true)).accepted, ok);
+});
+test("ISS weighted equations honor signed coefficients and the state limit", () => {
+  const machine = compileMachine(weighted([-10, -1, 1, 1], 0, 9), 9);
+  let accepted = 0;
+  for (let a = 1; a <= 9; a++)
+    for (let b = 1; b <= 9; b++)
+      for (let c = 1; c <= 9; c++)
+        for (let d = 1; d <= 9; d++) {
+          const ok = testMachine(
+            machine,
+            [a, b, c, d].map((x) => 1 << (x - 1)),
+          ).accepted;
+          assert.equal(ok, a * 10 + b === c + d);
+          accepted += Number(ok);
+        }
+  assert.ok(accepted > 0);
+  assert.throws(() => weighted(Array(60).fill(1), 250, 9), Unsupported);
+});
+
+test("ISS overlapping restrictions and multiplicity survive Sudoform validation", () => {
+  const cells = ["c0", "c6", "c9", "c15"];
+  const p = translate(
+    parsed(
+      { type: "Given", cell: "c0", values: [1, 2, 3] },
+      { type: "Given", cell: "c0", values: [2, 3, 4] },
+      { type: "ContainExact", cells, values: "2_2" },
+    ),
+  );
+  const engine = new Engine(p);
+  assert.equal(engine.root[0], 6);
+  const accepted = engine.search(300, 300).samples;
+  assert.ok(accepted.length > 0 && accepted.length < 288);
+  assert.ok(accepted.every((x) => [x[0], x[6], x[9], x[15]].filter((d) => d === 2).length === 2));
+});
