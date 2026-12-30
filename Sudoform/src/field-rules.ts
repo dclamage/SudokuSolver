@@ -1,3 +1,4 @@
+import { litsRule } from "./lits.js";
 import type { Field } from "./fields.js";
 import { type Puzzle, enabled, geometry, range } from "./model.js";
 import { type Board, type Rule, bit, size } from "./rules.js";
@@ -240,7 +241,12 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
   }
   if (f.kind === "stars") rules.push(...stars(p, f, offset));
   else {
-    const rule = shadeRule(p.n, { ...f, dark: [1] }, false);
+    if (f.kind === "lits") rules.push(litsRule(p.n, f.areas, offset));
+    const rule = shadeRule(
+      p.n,
+      f.kind === "lits" ? { clues: f.clues, dark: [1], connected: 1, noSquare: 1 } : { ...f, dark: [1] },
+      false,
+    );
     rules.push({ cells: rule.cells.map((i) => i + offset), filter: (b) => rule.filter(b.subarray(offset)) });
   }
   return rules;

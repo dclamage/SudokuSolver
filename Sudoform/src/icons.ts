@@ -4,6 +4,7 @@ const paths: Record<string, string> = {
   intentions:'<g stroke="#7557c8"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill="#7557c8"/></g>',
   route:'<path d="M4 5h12a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h12" stroke="#087970" stroke-width="2.5"/><circle cx="4" cy="5" r="3" fill="#5741bb"/><circle cx="20" cy="19" r="3" fill="#5741bb"/>',
   chaos:'<path d="M2 2h20v20H2zM9 2v6h6v7h7M2 15h7v7M9 15v-4" stroke="#5441b1"/><path d="M5 9h7M17 19v-7" stroke="#008979" stroke-width="3"/>',
+  lits:'<path d="M3 3h18v6h-6v12H9V9H3Z" stroke="#315b92" fill="#bad9ff"/><path d="M9 3v6h6V3M9 15h6" stroke="#315b92"/>',
   snake:'<g stroke="#137d75"><path d="M5 19h12a3.5 3.5 0 0 0 0-7H7a3.5 3.5 0 0 1 0-7h10" stroke-width="3"/><circle cx="18" cy="5" r="3" fill="#137d75"/></g>',
   stars:'<path d="m12 2 3 6.5 7 .9-5.2 5.1 1.4 7L12 18l-6.2 3.5 1.4-7L2 9.4l7-.9z" stroke="#b27910" fill="#f9cf70"/>',
   yin:'<circle cx="12" cy="12" r="10"/><path fill="currentColor" d="M12 2a10 10 0 0 0 0 20c-7-3 7-14 0-20"/>',

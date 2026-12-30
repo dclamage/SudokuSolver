@@ -2,6 +2,7 @@ import { afterRoute, hasDigits, type RouteNotes } from "./route.js";
 import { type Marks, type Puzzle, type ElementSpec, symbol, range, rc } from "./model.js";
 import {
   layoutArt,
+  litsArt,
   regionArt,
   routeArt,
   scene,
@@ -103,10 +104,17 @@ function art(s: Scene) {
 export function clueOverlay(p: Puzzle, answer?: number[], routeNotes?: RouteNotes) {
   const drawing = scene(p.n, p.elements);
   if (p.chaos) regionArt(drawing, p.n, p.chaos);
+  if (p.field?.kind === "lits") litsArt(drawing, p.n, p.field.areas);
   if (p.route) routeArt(drawing, p, answer, undefined, routeNotes);
-  return p.elements.length || p.chaos || p.route
+  return p.field?.kind === "lits" || p.elements.length || p.chaos || p.route
     ? `<svg class="paint-context" viewBox="0 0 ${p.n} ${p.n}" aria-hidden="true">${art(drawing)}</svg>`
     : "";
+}
+
+export function roomOverlay(n: number, areas: number[]) {
+  const s = scene(n, []);
+  litsArt(s, n, areas);
+  return `<svg class="paint-context room-edges" viewBox="0 0 ${n} ${n}" aria-hidden="true">${art(s)}</svg>`;
 }
 
 export function regionOverlay(p: Puzzle, joins: [number, number][], borders: [number, number][]) {

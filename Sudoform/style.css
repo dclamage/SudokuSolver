@@ -3578,6 +3578,32 @@ dialog:has(#edge-notes) {
   }
 }
 
+.room-edges.paint-context {opacity:1}
+#room-options[hidden], #room-stop[hidden] {display:none}
+#room-options {display:grid;gap:.4rem}
+#room-list {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:.3rem;
+  max-height:8.3rem;
+  overflow:auto;
+}
+#room-list button { padding:.35rem .2rem;font-size:.82em;min-width:0; }
+#room-list button[aria-pressed=true] { color:#4929a8;background:var(--lavender);border-color:var(--accent) }
+#room-list svg {width:1.85em;height:1.85em}
+#field-grid .tile-preview { box-shadow:inset 0 0 0 2px #12836b; }
+.lits-controls {gap:.35rem}
+@media(max-width:720px) {
+  #room-list { display:flex; max-width:100%; overflow:auto; }
+  #room-list button { min-width:5.8rem }
+  #room-options {grid-template-columns:minmax(0,1fr);gap:.2rem}
+  #room-options .lab-line label {display:flex;align-items:center;justify-content:space-between}
+  #room-options .lab-line input {max-width:5rem;margin:0}
+  .lits-controls:has(#room-options:not([hidden])) :is(#room-tip,#room-count,#room-reset) { display:none }
+  .lits-controls {min-width:0;gap:.2rem}
+  #room-options .spread {flex-wrap:nowrap}
+  #room-list svg {flex-shrink:0}
+}
 #rt-grid {
   position: relative;
   cursor: crosshair;

@@ -86,6 +86,7 @@ Target previews include possible snake cells and edges, egg sizes and shapes, en
 
 - Star Battle has exact object counts per chosen collection and no king contact. A reproducible 4×4 test with one star per row, column and 2×2 box has two layouts. Requiring stars to occupy odd digits yields 104 joint answers over 100 distinct Sudoku grids. Fixing `2134342112434312` admits two layouts. Adding a star at r1c2 leaves one.
 - Yin-Yang uses independently configurable connectivity and monochrome 2×2 restrictions. Preserve the exhaustive 4×4 coloring test. Extend from the existing sketch and digit mapping to independent color variables referenced by other clues.
+- LITS has a separate room map. Normalize disconnected pieces before checking candidate tiles. Preview every supported placement of each shape within a selected room and allow the setter to target one privately. The 4×4 test enumerates all 65,536 colorings independently, classifying tetrominoes under the eight symmetries.
 - Fillomino requires component sizes, equal labels within a component and separation of neighboring equal-size components. LITS requires connected tetrominoes in drawn regions, shape comparison, global shading connectivity and the 2×2 restriction. Test these as combinations of reusable primitives.
 - Deconstruction needs activity variables and unknown placements of regions. An inactive cell, an empty cell and an unassigned digit have different meanings.
 

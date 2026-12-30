@@ -1,3 +1,4 @@
+import { litsControls, roomTools } from "./lits-controls.js";
 import { blank, type Puzzle, range, rc, symbol, validate } from "./model.js";
 import {
   fieldDescription,
@@ -42,12 +43,15 @@ export function fieldEditor(
     brush = 1,
     stroke = 1;
   let draft: Draft;
-  const history: number[][] = [];
+  const history: { clues: number[]; areas?: number[] }[] = [];
+  let roomEditor: ReturnType<typeof litsControls> | undefined;
   function stop() {
     tasks.cancel();
     clearTimeout(timer);
   }
   function open(key: string) {
+    roomEditor?.close();
+    roomEditor = undefined;
     stop();
     const existing = drafts.get(key);
     draft =
@@ -85,7 +89,9 @@ export function fieldEditor(
       <small id="egg-summary"></small>`
         : f.kind === "stars"
           ? `<div class="lab-line"><label>Stars per row and column<select id="star-count">${options(digits.slice(0, Math.ceil(n / 2)), f.count)}</select></label></div><label class="flex"><input type="checkbox" id="star-areas" ${f.regions ? "checked" : ""}>Same count in each region</label>`
-          : `<div class="lab-line">${modes("yin-connected", "Connectivity", f.connected)}${modes("yin-square", "No solid 2×2", f.noSquare)}</div>`;
+          : f.kind === "lits"
+            ? roomTools
+            : `<div class="lab-line">${modes("yin-connected", "Connectivity", f.connected)}${modes("yin-square", "No solid 2×2", f.noSquare)}</div>`;
     host.innerHTML =
       heading(title, "dismiss") +
       `<div class="lab-body">
@@ -129,12 +135,15 @@ export function fieldEditor(
     const countLabelFor = (k: number) => (k ? String(k) + (k === +capInput.value ? "+" : "") : "×");
     const status = get("field-status");
     const offset = f.digits ? n * n : 0;
+    const saveStroke = () =>
+      history.push({ clues: f.clues.slice(), areas: f.kind === "lits" ? f.areas.slice() : undefined });
     const tiles = paintGrid(
       get("field-grid"),
       draft,
       (i, start) => {
+        if (roomEditor?.touch(i, start)) return;
         if (start) {
-          history.push(f.clues.slice());
+          saveStroke();
           stroke = f.clues[i] === brush ? 0 : brush;
         }
         if (stroke === 3 && f.clues[i] !== 3 && f.clues.filter((v) => v === 3).length >= 2) {
@@ -144,13 +153,21 @@ export function fieldEditor(
         f.clues[i] = stroke;
         check();
       },
-      f.digits || kind === "stars",
+      (f.digits && !draft.chaos) || kind === "stars",
     );
-    get("field-grid").insertAdjacentHTML("beforeend", clueOverlay(draft));
+    get("field-grid").insertAdjacentHTML(
+      "beforeend",
+      clueOverlay(f.kind === "lits" ? { ...draft, field: undefined } : draft),
+    );
+    if (f.kind === "lits")
+      roomEditor = litsControls(host, draft, f, saveStroke, check, () => {
+        mode = "clues";
+        paint();
+      });
     const sizes = get("egg-brush") as HTMLSelectElement;
     function paint() {
       for (const b of host.querySelectorAll<HTMLButtonElement>("[data-paint]"))
-        b.setAttribute("aria-pressed", String(brush === Number(b.dataset.paint)));
+        b.setAttribute("aria-pressed", String(!roomEditor?.active() && brush === Number(b.dataset.paint)));
       if (sizes) {
         button("size-tool").setAttribute("aria-pressed", String(brush > 3));
         button("size-tool").textContent = "Size " + sizes.value;
@@ -235,6 +252,7 @@ export function fieldEditor(
               if ((j === i + n || j % n) && tiles[j]?.classList.contains("on")) link(i, j, "body");
           }
       }
+      roomEditor?.draw(tiles);
     }
     function message(text: string, css = "", busy = false) {
       status.textContent = text;
@@ -251,6 +269,7 @@ export function fieldEditor(
         );
     }
     function check() {
+      roomEditor?.edited();
       stop();
       result = undefined;
       forced = undefined;
@@ -297,6 +316,7 @@ export function fieldEditor(
       );
     }
     function inspect() {
+      roomEditor?.close();
       if (!result || !brush || !capInput.reportValidity()) return;
       mode = "impact";
       survey = undefined;
@@ -334,6 +354,7 @@ export function fieldEditor(
     }
     for (const b of host.querySelectorAll<HTMLButtonElement>("[data-paint]"))
       b.onclick = () => {
+        roomEditor?.close();
         brush = +b.dataset.paint!;
         changeBrush();
       };
@@ -395,12 +416,16 @@ export function fieldEditor(
       target.onchange = () => open(target.value === "new" ? String(lastOrder) : "digits");
     }
     button("field-clear").onclick = () => {
-      history.push(f.clues.slice());
+      roomEditor?.close();
+      saveStroke();
       f.clues.fill(0);
       check();
     };
     button("field-undo").onclick = () => {
-      f.clues = history.pop()!;
+      roomEditor?.close();
+      const prev = history.pop()!;
+      f.clues = prev.clues;
+      if (f.kind === "lits") f.areas = prev.areas!;
       check();
     };
     button("field-cancel").onclick = () => {
@@ -411,6 +436,7 @@ export function fieldEditor(
       paint();
     };
     button("field-clues").onclick = () => {
+      roomEditor?.close();
       if (result) {
         stop();
         describe();
@@ -419,6 +445,7 @@ export function fieldEditor(
       paint();
     };
     button("field-example").onclick = () => {
+      roomEditor?.close();
       stop();
       describe();
       sample = mode === "example" ? (sample + 1) % result!.samples.length : 0;
@@ -426,6 +453,7 @@ export function fieldEditor(
       paint();
     };
     button("field-forced").onclick = () => {
+      roomEditor?.close();
       if (!result) return;
       stop();
       describe();
@@ -456,7 +484,10 @@ export function fieldEditor(
     button("field-save").onclick = () => save(draft, create);
     check();
   }
-  let lastOrder = kind === "snake" ? 5 : 4;
+  let lastOrder = kind === "lits" ? 6 : kind === "snake" ? 5 : 4;
   open(String(lastOrder));
-  return stop;
+  return () => {
+    roomEditor?.close();
+    stop();
+  };
 }

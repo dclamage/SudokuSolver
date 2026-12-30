@@ -388,6 +388,15 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
 
 // Construction clues and private entries use the same drawing vocabulary,
 // but only the former are serialized for external solvers.
+export function litsArt(s: Scene, n: number, areas: number[]) {
+  for (let i = 0; i < n * n; i++) {
+    const [y, x] = coord(i, n);
+    const line = (end: Point) => s.lines.push({ wayPoints: [[y, x], end], color: "#604195", thickness: 4.5 });
+    if (x && areas[i] !== areas[i - 1]) line([y + 1, x]);
+    if (y && areas[i] !== areas[i - n]) line([y, x + 1]);
+  }
+}
+
 export function layoutArt(
   s: Scene,
   n: number,
@@ -396,6 +405,7 @@ export function layoutArt(
   marks?: number[],
   masks?: number[],
 ) {
+  if (f.kind === "lits") litsArt(s, n, f.areas);
   const offset = f.digits ? n * n : 0;
   const state = f.clues.map((clue, i) => {
     const mask = masks?.[offset + i];

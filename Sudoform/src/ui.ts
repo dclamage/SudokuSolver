@@ -53,6 +53,7 @@ export const defaults: Record<string, [string, string]> = {
   intentions: ["Intentions", ""],
   chaos: ["Chaos Construction", ""],
   route: ["Paths & loops", ""],
+  lits: [fieldTitles.lits, ""],
   snake: [fieldTitles.snake, ""],
   stars: [fieldTitles.stars, ""],
   yin: [fieldTitles.yin, ""],
@@ -244,7 +245,7 @@ export function settings(p: Puzzle) {
       range(13).map((i) => i + 4),
       p.n,
     )}</select></label>
-    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="yin">Yin-Yang</option></select></label></div>
+    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="yin">Yin-Yang</option></select></label></div>
     <label>Given string (optional)<textarea id="givens" placeholder="Use . or 0 for empty cells"></textarea></label>
     ${button("new", "Create new puzzle", "plus", "primary")}
     <hr>${

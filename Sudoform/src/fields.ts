@@ -8,13 +8,15 @@ interface Layer {
 }
 export type Field = Layer &
   (
+    | { kind: "lits"; areas: number[]; allowed: number[] }
     | { kind: "snake"; sizes: number[] }
     | { kind: "stars"; count: number; regions: boolean; allowed: number[] }
     | { kind: "yin"; connected: number; noSquare: number; allowed: number[] }
   );
-export const fieldTitles = { snake: "Snake Egg", stars: "Star Battle", yin: "Yin-Yang" };
+export const fieldTitles = { lits: "LITS", snake: "Snake Egg", stars: "Star Battle", yin: "Yin-Yang" };
 export type Genre = keyof typeof fieldTitles;
 export const fieldNames = {
+  lits: ["Unknown", "Dark", "Light"],
   snake: ["Unknown", "Snake", "Egg", "End"],
   stars: ["Unknown", "Star", "No star"],
   yin: ["Unknown", "Dark", "Light"],
@@ -28,9 +30,21 @@ export function fieldSymbol(f: Field, v: number) {
   if (f.kind === "yin") return v === 1 ? "●" : "○";
   return v > 3 ? String(v - 3) : ["", "●", "○", "◎"][v];
 }
+export function defaultAreas(n: number) {
+  const area = Array(n * n);
+  const span = n <= 5 ? n : n % 3 === 0 ? 3 : Math.min(4, Math.ceil(n / 2)),
+    height = 2;
+  for (let i = 0; i < n * n; i++) {
+    const x = Math.min(Math.floor((i % n) / span), Math.floor((n - 2) / span));
+    const y = Math.min(Math.floor(i / n / height), Math.floor(n / height) - 1);
+    area[i] = y * n + x;
+  }
+  return area as number[];
+}
 export function newField(n: number, kind: Genre, digits = false): Field {
   const clues = Array(n * n).fill(0);
   const all = Array.from({ length: n }, (_, i) => i + 1);
+  if (kind === "lits") return { kind, clues, digits, allowed: all, areas: defaultAreas(n) };
   if (kind === "snake") return { kind, clues, digits, sizes: n === 4 ? [1, 2, 4] : all.slice(0, n - 1) };
   if (kind === "stars") return { kind, clues, digits, count: n >= 9 ? 2 : 1, regions: true, allowed: all };
   return { kind, clues, digits, connected: 3, noSquare: 3, allowed: all };
@@ -58,6 +72,13 @@ export function validateField(p: Puzzle, f: Field) {
   }
   if (!list(f.allowed, n) || new Set(f.allowed).size !== f.allowed.length)
     throw Error("Choose allowed digits.");
+  if (
+    f.kind === "lits" &&
+    Array.isArray(f.areas) &&
+    f.areas.length === n * n &&
+    f.areas.every((i) => within(i, 0, n * n - 1))
+  )
+    return;
   if (f.kind === "stars" && typeof f.regions === "boolean" && within(f.count, 1, Math.ceil(n / 2))) return;
   if (f.kind === "yin" && within(f.connected, 0, 3) && within(f.noSquare, 0, 3)) return;
   throw Error("Invalid layout rules.");
@@ -84,6 +105,11 @@ export function fieldDescription(f: Field, n: number) {
       : "";
   if (f.kind === "stars")
     return `Place ${f.count} star${f.count === 1 ? "" : "s"} per row and column${f.regions ? " and in each outlined region" : ""}. Stars cannot touch, even diagonally. A cross excludes a star. ${link}`.trim();
+  if (f.kind === "lits")
+    return (
+      "Shade four orthogonally connected cells in each purple room to form L, I, T or S. All shaded cells are connected and no 2×2 can be fully shaded. Equal shapes, including rotations and reflections, cannot share an edge. Filled and hollow circles mark shaded and unshaded cells. " +
+      link
+    ).trim();
   const colors = ["", "dark", "light", "each"];
   return [
     "Shade each cell dark or light. Filled and hollow circles mark dark and light cells.",

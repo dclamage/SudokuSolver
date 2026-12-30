@@ -1119,7 +1119,10 @@ function selectTool(k: string) {
         selected = [];
         tool = "given";
         brush = 1;
-        commit((q) => (q.field = next.field));
+        commit((q) => {
+          q.field = next.field;
+          if (next.field?.kind === "lits") q.intentions = next.intentions;
+        });
         modal.close();
         drawer();
       }
