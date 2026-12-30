@@ -1,6 +1,8 @@
 import {
   blank,
   block,
+  ambiguousLine,
+  onPath,
   cosmetics,
   edges,
   enabled,
@@ -363,7 +365,7 @@ function renderStatus() {
 function toolbar() {
   get("toolbar").innerHTML =
     `<div class="flex">${button(play ? "drawer:left" : "tool:grid", `${p.n} × ${p.n} ${icon("down")}`, "grid", "btn")}
-    ${!play && tool !== "given" ? `<b class="active-tool wide">${esc(template?.label && (isLineDefinition(tool) || tool === "recipe") ? template.label : titleFor(activeKey()))}</b>` : ""}</div>
+    ${!play && tool !== "given" ? `<b class="active-tool wide">${esc(template?.label && (isLineDefinition(tool) || tool === "recipe" || tool === "group") ? template.label : titleFor(activeKey()))}</b>` : ""}</div>
     <div id="phone-status" class="mobile"></div>
     <div class="flex"><div class="group">${ib("minus", "Zoom out")}${button("fit", Math.round(zoom * 100) + "%", "", "")}${ib("plus", "Zoom in")}</div>
     ${ib("fit", "Fit grid", "fit", "btn")}</div>`;
@@ -442,7 +444,7 @@ function toolbar() {
             .filter((key) => markers[key].kind === tool)
             .map((key) => button("tool:" + key, markers[key].title, key, key === activeKey() ? "picked" : ""))
             .join("")}</div>`
-        : `<b>${tool === "recipe" ? esc(template?.label) : titleFor(tool)}</b>`) +
+        : `<b>${tool === "recipe" || tool === "group" ? esc(template?.label || titleFor(tool)) : titleFor(tool)}</b>`) +
       ([
         "dot",
         "xv",
@@ -522,6 +524,7 @@ function selectedRay(cells: number[]) {
   return b === undefined ? [] : ray(p.n, a, b, diag);
 }
 function placed(e: ElementSpec, cells: number[]): ElementSpec {
+  if (e.group?.shared) return onPath(e, cells);
   return isStamp(e.recipe)
     ? { ...e, cells: [], marks: cells.length === 2 ? [cells as Edge] : [] }
     : { ...e, cells };
@@ -1060,10 +1063,11 @@ function editElement(e: ElementSpec, index = -1) {
   }
   if (e.kind === "group") {
     dialog('<div id="choice-editor" class="lab"></div>');
-    closeEditor = choiceEditor(get("choice-editor"), p, e, index, selected, (elements) => {
+    closeEditor = choiceEditor(get("choice-editor"), p, e, index, selected, (elements, repeat) => {
       hidden.delete("group");
       selected = [];
       commit((q) => (q.elements = elements));
+      if (repeat) return changeTool("group", repeat);
       modal.close();
       drawer();
     });
@@ -1205,6 +1209,7 @@ function selectTool(k: string) {
   if (pure() && !["grid", "region", "given", "cosmetics", "select", "erase", ...cosmetics].includes(k))
     return;
   if (k === "shading") return editElement({ kind: k, cells: [] });
+  if (k === "ambiguous") return editElement(ambiguousLine(selected.length > 1 ? selected : []));
   if (k === "group") return editElement({ kind: k, cells: [] });
   if (k === "recipe") {
     const query = (input("catalog-search")?.value || input("find")?.value || "").toLowerCase().trim();
@@ -1291,6 +1296,17 @@ function finish(cells = selected) {
   }
   if (cells.length < minCells(tool)) {
     notify(`Choose at least ${minCells(tool)} cells.`);
+    return;
+  }
+  if (tool === "group" && template?.group?.shared) {
+    const group = onPath(template, cells);
+    try {
+      validate({ ...p, elements: [...p.elements, group] });
+    } catch (err) {
+      notify((err as Error).message);
+      return;
+    }
+    addElement(group);
     return;
   }
   if (tool === "recipe" && (!cells.length || (outsideTool() && cells.length < 2))) return;
@@ -2839,6 +2855,7 @@ function openLayout() {
     (kind === "intentions" ||
       kind === "suggest" ||
       kind === "review" ||
+      kind === "ambiguous" ||
       kind === "chaos" ||
       kind === "fill" ||
       kind === "route" ||

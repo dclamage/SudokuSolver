@@ -207,7 +207,8 @@ export interface ElementSpec {
   shading?: Shading;
   kind: Kind;
   cells: number[];
-  group?: Join & { children: ElementSpec[] };
+  group?: Join & { children: ElementSpec[]; shared?: boolean };
+  crossRegions?: boolean;
   color?: string;
   width?: number;
   value?: number;
@@ -271,6 +272,37 @@ export function leaves(elements: ElementSpec[]): ElementSpec[] {
 export function groupCells(children: ElementSpec[]) {
   return [...new Set(children.flatMap((e) => (e.marks ? e.marks.flat() : e.cells)))];
 }
+export function canSharePath(e: ElementSpec): boolean {
+  if (e.group) return e.group.children.every(canSharePath);
+  return (
+    physical(e.kind) &&
+    !globals.includes(e.kind) &&
+    !edges.includes(e.kind) &&
+    !outside.includes(e.kind) &&
+    !["quad", "shading", "clone", "min", "max"].includes(e.kind) &&
+    (!e.recipe || (!!e.cells.length && !isStamp(e.recipe) && !outsideRecipe(e.recipe)))
+  );
+}
+export function bindPath(e: ElementSpec, cells: number[]) {
+  e.cells = cells.slice();
+  if (e.group) for (const child of e.group.children) bindPath(child, cells);
+}
+export function onPath(e: ElementSpec, cells: number[]) {
+  const copy = structuredClone(e);
+  bindPath(copy, cells);
+  return copy;
+}
+export function ambiguousLine(cells: number[] = []) {
+  const e = ruleGroup("any", [
+    { kind: "regionSum", cells: cells.slice() },
+    { kind: "renban", cells: cells.slice() },
+  ]);
+  e.group!.shared = true;
+  e.color = "#6b7e99";
+  e.width = 11;
+  e.label = "Ambiguous line";
+  return e;
+}
 export function ruleGroup(join: Join["join"], children: ElementSpec[]): ElementSpec {
   return { kind: "group", cells: groupCells(children), group: { join, children } };
 }
@@ -300,7 +332,7 @@ export function ruleFor(e: ElementSpec, p: Puzzle): string {
   if (e.group) {
     const clauses = e.group.children.map((child) => {
       if (child.group) return ruleFor(child, p);
-      const at = child.cells.map((i) => rc(i, p.n)).join("–");
+      const at = e.group!.shared ? "" : child.cells.map((i) => rc(i, p.n)).join("–");
       const param =
         child.kind === "dot"
           ? child.value === 2
@@ -315,8 +347,13 @@ export function ruleFor(e: ElementSpec, p: Puzzle): string {
         .filter((x) => x !== undefined && x !== "")
         .join(" ");
     });
-    return e.description?.trim() || `${branchLabel(e.group)} of [${clauses.join(" | ")}]`;
+    return (
+      e.description?.trim() ||
+      `${e.group.shared ? "On this line, apply " : ""}${branchLabel(e.group)} of [${clauses.join(" | ")}]`
+    );
   }
+  if (e.kind === "regionSum" && e.crossRegions)
+    return tools.regionSum[1] + " The line must cross a region boundary.";
   if (e.kind === "sandwich" && (!enabled(p).rows || !enabled(p).columns))
     return `The clued line contains exactly one 1 and one ${p.n}. Digits between them sum to the clue.`;
   if (e.kind === "values") return `Each marked cell contains one of ${e.numbers!.map(symbol).join(", ")}.`;
@@ -506,6 +543,7 @@ export function validate(p: Puzzle): Puzzle {
         len = e.cells.length;
       if (
         !isKind(k) ||
+        (e.crossRegions !== undefined && (k !== "regionSum" || typeof e.crossRegions !== "boolean")) ||
         !array(e.cells, len, 0, n * n - 1) ||
         len > n * n ||
         len < minCells(k) ||
@@ -573,6 +611,15 @@ export function validate(p: Puzzle): Puzzle {
         )
           throw Error("Each group needs a comparison and at least one rule.");
         check(g.children, depth + 1);
+        if (g.shared !== undefined && typeof g.shared !== "boolean")
+          throw Error("Invalid shared line option.");
+        if (
+          g.shared &&
+          (!canSharePath(e) ||
+            e.cells.length < 2 ||
+            leaves(g.children).some((child) => child.cells.join() !== e.cells.join()))
+        )
+          throw Error("Every branch on a shared line must follow its cells in order.");
         if (groupCells(g.children).join() !== e.cells.join())
           throw Error("Check the cells in the rule group.");
       } else if (e.group !== undefined) throw Error("Unexpected group.");

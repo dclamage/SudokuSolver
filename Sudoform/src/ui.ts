@@ -169,7 +169,8 @@ export function catalog(p: Puzzle, query: string) {
   const keys = categories.flatMap(([, keys]) => keys);
   const matches = matchingTools(query, keys);
   const custom = p.elements.flatMap((e, i) =>
-    (isLineDefinition(e.kind) || e.kind === "recipe") && nameOf(e).toLowerCase().includes(query.toLowerCase())
+    (isLineDefinition(e.kind) || e.kind === "recipe" || e.group?.shared) &&
+    nameOf(e).toLowerCase().includes(query.toLowerCase())
       ? [button((isGlobal(e.recipe) ? "edit:" : "reuse:") + i, esc(nameOf(e)), "custom", "tool")]
       : [],
   );
@@ -424,6 +425,7 @@ export function layerDetails(p: Puzzle, k: string) {
               "",
               "choice",
             ) +
+            (e.group?.shared ? button("reuse:" + i, "Draw another", "group", "link to-intent") : "") +
             (physical(e.kind) && (p.intentions?.length ?? 0) < 256
               ? button("privatize:" + i, "Move to Intentions", "intentions", "link to-intent")
               : "")

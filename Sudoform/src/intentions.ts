@@ -17,8 +17,8 @@ export interface IntentionCheck {
 // A private clue tests its own relation. Its artwork and exemptions from
 // negative rules never enter the public puzzle. A false target negates the
 // whole conjunction, not every propagator of a multi-cell constraint.
-function relation(p: Puzzle, e: ElementSpec, positive: boolean): Rule {
-  const q = { ...p, elements: [...p.elements, e] };
+export function constraintTest(p: Puzzle, e: ElementSpec, positive: boolean, privateClue = false): Rule {
+  const q = privateClue ? { ...p, elements: [...p.elements, e] } : p;
   const dynamic = !!p.chaos && followsRegions(e);
   let rules = dynamic ? [] : compileElement(q, e);
   const length = p.n * p.n;
@@ -74,7 +74,7 @@ function bounds(t: Intention) {
 // The count of hits can range from the guaranteed matches to all possible
 // matches. Disallowing an interval can leave either or both tails feasible.
 export function intentionRule(p: Puzzle, t: Intention, negate = false): Rule {
-  if (t.layer === "constraint") return relation(p, t.constraint!, (t.mask === 1) !== negate);
+  if (t.layer === "constraint") return constraintTest(p, t.constraint!, (t.mask === 1) !== negate, true);
   if (t.layer === "region") {
     const [lo, hi] = bounds(t);
     return regionQuantity(p, t.anchor!, t.cells, t.mask === 1, lo, hi, negate);

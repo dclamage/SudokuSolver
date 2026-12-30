@@ -8,6 +8,10 @@ import {
   tools,
   rc,
   ruleGroup,
+  canSharePath,
+  bindPath,
+  leaves,
+  ambiguousLine,
   groupCells,
   validate,
   minCells,
@@ -16,6 +20,8 @@ import {
 } from "./model.js";
 import { type Join, branchLabel, comparisons, joins } from "./blocks.js";
 import { heading, selectKind, parameterFields, button } from "./ui.js";
+import { clueOverlay } from "./board.js";
+import type { CombinationReport } from "./branch-analysis.js";
 import { paintGrid } from "./paint-grid.js";
 import { escapeHtml as esc } from "./icons.js";
 import { Tasks } from "./session.js";
@@ -69,7 +75,7 @@ export function choiceEditor(
   original: ElementSpec,
   index: number,
   selection: number[],
-  save: (elements: ElementSpec[]) => void,
+  save: (elements: ElementSpec[], repeat?: ElementSpec) => void,
 ) {
   const root = original.group
     ? structuredClone(original)
@@ -79,7 +85,11 @@ export function choiceEditor(
     parent = root,
     nodes: ElementSpec[] = [];
   let timer = 0;
-  const tasks = new Tasks();
+  const tasks = new Tasks(),
+    analysis = new Tasks();
+  let report: CombinationReport | undefined;
+  let witness: number[] | undefined;
+  let showCases = false;
   const get = (id: string) => host.querySelector<HTMLElement>("#" + id)!;
   const fixed = (e: ElementSpec) =>
     !!e.group ||
@@ -117,6 +127,11 @@ export function choiceEditor(
   function update(e: ElementSpec) {
     if (e.group) {
       for (const child of e.group.children) update(child);
+      if (e.group.shared) {
+        const branches = leaves(e.group.children);
+        const path = branches.includes(active) ? active.cells : (branches[0]?.cells ?? []);
+        bindPath(e, path);
+      }
       e.cells = groupCells(e.group.children);
     }
   }
@@ -126,12 +141,83 @@ export function choiceEditor(
     if (index < 0) elements.push(root);
     return validate({ ...p, elements }).elements;
   }
+  function view() {
+    const wrap = get("branch-board");
+    wrap.classList.toggle("shared", !!root.group!.shared);
+    wrap.querySelector(".paint-context")?.remove();
+    const rest = p.elements.filter((_, i) => i !== index && !nodes.some((x) => moved.get(x) === i));
+    if (root.group!.shared) rest.push(root);
+    wrap.insertAdjacentHTML("beforeend", clueOverlay({ ...p, elements: rest }, witness));
+    buttons.forEach((b, i) => {
+      const pos = active.cells.indexOf(i);
+      const value = p.givens[i] || witness?.[i] || 0;
+      b.innerHTML =
+        symbol(value) + (pos >= 0 && !fixed(active) && !witness ? `<small>${pos + 1}</small>` : "");
+      b.classList.toggle("given", !!p.givens[i]);
+    });
+  }
+  function probe(elements: ElementSpec[]) {
+    analysis.cancel();
+    const host = get("choice-results");
+    if (!showCases || root.group!.children.length > 5 || root.group!.children.length < 2) return;
+    host.textContent = "Checking combinations…";
+    analysis.run<CombinationReport>(
+      { ...p, elements },
+      { op: "branches", index: elements.indexOf(root), cap: 500 },
+      (r) => {
+        report = r;
+        const children = root.group!.children;
+        host.innerHTML =
+          `<small>${r.capped ? "> " : ""}${r.total} public solutions · up to 500 per case</small>` +
+          r.combinations
+            .map((row, i) => {
+              const names = children.filter((_, j) => row.mask & (1 << j)).map(summary);
+              const label = !names.length
+                ? "None"
+                : children.length === 2
+                  ? names.length === 2
+                    ? "Both"
+                    : names[0] + " only"
+                  : names.join(" + ");
+              const count = row.incomplete
+                ? row.count
+                  ? "≥ " + row.count
+                  : "Unknown"
+                : row.capped
+                  ? "> " + row.count
+                  : row.count;
+              return `<button class="spread" data-case="${i}" ${row.example.length ? "" : "disabled"}><span>${esc(label)}</span><b>${count}</b></button>`;
+            })
+            .join("") +
+          `<small>Choose a case for an example. Unknown means the proof budget ran out.</small>`;
+      },
+      (msg) => {
+        host.textContent = msg;
+      },
+    );
+  }
   function check() {
     clearTimeout(timer);
     tasks.cancel();
+    report = undefined;
+    analysis.cancel();
+    get("choice-results").textContent = "";
     const status = get("choice-status"),
       apply = get("choice-apply") as HTMLButtonElement;
     apply.disabled = true;
+    const repeat = host.querySelector<HTMLButtonElement>('[data-action="repeat"]');
+    if (repeat) repeat.disabled = true;
+    const rsl = leaves([root]).filter((x) => x.kind === "regionSum");
+    get("cross-warning").textContent =
+      !p.chaos &&
+      rsl.some(
+        (e) =>
+          !e.crossRegions &&
+          e.cells.length >= 3 &&
+          e.cells.every((i) => p.regions[i] === p.regions[e.cells[0]]),
+      )
+        ? "This line stays in one region, so its Region Sum test always passes."
+        : "";
     const release = host.querySelector<HTMLButtonElement>('[data-action="release"]');
     if (release) release.disabled = true;
     status.className = "muted";
@@ -145,24 +231,24 @@ export function choiceEditor(
       const elements = documentElements();
       get("rule-copy").textContent = ruleFor(root, p);
       apply.disabled = false;
+      if (repeat) repeat.disabled = false;
       if (release) release.disabled = false;
       status.textContent = "Checking puzzle…";
-      timer = window.setTimeout(
-        () =>
-          tasks.run<Search>(
-            { ...p, elements },
-            { op: "check" },
-            (r) => {
-              status.textContent =
-                r.count > 1 ? "Multiple solutions" : r.count ? "Unique solution" : "No solutions";
-              status.className = r.count ? "lab-ok" : "danger";
-            },
-            (message) => {
-              status.textContent = message;
-            },
-          ),
-        150,
-      );
+      timer = window.setTimeout(() => {
+        probe(elements);
+        tasks.run<Search>(
+          { ...p, elements },
+          { op: "check" },
+          (r) => {
+            status.textContent =
+              r.count > 1 ? "Multiple solutions" : r.count ? "Unique solution" : "No solutions";
+            status.className = r.count ? "lab-ok" : "danger";
+          },
+          (message) => {
+            status.textContent = message;
+          },
+        );
+      }, 150);
     } catch (err) {
       status.textContent = (err as Error).message;
       status.className = "danger";
@@ -171,6 +257,7 @@ export function choiceEditor(
   }
   let buttons: HTMLButtonElement[] = [];
   function refresh() {
+    witness = undefined;
     update(root);
     nodes = [];
     const treeHost = get("choice-tree");
@@ -180,12 +267,11 @@ export function choiceEditor(
     buttons.forEach((b, i) => {
       const j = active.cells.indexOf(i);
       b.className = j >= 0 ? "picked" : root.cells.includes(i) ? "other" : "";
-      b.innerHTML =
-        (p.givens[i] ? symbol(p.givens[i]) : "") +
-        (j >= 0 && !fixed(active) ? `<small>${j + 1}</small>` : "");
+
       b.setAttribute("aria-pressed", String(j >= 0));
       b.disabled = fixed(active);
     });
+    view();
     check();
   }
   function draw() {
@@ -195,6 +281,9 @@ export function choiceEditor(
     nodes = [];
     tree(root, root, 0);
     const target = group ? active : parent;
+    const shared = root.group!.shared;
+    const rsl = leaves([root]).filter((e) => e.kind === "regionSum");
+    const branches = root.group!.children.length;
     const skip = new Set(nodes.map((e) => moved.get(e)));
     const available = p.elements
       .map((e, i) =>
@@ -209,10 +298,18 @@ export function choiceEditor(
       heading("Rule group", "dismiss") +
       `<div class="lab-body">
       <section class="lab-controls">
+        ${index < 0 && root.group!.children.length === 1 && !root.group!.children[0].cells.length ? action("ambiguous", "Region Sum or Renban", "btn") : ""}
         <div class="lab-line">${selector(target)}</div>
+        <div class="choice-options">
+        <label><input id="share-line" type="checkbox" ${shared ? "checked" : ""} ${canSharePath(root) ? "" : "disabled"}> One shared line</label>
+        ${shared ? `<label>Color <input id="shared-color" type="color" value="${root.color ?? tools.group[2]}"></label><label>Width <input id="shared-width" type="number" min="1" max="48" value="${root.width ?? 11}"></label>` : ""}
+        ${rsl.length ? `<label><input id="cross-regions" type="checkbox" ${rsl.every((e) => e.crossRegions) ? "checked" : ""}> Require a crossing for Region Sum</label>` : ""}
+        </div><small id="cross-warning"></small>
         <small>${target.group!.join === "any" ? "One or more rules may hold, including several at once." : target.group!.join === "one" ? "Exactly one rule must hold." : target === root ? "Applies to the outer group." : "Applies to the selected subgroup."}</small>
         <div id="choice-tree"></div>
         <div class="lab-actions">${action("add", "+ Rule")}${action("nest", "+ Group")}${active !== root ? action("remove", "Remove", "link") : ""}</div>
+        ${branches >= 2 && branches <= 5 ? action("cases", showCases ? "Hide combinations" : "Check combinations", "link") : ""}
+        <div id="choice-results"></div>
         ${available ? `<label>Move an existing clue into this group<select id="adopt"><option value="">Choose a drawn clue…</option>${available}</select></label>` : ""}
         <details><summary>Rule text &amp; name</summary>
           <label>Name<input id="group-name" value="${esc(root.label ?? "")}" placeholder="Rule group"></label>
@@ -232,7 +329,7 @@ export function choiceEditor(
         ${!fixed(active) ? `<div class="lab-actions">${action("reverse", "Reverse", "link")}${action("copy", "Duplicate rule", "link")}</div>` : ""}
       </section>
     </div><div class="lab-foot"><span role="status" id="choice-status"></span>
-    ${index >= 0 ? button("remove:" + index, "Delete", "", "link") : ""}<button class="primary" id="choice-apply" data-action="apply">${index < 0 ? "Add group" : "Save group"}</button></div>`;
+    ${index >= 0 ? button("remove:" + index, "Delete", "", "link") : ""}${shared ? action("repeat", "Save & draw more", "btn") : ""}<button class="primary" id="choice-apply" data-action="apply">${index < 0 ? "Add group" : "Save group"}</button></div>`;
     host.querySelector("h2")!.insertAdjacentHTML("afterend", action("cells", "Cells ↓", "link lab-jump"));
     get("branch-board")
       .closest("section")!
@@ -263,12 +360,25 @@ export function choiceEditor(
     const children = into.group!.children;
     if (moved.has(next) && !fixed(active) && !active.cells.length)
       children.splice(children.indexOf(active), 1);
+    if (root.group!.shared) {
+      if (canSharePath(next)) bindPath(next, root.cells);
+      else root.group!.shared = false;
+    }
     children.push(next);
     active = next.group && !moved.has(next) ? next.group.children[0] : next;
   }
   host.onclick = (ev) => {
     const b = (ev.target as Element).closest("button");
     if (!b) return;
+    if (b.dataset.case !== undefined) {
+      const example = report?.combinations[+b.dataset.case].example;
+      witness = example === witness ? undefined : example;
+      for (const button of host.querySelectorAll("[data-case]"))
+        button.setAttribute("aria-pressed", String(b === button && !!witness));
+      view();
+      if (matchMedia("(max-width:720px)").matches) get("branch-board").scrollIntoView({ block: "center" });
+      return;
+    }
     if (b.dataset.node !== undefined) active = nodes[Number(b.dataset.node)];
     else
       switch (b.dataset.action) {
@@ -277,6 +387,29 @@ export function choiceEditor(
           return;
         case "tree":
           host.closest("dialog")!.scrollTop = 0;
+          return;
+        case "cases":
+          showCases = !showCases;
+          b.textContent = showCases ? "Hide combinations" : "Check combinations";
+          if (showCases) {
+            try {
+              probe(documentElements());
+            } catch {
+              check();
+            }
+          } else {
+            analysis.cancel();
+            witness = undefined;
+            view();
+            get("choice-results").textContent = "";
+          }
+          return;
+        case "ambiguous":
+          Object.assign(root, ambiguousLine());
+          active = root.group!.children[0];
+          break;
+        case "repeat":
+          save(documentElements(), root);
           return;
         case "apply":
           save(documentElements());
@@ -323,6 +456,20 @@ export function choiceEditor(
     const el = ev.target as HTMLInputElement;
     const g = active.group ?? parent.group!;
     switch (el.id) {
+      case "share-line":
+        root.group!.shared = el.checked;
+        if (el.checked) bindPath(root, active.group ? (leaves([root])[0]?.cells ?? []) : active.cells);
+        draw();
+        return;
+      case "shared-color":
+        root.color = el.value;
+        break;
+      case "shared-width":
+        root.width = el.valueAsNumber;
+        break;
+      case "cross-regions":
+        for (const e of leaves([root])) if (e.kind === "regionSum") e.crossRegions = el.checked;
+        break;
       case "adopt": {
         if (!el.value) return;
         const i = Number(el.value);
@@ -371,5 +518,6 @@ export function choiceEditor(
   return () => {
     clearTimeout(timer);
     tasks.cancel();
+    analysis.cancel();
   };
 }

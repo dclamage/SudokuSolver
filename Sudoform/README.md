@@ -164,7 +164,9 @@ Open `dist/iss-coverage.html`. For a focused rerun append a comma-separated list
 
 The 2026-12-25 index snapshot had 6,345 entries, including 5,755 eligible puzzles. With a 1,000 ms budget on the Mac mini (Node 24.22.2 arm64), 3,648 solution sets matched, 1,481 translations were unsupported, and 626 timed out. There were no completed mismatches. For 601 timeouts, Sudoform had already accepted the ISS grids and was still searching independently. These are observations from one run.
 
-The three most common first blockers were board or alphabet differences (502), auxiliary variables (488) and automata with too many states (96). Of 1,200 indexed puzzles tagged OR, 326 matched, 112 timed out, 527 were unsupported and 235 lacked completed references. The adapter keeps givens inside alternatives local and groups the filters for one clue into one branch.
+On December 30 the same full index with the updated solver matched 3,806 of 5,755 eligible inputs. There were 468 timeouts, 1,481 unsupported translations and no completed mismatches. The remaining 590 entries had no eligible reference.
+
+The three most common first blockers in the original run were board or alphabet differences (502), auxiliary variables (488) and automata with too many states (96). Of 1,200 indexed puzzles tagged OR, 326 matched, 112 timed out, 527 were unsupported and 235 lacked completed references. The adapter keeps givens inside alternatives local and groups the filters for one clue into one branch.
 
 ### Compare uniqueness speed
 
@@ -182,6 +184,10 @@ The December 30 rerun used the same 400 IDs, machine, toolchain, adapter and one
 ## Combine clues
 
 Open **Tools → Rule group** or `#groups`. Tap or drag cells in order for a sum, then choose **+ Rule** and draw a thermometer on its own path. **Any** permits both to hold. **Exactly one** excludes that case. Select **+ Group** to nest a set of conditions, then select its parent to add another sibling. **Count…** supports =, ≠, <, ≤, > and ≥. A nested group counts once. A grid counts once even if multiple branches hold. In a phone layout, **Cells** and **Rules** jump between views.
+
+For ambiguity puzzles, choose **Region Sum or Renban** in a new group or open `#ambiguous`. A shared line gives every branch the same ordered cells and draws one colored stroke. Changing the path changes every linked rule. Standard Region Sum passes automatically when the line stays in one region. **Require a crossing for Region Sum** turns that case into a failed Region Sum test. Another branch can still accept it. **Save & draw more** keeps the tool active. Use **Draw another** in Elements to resume it.
+
+**Check combinations** compares the top-level alternatives of groups with two to five branches. Pick an outcome to see an example. Every answer contributes to one row, including those satisfying multiple branches. After the initial 500-answer cap each permitted combination gets an independent search. An unfinished test shows a lower bound or Unknown. The setter’s private intentions never change these counts.
 
 Use **Move an existing clue** for authored state machines, custom patterns, outside clues, globals and other rules. The original clue becomes conditional only when you save. **Undo** restores the previous board. To edit a specialized clue in its own tool, open the saved group from Elements and choose **Rule text & name → Ungroup into separate constraints**. Conditional cage drawings retain their labels without unconditional SudokuPad cage flags. The exported rule text explains the alternatives. Set custom wording for complex overlaps. Sudoform checks the logic.
 

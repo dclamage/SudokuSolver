@@ -1,3 +1,4 @@
+import { combinations } from "./branch-analysis.js";
 import { review } from "./review.js";
 import { suggest, type Request } from "./suggest.js";
 import { tileSurvey } from "./tile-survey.js";
@@ -13,6 +14,7 @@ import { impact, makeUnique } from "./impact.js";
 import { movesFor, startLogic, trace, type Move, type Position } from "./logic.js";
 
 export type Job =
+  | { op: "branches"; index: number; cap: number }
   | { op: "review"; target: number; area: number[] }
   | { op: "suggest"; request: Request }
   | { op: "tiles"; cell: number; cap: number }
@@ -33,6 +35,8 @@ function run(p: Puzzle, job: Job, id: number) {
   if (!hasDigits(p) && ["moves", "path", "impact", "unique"].includes(job.op))
     throw Error("This analysis requires a digit grid.");
   switch (job.op) {
+    case "branches":
+      return combinations(p, job.index, job.cap);
     case "review":
       return review(p, job.target, job.area, (result) => self.postMessage({ id, result, progress: true }));
     case "suggest":

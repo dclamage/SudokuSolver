@@ -72,6 +72,15 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
   const s: Scene = { underlays: [], overlays: [], lines: [], arrows: [], cages: [] };
   for (const e of elements) {
     if (e.group) {
+      if (e.group.shared) {
+        if (e.cells.length > 1)
+          s.lines.push({
+            color: e.color ?? tools.group[2],
+            thickness: stroke(e),
+            wayPoints: e.cells.map((i) => center(i, n)),
+          });
+        continue;
+      }
       const nested = scene(n, e.group.children);
       s.underlays.push(...nested.underlays);
       s.overlays.push(...nested.overlays);

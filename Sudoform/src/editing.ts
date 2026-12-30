@@ -163,6 +163,8 @@ export function matchingTools(
 }
 
 export function toolHint(tool: Tool, template?: ElementSpec) {
+  if (template?.group?.shared)
+    return "Draw a line to apply the same rules again. Each line is checked independently.";
   if (tool === "recipe" && template?.recipe) {
     const r = template.recipe;
     if (r.type === "pair" && r.scope === "edge")

@@ -442,6 +442,7 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false): R
     case "regionSum": {
       const runs = splitAt(c, k === "regionSum" ? regionCuts(c, p.regions) : e.cuts!);
       if (runs.length > 1) add({ ...equalTotals(p, runs, undefined, false, withHouses), runs });
+      else if (e.crossRegions) add({ cells: c, filter: () => false });
       break;
     }
     case "zipper": {
