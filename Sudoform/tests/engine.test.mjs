@@ -78,6 +78,25 @@ const path = [0, 1, 6];
 const unmarked = (allowed) => (_, v) =>
   v.every((d, i) => (i % 4 === 3 || allowed(d, v[i + 1])) && (i >= 12 || allowed(d, v[i + 4])));
 const cases = [
+  [
+    "recipe",
+    [],
+    (_, v) => v.every((d, i) => d !== 2 || v[i - 4] === 1 || v[i + 4] === 4),
+    undefined,
+    {
+      label: "Flatmates",
+      recipe: {
+        type: "neighbors",
+        trigger: 2,
+        tests: [
+          { x: 0, y: -1, digit: 1 },
+          { x: 0, y: 1, digit: 4 },
+        ],
+        amount: "any",
+        count: 1,
+      },
+    },
+  ],
   ["negativeRatio", [], unmarked((a, b) => a !== 2 * b && b !== 2 * a)],
   ["negativeDifference", [], unmarked((a, b) => Math.abs(a - b) !== 1)],
   ["negativeXV", [], unmarked((a, b) => a + b !== 5 && a + b !== 10)],

@@ -1,3 +1,4 @@
+import { isGlobal, isStamp, needsDots, outsideRecipe } from "./recipe.js";
 import { icon, escapeHtml as esc } from "./icons.js";
 import {
   type Puzzle,
@@ -68,7 +69,9 @@ export const switcher = (label: string, action: string, on: boolean, glyph = "",
     `role="switch" aria-checked="${on}"`,
   );
 export const constraints = kinds.filter(physical);
-export const scannable = constraints.filter((k) => !globals.includes(k) && !isLineDefinition(k));
+export const scannable = constraints.filter(
+  (k) => k !== "recipe" && !globals.includes(k) && !isLineDefinition(k),
+);
 export const toolButton = (k: string, active?: string, compact = false) => {
   const key = shortcut(k);
   const title = titleFor(k);
@@ -108,7 +111,7 @@ export function toolList(p: Puzzle, active: string, query = "") {
   }
   const rows = (keys: string[], css = "") =>
     `<div class="tool-group ${css}">${keys.map((k) => toolButton(k, active)).join("")}</div>`;
-  const enabled = p.elements.filter((e) => globals.includes(e.kind)).length;
+  const enabled = p.elements.filter((e) => globals.includes(e.kind) || isGlobal(e.recipe)).length;
   return (
     rows(["given", "select", "erase"], "basics") +
     `<div class="category spread">Constraints ${button("tool:more", "All constraints " + icon("right"), "", "link")}</div>` +
@@ -116,7 +119,7 @@ export function toolList(p: Puzzle, active: string, query = "") {
     rows(markerKeys, "marker-tools") +
     `<hr><div class="category spread">Global rules${enabled ? " (" + enabled + ")" : ""}${button("tool:global", "All rules " + icon("right"), "", "link")}</div>` +
     `<div class="tool-group">${mainGlobals.map((k) => toggleRule(p, k)).join("")}</div><hr>` +
-    rows(["machine", "cosmetics", "fog", "grid"])
+    rows(["recipe", "machine", "cosmetics", "fog", "grid"])
   );
 }
 
@@ -130,8 +133,8 @@ export function catalog(p: Puzzle, query: string) {
   const keys = categories.flatMap(([, keys]) => keys);
   const matches = matchingTools(query, keys);
   const custom = p.elements.flatMap((e, i) =>
-    isLineDefinition(e.kind) && nameOf(e).toLowerCase().includes(query.toLowerCase())
-      ? [button("reuse:" + i, esc(nameOf(e)), "custom", "tool")]
+    (isLineDefinition(e.kind) || e.kind === "recipe") && nameOf(e).toLowerCase().includes(query.toLowerCase())
+      ? [button((isGlobal(e.recipe) ? "edit:" : "reuse:") + i, esc(nameOf(e)), "custom", "tool")]
       : [],
   );
   const rows = (items: string[]) =>
@@ -164,7 +167,9 @@ export function library(type: string, p: Puzzle) {
   if (type === "global")
     return (
       heading("Global rules", "dismiss") +
-      `<h3>Negative constraints</h3>
+      `<div class="spread"><h3>Custom rules</h3>${button("new-recipe:flat", "Build global", "recipe", "btn")}</div>
+      ${p.elements.map((e, i) => (isGlobal(e.recipe) || (isStamp(e.recipe) && e.recipe.negative) ? button("edit:" + i, esc(nameOf(e)) + " · Edit", "recipe", "tool") : "")).join("")}
+      <h3>Negative constraints</h3>
       <label class="flex dot-exception"><input type="checkbox" id="either-dot-color" aria-describedby="dot-example" ${p.eitherDotColor !== false ? "checked" : ""}>Either dot color covers ratios and differences</label>
       <p class="help" id="dot-example">${
         p.eitherDotColor !== false
@@ -338,7 +343,7 @@ export function layers(p: Puzzle, hidden: Set<string>, active: string) {
         if (k === "givenMarks")
           return `<div class="layer-row">${button("resume-marks", `<span>Given marks</span><small>${marked}</small>`, "center", "layer")}${ib("visibility:givenMarks", (off ? "Show" : "Hide") + " given marks", off ? "hide" : "eye", off ? "off" : "")}</div>`;
         const name = k === "given" ? "Given digits" : titleFor(k);
-        return `<div class="layer-row${active === k ? " current" : ""}">${button((global ? "layer:" : "resume:") + k, `<span class="truncate">${name}</span><small>${global ? "On" : count}</small>`, global ? "global" : k, "layer", `title="${global ? "Manage" : "Use"} ${name}"`)}
+        return `<div class="layer-row${active === k ? " current" : ""}">${button((global || kind === "recipe" ? "layer:" : "resume:") + k, `<span class="truncate">${name}</span><small>${global ? "On" : count}</small>`, global ? "global" : k, "layer", `title="${global ? "Manage" : "Use"} ${name}"`)}
         ${k !== "given" && !global ? ib("layer:" + k, "Edit " + name, "details") : ""}
         ${!global || kind === "diag" || kind === "antiDiag" ? ib("visibility:" + k, (off ? "Show " : "Hide ") + name, off ? "hide" : "eye", off ? "off" : "") : ""}</div>`;
       })
@@ -356,13 +361,22 @@ export function layerDetails(p: Puzzle, k: string) {
         toolKey(e.kind, e) === k
           ? button(
               "edit:" + i,
-              `${esc(nameOf(e))} ${e.value ?? ""}<small>${e.cells.map((j) => rc(j, p.n)).join(" → ")}</small>`,
+              `${esc(nameOf(e))} ${e.recipe ? (isStamp(e.recipe) ? e.marks!.length + " marks" : isGlobal(e.recipe) ? "Global" : "") : (e.value ?? "")}<small>${e.cells.map((j) => rc(j, p.n)).join(" → ")}</small>`,
               "",
               "choice",
             )
           : "",
       )
       .join("")}` +
+    (kind === "recipe"
+      ? p.elements
+          .map((e, i) =>
+            e.recipe && !isGlobal(e.recipe)
+              ? button("reuse:" + i, "Use " + esc(nameOf(e)), "recipe", "btn full")
+              : "",
+          )
+          .join("")
+      : "") +
     (globals.includes(kind) ? "" : button("tool:" + k, "Add another", "plus", "btn full"))
   );
 }
@@ -425,7 +439,7 @@ export function analysisPanel(
     <label>Constraint<select id="scan-kind">${selectKind(
       scannable.filter((k) => k !== "entropy" || p.n === 9),
       selected as Kind,
-    )}${selected === "@draft" && template ? `<option value="@draft" selected>${esc(nameOf(template))} · current tool</option>` : ""}${p.elements.map((e, i) => (isLineDefinition(e.kind) ? `<option value="@${i}" ${selected === "@" + i ? "selected" : ""}>${esc(nameOf(e))}</option>` : "")).join("")}</select></label>
+    )}${selected === "@draft" && template ? `<option value="@draft" selected>${esc(nameOf(template))} · current tool</option>` : ""}${p.elements.map((e, i) => (isLineDefinition(e.kind) || (e.recipe && !isGlobal(e.recipe)) ? `<option value="@${i}" ${selected === "@" + i ? "selected" : ""}>${esc(nameOf(e))}</option>` : "")).join("")}</select></label>
     <div id="scan-fields" class="stack">${scanFields(selected.startsWith("@") ? "custom" : (selected as Kind), p.n, selected.startsWith("@") && selected !== "@draft" ? p.elements[Number(selected.slice(1))] : template)}</div>
     <label class="flex"><input type="checkbox" id="anchor">Start at selected cell only</label>
     ${button("scan", "Find placements", "search", "primary")}
@@ -441,7 +455,8 @@ export function analysisPanel(
 }
 
 export function scanFields(k: Kind, n: number, template?: ElementSpec) {
-  const segmented = k === "segmentSum" || (k === "custom" && template?.machine?.boundary);
+  const segmented =
+    needsDots(template?.recipe) || k === "segmentSum" || (k === "custom" && template?.machine?.boundary);
   const cuts = template?.cuts ?? (k === "segmentSum" ? [2] : []);
   const length = segmented
     ? Math.min(n, Math.max(3, template?.cells.length ?? 0, (cuts.at(-1) ?? 0) + 1))
@@ -464,7 +479,13 @@ export function scanFields(k: Kind, n: number, template?: ElementSpec) {
       },
       n,
     ) +
-    (singles.includes(k) || edges.includes(k) || outside.includes(k) || k === "quad"
+    (outsideRecipe(template?.recipe) ||
+    (template?.recipe?.type === "groups" && template.recipe.shape === "ray") ||
+    isStamp(template?.recipe) ||
+    singles.includes(k) ||
+    edges.includes(k) ||
+    outside.includes(k) ||
+    k === "quad"
       ? ""
       : `<label>Cells including endpoints<select id="length">${options(
           range(n + 1 - Math.max(2, minCells(k))).map((i) => i + Math.max(2, minCells(k))),

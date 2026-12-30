@@ -1,3 +1,4 @@
+import { needsValue, outsideRecipe } from "./recipe.js";
 import {
   type Puzzle,
   type ElementSpec,
@@ -72,6 +73,64 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
       backgroundColor: fill,
     });
     switch (k) {
+      case "recipe": {
+        const r = e.recipe!;
+        if (r.type === "neighbors" || (r.type === "pair" && r.scope === "global")) break;
+        if (r.type === "pair" && r.scope === "edge") {
+          for (const [i, j] of e.marks ?? []) {
+            const pos = mid(center(i, n), center(j, n));
+            const text = r.mark === "text";
+            s.overlays.push({
+              ...disk(
+                pos,
+                text ? 0.34 : 0.26,
+                text || r.mark === "hollow" ? "#ffffff" : color,
+                r.mark !== "square",
+              ),
+              ...(text ? { text: r.glyph, color, fontSize: 14 } : {}),
+            });
+          }
+          break;
+        }
+        if (!path.length) break;
+        if (r.type === "groups" && outsideRecipe(r)) {
+          const item = scene(n, [{ ...e, kind: r.shape === "little" ? "little" : "sandwich" }]);
+          s.arrows.push(...item.arrows);
+          s.overlays.push(...item.overlays);
+          break;
+        }
+        if (
+          (r.type === "pair" && r.scope === "group") ||
+          (r.type === "index" && r.lookup !== "path") ||
+          (r.type === "groups" && r.shape === "cage")
+        ) {
+          const show = needsValue(r);
+          const sum =
+            r.type === "index" ? r.sourceSum : r.type === "groups" && r.split === "whole" && r.calc === "sum";
+          s.cages.push({
+            cells: cells.map((i) => coord(i, n)),
+            unique: r.type !== "pair" && r.distinct,
+            value: show ? v?.toString() : undefined,
+            sum: sum ? v : undefined,
+            borderColor: color,
+          });
+          break;
+        }
+        if (path.length > 1) {
+          if (r.type === "groups" && (r.shape === "arrow" || r.shape === "ray"))
+            s.arrows.push({ wayPoints: path, color, thickness: e.width ?? 3, headLength: 0.23 });
+          else s.lines.push({ wayPoints: path, color, thickness });
+          for (const cut of e.cuts ?? [])
+            if (cut < path.length)
+              s.overlays.push({
+                ...disk(mid(path[cut - 1], path[cut]), 0.31, color),
+                borderColor: "#ffffff",
+              });
+        }
+        if (r.type === "index" || (r.type === "groups" && r.compare === "rise"))
+          s.underlays.push(disk(a, 0.38, color));
+        break;
+      }
       case "sandwich":
       case "xsum":
       case "sky":

@@ -1,5 +1,6 @@
 import { type Puzzle, type ElementSpec, range, groups, coversNegative, negativeValues } from "./model.js";
 
+import { compileRecipe } from "./recipe-rules.js";
 import { regionCuts, splitAt } from "./segments.js";
 import { machineRule } from "./machine.js";
 import { patternRule } from "./pattern.js";
@@ -27,7 +28,7 @@ export interface Rule {
   source?: ElementSpec;
 }
 
-function distinct(cells: number[], n: number): Rule {
+export function distinct(cells: number[], n: number): Rule {
   const full = cells.length === n;
   return {
     cells,
@@ -61,7 +62,7 @@ function distinct(cells: number[], n: number): Rule {
 }
 
 type Relation = (a: number, b: number) => boolean;
-function binary(n: number, test: Relation) {
+export function binary(n: number, test: Relation) {
   const allowed = new Uint16Array(n + 1);
   for (let a = 1; a <= n; a++) for (let b = 1; b <= n; b++) if (test(a, b)) allowed[a] |= bit(b);
   return (i: number, j: number): Rule => ({
@@ -87,7 +88,7 @@ function binary(n: number, test: Relation) {
 
 // For a small sum, retain exactly the digits in at least one valid tuple.
 // Long sums use bounds propagation to avoid enumerating factorially many tuples.
-function equation(positive: number[], negative: number[], total: number, unique = false): Rule {
+export function equation(positive: number[], negative: number[], total: number, unique = false): Rule {
   const cells = [...positive, ...negative],
     length = cells.length;
   const signs = cells.map((_, i) => (i < positive.length ? 1 : -1));
@@ -218,6 +219,9 @@ export function compileElement(p: Puzzle, e: ElementSpec): Rule[] {
   };
   const end = c.length - 1;
   switch (k) {
+    case "recipe":
+      for (const rule of compileRecipe(p, e)) add(rule);
+      break;
     case "sandwich":
     case "sky":
     case "xsum":

@@ -28,7 +28,7 @@ function checked(x: number) {
 
 // A small integer expression language keeps imported puzzles data-only.
 // Formulas generate ordinary named states, never executable JavaScript.
-function expression(raw: string, allowDigit: boolean, n: number): Expr {
+export function expression(raw: string, allowDigit: boolean, n: number): Expr {
   if (typeof raw !== "string" || !raw.trim() || raw.length > 160)
     throw Error("Use an expression of 1 to 160 characters.");
   const words = raw.match(/\d+|==|!=|>=|<=|&&|\|\||\S/g)!;

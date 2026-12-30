@@ -10,6 +10,7 @@ import {
   ray,
   singles,
 } from "./model.js";
+import { arrowRay, isStamp, outsideRecipe, needsDots, edgeKey, type Edge } from "./recipe.js";
 import { validateCuts } from "./segments.js";
 import { Engine } from "./engine.js";
 import { bit, compileElement, digit } from "./rules.js";
@@ -125,21 +126,61 @@ export function impact(
   cap = 1000,
 ): Impact {
   if (template.kind === "segmentSum" || template.cuts)
-    validateCuts(template.cuts!, length, template.kind === "segmentSum");
+    validateCuts(template.cuts!, length, template.kind === "segmentSum" || needsDots(template.recipe));
+  if (
+    template.recipe?.type === "groups" &&
+    template.recipe.split === "window" &&
+    !outsideRecipe(template.recipe) &&
+    template.recipe.shape !== "ray" &&
+    length < template.recipe.span + (template.recipe.compare === "target" ? 0 : 1)
+  )
+    throw Error("Choose enough cells for the required windows.");
   const engine = new Engine(p);
   const { count, capped, samples } = engine.search(cap, cap);
   const boards = samples.map((sol) => Uint16Array.from(sol, bit));
-  const paths = placements(p.n, template.kind, length, bend, anchor);
+  const stamp = isStamp(template.recipe);
+  const shape = template.recipe?.type === "groups" ? template.recipe.shape : "";
+  const k = stamp
+    ? "dot"
+    : outsideRecipe(template.recipe)
+      ? shape === "little"
+        ? "little"
+        : "sky"
+      : template.kind;
+  const paths =
+    shape === "ray"
+      ? placements(p.n, "recipe", 2, false, anchor).map(([a, b]) => arrowRay(p.n, a, b))
+      : placements(p.n, k, length, bend, anchor);
+  const index = stamp ? p.elements.findIndex((e) => isStamp(e.recipe) && e.label === template.label) : -1;
   const placementsFound: Placement[] = [];
   // A newly marked edge or extremum can remove an existing restriction,
   // so filtering only the old solutions would undercount these trials.
   const rebuild =
+    stamp ||
     template.kind === "min" ||
     template.kind === "max" ||
     p.elements.some((e) => coversNegative(p, e.kind, template));
+  let tested = 0;
   for (const cells of paths) {
-    const e = { ...template, cells };
-    const trial = { ...p, elements: [...p.elements, e] };
+    if (
+      template.recipe?.type === "groups" &&
+      template.recipe.split === "window" &&
+      cells.length < template.recipe.span + (template.recipe.compare === "target" ? 0 : 1)
+    )
+      continue;
+    if (stamp && template.marks?.some(([a, b]) => edgeKey(a, b) === edgeKey(cells[0], cells[1]))) continue;
+    tested++;
+    const e = stamp
+      ? {
+          ...template,
+          cells: [],
+          marks: [...(template.marks ?? []), [Math.min(...cells), Math.max(...cells)] as Edge],
+        }
+      : { ...template, cells };
+    const trial = {
+      ...p,
+      elements: index < 0 ? [...p.elements, e] : p.elements.map((el, i) => (i === index ? e : el)),
+    };
     if (capped || rebuild) {
       const rules = rebuild ? undefined : [...engine.rules, ...compileElement(trial, e)];
       const check = new Engine(trial, rules).search(capped ? 100 : cap, 0);
@@ -159,7 +200,7 @@ export function impact(
   return {
     base: count,
     capped,
-    tested: paths.length,
+    tested,
     placements: placementsFound.sort((a, b) => a.count - b.count || +a.capped - +b.capped),
   };
 }

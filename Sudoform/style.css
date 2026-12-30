@@ -2529,3 +2529,218 @@ dialog:has(#visual-preview) {
     height: 2.25em;
   }
 }
+
+/* Rule builder */
+dialog:has(#recipe-editor) {
+  width: min(96vw, 880px);
+  max-height: 94dvh;
+  padding-block: 0;
+  overscroll-behavior: contain;
+}
+#recipe-editor .panel-heading {
+  margin: 0;
+  padding: 0.96rem 0;
+}
+#recipe-editor .rb-body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 1.35rem;
+  padding-bottom: 1rem;
+}
+.rb-controls,
+.rb-inspect,
+#rb-preview {
+  display: grid;
+  gap: 0.8rem;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.rb-controls label,
+.rb-inspect label {
+  min-width: 0;
+  font-size: 0.86rem;
+}
+.rb-controls .btn,
+.rb-inspect .btn {
+  font-size: 0.82rem;
+  padding: 0.4em 0.65em;
+}
+.rb-two,
+.rb-offset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.55em;
+}
+.rb-offset {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+}
+.rb-inspect {
+  background: #f7f7fc;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 1rem;
+  overflow-wrap: anywhere;
+}
+#recipe-editor small,
+#rb-sentence,
+#recipe-editor summary {
+  font-size: 0.85rem;
+  line-height: 1.46;
+  color: #514f63;
+}
+#recipe-editor summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+#rb-sentence {
+  border-top: 1px solid var(--line);
+  padding-top: 0.78rem;
+}
+.rb-map,
+.rb-graph {
+  width: min(100%, 19rem);
+  aspect-ratio: 1;
+  margin: auto;
+}
+.rb-graph {
+  position: relative;
+}
+.rb-graph svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+}
+.rb-graph button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: var(--node);
+  aspect-ratio: 1;
+  min-height: 0;
+  font-size: 1.08rem;
+  padding: 0;
+  border-radius: 50%;
+  font-weight: 650;
+  border: 2px solid #cacada;
+  touch-action: manipulation;
+}
+.rb-graph button:active:not(:disabled) {
+  transform: translate(-50%, -50%) scale(0.96);
+}
+.rb-graph button.linked {
+  color: #006b5a;
+  background: #d4f6ed;
+  border-color: #00806b;
+}
+.rb-graph button[aria-pressed="true"] {
+  color: white;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.rb-map {
+  display: grid;
+  grid-template-columns: repeat(var(--side), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--side), minmax(0, 1fr));
+  border: solid #252334;
+  border-width: 0 2px 2px 0;
+  background: white;
+}
+.rb-map button {
+  border: solid #252334;
+  border-width: 0;
+  border-radius: 0;
+  font-weight: 650;
+  color: var(--accent);
+  min-height: 0;
+  padding: 0;
+  box-shadow: inset -1px -1px #c5c5d2;
+}
+.rb-map button:not(.anchor, .neighbor) {
+  background: white;
+}
+.rb-map button:hover {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+.rb-map .anchor {
+  background: var(--lavender);
+}
+.rb-map .neighbor {
+  color: #006454;
+  background: #d4f6ed;
+}
+.rb-foot {
+  position: sticky;
+  bottom: 0;
+  padding: 0.85rem 0;
+  background: white;
+  border-top: 1px solid var(--line);
+  z-index: 2;
+}
+#rb-error:not(:empty) {
+  padding-bottom: 0.65rem;
+  font-size: 0.9rem;
+}
+#rb-edits:empty,
+#recipe-editor + #form-error:empty {
+  display: none;
+}
+.rb-exceptions {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.rb-totals {
+  font-weight: 650;
+  color: var(--accent);
+}
+.rb-result {
+  display: flex;
+  gap: 0.8em;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+#rb-dots {
+  padding-bottom: 1em;
+}
+.rb-jump {
+  display: none;
+}
+@media (max-width: 680px) {
+  .rb-jump {
+    display: inline-flex;
+  }
+  #recipe-editor .panel-heading .rb-jump {
+    margin-left: auto;
+  }
+  #recipe-editor .rb-controls > .rb-two:has([data-field="split"]) {
+    grid-template-columns: 1fr;
+  }
+  dialog:has(#recipe-editor) {
+    padding-inline: 0.95rem;
+  }
+  #recipe-editor .rb-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .rb-controls input,
+  .rb-controls select,
+  .rb-inspect input,
+  .rb-inspect select {
+    font-size: 16px;
+  }
+  .rb-controls .btn,
+  .rb-inspect .btn {
+    min-height: 40px;
+  }
+  .rb-offset input,
+  .rb-offset select {
+    padding-inline: 0.37em;
+  }
+  .rb-inspect {
+    padding: 0.75rem;
+  }
+}

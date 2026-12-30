@@ -72,6 +72,8 @@ const paths: Record<string, string> = {
   hide: "M2 2l20 20M9 5q8-2 14 7l-3 4M5 7l-4 5q7 10 16 6",
   logic: "M4 6h.5M4 12h.5M4 18h.5M9 6h12M9 12h12M9 18h12",
   analyze: '<path stroke-width="3.5" d="M5 20v-6m7 6V8m7 12V3"/>',
+  recipe:
+    '<circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/><path d="M8 6h8M6.5 9l4 7m7-7-4 7"/>',
   trash: "M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7",
 };
 export function icon(name: string) {

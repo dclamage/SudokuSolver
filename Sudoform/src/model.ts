@@ -1,3 +1,12 @@
+import {
+  type Recipe,
+  type Edge,
+  describeRecipe,
+  validateRecipe,
+  needsDots,
+  outsideRecipe,
+  isStamp,
+} from "./recipe.js";
 import { validateCuts } from "./segments.js";
 import { compileMachine, type Machine } from "./machine.js";
 import { patternRule } from "./pattern.js";
@@ -98,6 +107,11 @@ export const tools = {
   ],
   disjoint: ["Disjoint groups", "Digits in corresponding positions in the regions are distinct.", "#6253ad"],
   pattern: ["Pattern line", "Match the whole line from the bulb using a sequence of digit tests.", "#439fa6"],
+  recipe: [
+    "Rule builder",
+    "Design global rules, pair graphs, segment comparisons and indexed cells.",
+    "#6546cd",
+  ],
   custom: ["Custom line", "Define which pairs of neighboring digits are allowed along a path.", "#5a9fe4"],
   shade: ["Cell color", "Paint the selected cells.", "#ffe395"],
   line: ["Decorative line", "Draw a path through cell centers.", "#a599ef"],
@@ -159,7 +173,7 @@ export const singles: Kind[] = [
 ];
 export const cages: Kind[] = ["killer", "unique", "sum", "multi"];
 export const minCells = (k: Kind) =>
-  globals.includes(k)
+  globals.includes(k) || k === "recipe"
     ? 0
     : singles.includes(k) || cages.includes(k)
       ? 1
@@ -174,6 +188,8 @@ export interface ElementSpec {
   width?: number;
   value?: number;
   label?: string;
+  recipe?: Recipe;
+  marks?: Edge[];
   pattern?: string;
   machine?: Machine;
   cuts?: number[];
@@ -212,8 +228,10 @@ export const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 export const rc = (i: number, n: number) => `r${1 + Math.floor(i / n)}c${1 + (i % n)}`;
 export const symbol = (d: number) => (d ? d.toString(17).toUpperCase() : "");
 export const isKind = (key: string): key is Kind => typeof key === "string" && Object.hasOwn(tools, key);
-export const nameOf = (e: ElementSpec) => (isLineDefinition(e.kind) && e.label ? e.label : tools[e.kind][0]);
+export const nameOf = (e: ElementSpec) =>
+  (isLineDefinition(e.kind) || e.kind === "recipe") && e.label ? e.label : tools[e.kind][0];
 export function ruleFor(e: ElementSpec, p: Puzzle) {
+  if (e.kind === "recipe") return e.description?.trim() || describeRecipe(e);
   if (e.kind === "machine") {
     const mode = e.machine?.boundary;
     if (mode === "restart")
@@ -330,6 +348,7 @@ export function validate(p: Puzzle): Puzzle {
       (!marks || !array(marks.center, n * n, 0, (1 << n) - 1) || !array(marks.corner, n * n, 0, (1 << n) - 1))
     )
       throw Error("Invalid pencilmarks.");
+  const marks = new Set<string>();
   for (const e of p.elements) {
     const k = e.kind,
       len = e.cells.length;
@@ -384,7 +403,26 @@ export function validate(p: Puzzle): Puzzle {
       )
         throw Error(`Use distinct numbers from ${lo} to ${hi}.`);
     }
-    if (e.cuts !== undefined && k !== "segmentSum" && !(k === "machine" && e.machine?.boundary))
+    if (k === "recipe") {
+      validateRecipe(e, n);
+      if (isStamp(e.recipe)) {
+        if (marks.has(e.label!)) throw Error("Custom mark sets need different names.");
+        marks.add(e.label!);
+      }
+      if (
+        outsideRecipe(e.recipe) &&
+        ray(n, e.cells[0], e.cells[1], e.recipe?.type === "groups" && e.recipe.shape === "little").join() !==
+          e.cells.join()
+      )
+        throw Error("Start outside clues at the edge and draw inward.");
+      if (needsDots(e.recipe)) validateCuts(e.cuts!, len, true);
+    } else if (e.recipe !== undefined || e.marks !== undefined) throw Error("Unexpected custom rule.");
+    if (
+      e.cuts !== undefined &&
+      !needsDots(e.recipe) &&
+      k !== "segmentSum" &&
+      !(k === "machine" && e.machine?.boundary)
+    )
       throw Error("This rule does not use segment dots.");
     if (k === "segmentSum" || e.cuts !== undefined) validateCuts(e.cuts!, len, k === "segmentSum");
     if (k === "machine") {

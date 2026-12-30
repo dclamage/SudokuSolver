@@ -22,6 +22,19 @@ import {
   type Puzzle,
   type Tool,
 } from "./model.js";
+import { recipeEditor, placeRecipe } from "./recipe-editor.js";
+import { preset, examples, type Example } from "./recipe-presets.js";
+import {
+  arrowRay,
+  isStamp,
+  isGlobal,
+  needsDots,
+  needsValue,
+  outsideRecipe,
+  toggleEdge,
+  edgeKey,
+  type Edge,
+} from "./recipe.js";
 import { segmentEditor } from "./segment-editor.js";
 import { validateCuts } from "./segments.js";
 import { machineEditor } from "./machine-editor.js";
@@ -168,6 +181,7 @@ const activeKey = () => toolKey(tool, template);
 function activeScan() {
   if (!isKind(tool)) return "arrow";
   if (scannable.includes(tool)) return tool;
+  if (tool === "recipe" && template?.recipe && !isGlobal(template.recipe)) return "@draft";
   const i = p.elements.findIndex(
     (e) =>
       e.kind === tool &&
@@ -265,7 +279,7 @@ function renderStatus() {
 function toolbar() {
   get("toolbar").innerHTML =
     `<div class="flex">${button(play ? "drawer:left" : "tool:grid", `${p.n} × ${p.n} ${icon("down")}`, "grid", "btn")}
-    ${!play && tool !== "given" ? `<b class="active-tool wide">${esc(template?.label && isLineDefinition(tool) ? template.label : titleFor(activeKey()))}</b>` : ""}</div>
+    ${!play && tool !== "given" ? `<b class="active-tool wide">${esc(template?.label && (isLineDefinition(tool) || tool === "recipe") ? template.label : titleFor(activeKey()))}</b>` : ""}</div>
     <div id="phone-status" class="mobile"></div>
     <div class="flex"><div class="group">${ib("minus", "Zoom out")}${button("fit", Math.round(zoom * 100) + "%", "", "")}${ib("plus", "Zoom in")}</div>
     ${ib("fit", "Fit grid", "fit", "btn")}</div>`;
@@ -309,7 +323,7 @@ function toolbar() {
             .filter((key) => markers[key].kind === tool)
             .map((key) => button("tool:" + key, markers[key].title, key, key === activeKey() ? "picked" : ""))
             .join("")}</div>`
-        : `<b>${titleFor(tool)}</b>`) +
+        : `<b>${tool === "recipe" ? esc(template?.label) : titleFor(tool)}</b>`) +
       ([
         "dot",
         "xv",
@@ -328,6 +342,7 @@ function toolbar() {
         "nabner",
         "whispers",
         "text",
+        "recipe",
         "custom",
         "pattern",
         "machine",
@@ -340,7 +355,11 @@ function toolbar() {
             "link",
           )
         : "") +
-      (!edges.includes(tool) && !singles.includes(tool) && !outside.includes(tool) && tool !== "quad"
+      (!isStamp(template?.recipe) &&
+      !edges.includes(tool) &&
+      !singles.includes(tool) &&
+      !outside.includes(tool) &&
+      tool !== "quad"
         ? button("finish", "Apply", "", "primary")
         : "") +
       button("tool:given", "Done");
@@ -353,9 +372,48 @@ function toolbar() {
   get("hint").innerHTML = hint || `<div class="mobile quick-tools">${quickTools(activeKey())}</div>`;
   get("below").classList.toggle("can-place", selected.length > 0);
 }
+function outsideTool() {
+  return (
+    panel === "home" && !play && isKind(tool) && (outside.includes(tool) || outsideRecipe(template?.recipe))
+  );
+}
+function rayTool() {
+  return tool === "recipe" && template?.recipe?.type === "groups" && template.recipe.shape === "ray";
+}
+function outsideIndex(a: number, b: number) {
+  return p.elements.findIndex(
+    (el) =>
+      el.cells[0] === a &&
+      el.cells[1] === b &&
+      (["sky", "sandwich", "xsum"].includes(el.kind) ||
+        (el.recipe?.type === "groups" && el.recipe.shape === "outside")),
+  );
+}
+function diagonalTool() {
+  return tool === "little" || (template?.recipe?.type === "groups" && template.recipe.shape === "little");
+}
+function selectedRay(cells: number[]) {
+  const a = cells[0],
+    diag = diagonalTool();
+  // A diagonal stroke can cross the horizontal grid line a frame before
+  // the vertical one. Wait until the gesture disambiguates both axes.
+  const b = diag
+    ? cells.find((i) => i % p.n !== a % p.n && Math.floor(i / p.n) !== Math.floor(a / p.n))
+    : cells[1];
+  return b === undefined ? [] : ray(p.n, a, b, diag);
+}
+function placed(e: ElementSpec, cells: number[]): ElementSpec {
+  return isStamp(e.recipe)
+    ? { ...e, cells: [], marks: cells.length === 2 ? [cells as Edge] : [] }
+    : { ...e, cells };
+}
 function extent() {
   const padding =
-    p.elements.some((e) => outside.includes(e.kind)) || (preview && outside.includes(preview.kind)) ? 0.8 : 0;
+    outsideTool() ||
+    p.elements.some((e) => outside.includes(e.kind) || outsideRecipe(e.recipe)) ||
+    (preview && (outside.includes(preview.kind) || outsideRecipe(preview.recipe)))
+      ? 0.8
+      : 0;
   return { padding, scale: p.n + padding * 2 };
 }
 function renderBoard() {
@@ -408,8 +466,13 @@ function renderBoard() {
     v.chain = move?.chain;
   }
   if (drag.length) v.selected = drag;
-  if (hoverEdge && !play && panel === "home" && (tool === "dot" || tool === "xv")) {
-    v.preview = { ...template, kind: tool, cells: hoverEdge };
+  if (
+    hoverEdge &&
+    !play &&
+    panel === "home" &&
+    (tool === "dot" || tool === "xv" || (tool === "recipe" && isStamp(template?.recipe)))
+  ) {
+    v.preview = placed({ ...template, kind: tool, cells: [] }, hoverEdge);
     v.selected = [];
   }
   get("below").classList.toggle("can-place", selected.length > 0);
@@ -419,14 +482,42 @@ function renderBoard() {
     isKind(tool) &&
     !v.preview &&
     !fog.includes(tool) &&
-    v.selected.length >= minCells(tool)
+    v.selected.length >= Math.max(1, minCells(tool))
   ) {
-    v.preview = { ...template, kind: tool, cells: v.selected };
+    let cells = v.selected;
+    if ((outsideTool() || rayTool()) && cells.length >= 2) {
+      const path = rayTool() ? arrowRay(p.n, cells[0], cells.at(-1)!) : selectedRay(cells);
+      if (path.length > 1) {
+        cells = path;
+        v.selected = cells;
+      }
+    }
+    v.preview = placed({ ...template, kind: tool, cells: [] }, cells);
   }
   const { padding, scale } = extent();
   svg.setAttribute("viewBox", `${-padding} ${-padding} ${scale} ${scale}`);
   svg.style.width = zoom === 1 ? "" : `calc(min(100cqw - 1.6rem,100cqh - 1.6rem) * ${zoom})`;
   svg.innerHTML = board(p, v);
+  if (outsideTool() && !diagonalTool() && !v.preview) {
+    const n = p.n;
+    svg.insertAdjacentHTML(
+      "beforeend",
+      range(n)
+        .flatMap((i) =>
+          [
+            [-0.4, i + 0.5, "→", i * n, 1],
+            [n + 0.4, i + 0.5, "←", i * n + n - 1, -1],
+            [i + 0.5, -0.4, "↓", i, n],
+            [i + 0.5, n + 0.4, "↑", i + n * (n - 1), -n],
+          ].map(([x, y, glyph, first, step]) =>
+            outsideIndex(+first, +first + +step) >= 0
+              ? ""
+              : `<text x="${x}" y="${y}" text-anchor="middle" dy=".33em" font-size=".36" fill="#6442eb">${glyph}</text>`,
+          ),
+        )
+        .join(""),
+    );
+  }
   renderCounts();
 }
 function renderRight(reset = false) {
@@ -575,6 +666,11 @@ function changed(reset = false) {
   if (reset) stickyCandidates = false;
   pressedEdge = hoverEdge = undefined;
   p = workspace.puzzle;
+  if (isStamp(template?.recipe)) {
+    const current = p.elements.find((e) => isStamp(e.recipe) && e.label === template?.label);
+    template = current;
+    if (!current) tool = "given";
+  }
   clearAnalysis();
   clearTimeout(timer);
   checker.cancel();
@@ -683,6 +779,18 @@ function openVisual() {
 let closeMachine: (() => void) | undefined;
 function editElement(e: ElementSpec, index = -1) {
   edit = e;
+  if (e.kind === "recipe") {
+    dialog('<div id="recipe-editor"></div>');
+    recipeEditor(get("recipe-editor"), p, e, index, (next) => {
+      if (isGlobal(next.recipe) || isStamp(next.recipe) || next.cells.length) {
+        const active = tool === "recipe" && template?.label === e.label;
+        addElement(next, index);
+        if (isStamp(next.recipe) && (index < 0 || active)) changeTool("recipe", next);
+        else if (active && isGlobal(next.recipe)) changeTool("given");
+      } else changeTool("recipe", next);
+    });
+    return;
+  }
   if (
     e.cells.length &&
     (e.kind === "segmentSum" || (index < 0 && e.kind === "machine" && e.machine?.boundary))
@@ -724,6 +832,14 @@ function addElement(e: ElementSpec, index = -1) {
   drawer();
 }
 function selectTool(k: string) {
+  if (k === "recipe") {
+    const query = (input("catalog-search")?.value || input("find")?.value || "").toLowerCase().trim();
+    const key = (Object.keys(examples) as Example[]).find(
+      (k) => query && examples[k].toLowerCase().includes(query),
+    );
+    editElement(preset(key ?? "dots", p.n));
+    return;
+  }
   if (isMarker(k)) {
     const { kind, value } = markers[k];
     changeTool(kind, { ...(template?.kind === kind ? template : {}), kind, value, cells: [] });
@@ -803,8 +919,10 @@ function finish(cells = selected) {
     notify(`Choose at least ${minCells(tool)} cells.`);
     return;
   }
-  if (outside.includes(tool)) {
-    cells = ray(p.n, cells[0], cells[1], tool === "little");
+  if (tool === "recipe" && (!cells.length || (outsideTool() && cells.length < 2))) return;
+  if (rayTool() && cells.length >= 2) cells = arrowRay(p.n, cells[0], cells.at(-1)!);
+  if (outsideTool()) {
+    cells = selectedRay(cells);
     if (cells.length < 2) {
       notify("Start on an outer edge and draw into the grid.");
       selected = [];
@@ -812,7 +930,7 @@ function finish(cells = selected) {
       return;
     }
   }
-  if (edges.includes(tool)) {
+  if (edges.includes(tool) || isStamp(template?.recipe)) {
     const [a, b] = cells;
     if (
       cells.length !== 2 ||
@@ -825,6 +943,25 @@ function finish(cells = selected) {
     }
   }
   const e = { ...template, kind: tool, cells: [...cells] };
+  if (e.kind === "recipe" && e.recipe) {
+    if (isStamp(e.recipe)) {
+      stamp(e, cells);
+      return;
+    }
+    const r = e.recipe;
+    if (
+      needsDots(r) ||
+      outsideRecipe(r) ||
+      (needsValue(r) && (r.type === "index" || (r.type === "groups" && r.shape === "cage")))
+    ) {
+      dialog('<div id="recipe-placement"></div>');
+      placeRecipe(get("recipe-placement"), p, e, (next) => {
+        addElement(next);
+        template = { ...next, cells: [] };
+      });
+    } else addElement(e);
+    return;
+  }
   if (e.kind === "whispers") e.value ??= Math.ceil(p.n / 2);
   if (e.kind === "clone") e.label = cloneLabel();
   if (tool === "dot" || tool === "xv") {
@@ -898,6 +1035,16 @@ function history(redo: boolean) {
   }
   if (workspace.history(redo)) changed();
 }
+function stamp(spec: ElementSpec, cells: number[]) {
+  const index = p.elements.findIndex((e) => isStamp(e.recipe) && e.label === spec.label);
+  if (index < 0) throw Error("Choose an existing mark rule.");
+  hidden.delete("recipe");
+  selected = [];
+  commit((q) => toggleEdge(q.elements[index].marks!, cells as Edge));
+}
+function onEdge(e: ElementSpec, edge: number[]) {
+  return isStamp(e.recipe) && e.marks!.some(([i, j]) => edgeKey(i, j) === edgeKey(edge[0], edge[1]));
+}
 function pick(cells: number[], edge?: number[]) {
   get("message").hidden = true;
   if (!cells.length || fogPreview) return;
@@ -924,10 +1071,12 @@ function pick(cells: number[], edge?: number[]) {
   if ((tool === "erase" || tool === "select") && edge && cells.length === 1) {
     const idx = p.elements.findLastIndex(
       (e) =>
-        edges.includes(e.kind) && !hidden.has(toolKey(e.kind, e)) && edge.every((i) => e.cells.includes(i)),
+        !hidden.has(toolKey(e.kind, e)) &&
+        (onEdge(e, edge) || (edges.includes(e.kind) && edge.every((i) => e.cells.includes(i)))),
     );
     if (idx >= 0) {
-      if (tool === "erase") commit((q) => q.elements.splice(idx, 1));
+      if (tool === "erase" && onEdge(p.elements[idx], edge)) stamp(p.elements[idx], edge);
+      else if (tool === "erase") commit((q) => q.elements.splice(idx, 1));
       else editElement(p.elements[idx], idx);
       return;
     }
@@ -990,7 +1139,11 @@ function pick(cells: number[], edge?: number[]) {
       finish(cells);
     } else {
       selected = selected.includes(i) ? selected.filter((j) => j !== i) : [...selected, i];
-      if ((edges.includes(tool) || outside.includes(tool)) && selected.length === 2) finish();
+      if (
+        (isStamp(template?.recipe) || edges.includes(tool) || outsideTool() || rayTool()) &&
+        selected.length === 2
+      )
+        finish();
     }
   } else selected = cells;
   renderBoard();
@@ -1072,7 +1225,7 @@ function doScan() {
   if (get("scan-cuts")) {
     const text = value("scan-cuts").trim();
     const cuts = text ? text.split(/[,\s]+/).map(Number) : [];
-    validateCuts(cuts, length, k === "segmentSum");
+    validateCuts(cuts, length, k === "segmentSum" || needsDots(scanTemplate.recipe));
     scanTemplate = { ...scanTemplate, cuts };
   }
   if (k === "clone") scanTemplate.label = cloneLabel();
@@ -1093,7 +1246,7 @@ function filterScan(anchor?: number) {
     anchor === undefined
       ? fullScan
       : { ...fullScan, placements: fullScan.placements.filter((x) => x.cells[0] === anchor) };
-  preview = scan.placements.length ? { ...scanTemplate, cells: scan.placements[0].cells } : undefined;
+  preview = scan.placements.length ? placed(scanTemplate, scan.placements[0].cells) : undefined;
 }
 function cellCount(i: number, d: number) {
   const count = candidateData!.frequency[i * 16 + d - 1];
@@ -1162,6 +1315,9 @@ function act(action: string) {
       break;
     case "close-drawer":
       drawer();
+      break;
+    case "new-recipe":
+      if (Object.hasOwn(examples, arg)) editElement(preset(arg as Example, p.n));
       break;
     case "visual":
       openVisual();
@@ -1368,6 +1524,11 @@ function act(action: string) {
     case "style":
       if (isKind(tool)) {
         const e = template ?? { kind: tool, cells: [] };
+        if (tool === "recipe" && isStamp(e.recipe)) {
+          const idx = p.elements.findIndex((o) => isStamp(o.recipe) && o.label === e.label);
+          if (idx >= 0) editElement(p.elements[idx], idx);
+          break;
+        }
         editElement(tool === "whispers" ? { ...e, value: e.value ?? Math.ceil(p.n / 2) } : e);
       }
       break;
@@ -1555,20 +1716,21 @@ function act(action: string) {
     case "page":
       scanPage += i;
       scanIndex = scanPage * 50;
-      preview = { ...scanTemplate, cells: scan!.placements[scanIndex].cells };
+      preview = placed(scanTemplate, scan!.placements[scanIndex].cells);
       renderRight(true);
       renderBoard();
       break;
     case "preview":
       scanIndex = i;
-      preview = { ...scanTemplate, cells: scan!.placements[i].cells };
+      preview = placed(scanTemplate, scan!.placements[i].cells);
       renderRight();
       renderBoard();
       break;
     case "use-placement":
       if (preview) {
         play = false;
-        addElement(preview);
+        if (isStamp(preview.recipe)) stamp(preview, preview.marks![0]);
+        else addElement(preview);
       }
       break;
     case "unique":
@@ -1765,7 +1927,11 @@ function markerTool() {
     !play &&
     !fogPreview &&
     panel === "home" &&
-    (tool === "dot" || tool === "xv" || tool === "difference" || tool === "ratio")
+    (isStamp(template?.recipe) ||
+      tool === "dot" ||
+      tool === "xv" ||
+      tool === "difference" ||
+      tool === "ratio")
   );
 }
 
@@ -1773,6 +1939,10 @@ function eraseAt(event: PointerEvent) {
   const { x, y, i } = gridPoint(event);
   if (i < 0 || play || fogPreview || panel !== "home") return;
   const edge = edgeAt(p.n, x, y);
+  if (edge && template && isStamp(template.recipe) && onEdge(template, edge) && !hidden.has("recipe")) {
+    stamp(template, edge);
+    return;
+  }
   const index =
     isKind(tool) && !hidden.has(activeKey())
       ? edges.includes(tool) && edge
@@ -1803,6 +1973,21 @@ svg.addEventListener("pointerdown", (e) => {
   }
   if (e.button !== 0) return;
   const { x, y, i } = gridPoint(e);
+  if (i < 0 && outsideTool() && !diagonalTool()) {
+    const n = p.n,
+      c = Math.floor(x),
+      r = Math.floor(y);
+    const cell =
+      c >= 0 && c < n ? (r < 0 ? c : (n - 1) * n + c) : r >= 0 && r < n ? r * n + (c < 0 ? 0 : n - 1) : -1;
+    if (cell >= 0) {
+      e.preventDefault();
+      const second = cell + (r < 0 ? n : r >= n ? -n : c < 0 ? 1 : -1);
+      const existing = outsideIndex(cell, second);
+      if (existing >= 0) editElement(p.elements[existing], existing);
+      else finish([cell, second]);
+    }
+    return;
+  }
   if (i < 0) return;
   if (isPhone() && get("left").classList.contains("open")) {
     drawer();
@@ -2026,7 +2211,9 @@ document.addEventListener("keydown", (e) => {
 window.addEventListener("hashchange", () => {
   renderLeft();
   if (location.hash === "#visual") openVisual();
+  if (location.hash === "#builder" && !modal.open && !play) selectTool("recipe");
 });
 render();
 check();
 if (location.hash === "#visual") openVisual();
+if (location.hash === "#builder") selectTool("recipe");

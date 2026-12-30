@@ -89,7 +89,7 @@ export const categories: [string, string[]][] = [
   ["Cell markers", ["even", "odd", "min", "max", "rowIndex", "colIndex", "boxIndex"]],
   ["Outside clues", ["sandwich", "xsum", "little", "sky"]],
   ["Global constraints", globals],
-  ["Custom constraints", ["machine", "custom", "pattern"]],
+  ["Custom constraints", ["recipe", "machine", "custom", "pattern"]],
 ];
 const synonyms: Record<string, string> = {
   diag: "negative diagonal descending",
@@ -116,6 +116,8 @@ const synonyms: Record<string, string> = {
   cosmetics: "cosmetics",
   fog: "fog of war",
   nc: "non consecutive",
+  recipe:
+    "dutch flatmates neighbors global chess moves leaper pair graph symbols negative custom rules ten lines consecutive segments sliding windows psycho killer index lookup",
   machine: "state machines finite automaton automata custom line fsm nfa dfa",
   negativeRatio: "negative black kropki dots ratio all given",
   negativeDifference: "negative white kropki dots difference all given",
@@ -159,6 +161,20 @@ export function matchingTools(
 }
 
 export function toolHint(tool: Tool, template?: ElementSpec) {
+  if (tool === "recipe" && template?.recipe) {
+    const r = template.recipe;
+    if (r.type === "pair" && r.scope === "edge")
+      return "Tap a border to place or remove a mark. Edit the rule to update all marks.";
+    if (r.type === "groups" && r.shape === "ray")
+      return "Flick from the first cell toward the edge. The whole ray includes that first cell.";
+    if (r.type === "groups" && (r.shape === "outside" || r.shape === "little"))
+      return r.shape === "outside"
+        ? "Tap the margin or drag inward from an edge."
+        : "Drag diagonally from an edge. The clue follows that ray.";
+    if ((r.type === "index" && r.lookup !== "path") || (r.type === "groups" && r.shape === "cage"))
+      return "Paint a cage, or tap its cells and choose Apply.";
+    return "Drag a path or tap cells in order, then choose Apply.";
+  }
   if (tool === "dot" || tool === "xv") {
     const key = toolKey(tool, template) as Marker;
     return `${markers[key].hint}. Tap a border to place or remove. Or drag across two cells.`;
