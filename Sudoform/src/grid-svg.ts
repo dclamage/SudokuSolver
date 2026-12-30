@@ -97,6 +97,7 @@ export interface GridView {
   preview?: GridClue;
   path?: number[];
   showHoles?: boolean;
+  showBoxes?: boolean;
   analysis?: GridResult;
   answer?: number[];
   candidates?: boolean;
@@ -112,7 +113,7 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
     v.selected === undefined ? [] : g.houses.filter((h) => h.includes(v.selected!)).flat(),
   );
   const highlight = new Set(v.path ?? []);
-  const goals = new Map(v.analysis?.goals.map((c) => [c.id, c.status]));
+  const goals = new Map(v.analysis?.goals.filter((c) => !c.box).map((c) => [c.id, c.status]));
   let back = "",
     thin = "",
     heavy = "",
@@ -130,7 +131,10 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
     const hole = g.holes.has(id);
     const pos = g.index.get(id)!;
     const selected = id === v.selected;
-    const candidates = v.candidates ? v.analysis?.masks?.[pos] : 0;
+    const given = p.givens[id];
+    const value = (g.packing && given === p.n + 2 ? 0 : given) || v.entries?.[id] || v.answer?.[pos];
+    const empty = g.packing && value === p.n + 1;
+    const candidates = v.candidates && !v.showBoxes ? v.analysis?.masks?.[pos] : 0;
     const shade =
       v.inspect && candidates
         ? candidates & bit(v.inspect)
@@ -145,7 +149,9 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
         ? "#c9c0ff"
         : highlight.has(id)
           ? "#dcd6ff"
-          : (shade ?? (peers.has(id) ? "#ede9ff" : v.private && shared ? "#e6f5f5" : "#fff"));
+          : empty
+            ? "#e1e1e9"
+            : (shade ?? (peers.has(id) ? "#ede9ff" : v.private && shared ? "#e6f5f5" : "#fff"));
     back += `<polygon points="${polygon}" fill="${color}"/>`;
     if (v.private || v.entries)
       targets += `<polygon points="${polygon}" fill="transparent" data-grid-cell="${id}" aria-label="${gridName(id)}${shared ? ", shared" : ""}${hole ? ", cut out" : ""}"/>`;
@@ -159,19 +165,20 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
       else if (id < other) thin += segment;
       return "";
     });
-    const value = p.givens[id] || v.entries?.[id] || v.answer?.[pos];
+    if (g.packing && given === p.n + 2) marks += circle([x - 0.29, y - 0.29], 0.085, "#08776d");
     const want = v.private ? p.intentions[id] : 0;
     if (value)
       marks += label(
         [x, y + (sums.has(id) ? 0.062 : 0)],
-        symbol(value),
-        p.givens[id] ? "#151527" : v.entries?.[id] ? "#1855ae" : "#593bc5",
+        empty ? "×" : symbol(value),
+        empty ? "#88859a" : given && given <= p.n ? "#151527" : v.entries?.[id] ? "#1855ae" : "#593bc5",
         sums.has(id) ? 0.54 : 0.64,
         p.clues.length > 0,
       );
     else if (candidates) {
-      const count = Math.ceil(Math.sqrt(p.n)),
-        height = Math.ceil(p.n / count);
+      const symbols = p.n + Number(!!g.packing),
+        count = Math.ceil(Math.sqrt(symbols)),
+        height = Math.ceil(symbols / count);
       const top = sums.has(id) ? 0.24 : 0;
       const a = p.hex ? 0.69 : 0.85,
         b = a - top;
@@ -180,7 +187,7 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
           w = y + top / 2 + b * ((Math.floor((d - 1) / count) + 0.5) / height - 0.5);
         marks += label(
           [u, w],
-          symbol(d),
+          d === p.n + 1 ? "×" : symbol(d),
           d === v.inspect ? "#123dbb" : "#34314e",
           Math.min(a / count, b / height) * 0.88,
           true,
@@ -193,10 +200,50 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
       const [u, w] = [x + (p.hex ? 0.245 : 0.29), y + (p.hex ? 0.255 : 0.29)];
       marks +=
         circle([u, w], 0.16, ink, "#fff", 0.025) +
-        label([u, w], digits(want).length === 1 ? symbol(digits(want)[0]) : "•", "#fff", 0.211);
+        label(
+          [u, w],
+          g.packing && want === bit(p.n + 1)
+            ? "×"
+            : g.packing && want === bit(p.n + 1) - 1
+              ? "✓"
+              : digits(want).length === 1
+                ? symbol(digits(want)[0])
+                : "•",
+          "#fff",
+          0.211,
+        );
     }
     if (selected)
       marks += `<polygon points="${shape(point, p.hex, 0.906).map(coord).join(" ")}" stroke="#533ac0" stroke-width=".059" fill="none"/>`;
+  }
+  if (g.packing && p.deconstruction) {
+    const { fixed, excluded, goals } = p.deconstruction;
+    const { width, height } = g.packing;
+    for (const [i, pos] of g.packing.byStart) {
+      const [x, y] = g.point(i);
+      const selected = v.showBoxes && v.selected === i;
+      const wish = v.private && goals.includes(i);
+      const status = wish ? v.analysis?.goals.find((t) => t.box && t.id === i)?.status : undefined;
+      const ink = status === "forced" ? "#007660" : status === "impossible" ? "#bd2847" : "#a85d0a";
+      const mask = v.candidates ? v.analysis?.masks?.[pos.index] : 0;
+      const forced = mask === pos.mask;
+      const solved = v.answer?.[pos.index] && bit(v.answer[pos.index]) === pos.mask;
+      const rectangle = (color: string, dash = false, pad = 0.05) =>
+        `<rect x="${frac(x - 0.5 + pad)}" y="${frac(y - 0.5 + pad)}" width="${width - 2 * pad}" height="${height - 2 * pad}" rx=".085" fill="none" stroke="${color}" stroke-width=".078" ${dash ? 'stroke-dasharray=".15 .11"' : ""}/>`;
+      if (fixed.includes(i)) marks += rectangle("#1d1930");
+      else if (forced || solved) marks += rectangle("#087968");
+      if (wish) marks += rectangle(ink, true, 0.13);
+      if (selected) marks += rectangle("#6a4ade", true, 0.085);
+      if (excluded.includes(i)) marks += label([x - 0.255, y - 0.22], "×", "#bd274a", 0.4, true);
+      else if (v.showBoxes && mask && !v.answer)
+        marks += circle(
+          [x - 0.23, y - 0.22],
+          0.128,
+          forced ? "#00786c" : mask & pos.mask ? "#8c79da" : "#d3d1db",
+          "#ffffff",
+          0.032,
+        );
+    }
   }
   return (
     back +

@@ -1215,7 +1215,7 @@ function openCustomGrid(preset?: Preset, size?: number) {
   closeEditor = customGridEditor(get("custom-grid"), preset, size);
 }
 function selectTool(k: string) {
-  if (k === "grids" || k === "samurai" || k === "hex" || k === "overlap")
+  if (k === "grids" || k === "deconstruction" || k === "samurai" || k === "hex" || k === "overlap")
     return openCustomGrid(k === "grids" ? undefined : k);
   if (k === "escape") return openExterior();
   if (k === "library") return openLibrary();
@@ -1958,6 +1958,8 @@ function act(action: string) {
       if (Object.hasOwn(presets, layout)) {
         if (value("givens").trim()) throw Error("Add givens directly to the custom grid.");
         if (layout === "hex" && n % 2 === 0) throw Error("Choose an odd order for a hexagon.");
+        if (layout === "deconstruction" && ![4, 6, 9].includes(n))
+          throw Error("Use order 4, 6 or 9 for deconstruction.");
         openCustomGrid(layout as Preset, n);
         break;
       }
@@ -3051,7 +3053,7 @@ function openLayout() {
       kind === "review" ||
       kind === "ambiguous" ||
       kind === "library" ||
-      ["grids", "samurai", "hex", "overlap"].includes(kind) ||
+      ["grids", "samurai", "hex", "overlap", "deconstruction"].includes(kind) ||
       kind === "escape" ||
       kind === "chaos" ||
       kind === "fill" ||

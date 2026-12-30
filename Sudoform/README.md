@@ -74,6 +74,14 @@ Open **Tools → Custom grids** (`#grids`) or choose **Samurai**, **Two boards**
 - Use **Intention** to mark allowed digits privately. Look for **Show why** to see counterexamples or **Intended answer** to preview a solution satisfying all intentions. **Candidates** computes per-digit counts under the public rules. Select a cell and tap a count to highlight that digit throughout the puzzle. **Playtest** has its own entries.
 - **Editable file** includes intentions. **Public puzzle** and **Artwork** omit them. Reopen either JSON file with **Open file** in Custom grids. These boards currently have a smaller clue palette, with no logical walkthrough, hybrid answer layers or SudokuPad export.
 
+### Deconstruction
+
+Choose **Deconstruction** in Custom grids (`#deconstruction`). The order is the largest digit. Order 9 places nine disjoint 3×3 boxes on an 11×11 canvas. Orders 4 and 6 place four 2×2 boxes on 5×5 or six 2×3 boxes on 7×7. Each box has every digit once. Outside cells stay empty and rows and columns cannot repeat a digit by default.
+
+- A blank cell in the editor is undecided. Set **Empty** to require a gap, **Contains a digit** to require occupancy, or enter a specific given. Use **Intention** for the private equivalents.
+- **Boxes** starts a candidate check. Tap the upper left cell of a possible box to see how many full answers use it. Purple means possible, green means forced and gray means impossible. Choose **Different boxes** to see another packing when available. An exact layout can coexist with multiple digit answers. Switch the brush to require, exclude or privately intend a box. Repeat to remove it.
+- Line rules read only the occupied digits. An arrow uses zero for an empty circle or shaft cell. Sum and Killer cages add only occupied digits. Dots require digits at both ends. See [Urban Renewal](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?chlang=en&id=000A0L) and [Unboxing](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?chlang=en&id=000L3W) for examples of the genre. Their full sets of special clues are outside this first palette.
+
 ### Chaos Construction
 
 Choose **Chaos Construction** under **Puzzle layouts**, in Grid settings, or at `#chaos`. A 4×4 through 9×9 digit grid can have unknown connected regions. Each region contains every digit once. Existing fixed regions are set aside until you remove Chaos Construction. Select **Try gdc is chaos** to work on a new copy of [Rangsk’s puzzle](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?chlang=en&id=000LAV). **Use gdc rules** applies just its region extensions to your own clues.

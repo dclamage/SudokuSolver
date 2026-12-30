@@ -28,13 +28,15 @@ export class GridWorkspace {
     if (size !== undefined || !this.documents.length) this.add(newGrid(preset, size));
     else if (preset) {
       const id = this.documents.findIndex((d) =>
-        preset === "hex"
-          ? d.hex
-          : preset === "samurai"
-            ? !d.hex && d.boards.length === 5
-            : preset === "overlap"
-              ? d.boards.length === 2
-              : !d.hex && d.boards.length === 1,
+        preset === "deconstruction"
+          ? !!d.deconstruction
+          : preset === "hex"
+            ? d.hex
+            : preset === "samurai"
+              ? !d.hex && d.boards.length === 5
+              : preset === "overlap"
+                ? d.boards.length === 2
+                : !d.hex && !d.deconstruction && d.boards.length === 1,
       );
       if (id < 0) this.add(newGrid(preset));
       else this.open(id);

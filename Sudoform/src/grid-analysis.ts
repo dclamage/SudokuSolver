@@ -8,13 +8,14 @@ import {
   checkClue,
   gridRule,
 } from "./custom-grid.js";
-import { Engine } from "./engine.js";
+
 import { bit } from "./rules.js";
 
 export interface GridRequest {
   grid: CustomGrid;
   cap: number;
   candidates?: boolean;
+  boxesOnly?: boolean;
   trial?: { start: number; length: number; kind: Stroke; value?: number };
 }
 export interface Trial {
@@ -25,6 +26,7 @@ export interface Trial {
 }
 interface GoalCheck {
   id: number;
+  box?: boolean;
   status: "forced" | "open" | "impossible";
   witness?: number[];
 }
@@ -33,6 +35,7 @@ export interface GridResult {
   capped: boolean;
   examples: number[][];
   privateAnswer?: number[];
+  otherPacking?: number[];
   goals: GoalCheck[];
   trials: Trial[];
   masks?: number[];
@@ -65,13 +68,20 @@ export function analyzeGrid(request: GridRequest): GridResult {
   if (!s.count) return result;
   // Public results stay independent of the setter's private goals, even
   // when the individual goals are valid but jointly incompatible.
-  const entries = Object.entries(p.intentions);
+  const entries = Object.entries(p.intentions).map(([key, mask]) => ({
+    id: +key,
+    index: g.index.get(+key)!,
+    mask,
+    box: false,
+  }));
+  for (const id of p.deconstruction?.goals ?? []) {
+    const { index, mask } = g.packing!.byStart.get(id)!;
+    entries.push({ id, index, mask, box: true });
+  }
   const privateEngine = entries.length ? gridEngine(p, g, true) : undefined;
   if (privateEngine) {
     result.privateAnswer = privateEngine.firstAnswer();
-    for (const [key, mask] of entries) {
-      const id = Number(key),
-        index = g.index.get(id)!;
+    for (const { id, index, mask, box } of entries) {
       function witness(allowed: number) {
         const seen = s.samples.find((a) => bit(a[index]) & allowed);
         if (seen) return seen;
@@ -83,21 +93,42 @@ export function analyzeGrid(request: GridRequest): GridResult {
       const alternate = ok ? witness(~mask) : s.solution;
       result.goals.push({
         id,
+        box,
         status: !ok ? "impossible" : alternate.length ? "open" : "forced",
         witness: alternate.length ? alternate : undefined,
       });
     }
   }
-  if (request.candidates) Object.assign(result, engine.trueCandidates(cap));
+  if (request.candidates)
+    Object.assign(result, engine.trueCandidates(cap, request.boxesOnly ? g.active.length : 0));
+  if (request.candidates && g.packing) {
+    const cells = g.packing.slots.map((slot) => slot[0].index);
+    const other = gridEngine(p, g, false, [
+      {
+        cells,
+        filter(b) {
+          let last = -1;
+          for (const i of cells) {
+            const old = bit(s.solution[i]);
+            if (!(b[i] & old)) return true;
+            if (b[i] !== old) {
+              if (last >= 0) return true;
+              last = i;
+            }
+          }
+          return last >= 0 && !!(b[last] &= ~bit(s.solution[last]));
+        },
+      },
+    ]);
+    result.otherPacking = other.boundedSearch(0, 1, 30000)?.solution;
+  }
   if (request.trial) {
     for (const clue of lineTrials(p, g, request.trial)) {
       const rules = gridRule(clue, g, p.n);
-      const test = (source: Engine) =>
-        new Engine({ domains: source.root, filters: [...rules, ...engine.rules], symbols: p.n });
-      const probe = test(engine).boundedSearch(cap, 0, 50000);
+      const probe = gridEngine(p, g, false, rules).boundedSearch(cap, 0, 50000);
       const trial: Trial = { clue, count: probe?.count, capped: probe?.capped };
       if (privateEngine) {
-        const witness = test(privateEngine).boundedSearch(0, 0, 50000);
+        const witness = gridEngine(p, g, true, rules).boundedSearch(0, 0, 50000);
         trial.intended = witness?.capped;
       }
       result.trials.push(trial);

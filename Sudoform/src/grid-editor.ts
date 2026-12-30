@@ -87,6 +87,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     `
  <div class="lab-body"><section class="lab-board">
  <div id="cg-tools" class="brushes">${buttons(modes)}</div>
+ <div class="lab-actions" id="cg-box-tools"><select id="cg-box-tool" aria-label="Box tool"><option value="inspect">Inspect box</option><option value="fixed">Require box</option><option value="excluded">Exclude box</option><option value="goals">Intend privately</option></select><button class="btn" id="cg-other-boxes">Different boxes</button></div>
  <div id="cg-clue" class="lab-line">
    <label>Draw<select id="cg-kind">${select(strokes, kind)}</select></label>
    <label id="cg-parameter"><span>Sum</span><input type="number" id="cg-value" min="1" max="512" value="10"></label>
@@ -97,6 +98,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
  <button id="cg-undo" class="link">Undo</button><button id="cg-redo" class="link">Redo</button></div>
  <div id="cg-scroll"><svg id="cg-grid" tabindex="0" role="group" aria-label="Puzzle grid. Use arrow keys to select and type a digit."></svg></div>
  <div id="cg-pad" class="dark-digits"></div>
+ <div class="lab-actions" id="cg-occupancy"><button class="btn" id="cg-empty">× Empty</button><button class="btn" id="cg-filled">● Contains a digit</button></div>
  <small id="cg-help"></small><small role="alert" class="danger" id="cg-warning"></small>
  <div class="preview-box">
  <div class="spread"><strong id="cg-status" role="status"></strong><button class="link" id="cg-stop">Stop</button></div>
@@ -141,6 +143,10 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     scroll = get("scroll");
   const selectSizes = () => {
     const hex = input("shape").value === "hex";
+    if (input("shape").value === "deconstruction") {
+      input("size").innerHTML = options([4, 6, 9], [4, 6, 9].includes(p.n) ? p.n : 9);
+      return;
+    }
     input("size").innerHTML = options(
       range(13)
         .map((i) => i + 4)
@@ -160,15 +166,20 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     get("title").textContent = p.title;
     get("saved").textContent = workspace.status;
     const shared = g.active.filter((i) => g.sets.get(i)!.length > 1).length;
-    get("info").textContent =
-      `${p.hex ? "Hexagon" : p.boards.length === 1 ? "Square" : p.boards.length + " boards"} · ${g.active.length} cells${shared ? " · " + shared + " shared" : ""} · 1–${symbol(p.n)}`;
+    get("info").textContent = g.packing
+      ? `${g.width}×${g.height} · place ${p.n} boxes of ${g.packing.height}×${g.packing.width} · 1–${p.n}`
+      : `${p.hex ? "Hexagon" : p.boards.length === 1 ? "Square" : p.boards.length + " boards"} · ${g.active.length} cells${shared ? " · " + shared + " shared" : ""} · 1–${symbol(p.n)}`;
     for (const k of ["rows", "columns", "regions"] as const) input(k).checked = p[k];
     const axis = p.hex ? ["Horizontal", "↘ lines", "↙ lines"] : ["Rows", "Columns", "Boxes"];
     ["rows", "columns", "regions"].forEach((k, i) => (input(k).nextElementSibling!.textContent = axis[i]));
-    get("rules").textContent = p.hex
-      ? "Checked axes cannot repeat a digit, even along short lines."
-      : "Each checked group must have distinct digits on each board. Teal cells belong to multiple boards.";
-    get("overlap").hidden = p.hex;
+    host.querySelector<HTMLElement>('[data-mode="hole"]')!.textContent = g.packing ? "Boxes" : "Cutout";
+    input("regions").disabled = !!g.packing;
+    get("rules").textContent = g.packing
+      ? "Each box contains every digit. Other cells stay empty. Lines skip empty cells. Empty cells count as zero on arrows and in cages. Dots require two digits. Box clues mark upper left corners."
+      : p.hex
+        ? "Checked axes cannot repeat a digit, even along short lines."
+        : "Each checked group must have distinct digits on each board. Teal cells belong to multiple boards.";
+    get("overlap").hidden = p.hex || !!g.packing;
     get("positions").innerHTML = p.boards
       .map(
         (i, k) =>
@@ -230,7 +241,8 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       entries: active() ? entries : undefined,
       candidates,
       inspect,
-      showHoles: mode === "hole",
+      showHoles: mode === "hole" && !g.packing,
+      showBoxes: mode === "hole" && !!g.packing,
       private: !active(),
     });
     const where = g.sets.get(selected) ?? [];
@@ -249,6 +261,31 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
             : candidates
               ? "Select a cell for its counts. Choose a number below to see where it can go."
               : "Select a cell and type or tap a digit. Use arrow keys to move. Repeating a digit clears it.";
+    get("box-tools").hidden = mode !== "hole" || !g.packing;
+    get("occupancy").hidden = !g.packing || mode === "clue" || mode === "hole";
+    get("filled").hidden = active();
+    if (g.packing) {
+      button("other-boxes").disabled = !result?.otherPacking?.length;
+      button("other-boxes").textContent =
+        result?.otherPacking?.length === 0 ? "Unique layout" : "Different boxes";
+      if (mode === "hole")
+        get("help").textContent =
+          "Tap the upper left corner of a box. Candidate dots are green for forced, purple for possible and gray for impossible.";
+      if (mode === "clue") get("help").textContent += " Lines skip empty cells. Dots need two digits.";
+      if (mode === "given")
+        get("help").textContent =
+          "Use × for an empty cell, or ● to require any digit. Unmarked cells can be either.";
+      pressed(
+        "empty",
+        mode === "intention"
+          ? p.intentions[selected] === bit(p.n + 1)
+          : (active() ? entries : p.givens)[selected] === p.n + 1,
+      );
+      pressed(
+        "filled",
+        mode === "intention" ? p.intentions[selected] === bit(p.n + 1) - 1 : p.givens[selected] === p.n + 2,
+      );
+    }
     for (const b of host.querySelectorAll<HTMLElement>("[data-mode]"))
       b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
     for (const b of host.querySelectorAll<HTMLElement>("[data-grid-digit]")) {
@@ -285,12 +322,21 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
         ? `<small>${gridName(selected)} · solutions per digit</small><div class="lab-actions">${digits(m)
             .map((d) => {
               const n = result!.frequency![i * 16 + d - 1];
-              return `<button data-probe="${d}" aria-pressed="${inspect === d}">${symbol(d)} · ${n >= cap ? "≥" : ""}${n}</button>`;
+              return `<button data-probe="${d}" aria-pressed="${inspect === d}">${d === p.n + 1 ? "×" : symbol(d)} · ${n >= cap ? "≥" : ""}${n}</button>`;
             })
             .join("")}</div>`
         : sample >= 0 && answer
           ? `<small>Example ${sample + 1} of ${result?.examples.length}</small>`
           : "";
+    if (g.packing && mode === "hole" && candidates) {
+      const box = g.packing.byStart.get(selected);
+      const value = box ? result?.frequency?.[box.index * 16 + Math.log2(box.mask)] : undefined;
+      get("frequency").textContent = !box
+        ? "A box cannot start here."
+        : value === undefined
+          ? ""
+          : `${gridName(selected)} · ${value >= cap ? "≥" : ""}${value} solutions use this box${result?.masks?.[box.index] === box.mask ? " · forced" : ""}`;
+    }
   }
   function findings() {
     get("goal").innerHTML = "";
@@ -303,7 +349,14 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
         goals
           .map(
             (t, k) =>
-              `<div class="spread"><button class="link" data-goal="${k}">${gridName(t.id)} ∈ ${digits(p.intentions[t.id]).map(symbol).join("")}</button><span>${t.status}</span>${t.witness ? `<button class="link" data-other="${k}">Show why</button>` : ""}</div>`,
+              `<div class="spread"><button class="link" data-goal="${k}">${t.box ? "Box at " : ""}${gridName(t.id)}${
+                t.box
+                  ? ""
+                  : " ∈ " +
+                    digits(p.intentions[t.id])
+                      .map((d) => (d === p.n + 1 ? "×" : symbol(d)))
+                      .join("")
+              }</button><span>${t.status}</span>${t.witness ? `<button class="link" data-other="${k}">Show why</button>` : ""}</div>`,
           )
           .join("");
       if (get("want")) on("want", () => show(result!.privateAnswer));
@@ -342,8 +395,14 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     }
     cap = input("cap").valueAsNumber;
     if (!Number.isInteger(cap) || cap < 1 || cap > 10000) return status("Use a cap from 1 to 10,000.", true);
-    const grid = active() ? { ...p, givens: { ...p.givens, ...entries }, intentions: {} } : p;
-    const request = { grid, cap: checking ? 1 : cap, candidates, trial };
+    const grid = active() ? { ...publicGrid(p), givens: { ...p.givens, ...entries } } : p;
+    const request = {
+      grid,
+      cap: checking ? 1 : cap,
+      candidates,
+      trial,
+      boxesOnly: mode === "hole" && !!g.packing,
+    };
     status("Checking…", false, true);
     timer = window.setTimeout(
       () =>
@@ -354,7 +413,9 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
             result = data;
             const { count: n, capped } = result;
             if (checking) {
-              const done = g.active.every((i) => grid.givens[i]);
+              const done = g.packing
+                ? g.active.filter((i) => grid.givens[i] && grid.givens[i] <= p.n).length === p.n * p.n
+                : g.active.every((i) => grid.givens[i]);
               status(!n ? "These entries conflict." : done ? "Solved" : "Still possible", !n);
             } else {
               status(
@@ -395,21 +456,23 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     edited();
   }
   function choose(next: Mode) {
-    const changed = active() !== (next === "play");
+    const boxes = !!g.packing && next === "hole";
+    const changed = active() !== (next === "play") || boxes || (!!g.packing && mode === "hole");
     mode = next;
     path = [];
     preview = undefined;
     if (mode !== "hole" && g.holes.has(selected)) selected = g.active[0];
     if (changed) {
-      candidates = false;
+      candidates = boxes;
       inspect = 0;
       run();
     } else draw();
   }
   function enter(d: number) {
-    if (d > p.n || !g.index.has(selected) || mode === "clue" || mode === "hole") return;
+    if (d > p.n + (g.packing ? 2 : 0) || !g.index.has(selected) || mode === "clue" || mode === "hole") return;
     if (active()) {
-      if (p.givens[selected]) return;
+      if ((p.givens[selected] && p.givens[selected] !== p.n + 2) || d === p.n + 2) return;
+      if (p.givens[selected] === p.n + 2 && d === p.n + 1) throw Error("This cell must have a digit.");
       attempts.push({ ...entries });
       if (!d || entries[selected] === d) delete entries[selected];
       else entries[selected] = d;
@@ -417,7 +480,14 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     } else
       edit((q) => {
         if (mode === "intention") {
-          const mask = d ? (q.intentions[selected] ?? 0) ^ bit(d) : 0;
+          const mask =
+            d === p.n + 2
+              ? q.intentions[selected] === bit(p.n + 1) - 1
+                ? 0
+                : bit(p.n + 1) - 1
+              : d
+                ? (q.intentions[selected] ?? 0) ^ bit(d)
+                : 0;
           if (mask) q.intentions[selected] = mask;
           else delete q.intentions[selected];
         } else if (!d || q.givens[selected] === d) delete q.givens[selected];
@@ -465,6 +535,24 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
   }
   function selectCell(i: number) {
     selected = i;
+    if (mode === "hole" && g.packing) {
+      const k = input("box-tool").value as "inspect" | "fixed" | "excluded" | "goals";
+      if (k === "inspect") {
+        draw();
+        return;
+      }
+      if (!g.packing.byStart.has(i)) {
+        draw();
+        throw Error("A box cannot start here.");
+      }
+      edit((q) => {
+        const d = q.deconstruction!;
+        if (k === "fixed") d.excluded = d.excluded.filter((id) => id !== i);
+        if (k === "excluded") d.fixed = d.fixed.filter((id) => id !== i);
+        d[k] = d[k].includes(i) ? d[k].filter((id) => id !== i) : [...d[k], i];
+      });
+      return;
+    }
     if (mode === "hole") {
       try {
         edit((q) => {
@@ -615,8 +703,9 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
         draw();
       }
       if (a.goal) {
-        choose("intention");
-        focus(result!.goals[+a.goal].id);
+        const t = result!.goals[+a.goal];
+        choose(t.box ? "hole" : "intention");
+        focus(t.id);
       }
       if (a.other) {
         const t = result!.goals[+a.other];
@@ -692,6 +781,9 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     if (p.boards.includes(start)) throw Error("A board already starts here.");
     edit((q) => q.boards.push(start));
   });
+  on("empty", () => enter(p.n + 1));
+  on("filled", () => enter(p.n + 2));
+  on("other-boxes", () => show(result?.otherPacking));
   on("stop", () => {
     cancel();
     status("Stopped");

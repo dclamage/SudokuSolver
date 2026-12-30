@@ -23,6 +23,7 @@ export interface Search {
 export interface DomainProblem {
   domains: Board;
   filters: Rule[];
+  prefer?: Rule["prefer"];
   symbols: number;
   interchangeable?: number;
 }
@@ -53,6 +54,7 @@ export class Engine {
     if ("domains" in input) {
       this.answerLength = input.domains.length;
       this.root = input.domains.slice();
+      this.prefer = input.prefer;
       this.rules = rules = rules ?? input.filters;
       this.interchangeable = input.interchangeable ?? 0;
       this.fullSymmetry = this.interchangeable === (1 << input.symbols) - 1;

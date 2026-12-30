@@ -3867,3 +3867,15 @@ dialog:has(#custom-grid) { width:min(96vw,1140px); }
   #custom-grid .cg-strip label {flex-basis:5.7rem}
   #custom-grid .cg-strip {font-size:.78rem}
 }
+
+#cg-box-tools select {min-width:0;flex:1;margin:0}
+#cg-box-tools .btn, #cg-occupancy .btn {padding:.5rem .3rem;min-height:40px}
+#cg-occupancy button[aria-pressed=true]{background:var(--lavender);border-color:var(--accent);color:#4526ad}
+#custom-grid:has(#cg-occupancy:not([hidden])) #cg-scroll:not(.zoom),
+#custom-grid:has(#cg-box-tools:not([hidden])) #cg-scroll:not(.zoom) {width:min(100%,max(268px,calc((94dvh - 435px) * var(--cg-ratio))))}
+@media(max-width:460px){
+ #cg-box-tools .btn {font-size:.8rem}
+ #cg-box-tools select {padding-left:.28rem}
+ #cg-occupancy {gap:.4rem}
+ #cg-occupancy button:nth-child(2) {flex:1.6}
+}

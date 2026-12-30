@@ -1,8 +1,15 @@
+import { boxProblem, optionalClue, packing, type Deconstruction } from "./deconstruction.js";
 import { blank, range, type ElementSpec } from "./model.js";
 import { bit, compileElement, distinct, type Rule } from "./rules.js";
 import { Engine } from "./engine.js";
 
-export const presets = { samurai: "Samurai", overlap: "Two boards", hex: "Hexagon", square: "Cutout" };
+export const presets = {
+  deconstruction: "Deconstruction",
+  samurai: "Samurai",
+  overlap: "Two boards",
+  hex: "Hexagon",
+  square: "Cutout",
+};
 export type Preset = keyof typeof presets;
 export const strokes = {
   thermo: "Thermometer",
@@ -27,6 +34,7 @@ export interface CustomGrid {
   title: string;
   n: number;
   hex: boolean;
+  deconstruction?: Deconstruction;
   boards: number[];
   holes: number[];
   rows: boolean;
@@ -52,6 +60,8 @@ export function newGrid(preset: Preset = "samurai", n = preset === "hex" ? 7 : 9
   if (!Number.isInteger(n) || n < 4 || n > 16 || (preset === "hex" && n % 2 !== 1))
     throw Error("Choose an odd size for hexagons and an order from 4 to 16.");
   const [h, w] = box(n);
+  if (preset === "deconstruction" && ![4, 6, 9].includes(n))
+    throw Error("Use order 4, 6 or 9 for deconstruction.");
   const jump = coordKey(n - (h === 1 ? 1 : h), n - (h === 1 ? 1 : w));
   const boards =
     preset === "samurai"
@@ -64,6 +74,9 @@ export function newGrid(preset: Preset = "samurai", n = preset === "hex" ? 7 : 9
     title: presets[preset] + " " + n,
     n,
     hex: preset === "hex",
+    ...(preset === "deconstruction"
+      ? { deconstruction: { extra: h - 1, fixed: [], excluded: [], goals: [] } }
+      : {}),
     boards,
     holes: [],
     rows: true,
@@ -78,7 +91,8 @@ export function newGrid(preset: Preset = "samurai", n = preset === "hex" ? 7 : 9
 export function gridGeometry(p: CustomGrid) {
   const { n, hex } = p,
     m = (n - 1) / 2,
-    [h, w] = box(n);
+    [h, w] = box(n),
+    side = n + (p.deconstruction?.extra ?? 0);
   const sets = new Map<number, number[]>(),
     walls = new Map<number, number>();
   const holes = new Set(p.holes);
@@ -95,12 +109,12 @@ export function gridGeometry(p: CustomGrid) {
     }
   };
   p.boards.forEach((origin, k) => {
-    const make = () => range(n).map(() => [] as number[]);
+    const make = () => range(side).map(() => [] as number[]);
     const rows = make(),
       columns = make(),
       regions = make();
-    for (let r = 0; r < n; r++)
-      for (let c = 0; c < n; c++) {
+    for (let r = 0; r < side; r++)
+      for (let c = 0; c < side; c++) {
         if (hex && (r + c < m || r + c > 3 * m)) continue;
         const id = origin + coordKey(r, c);
         const members = sets.get(id) ?? [];
@@ -109,6 +123,7 @@ export function gridGeometry(p: CustomGrid) {
         if (holes.has(id)) continue;
         rows[r].push(id);
         columns[c].push(id);
+        if (p.deconstruction) continue;
         regions[hex ? r + c - m : Math.floor(r / h) * h + Math.floor(c / w)].push(id);
         if (!hex) {
           const a = p.regions ? h : n,
@@ -133,7 +148,21 @@ export function gridGeometry(p: CustomGrid) {
       : [colOf(id) + 0.5, rowOf(id) + 0.5];
   const directions = hex ? [1, 64, 63, -1, -64, -63] : [1, 64, -1, -64];
   const neighbors = (id: number) => directions.map((d) => id + d).filter((i) => index.has(i));
-  return { sets, walls, all, active, holes, index, houses, width, height, point, directions, neighbors };
+  return {
+    sets,
+    walls,
+    all,
+    active,
+    holes,
+    index,
+    houses,
+    width,
+    height,
+    point,
+    directions,
+    neighbors,
+    packing: p.deconstruction ? packing(n, h, w, p.deconstruction.extra) : undefined,
+  };
 }
 export type GridGeometry = ReturnType<typeof gridGeometry>;
 
@@ -164,7 +193,7 @@ export function checkClue(p: CustomGrid, g: GridGeometry, e: GridClue) {
     (cells.length !== 2 || !g.neighbors(cells[0]).includes(cells[1]))
   )
     throw Error("Choose two neighbors for a dot.");
-  if (["unique", "renban", "thermo", "killer"].includes(kind) && cells.length > p.n)
+  if (!p.deconstruction && ["unique", "renban", "thermo", "killer"].includes(kind) && cells.length > p.n)
     throw Error("This clue is longer than the digit range.");
   if ((kind === "killer" || kind === "sum") && !integer(e.value!, 1, p.n * cells.length))
     throw Error("Enter a positive sum within the digit range.");
@@ -187,7 +216,27 @@ export function checkGrid(p: CustomGrid) {
     !ids(p.holes, 2304)
   )
     throw Error("Invalid custom grid geometry.");
+  const d = p.deconstruction;
+  if (
+    d !== undefined &&
+    (!d ||
+      ![4, 6, 9].includes(p.n) ||
+      p.hex ||
+      p.boards.length !== 1 ||
+      p.boards[0] !== 0 ||
+      !p.regions ||
+      p.holes.length ||
+      !integer(d.extra, 1, box(p.n)[0] - 1) ||
+      ![d.fixed, d.excluded, d.goals].every((a) => ids(a, 81)))
+  )
+    throw Error("Invalid deconstruction setup.");
   const g = gridGeometry(p);
+  if (
+    d &&
+    ([...d.fixed, ...d.excluded, ...d.goals].some((i) => !g.packing!.byStart.has(i)) ||
+      d.fixed.some((i) => d.excluded.includes(i)))
+  )
+    throw Error("Choose an available box position.");
   if (!g.active.length || g.active.length > 1200 || p.holes.some((i) => !g.sets.has(i)))
     throw Error("Keep between 1 and 1,200 active cells.");
   for (const map of [p.givens, p.intentions]) {
@@ -197,7 +246,15 @@ export function checkGrid(p: CustomGrid) {
       Array.isArray(map) ||
       Object.entries(map).some(
         ([k, d]) =>
-          String(+k) !== k || !g.index.has(+k) || !integer(d, 1, map === p.givens ? p.n : (1 << p.n) - 1),
+          String(+k) !== k ||
+          !g.index.has(+k) ||
+          !integer(
+            d,
+            1,
+            map === p.givens
+              ? p.n + (p.deconstruction ? 2 : 0)
+              : (1 << (p.n + Number(!!p.deconstruction))) - 1,
+          ),
       )
     )
       throw Error("A digit or intention lies outside the active grid.");
@@ -213,11 +270,17 @@ export function gridRule(e: GridClue, g: GridGeometry, n: number) {
     cells: e.cells.map((i) => g.index.get(i)!),
     value: e.kind === "ratio" ? 2 : e.kind === "dot" ? 1 : e.value,
   };
+  if (g.packing) return optionalClue(e, data.cells, n);
   // These are geometry-independent relations on explicit cells. House
   // inference from square indices must remain off for runs crossing boards.
   return compileElement(blank(n), data, false);
 }
-export function gridEngine(p: CustomGrid, g = checkGrid(p), honor = false) {
+export function gridEngine(p: CustomGrid, g = checkGrid(p), honor = false, extra: Rule[] = []) {
+  if (g.packing) {
+    const problem = boxProblem(p, g, honor);
+    for (const e of p.clues) problem.filters.push(...gridRule(e, g, p.n));
+    return new Engine({ ...problem, filters: [...extra, ...problem.filters], symbols: p.n + 1 });
+  }
   const full = (1 << p.n) - 1;
   let free = full;
   const domains = Uint16Array.from(g.active, (i) => {
@@ -235,7 +298,12 @@ export function gridEngine(p: CustomGrid, g = checkGrid(p), honor = false) {
     filters.push(...gridRule(e, g, p.n));
     if (e.kind !== "unique" && e.kind !== "palindrome") free = 0;
   }
-  return new Engine({ domains, filters, symbols: p.n, interchangeable: honor ? 0 : free });
+  return new Engine({
+    domains,
+    filters: [...extra, ...filters],
+    symbols: p.n,
+    interchangeable: honor || extra.length ? 0 : free,
+  });
 }
 
 export function publicGrid(p: CustomGrid): CustomGrid {
@@ -254,6 +322,16 @@ export function publicGrid(p: CustomGrid): CustomGrid {
     regions,
     givens,
     intentions: {},
+    ...(p.deconstruction
+      ? {
+          deconstruction: {
+            extra: p.deconstruction.extra,
+            fixed: p.deconstruction.fixed,
+            excluded: p.deconstruction.excluded,
+            goals: [],
+          },
+        }
+      : {}),
     clues: p.clues.map(({ kind, cells, value }) => ({ kind, cells, value })),
   };
 }

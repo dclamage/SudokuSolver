@@ -129,7 +129,7 @@ function fieldTools(query = "") {
       (k === "chaos"
         ? " unknown regions borders jigsaw construction"
         : k === "grids"
-          ? " hexagon overlap samurai axial cutout irregular"
+          ? " hexagon overlap samurai axial cutout irregular deconstruction"
           : k === "route"
             ? " flow rat run maze route"
             : " ")
@@ -278,7 +278,7 @@ export function settings(p: Puzzle) {
       range(13).map((i) => i + 4),
       p.n,
     )}</select></label>
-    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="fill">Fillomino</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="yin">Yin-Yang</option><option value="samurai">Samurai</option><option value="overlap">Two boards</option><option value="hex">Hexagon</option><option value="square">Cutout</option></select></label></div>
+    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="fill">Fillomino</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="yin">Yin-Yang</option><option value="samurai">Samurai</option><option value="deconstruction">Deconstruction</option><option value="overlap">Two boards</option><option value="hex">Hexagon</option><option value="square">Cutout</option></select></label></div>
     <label>Given string (optional)<textarea id="givens" placeholder="Use . or 0 for empty cells"></textarea></label>
     ${button("new", "Create new puzzle", "plus", "primary")}
     <hr>${
