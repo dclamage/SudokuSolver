@@ -16,7 +16,7 @@ import { survey, alternatives } from "./layout-analysis.js";
 import { checkIntentions, intendedAnswer } from "./intentions.js";
 import { analyzeRegions, type RegionRequest } from "./region-analysis.js";
 import { Engine } from "./engine.js";
-import { impact, makeUnique } from "./impact.js";
+import { impact, makeUnique, type ScanOptions } from "./impact.js";
 import { movesFor, startLogic, trace, type Move, type Position } from "./logic.js";
 
 export type Job =
@@ -38,7 +38,14 @@ export type Job =
   | { op: "candidates"; cap: number; layoutOnly?: boolean; exteriorOnly?: boolean }
   | { op: "partition"; cap: number; index: number; workers: number }
   | { op: "moves" | "path"; position?: Position; skip?: Move; options?: BypassOptions }
-  | { op: "impact"; template: ElementSpec; length: number; bend: boolean; anchor?: number };
+  | {
+      op: "impact";
+      options?: ScanOptions;
+      template: ElementSpec;
+      length: number;
+      bend: boolean;
+      anchor?: number;
+    };
 
 function run(p: Puzzle, job: Job, id: number) {
   if (!hasDigits(p) && ["moves", "path", "impact", "unique"].includes(job.op))
@@ -116,7 +123,7 @@ function run(p: Puzzle, job: Job, id: number) {
         : trace(p, position, job.skip, job.options);
     }
     case "impact":
-      return impact(p, job.template, job.length, job.bend, job.anchor);
+      return impact(p, job.template, job.length, job.bend, job.anchor, 1000, job.options);
   }
 }
 

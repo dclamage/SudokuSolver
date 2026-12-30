@@ -9,14 +9,30 @@ import {
   range,
   ray,
   singles,
+  leaves,
+  validate,
+  onPath,
 } from "./model.js";
 import { arrowRay, isStamp, outsideRecipe, needsDots, edgeKey, type Edge } from "./recipe.js";
+import { intentionRule, intendedAnswer } from "./intentions.js";
+import { stampAt } from "./library.js";
 import { validateCuts } from "./segments.js";
 import { Engine } from "./engine.js";
 import { bit, compileElement, digit } from "./rules.js";
 
-export interface Placement {
+export interface ScanOptions {
+  rotate?: boolean;
+  mirror?: boolean;
+  intentions?: boolean;
+  trialCap?: number;
+}
+export interface Location {
   cells: number[];
+  turns?: number;
+  mirror?: boolean;
+}
+export interface Placement extends Location {
+  compatible?: number;
   count: number;
   capped: boolean;
 }
@@ -24,6 +40,8 @@ export interface Impact {
   base: number;
   capped: boolean;
   tested: number;
+  protected?: boolean;
+  incompatible?: number;
   placements: Placement[];
 }
 
@@ -114,6 +132,51 @@ export function placements(n: number, k: Kind, length: number, bend: boolean, an
   return result;
 }
 
+export function movable(e: ElementSpec) {
+  return (
+    !!e.linked ||
+    !!(
+      e.group &&
+      e.cells.length &&
+      leaves([e]).every((c) => c.cells.length && !c.marks && !c.shading && c.kind !== "clone")
+    )
+  );
+}
+export const isRigid = (e: ElementSpec) => !!(e.linked || (e.group && !e.group.shared));
+export function movedClue(e: ElementSpec, n: number, trial: Location) {
+  if (e.group?.shared) return onPath(e, trial.cells);
+  if (e.group) return stampAt(e, n, trial.cells[0], trial.turns, trial.mirror);
+  return { ...e, cells: trial.cells };
+}
+
+// Keep input order for directional formulas. Reflections of collinear
+// inputs often coincide with rotations, so deduplicate by ordered cells.
+function* copies(
+  n: number,
+  e: ElementSpec,
+  anchor: number | undefined,
+  options: ScanOptions,
+): Generator<Location> {
+  const seen = new Set([e.cells.join()]);
+  for (const i of anchor === undefined ? range(n * n) : [anchor]) {
+    for (const mirror of options.mirror ? [false, true] : [false]) {
+      for (let turns = 0; turns < (options.rotate ? 4 : 1); turns++) {
+        let cells: number[];
+        try {
+          cells = stampAt(e, n, i, turns, mirror).cells;
+        } catch {
+          continue;
+        }
+        const key = cells.join();
+        if (!seen.has(key)) {
+          seen.add(key);
+          yield { cells, turns, mirror };
+        }
+      }
+    }
+  }
+}
+
 // On a small solution space score every placement against the same complete
 // set of witnesses. For large spaces independently solve each proposed puzzle
 // so a solution missing from the sample can never be misreported as impossible.
@@ -124,7 +187,16 @@ export function impact(
   bend: boolean,
   anchor?: number,
   cap = 1000,
+  options: ScanOptions = {},
 ): Impact {
+  const protect = !!(options.intentions && p.intentions?.length);
+  if ((template.group || template.linked) && !movable(template))
+    throw Error("Choose a clue with a movable footprint.");
+  if (anchor !== undefined && (anchor < 0 || anchor >= p.n * p.n))
+    throw Error("Choose a starting cell inside the grid.");
+  const trialCap = options.trialCap ?? 100;
+  if (!Number.isInteger(trialCap) || trialCap < 1 || trialCap > 10000)
+    throw Error("Choose a placement cap from 1 to 10,000.");
   if (template.kind === "segmentSum" || template.cuts)
     validateCuts(template.cuts!, length, template.kind === "segmentSum" || needsDots(template.recipe));
   if (
@@ -147,10 +219,13 @@ export function impact(
         ? "little"
         : "sky"
       : template.kind;
-  const paths =
-    shape === "ray"
-      ? placements(p.n, "recipe", 2, false, anchor).map(([a, b]) => arrowRay(p.n, a, b))
-      : placements(p.n, k, length, bend, anchor);
+  const rigid = isRigid(template);
+  const paths: Iterable<Location> = rigid
+    ? copies(p.n, template, anchor, options)
+    : (shape === "ray"
+        ? placements(p.n, "recipe", 2, false, anchor).map(([a, b]) => arrowRay(p.n, a, b))
+        : placements(p.n, k, length, bend, anchor)
+      ).map((cells) => ({ cells }));
   const index = stamp ? p.elements.findIndex((e) => isStamp(e.recipe) && e.label === template.label) : -1;
   const placementsFound: Placement[] = [];
   // A newly marked edge or extremum can remove an existing restriction,
@@ -161,8 +236,19 @@ export function impact(
     template.kind === "min" ||
     template.kind === "max" ||
     p.elements.some((e) => coversNegative(p, e.kind, template));
-  let tested = 0;
-  for (const cells of paths) {
+  // Evaluate private goals once per public witness when enumeration
+  // finished. A capped list cannot disprove compatibility.
+  const goals = protect && !rebuild && !capped ? p.intentions!.map((t) => intentionRule(p, t)) : [];
+  const matches = goals.length
+    ? boards.map((b) => {
+        const copy = b.slice();
+        return goals.every((g) => g.filter(copy));
+      })
+    : undefined;
+  let tested = 0,
+    incompatible = 0;
+  for (const location of paths) {
+    const { cells } = location;
     if (
       template.recipe?.type === "groups" &&
       template.recipe.split === "window" &&
@@ -170,38 +256,62 @@ export function impact(
     )
       continue;
     if (stamp && template.marks?.some(([a, b]) => edgeKey(a, b) === edgeKey(cells[0], cells[1]))) continue;
-    tested++;
+    if (template.group?.shared && template.cells.join() === cells.join()) continue;
     const e = stamp
       ? {
           ...template,
           cells: [],
           marks: [...(template.marks ?? []), [Math.min(...cells), Math.max(...cells)] as Edge],
         }
-      : { ...template, cells };
+      : movedClue(template, p.n, location);
     const trial = {
       ...p,
       elements: index < 0 ? [...p.elements, e] : p.elements.map((el, i) => (i === index ? e : el)),
     };
+    if (rigid || template.group?.shared) {
+      try {
+        validate(trial);
+      } catch {
+        continue;
+      }
+    }
+    tested++;
     if (capped || rebuild) {
       const rules = rebuild ? undefined : [...engine.rules, ...compileElement(trial, e)];
-      const check = new Engine(trial, rules).search(capped ? 100 : cap, 0);
-      if (check.count) placementsFound.push({ cells, count: check.count, capped: check.capped });
+      const solver = new Engine(trial, rules);
+      const check = solver.search(capped ? trialCap : cap, 0);
+      if (!check.count) continue;
+      if (protect && !intendedAnswer(trial, solver).length) {
+        incompatible++;
+        continue;
+      }
+      placementsFound.push({ ...location, count: check.count, capped: check.capped });
     } else {
       const rules = compileElement(trial, e);
-      let kept = 0;
+      let kept = 0,
+        compatible = 0;
       const copy = new Uint16Array(engine.root.length);
-      for (const b of boards) {
+      for (let i = 0; i < boards.length; i++) {
         // A failing filter may have modified its board.
-        copy.set(b);
-        if (rules.every((r) => r.filter(copy))) kept++;
+        copy.set(boards[i]);
+        if (rules.every((r) => r.filter(copy))) {
+          kept++;
+          if (matches?.[i]) compatible++;
+        }
       }
-      if (kept) placementsFound.push({ cells, count: kept, capped: false });
+      if (kept && protect && !compatible) {
+        incompatible++;
+        continue;
+      }
+      if (kept)
+        placementsFound.push({ ...location, count: kept, capped: false, ...(protect ? { compatible } : {}) });
     }
   }
   return {
     base: count,
     capped,
     tested,
+    ...(protect ? { protected: true, incompatible } : {}),
     placements: placementsFound.sort((a, b) => a.count - b.count || +a.capped - +b.capped),
   };
 }

@@ -120,7 +120,7 @@ import type { BypassOptions } from "./bypass.js";
 import { startLogic, applyMove, type Move, type Position, type trace } from "./logic.js";
 import type { alternatives } from "./layout-analysis.js";
 import type { Engine, Search } from "./engine.js";
-import type { Impact } from "./impact.js";
+import { type Impact, type Placement, movedClue } from "./impact.js";
 import type { Job } from "./worker.js";
 import { enterValue, initialNotes, type Ink } from "./marks.js";
 import { digits } from "./rules.js";
@@ -1786,6 +1786,11 @@ function analyze() {
   renderBoard();
   renderRight(true);
 }
+function previewPlacement(x: Placement) {
+  return scanTemplate.group || scanTemplate.linked
+    ? movedClue(scanTemplate, p.n, x)
+    : placed(scanTemplate, x.cells);
+}
 function doScan() {
   const key = value("scan-kind"),
     k = key.startsWith("@") ? "custom" : (key as Kind);
@@ -1812,8 +1817,15 @@ function doScan() {
   }
   if (k === "clone") scanTemplate.label = cloneLabel();
   if (get("scan-fields").querySelector("#numbers")) scanTemplate.numbers = numbersFor(k);
+  if (!input("trial-cap").reportValidity()) return;
+  const options = {
+    rotate: input("scan-rotate")?.checked,
+    mirror: input("scan-mirror")?.checked,
+    intentions: input("scan-protect")?.checked,
+    trialCap: Number(value("trial-cap")),
+  };
   command<Impact>(
-    { op: "impact", template: scanTemplate, length, bend: !!input("bend")?.checked, anchor },
+    { op: "impact", template: scanTemplate, length, bend: !!input("bend")?.checked, anchor, options },
     (data) => {
       fullScan = data;
       panel = "placements";
@@ -1828,7 +1840,7 @@ function filterScan(anchor?: number) {
     anchor === undefined
       ? fullScan
       : { ...fullScan, placements: fullScan.placements.filter((x) => x.cells[0] === anchor) };
-  preview = scan.placements.length ? placed(scanTemplate, scan.placements[0].cells) : undefined;
+  preview = scan.placements.length ? previewPlacement(scan.placements[0]) : undefined;
 }
 function cellCount(i: number, d: number) {
   const count = candidateData!.frequency[i * 16 + d - 1];
@@ -2472,6 +2484,13 @@ function act(action: string) {
       modal.close();
       logical();
       break;
+    case "scan-clue": {
+      analyze();
+      const picker = input("scan-kind");
+      picker.value = "@" + i;
+      picker.dispatchEvent(new Event("change", { bubbles: true }));
+      break;
+    }
     case "analyze":
       analyze();
       break;
@@ -2486,13 +2505,13 @@ function act(action: string) {
     case "page":
       scanPage += i;
       scanIndex = scanPage * 50;
-      preview = placed(scanTemplate, scan!.placements[scanIndex].cells);
+      preview = previewPlacement(scan!.placements[scanIndex]);
       renderRight(true);
       renderBoard();
       break;
     case "preview":
       scanIndex = i;
-      preview = placed(scanTemplate, scan!.placements[i].cells);
+      preview = previewPlacement(scan!.placements[i]);
       renderRight();
       renderBoard();
       break;

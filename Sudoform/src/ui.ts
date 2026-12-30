@@ -1,3 +1,4 @@
+import { movable, isRigid } from "./impact.js";
 import { boardSpan } from "./fog.js";
 import { squareName } from "./exterior.js";
 import type { BypassOptions } from "./bypass.js";
@@ -456,7 +457,7 @@ export function layerDetails(p: Puzzle, k: string) {
         toolKey(e.kind, e) === k
           ? button(
               "edit:" + i,
-              `${esc(nameOf(e))} ${e.recipe ? (isStamp(e.recipe) ? e.marks!.length + " marks" : isGlobal(e.recipe) ? "Global" : "") : (e.value ?? "")}<small>${e.cells.map((j) => squareName(p.n,j)).join(" → ")}</small>`,
+              `${esc(nameOf(e))} ${e.recipe ? (isStamp(e.recipe) ? e.marks!.length + " marks" : isGlobal(e.recipe) ? "Global" : "") : (e.value ?? "")}<small>${e.cells.map((j) => squareName(p.n, j)).join(" → ")}</small>`,
               "",
               "choice",
             ) +
@@ -467,6 +468,9 @@ export function layerDetails(p: Puzzle, k: string) {
                   "library",
                   "link to-intent",
                 )
+              : "") +
+            (movable(e) && hasDigits(p)
+              ? button("scan-clue:" + i, "Find placements", "search", "link to-intent")
               : "") +
             (e.group?.shared ? button("reuse:" + i, "Draw another", "group", "link to-intent") : "") +
             (physical(e.kind) && (p.intentions?.length ?? 0) < 256
@@ -555,9 +559,11 @@ export function analysisPanel(
     <label>Constraint<select id="scan-kind">${selectKind(
       scannable.filter((k) => k !== "entropy" || p.n === 9),
       selected as Kind,
-    )}${selected === "@draft" && template ? `<option value="@draft" selected>${esc(nameOf(template))} · current tool</option>` : ""}${p.elements.map((e, i) => (isLineDefinition(e.kind) || (e.recipe && !isGlobal(e.recipe)) ? `<option value="@${i}" ${selected === "@" + i ? "selected" : ""}>${esc(nameOf(e))}</option>` : "")).join("")}</select></label>
+    )}${selected === "@draft" && template ? `<option value="@draft" selected>${esc(nameOf(template))} · current tool</option>` : ""}${p.elements.map((e, i) => (movable(e) || isLineDefinition(e.kind) || (e.recipe && !isGlobal(e.recipe)) ? `<option value="@${i}" ${selected === "@" + i ? "selected" : ""}>${esc(nameOf(e))}</option>` : "")).join("")}</select></label>
     <div id="scan-fields" class="stack">${scanFields(selected.startsWith("@") ? "custom" : (selected as Kind), p.n, selected.startsWith("@") && selected !== "@draft" ? p.elements[Number(selected.slice(1))] : template)}</div>
     <label class="flex"><input type="checkbox" id="anchor">Start at selected cell only</label>
+    ${p.intentions?.length ? '<label class="flex"><input type="checkbox" id="scan-protect" checked>Keep all intentions possible together</label>' : ""}
+    <label>Trial cap for large solution sets<input type="number" min="1" max="10000" required id="trial-cap" value="100"></label>
     ${button("scan", "Find placements", "search", "primary")}
     ${button("unique", "Suggest givens for uniqueness", "plus")}</div>`
     }
@@ -571,12 +577,18 @@ export function analysisPanel(
 }
 
 export function scanFields(k: Kind, n: number, template?: ElementSpec) {
+  if (k === "custom" && template && isRigid(template))
+    return `<p class="help">Move the whole clue. Its first cell is the anchor. Keep the original on the board.</p>
+    <label class="flex"><input id="scan-rotate" type="checkbox" checked>Include rotations</label>
+    <label class="flex"><input id="scan-mirror" type="checkbox">Include reflections</label>`;
   const segmented =
     needsDots(template?.recipe) || k === "segmentSum" || (k === "custom" && template?.machine?.boundary);
   const cuts = template?.cuts ?? (k === "segmentSum" ? [2] : []);
   const length = segmented
     ? Math.min(n, Math.max(3, template?.cells.length ?? 0, (cuts.at(-1) ?? 0) + 1))
-    : 3;
+    : template?.group?.shared
+      ? Math.min(n, template.cells.length)
+      : 3;
   return (
     parameterFields(
       {
@@ -614,6 +626,16 @@ export function scanFields(k: Kind, n: number, template?: ElementSpec) {
 }
 
 export function impactResults(r: Impact, n: number, current: number, page: number, anchor?: number) {
+  const best = r.placements[current];
+  const change = (x: Impact["placements"][number]) =>
+    r.capped || x.capped || x.count === r.base
+      ? ""
+      : x.count < r.base
+        ? ` · ${r.base - x.count} removed`
+        : ` · ${x.count - r.base} added`;
+  const summary = best
+    ? `<b>${countLabel(best.count, best.capped)} left${best.compatible === undefined ? "" : " · " + best.compatible + " intended"}</b>`
+    : "";
   const start = page * 50;
   const end = Math.min(r.placements.length, start + 50);
   const pages =
@@ -622,7 +644,9 @@ export function impactResults(r: Impact, n: number, current: number, page: numbe
       : "";
   return (
     heading("Placements", "analyze") +
-    `<p>${anchor === undefined ? `${r.placements.length} valid of ${r.tested} tested` : `${r.placements.length} starting at ${rc(anchor, n)}`}</p><p class="help">${countLabel(r.base, r.capped)} starting solution${r.base === 1 && !r.capped ? "" : "s"}. Ranked by solutions left. ${r.capped ? "Capped counts are lower bounds." : ""}</p>
+    `<div class="spread"><small>${anchor === undefined ? `${r.placements.length} valid of ${r.tested} tested` : `${r.placements.length} starting at ${rc(anchor, n)}`}</small>${summary}</div>
+    <p class="help">${countLabel(r.base, r.capped)} starting solution${r.base === 1 && !r.capped ? "" : "s"}. Ranked by solutions left. ${r.capped ? "Capped counts are lower bounds." : ""}</p>
+    ${r.protected ? `<p class="help">All intentions remain possible together. Excluded ${r.incompatible} otherwise valid across the grid.</p>` : ""}
     ${anchor === undefined ? '<p class="help">Purple numbers count valid starts. Select a cell to filter.</p>' : button("all-starts", "Clear " + rc(anchor, n) + " filter", "", "link")}
     ${r.placements.length ? button("use-placement", "Apply selected placement", "plus", "primary full") : ""}
     ${pages}${r.placements
@@ -630,7 +654,7 @@ export function impactResults(r: Impact, n: number, current: number, page: numbe
       .map((x, i) =>
         button(
           "preview:" + (start + i),
-          `${countLabel(x.count, x.capped)} left ${r.capped || x.capped ? "" : `· ${r.base - x.count} removed`}<small>${x.cells.map((j) => rc(j, n)).join(" → ")}</small>`,
+          `${countLabel(x.count, x.capped)} left${change(x)}${x.compatible === undefined ? "" : " · " + x.compatible + " intended"}<small>${x.turns === undefined ? x.cells.map((j) => rc(j, n)).join(" → ") : rc(x.cells[0], n) + " · " + x.turns * 90 + "°" + (x.mirror ? " · mirrored" : "")}</small>`,
           "",
           "choice" + (start + i === current ? " active" : ""),
         ),
@@ -642,7 +666,7 @@ export function impactResults(r: Impact, n: number, current: number, page: numbe
 function fogStatus(p: Puzzle, s: Position, m?: Move) {
   if (!s.visible) return "";
   const cells = revealedBy(p, s, m);
-  return `<small class="fog-status">${s.visible.length} of ${boardSpan(p)**2} lit${cells.length ? " · Reveals " + cells.map((i) => squareName(p.n,i)).join(", ") : ""}</small>`;
+  return `<small class="fog-status">${s.visible.length} of ${boardSpan(p) ** 2} lit${cells.length ? " · Reveals " + cells.map((i) => squareName(p.n, i)).join(", ") : ""}</small>`;
 }
 
 export function pathPanel(
