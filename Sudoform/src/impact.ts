@@ -10,6 +10,7 @@ import {
   ray,
   singles,
 } from "./model.js";
+import { validateCuts } from "./segments.js";
 import { Engine } from "./engine.js";
 import { bit, compileElement, digit } from "./rules.js";
 
@@ -123,6 +124,8 @@ export function impact(
   anchor?: number,
   cap = 1000,
 ): Impact {
+  if (template.kind === "segmentSum" || template.cuts)
+    validateCuts(template.cuts!, length, template.kind === "segmentSum");
   const engine = new Engine(p);
   const { count, capped, samples } = engine.search(cap, cap);
   const boards = samples.map((sol) => Uint16Array.from(sol, bit));

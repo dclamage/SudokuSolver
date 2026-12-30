@@ -274,6 +274,10 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
       default:
         if (k === "custom" || k === "pattern" || k === "machine") s.underlays.push(disk(a, 0.38, color));
         s.lines.push({ color, thickness, wayPoints: path });
+        for (const cut of e.cuts ?? []) {
+          if (cut < path.length)
+            s.overlays.push({ ...disk(mid(path[cut - 1], path[cut]), 0.31, color), borderColor: "#ffffff" });
+        }
     }
   }
   return s;

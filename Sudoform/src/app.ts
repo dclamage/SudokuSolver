@@ -22,6 +22,8 @@ import {
   type Puzzle,
   type Tool,
 } from "./model.js";
+import { segmentEditor } from "./segment-editor.js";
+import { validateCuts } from "./segments.js";
 import { machineEditor } from "./machine-editor.js";
 import { visualPreview } from "./visual-preview.js";
 import { patternRule } from "./pattern.js";
@@ -171,7 +173,9 @@ function activeScan() {
       e.kind === tool &&
       e.label === template?.label &&
       isLineDefinition(tool) &&
-      (tool !== "machine" || JSON.stringify(e.machine) === JSON.stringify(template?.machine)),
+      (tool !== "machine" ||
+        (JSON.stringify(e.machine) === JSON.stringify(template?.machine) &&
+          String(e.cuts) === String(template?.cuts))),
   );
   return i < 0 ? (template && isLineDefinition(tool) ? "@draft" : "arrow") : "@" + i;
 }
@@ -317,6 +321,7 @@ function toolbar() {
         "between",
         "double",
         "regionSum",
+        "segmentSum",
         "zipper",
         "modular",
         "entropy",
@@ -668,11 +673,27 @@ function openVisual() {
   if (play || modal.open) return;
   drawer();
   dialog('<div id="visual-preview"></div>');
-  visualPreview(get("visual-preview"), p.n, (e) => editElement(e));
+  visualPreview(get("visual-preview"), p.n, (e) => {
+    if (e.kind === "segmentSum") {
+      if (selected.length >= minCells("segmentSum")) editElement({ ...e, cells: [...selected] });
+      else changeTool(e.kind, e);
+    } else editElement(e);
+  });
 }
 let closeMachine: (() => void) | undefined;
 function editElement(e: ElementSpec, index = -1) {
   edit = e;
+  if (
+    e.cells.length &&
+    (e.kind === "segmentSum" || (index < 0 && e.kind === "machine" && e.machine?.boundary))
+  ) {
+    dialog('<div id="segment-editor"></div>');
+    segmentEditor(get("segment-editor"), p, e, index, (next) => {
+      if (tool === e.kind && index < 0) template = { ...next, cells: [] };
+      addElement(next, index);
+    });
+    return;
+  }
   if (e.kind === "machine") {
     dialog('<div id="machine-editor"></div>');
     closeMachine = machineEditor(get("machine-editor"), p, e, index, selected, (next) => {
@@ -812,7 +833,11 @@ function finish(cells = selected) {
     commit((q) => toggleMarker(q, e));
     return;
   }
-  if (["killer", "sum", "ratio", "difference", "multi", "quad"].includes(tool) || outside.includes(tool))
+  if (
+    ["killer", "sum", "ratio", "difference", "multi", "quad", "segmentSum"].includes(tool) ||
+    (tool === "machine" && e.machine?.boundary) ||
+    outside.includes(tool)
+  )
     editElement(e);
   else addElement(e);
 }
@@ -1044,6 +1069,12 @@ function doScan() {
         ? template!
         : p.elements[Number(key.slice(1))]
       : { ...(template?.kind === k ? template : {}), kind: k, cells: [], value: v };
+  if (get("scan-cuts")) {
+    const text = value("scan-cuts").trim();
+    const cuts = text ? text.split(/[,\s]+/).map(Number) : [];
+    validateCuts(cuts, length, k === "segmentSum");
+    scanTemplate = { ...scanTemplate, cuts };
+  }
   if (k === "clone") scanTemplate.label = cloneLabel();
   if (get("scan-fields").querySelector("#numbers")) scanTemplate.numbers = numbersFor(k);
   command<Impact>(
@@ -1703,7 +1734,17 @@ document.addEventListener("change", (event) => {
     });
   if (el.id === "region") region = Number(el.value) - 1;
   if (el.id === "scan-kind")
-    get("scan-fields").innerHTML = scanFields(el.value.startsWith("@") ? "custom" : (el.value as Kind), p.n);
+    get("scan-fields").innerHTML = scanFields(
+      el.value.startsWith("@") ? "custom" : (el.value as Kind),
+      p.n,
+      el.value === "@draft"
+        ? template
+        : el.value.startsWith("@")
+          ? p.elements[Number(el.value.slice(1))]
+          : template?.kind === el.value
+            ? template
+            : undefined,
+    );
   if (el.id === "import" && el.files?.[0]) {
     void el.files[0]
       .text()

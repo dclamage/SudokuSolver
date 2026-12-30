@@ -1,4 +1,13 @@
-import { compileMachine, diagnostics, readSequence, testMachine, type Machine } from "./machine.js";
+import { marked, parseLine, toggleCut } from "./segments.js";
+import { gridPicker, pickCut, strip } from "./segment-editor.js";
+import {
+  compileMachine,
+  diagnostics,
+  readSequence,
+  separator,
+  testMachine,
+  type Machine,
+} from "./machine.js";
 import { generateMachine, type Formula } from "./formula.js";
 import { type Puzzle, type ElementSpec, range, rc, symbol, validate } from "./model.js";
 import { escapeHtml as esc, icon } from "./icons.js";
@@ -48,6 +57,34 @@ function starters(n: number) {
     { start: "0", next: "(s + d) % 3", accept: "s == 0" },
   );
   Object.assign(sum.machine, { ...generateMachine(sum.machine.formula!, n), examples: sum.machine.examples });
+  const each = starter(
+    "One 1 per segment",
+    "Each segment contains exactly one 1.",
+    ["No 1", "One 1"],
+    [1],
+    [
+      [0, "!1", 0],
+      [0, "1", 1],
+      [1, "!1", 1],
+    ],
+    "12|31|1",
+    "12|34|1",
+  );
+  each.machine.boundary = "restart";
+  const alternating = starter(
+    "Alternating segments",
+    "The first segment contains only odd digits, the next only even digits, and so on.",
+    [],
+    [],
+    [],
+    "13|24|3",
+    "13|24|2",
+    { start: "1", next: "d == 0 ? 1 - s : (d % 2 == s ? s : -1)", accept: "1" },
+  );
+  Object.assign(alternating.machine, {
+    ...generateMachine(alternating.machine.formula!, n, "symbol"),
+    examples: alternating.machine.examples,
+  });
   return [
     starter(
       "Alternating parity",
@@ -91,6 +128,8 @@ function starters(n: number) {
     ),
     sum,
     starter("", "", ["Start", "Finish"], [1], [[0, "*", 1]], "", ""),
+    each,
+    alternating,
   ];
 }
 const savedKey = (n: number) => "sudoform.machines.v1." + n;
@@ -121,6 +160,8 @@ const templateNames = [
   "Ends in 12 · branching",
   "Sum divisible by 3",
   "Blank machine",
+  "One 1 per segment · restart",
+  "Alternating segments · read dots",
 ];
 
 export function machineEditor(
@@ -150,6 +191,15 @@ export function machineEditor(
   let m = def.machine;
   let previous: Definition | undefined;
   let input = m.examples[0]?.input ?? "12";
+  let cuts = (e.cuts ?? []).filter((i) => i < cells.length);
+  function sampleCuts() {
+    try {
+      readSequence(input, n, true);
+      return parseLine(input).cuts;
+    } catch {
+      return [];
+    }
+  }
   let formula = m.formula;
   let valid = false;
   let inspect: (index: number) => void = () => {};
@@ -170,6 +220,7 @@ export function machineEditor(
     kind: "machine",
     ...getDefinition(),
     cells: useCells ? cells : [],
+    cuts: m.boundary ? (useCells ? cuts : sampleCuts()) : undefined,
   });
   const setError = (message: string) => {
     element("machine-error").textContent = message;
@@ -188,6 +239,11 @@ export function machineEditor(
       <label>Width<input id="machine-width" type="number" min="1" max="48" value="${def.width}"></label>
       </div>
       <label>Rule for solvers<textarea id="machine-description" rows="2" maxlength="600" placeholder="Explain how to read this line from the bulb.">${esc(def.description)}</textarea></label>
+      <label>Segment dots<select id="machine-boundary">
+      <option value="">Whole line</option>
+      <option value="restart" ${m.boundary === "restart" ? "selected" : ""}>Restart at each dot</option>
+      <option value="symbol" ${m.boundary === "symbol" ? "selected" : ""}>Read dots as |</option></select></label>
+      <p class="help" id="machine-dot-help"></p>
       <div class="spread"><div class="segment">${action("table", "State table", !formula ? "active" : "")}${action("formula", "Formula", formula ? "active" : "")}</div></div>
       <div id="machine-fields" class="stack"></div>
       <div id="machine-check" class="help" role="status"></div>
@@ -195,13 +251,13 @@ export function machineEditor(
       <div class="machine-test stack">
       <div class="spread"><h3>Test a line</h3><b id="machine-verdict" aria-live="polite"></b></div>
       <div class="sequence-input"><input id="machine-input" aria-label="Test sequence" maxlength="512" autocapitalize="characters" spellcheck="false" value="${esc(input)}" placeholder="1234 or 1?34">${action("clear", "Clear", "link")}</div>
-      <div id="machine-preview"></div>
+      <div id="machine-preview"></div><div id="sample-gaps"></div>
       <p class="help">Use ? for a blank. Select a step to inspect the matching transitions. This test checks the line alone.</p>
       <div id="machine-trace"></div><div class="step-detail" id="machine-step"></div>
       <div class="spread"><h3>Test cases</h3><small id="machine-score"></small></div>
       <div id="machine-cases"></div>
       <div class="pair">${action("pass", "+ Should pass")}${action("fail", "+ Should fail")}</div>
-      ${cells.length ? `<hr><h3>On the grid</h3><p class="help">${cells.map((i) => rc(i, n)).join(" → ")}</p><div class="pair">${action("read", "Read givens")}${action("check", "Test on grid")}</div><p class="help" id="machine-grid-result"></p>` : ""}
+      ${cells.length ? `<hr><h3>On the grid</h3><div id="machine-grid-cuts"></div><div class="pair">${action("read", "Read givens")}${action("check", "Test on grid")}</div><p class="help" id="machine-grid-result"></p>` : ""}
       </div></div>
       <div class="machine-footer"><div role="alert" id="machine-error" class="danger"></div>
       <div class="spread"><div class="flex">${index >= 0 ? button("remove:" + index, "Delete", "trash", "btn danger") : action("store", "Save preset", "btn")}</div><div class="flex">
@@ -258,6 +314,7 @@ export function machineEditor(
     for (const id of [
       "machine-trace",
       "machine-preview",
+      "sample-gaps",
       "machine-score",
       "machine-cases",
       "machine-generated",
@@ -265,8 +322,22 @@ export function machineEditor(
       if (element(id)) element(id).replaceChildren();
     }
     try {
+      const mode = m.boundary;
+      element("machine-dot-help").textContent =
+        mode === "restart"
+          ? "Each segment must finish in an Accept state. The next starts fresh."
+          : mode === "symbol"
+            ? "Read | between segments. In a table use | alone in a transition. In a formula d = 0 marks a dot. * matches digits only."
+            : "Read every digit in order without breaks.";
+      if (cells.length) {
+        element("machine-grid-cuts").innerHTML = mode
+          ? `<div class="stack"><p class="help">Tap grid gaps below to edit this line. Test dots are independent.</p>
+        ${gridPicker(p, cells, cuts, field("machine-color").value)}
+        ${action("copy-dots", "Use test dots", "link")}</div>`
+          : `<p class="help">${cells.map((i) => rc(i, n)).join(" → ")}</p>`;
+      }
       if (formula) {
-        m = { ...generateMachine(formula, n), examples: m.examples, formula };
+        m = { ...generateMachine(formula, n, mode), examples: m.examples, formula };
         element("machine-generated").textContent =
           `${m.states.length} states · ${m.transitions.length} transitions`;
       }
@@ -275,6 +346,7 @@ export function machineEditor(
       const names = (ids: number[]) => ids.map((i) => m.states[i].name).join(" / ");
       if (!info.possible) throw Error("No nonempty line can reach an accepting state.");
       check.textContent = [
+        mode === "symbol" && !a.on.includes(separator) ? "Add a | transition to allow a dot." : "",
         info.unreachable.length ? `Unreachable · ${names(info.unreachable)}` : "",
         info.dead.length ? `No path to acceptance · ${names(info.dead)}` : "",
       ]
@@ -285,7 +357,9 @@ export function machineEditor(
       element("machine-cases").innerHTML =
         m.examples
           .map((ex, i) => {
-            const ok = testMachine(a, readSequence(ex.input, n)).accepted === ex.accept;
+            const ok =
+              (mode || !ex.input.includes("|")) &&
+              testMachine(a, readSequence(ex.input, n, true)).accepted === ex.accept;
             if (ok) passed++;
             return `<div class="test-case">${action("load:" + i, `<span class="${ok ? "good" : "danger"}">${icon(ok ? "check" : "close")}</span><b>${esc(ex.input)}</b><span>Expect ${ex.accept ? "pass" : "fail"}</span>`, "choice")}${remove("remove:" + i, "Remove test " + (i + 1))}</div>`;
           })
@@ -295,24 +369,32 @@ export function machineEditor(
         : "";
       element("machine-score").className = passed === m.examples.length ? "good" : "danger";
       if (!input.trim()) return;
-      const masks = readSequence(input, n);
+      const masks = readSequence(input, n, !!mode);
       const sample = input.toUpperCase().replace(/[\s,]/g, "");
       const result = testMachine(a, masks);
       const { color, width } = getDefinition();
       const last = result.steps.at(-1)!;
       verdict.textContent = result.accepted ? "Accepted" : "Rejected";
       verdict.className = result.accepted ? "good" : "danger";
-      element("machine-preview").innerHTML =
-        `<div style="--stroke:${Math.max(2, width * 0.7)}px;--tone:${color}">${[...sample].map((digit, j) => `<span class="${j === result.steps.length - 2 && !last.length ? "failed" : ""}">${digit}</span>`).join("")}</div>`;
+      if (mode) {
+        const line = parseLine(input);
+        element("sample-gaps").innerHTML =
+          strip([...line.cells], line.cuts, color) +
+          `<p class="help">Tap a gap or type | for a dot. ${line.cuts.length + 1} segment${line.cuts.length ? "s" : ""}.</p>`;
+      } else
+        element("machine-preview").innerHTML =
+          `<div style="--stroke:${Math.max(2, width * 0.7)}px;--tone:${color}">${[...sample].map((digit, j) => `<span class="${j === result.steps.length - 2 && !last.length ? "failed" : ""}">${digit}</span>`).join("")}</div>`;
       const why = result.accepted
         ? ""
         : !last.length
-          ? `No transition for ${sample[result.steps.length - 2]} at position ${result.steps.length - 1} from ${names(result.steps.at(-2)!)}.`
+          ? mode === "restart" && sample[result.steps.length - 2] === "|"
+            ? "The segment before this dot did not end in an Accept state."
+            : `No transition for ${sample[result.steps.length - 2]} at position ${result.steps.length - 1} from ${names(result.steps.at(-2)!)}.`
           : `Ended at ${names(last)}. Mark an ending state Accept or change the sequence.`;
       element("machine-trace").innerHTML = `${why ? `<p class="danger">${esc(why)}</p>` : ""}
       <div class="trace-rows">${result.steps
         .map((ids, j) => {
-          const d = j === 0 ? "Start" : sample[j - 1];
+          const d = j === 0 ? "Start" : masks[j - 1] === separator ? "Dot" : sample[j - 1];
           const supported =
             d === "?" && result.accepted
               ? digits(result.support[j - 1])
@@ -333,16 +415,26 @@ export function machineEditor(
         element("machine-trace")
           .querySelectorAll("button")
           .forEach((b, i) => b.setAttribute("aria-pressed", String(i === j)));
+        let cell = 0;
+        for (const node of element("sample-gaps").querySelectorAll("b")) {
+          while (sample[cell] === "|") cell++;
+          node.classList.toggle("inspecting", cell++ === j - 1);
+        }
         element("machine-step").textContent =
           j === 0
             ? "Starting in " + names(result.steps[0])
-            : active.length
-              ? active
-                  .map(
-                    (k) => `${m.states[a.from[k]].name} → ${m.states[a.to[k]].name} (${m.transitions[k].on})`,
-                  )
-                  .join(" · ")
-              : "No transition matched this digit.";
+            : masks[j - 1] === separator && mode === "restart"
+              ? result.steps[j].length
+                ? "The previous segment passed. Restart in " + names(result.steps[j]) + "."
+                : "This segment must end in an Accept state."
+              : active.length
+                ? active
+                    .map(
+                      (k) =>
+                        `${m.states[a.from[k]].name} → ${m.states[a.to[k]].name} (${m.transitions[k].on})`,
+                    )
+                    .join(" · ")
+                : "No transition matched this input.";
       };
     } catch (err) {
       if (valid) element("machine-trace").textContent = (err as Error).message;
@@ -354,6 +446,10 @@ export function machineEditor(
     const { state, key, arc } = el.dataset;
     if (el.id === "machine-preset") return;
     if (el.id === "machine-input") input = el.value;
+    if (el.id === "machine-boundary") {
+      m.boundary = (el.value || undefined) as Machine["boundary"];
+      if (!m.boundary) input = field("machine-input").value = input.replaceAll("|", "");
+    }
     if (state !== undefined) {
       if (key === "name") {
         m.states[+state].name = el.value;
@@ -384,6 +480,20 @@ export function machineEditor(
   });
   root.addEventListener("click", (event) => {
     const cmd = (event.target as HTMLElement).closest<HTMLElement>("[data-machine]")?.dataset.machine;
+    const target = (event.target as HTMLElement).closest<HTMLElement>("[data-cut]");
+    if (target) {
+      const key = target.dataset.cut!;
+      const id = target.closest("#sample-gaps") ? "sample-gaps" : "machine-grid-cuts";
+      const left = element(id).querySelector(".cut-strip")!.scrollLeft;
+      if (id === "sample-gaps") {
+        const line = parseLine(input);
+        input = field("machine-input").value = marked(line.cells, toggleCut(line.cuts, +key));
+      } else cuts = pickCut(key, cuts, cells, p);
+      update();
+      element(id).querySelector(".cut-strip")!.scrollLeft = left;
+      element(id).querySelector<HTMLElement>(`[data-cut="${key}"]`)?.focus({ preventScroll: true });
+      return;
+    }
     if (!cmd) return;
     const [op, indexString] = cmd.split(":"),
       i = Number(indexString);
@@ -404,6 +514,7 @@ export function machineEditor(
       if (op === "formula" || op === "table") {
         if ((op === "formula") === !!formula) return;
         const next = otherMode ?? structuredClone(op === "formula" ? built[3] : built[0]);
+        if (!otherMode) next.machine.boundary = m.boundary;
         otherMode = structuredClone(getDefinition());
         def = next;
         m = def.machine;
@@ -465,15 +576,23 @@ export function machineEditor(
         case "clear":
           input = "";
           break;
+        case "copy-dots": {
+          readSequence(input, n, true);
+          const line = parseLine(input);
+          if (line.cells.length !== cells.length)
+            throw Error(`Use a test with ${cells.length} digits to copy dots.`);
+          cuts = line.cuts;
+          break;
+        }
         case "read":
-          input = cells.map((i) => symbol(p.givens[i]) || "?").join("");
+          input = marked(cells.map((i) => symbol(p.givens[i]) || "?").join(""), m.boundary ? cuts : []);
           break;
         case "remove":
           m.examples.splice(i, 1);
           break;
         case "pass":
         case "fail": {
-          readSequence(input, n);
+          readSequence(input, n, !!m.boundary);
           const text = input.toUpperCase().replace(/[\s,]/g, "");
           const old = m.examples.find((x) => x.input === text);
           if (old) old.accept = op === "pass";

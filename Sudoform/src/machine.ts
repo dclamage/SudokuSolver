@@ -1,5 +1,10 @@
 import type { Formula } from "./formula.js";
 import type { Rule } from "./rules.js";
+import { parseLine, splitAt, validateCuts } from "./segments.js";
+
+// Board candidates use all 16 bits. This extra symbol belongs only to the
+// input stream, never to a cell, a wildcard, or a digit class.
+export const separator = 1 << 16;
 
 export interface MachineState {
   name: string;
@@ -16,6 +21,7 @@ export interface Example {
   accept: boolean;
 }
 export interface Machine {
+  boundary?: "restart" | "symbol";
   formula?: Formula;
   states: MachineState[];
   transitions: Transition[];
@@ -53,11 +59,13 @@ export function digitSet(source: string, n: number) {
   return invert ? full ^ mask : mask;
 }
 
-export function readSequence(raw: string, n: number): number[] {
+export function readSequence(raw: string, n: number, segmented = false): number[] {
   if (typeof raw !== "string" || raw.length > 512) throw Error("Use a shorter sequence.");
-  const text = raw.toUpperCase().replace(/[\s,]/g, "");
-  if (!text.length || text.length > n * n) throw Error(`Enter 1 to ${n * n} digits. Use ? for a blank.`);
+  const { text, cells, cuts } = parseLine(raw);
+  if (cuts.length && !segmented) throw Error("Enable segment dots to use | between digits.");
+  if (!cells.length || cells.length > n * n) throw Error(`Enter 1 to ${n * n} digits. Use ? for a blank.`);
   return Array.from(text, (c, i) => {
+    if (c === "|") return separator;
     if (c === "?") return (1 << n) - 1;
     const d = parseInt(c, 17);
     if (!d || d > n) throw Error(`Position ${i + 1} needs a grid digit or ?.`);
@@ -78,6 +86,8 @@ export function compileMachine(m: Machine, n: number) {
       ))
   )
     throw Error("Invalid generator settings.");
+  if (m.boundary !== undefined && m.boundary !== "symbol" && m.boundary !== "restart")
+    throw Error("Unknown segment behavior.");
   const count = m.states.length;
   const names = new Set<string>();
   const start = new Uint8Array(count),
@@ -105,41 +115,44 @@ export function compileMachine(m: Machine, n: number) {
   if (!Array.isArray(m.examples) || m.examples.length > 64) throw Error("Save up to 64 test cases.");
   for (const test of m.examples) {
     if (typeof test.accept !== "boolean") throw Error("Choose the expected result for each test.");
-    readSequence(test.input, n);
+    readSequence(test.input, n, true);
   }
   const arcs = m.transitions.length;
   const from = new Uint8Array(arcs),
     to = new Uint8Array(arcs),
-    on = new Uint16Array(arcs);
+    on = new Uint32Array(arcs);
   const valid = (id: number) => Number.isInteger(id) && id >= 0 && id < count;
   m.transitions.forEach((t, i) => {
     if (!t || !valid(t.from) || !valid(t.to)) throw Error(`Select both states for transition ${i + 1}.`);
     from[i] = t.from;
     to[i] = t.to;
     try {
-      on[i] = digitSet(t.on, n);
+      if (typeof t.on === "string" && t.on.length <= 80 && t.on.trim() === "|") {
+        if (m.boundary !== "symbol") throw Error("Choose Read dots as | to use this transition.");
+        on[i] = separator;
+      } else on[i] = digitSet(t.on, n);
     } catch (err) {
       throw Error(`Transition ${i + 1} · ${(err as Error).message}`);
     }
   });
-  return { count, start, accept, from, to, on };
+  return { count, start, accept, from, to, on, boundary: m.boundary };
 }
 type Compiled = ReturnType<typeof compileMachine>;
 
 // A digit is supported exactly when a prefix can reach its transition and
 // its destination can still reach an accepting state in the remaining cells.
 // Shared scratch space belongs to this rule, never to the puzzle document.
-function bind(a: Compiled, cells: number[]) {
+function bind(a: Compiled, cells: number[], stream = cells) {
   const { count, start, accept, from, to, on } = a;
-  const prefix = new Uint8Array(count * (cells.length + 1));
+  const prefix = new Uint8Array(count * (stream.length + 1));
   prefix.set(start);
   const suffix = [new Uint8Array(count), new Uint8Array(count)];
   const rule: Rule = {
     cells,
     filter(board) {
-      for (let j = 0; j < cells.length; j++) {
+      for (let j = 0; j < stream.length; j++) {
         const pos = j * count,
-          mask = board[cells[j]];
+          mask = stream[j] < 0 ? separator : board[stream[j]];
         prefix.fill(0, pos + count, pos + 2 * count);
         let found = false;
         for (let k = 0; k < on.length; k++) {
@@ -151,10 +164,10 @@ function bind(a: Compiled, cells: number[]) {
         if (!found) return false;
       }
       let live = accept;
-      for (let j = cells.length - 1; j >= 0; j--) {
+      for (let j = stream.length - 1; j >= 0; j--) {
         const prev = suffix[j & 1],
           pos = j * count,
-          mask = board[cells[j]];
+          mask = stream[j] < 0 ? separator : board[stream[j]];
         prev.fill(0);
         let support = 0;
         for (let k = 0; k < on.length; k++) {
@@ -164,7 +177,7 @@ function bind(a: Compiled, cells: number[]) {
           }
         }
         if (!support) return false;
-        board[cells[j]] &= support;
+        if (stream[j] >= 0) board[stream[j]] &= support;
         live = prev;
       }
       return true;
@@ -173,23 +186,52 @@ function bind(a: Compiled, cells: number[]) {
   return rule;
 }
 
-export function machineRule(m: Machine, n: number, cells: number[]) {
-  return bind(compileMachine(m, n), cells);
+function lineRule(a: Compiled, cells: number[], cuts: number[]): Rule {
+  if (!cuts.length) return bind(a, cells);
+  validateCuts(cuts, cells.length);
+  if (a.boundary === "restart") {
+    const runs = splitAt(cells, cuts).map((run) => bind(a, run));
+    return {
+      cells,
+      filter(board) {
+        return runs.every((run) => run.filter(board));
+      },
+    };
+  }
+  if (a.boundary !== "symbol") throw Error("Choose how this machine handles segment dots.");
+  const boundaries = new Set(cuts);
+  // Virtual positions participate in propagation without adding solver cells.
+  return bind(
+    a,
+    cells,
+    cells.flatMap((cell, i) => (boundaries.has(i) ? [-1, cell] : [cell])),
+  );
+}
+
+export function machineRule(m: Machine, n: number, cells: number[], cuts: number[] = []) {
+  return lineRule(compileMachine(m, n), cells, cuts);
 }
 
 // The live tester uses the same filter as search. A second, forward-only
 // pass explains a rejection, including the first digit with no continuation.
 export function testMachine(a: Compiled, masks: number[]) {
   const support = Uint16Array.from(masks);
-  const accepted = bind(
-    a,
-    masks.map((_, i) => i),
-  ).filter(support);
+  const cells: number[] = [],
+    cuts: number[] = [];
+  masks.forEach((mask, i) => {
+    if (mask === separator) cuts.push(cells.length);
+    else cells.push(i);
+  });
+  const accepted = (!cuts.length || !!a.boundary) && lineRule(a, cells, cuts).filter(support);
   const steps: number[][] = [Array.from(a.start.keys()).filter((i) => a.start[i])];
   for (let j = 0; j < masks.length; j++) {
     const next = new Set<number>();
-    for (let k = 0; k < a.on.length; k++)
-      if (a.on[k] & masks[j] && steps[j].includes(a.from[k])) next.add(a.to[k]);
+    if (masks[j] === separator && a.boundary === "restart") {
+      if (steps[j].some((s) => a.accept[s])) for (const start of steps[0]) next.add(start);
+    } else {
+      for (let k = 0; k < a.on.length; k++)
+        if (a.on[k] & masks[j] && steps[j].includes(a.from[k])) next.add(a.to[k]);
+    }
     steps.push([...next]);
     if (!next.size) break;
   }
@@ -199,21 +241,29 @@ export function testMachine(a: Compiled, masks: number[]) {
 export function diagnostics(a: Compiled) {
   function closure(initial: Uint8Array, from: Uint8Array, to: Uint8Array) {
     const seen = initial.slice();
+    // In either direction a dot needs a preceding digit. Distinguish paths
+    // that arrived by a digit from the start state and paths ending in a dot.
+    const viaDigit = new Uint8Array(a.count);
     let changed = true;
     while (changed) {
       changed = false;
-      for (let k = 0; k < from.length; k++)
-        if (seen[from[k]] && !seen[to[k]]) {
-          seen[to[k]] = 1;
+      for (let k = 0; k < from.length; k++) {
+        const dot = a.on[k] === separator;
+        if (!(dot ? viaDigit : seen)[from[k]]) continue;
+        const dest = to[k];
+        if (!seen[dest] || (!dot && !viaDigit[dest])) {
+          seen[dest] = 1;
+          if (!dot) viaDigit[dest] = 1;
           changed = true;
         }
+      }
     }
     return seen;
   }
   const reach = closure(a.start, a.from, a.to),
     finish = closure(a.accept, a.to, a.from);
   return {
-    possible: a.from.some((s, k) => reach[s] && finish[a.to[k]]),
+    possible: a.from.some((s, k) => a.on[k] !== separator && reach[s] && finish[a.to[k]]),
     unreachable: [...reach.keys()].filter((i) => !reach[i]),
     dead: [...finish.keys()].filter((i) => !finish[i]),
   };

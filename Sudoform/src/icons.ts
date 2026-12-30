@@ -5,6 +5,8 @@ const paths: Record<string, string> = {
   down: "M6 9l6 6 6-6",
   right: "M9 6l6 6-6 6",
   close: "M6 6l12 12M6 18L18 6",
+  segmentSum:
+    '<g stroke="#3786cc"><path d="M3 19 21 5" stroke-width="4"/><circle cx="12" cy="12" r="4" fill="#3786cc" stroke="white"/></g>',
   machine:
     '<g stroke="#167b7b"><circle cx="5" cy="12" r="3.5"/><circle cx="18" cy="12" r="4.8"/><circle cx="18" cy="12" r="2"/><path d="M8 12h5M4 8C4 1 18 1 18 7m-3-2 3 2 2-3"/></g>',
   center:

@@ -87,12 +87,17 @@ export function ruleText(rule: Blocks) {
 // A state remembers just the preceding digit and how many items matched.
 // Branches that can no longer reach the target are omitted. A pair satisfying
 // both arms of an OR still advances the counter only once.
-export function buildMachine(rule: Blocks, n: number): Machine {
+export function buildMachine(rule: Blocks, n: number, segmented = false): Machine {
   if (!rule.tests.length || rule.tests.some((t) => !Number.isSafeInteger(t.value)))
     throw Error("Each test needs a whole number.");
   if (!Number.isSafeInteger(rule.count) || rule.count < 0)
     throw Error("Choose a nonnegative whole number for the count.");
-  const m: Machine = { states: [], transitions: [], examples: [] };
+  const m: Machine = {
+    states: [],
+    transitions: [],
+    examples: [],
+    boundary: segmented ? "restart" : undefined,
+  };
   const queue: { last: number; hits: number }[] = [];
   const ids = new Map<string, number>();
   const { scope, amount, count } = rule;
@@ -144,7 +149,7 @@ export function buildMachine(rule: Blocks, n: number): Machine {
   // that can still reach an accepting state.
   const { dead } = diagnostics(compileMachine(m, n));
   const afterOne = new Set(m.transitions.filter((t) => t.from === 0).map((t) => t.to));
-  if (!m.transitions.some((t) => afterOne.has(t.from) && !dead.includes(t.to)))
+  if (!segmented && !m.transitions.some((t) => afterOne.has(t.from) && !dead.includes(t.to)))
     throw Error("No line of two or more digits passes. Change a test or the target.");
   return m;
 }

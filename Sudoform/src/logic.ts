@@ -1,6 +1,7 @@
 import { type Puzzle, type ElementSpec, groups, range, rc, nameOf, ruleFor, initialMask } from "./model.js";
 import { bit, digits, digit, size, type Board, type Rule, compile } from "./rules.js";
 
+import { splitAt } from "./segments.js";
 import { chains, type LinkPoint } from "./chains.js";
 
 export interface Position {
@@ -293,7 +294,13 @@ function variants(p: Puzzle, s: Position, moves: Move[], all: Rule[]) {
         reason += ` The sum of ${rest.map((i) => rc(i, p.n)).join(" + ")} restricts the circle to ${digits(b[a]).join(" or ")}.`;
       else if (e.kind === "killer" || e.kind === "sum")
         reason += ` To reach ${e.value}, ${show(remove[0][0])}.`;
-      else if (e.kind === "machine")
+      else if (e.kind === "segmentSum") {
+        const sums = splitAt(e.cells, e.cuts!).map((run) => run.map((i) => rc(i, p.n)).join(" + "));
+        reason += ` ${sums.join(" = ")}. ${show(remove[0][0])}.`;
+      } else if (e.kind === "machine" && e.machine?.boundary === "restart") {
+        const run = splitAt(e.cells, e.cuts ?? []).find((g) => g.includes(remove[0][0]))!;
+        reason += ` This segment starts at ${rc(run[0], p.n)} and must reach acceptance at ${rc(run.at(-1)!, p.n)}. ${show(remove[0][0])}.`;
+      } else if (e.kind === "machine")
         reason += ` Reading from ${rc(a, p.n)}, only digits on a path from a start to an accepting state can remain. ${show(remove[0][0])}.`;
       else if (e.kind === "dot")
         reason += ` This ${e.value === 2 ? "black" : "white"} dot leaves ${digits(b[a]).join(", ")} in ${rc(a, p.n)} and ${digits(b[rest[0]]).join(", ")} in ${rc(rest[0], p.n)}.`;

@@ -1,3 +1,4 @@
+import { validateCuts } from "./segments.js";
 import { compileMachine, type Machine } from "./machine.js";
 import { patternRule } from "./pattern.js";
 export const tools = {
@@ -36,6 +37,11 @@ export const tools = {
   slow: ["Slow thermometer", "Digits never decrease from the bulb.", "#afc2ca"],
   between: ["Between line", "Interior digits lie strictly between the two endpoints.", "#9999a1"],
   double: ["Double arrow", "The endpoints add to the sum of the interior.", "#888892"],
+  segmentSum: [
+    "Segment sum line",
+    "Dots split the line into segments with equal sums. Region borders do not split it.",
+    "#3786cc",
+  ],
   regionSum: ["Region sum line", "Each visit to a region has the same sum.", "#74b8ee"],
   zipper: [
     "Zipper",
@@ -170,6 +176,7 @@ export interface ElementSpec {
   label?: string;
   pattern?: string;
   machine?: Machine;
+  cuts?: number[];
   description?: string;
   // Required digits for a quadruple or allowed totals for a multi-sum cage.
   numbers?: number[];
@@ -207,7 +214,17 @@ export const symbol = (d: number) => (d ? d.toString(17).toUpperCase() : "");
 export const isKind = (key: string): key is Kind => typeof key === "string" && Object.hasOwn(tools, key);
 export const nameOf = (e: ElementSpec) => (isLineDefinition(e.kind) && e.label ? e.label : tools[e.kind][0]);
 export function ruleFor(e: ElementSpec, p: Puzzle) {
-  if (e.kind === "machine") return e.description!;
+  if (e.kind === "machine") {
+    const mode = e.machine?.boundary;
+    if (mode === "restart")
+      return (
+        "Dots split the line. Apply this rule separately to each segment, reading from the bulb. " +
+        e.description!
+      );
+    if (mode === "symbol")
+      return "Read from the bulb. Each dot between cells marks a segment break. " + e.description!;
+    return e.description!;
+  }
   if (negatives.includes(e.kind)) {
     const list = negativeValues(e)
       .map((v) => (e.kind === "negativeRatio" ? "1:" + v : v))
@@ -367,6 +384,9 @@ export function validate(p: Puzzle): Puzzle {
       )
         throw Error(`Use distinct numbers from ${lo} to ${hi}.`);
     }
+    if (e.cuts !== undefined && k !== "segmentSum" && !(k === "machine" && e.machine?.boundary))
+      throw Error("This rule does not use segment dots.");
+    if (k === "segmentSum" || e.cuts !== undefined) validateCuts(e.cuts!, len, k === "segmentSum");
     if (k === "machine") {
       if (!e.label?.trim() || typeof e.description !== "string" || !e.description.trim())
         throw Error("Name the state machine and give solvers a rule.");

@@ -2412,3 +2412,120 @@ dialog:has(#visual-preview) {
     padding: 0.6em;
   }
 }
+
+/* Dots live at gaps along a path, independently of grid regions. */
+.cut-strip {
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  gap: 0.14em;
+  padding: 0.45em;
+  background: #f4f3fa;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-width: 0;
+}
+.cut-strip b {
+  flex: none;
+  min-width: 1.65em;
+  text-align: center;
+  padding: 0.4em 0.2em;
+  font-variant-numeric: tabular-nums;
+}
+.cut-strip b:first-child {
+  margin-left: auto;
+}
+.cut-strip b:last-child {
+  margin-right: auto;
+}
+.cut-gap {
+  flex: none;
+  border: 1px dashed #9388bb;
+  padding: 0;
+  background: white;
+  border-radius: 50%;
+  width: 2em;
+  height: 2em;
+  color: #6244bb;
+  font-size: 1.08em;
+  line-height: 1;
+}
+.cut-gap[aria-pressed="true"] {
+  color: white;
+  background: var(--tone);
+  border: 2px solid white;
+  box-shadow: 0 0 0 1px var(--tone);
+}
+.cut-gap[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--tone);
+  color: white;
+}
+.cut-map {
+  position: relative;
+  margin: 0.4em auto;
+  color: var(--tone);
+}
+.cut-map svg {
+  pointer-events: none;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.cut-map .cut-gap {
+  position: absolute;
+  translate: -50% -50%;
+  font-size: 0.86em;
+}
+#segment-editor #cut-error:empty,
+#machine-dot-help:empty,
+#vr-gaps:empty,
+#sample-gaps:empty {
+  display: none;
+}
+#machine-grid-cuts .cut-strip,
+#line-cuts .cut-strip {
+  font-size: 0.92em;
+}
+#machine-grid-cuts .spread,
+#line-cuts .spread {
+  font-size: 0.91em;
+}
+#machine-grid-cuts .spread .flex,
+#line-cuts .spread .flex {
+  gap: 0.25em;
+}
+#machine-grid-cuts .stack,
+#segment-editor .stack {
+  gap: 0.75em;
+}
+#vr-gaps .help,
+#sample-gaps .help {
+  margin-top: 0.35em;
+}
+.vr-segments {
+  display: flex;
+  gap: 0.45em;
+  flex-wrap: wrap;
+}
+.vr-segments b {
+  padding: 0.4em 0.6em;
+  border-radius: 0.5em;
+  background: #f4f3fa;
+  font-size: 0.92em;
+}
+.vr-block p {
+  margin-top: 0.45em;
+}
+#vr-gaps .cut-strip,
+#sample-gaps .cut-strip {
+  font-size: 0.94em;
+}
+@media (max-width: 760px) {
+  .cut-strip b {
+    min-width: 1.4em;
+  }
+  .cut-gap {
+    width: 2.25em;
+    height: 2.25em;
+  }
+}

@@ -73,13 +73,13 @@ function expression(raw: string, allowDigit: boolean, n: number): Expr {
   return result;
 }
 
-export function generateMachine(formula: Formula, n: number): Machine {
+export function generateMachine(formula: Formula, n: number, boundary?: Machine["boundary"]): Machine {
   const { start, next, accept } = formula;
   if (!/^\d+$/.test(start) || !Number.isSafeInteger(Number(start)))
     throw Error("Start with a nonnegative integer.");
   const transition = expression(next, true, n),
     final = expression(accept, false, n);
-  const m: Machine = { states: [], transitions: [], examples: [] };
+  const m: Machine = { states: [], transitions: [], examples: [], boundary };
   const ids = new Map<number, number>();
   const id = (state: number) => {
     if (!ids.has(state)) {
@@ -93,12 +93,13 @@ export function generateMachine(formula: Formula, n: number): Machine {
   // Iteration includes newly discovered states, stopping at the fixed point.
   for (const [s, from] of ids) {
     const sets = new Map<number, string>();
-    for (let d = 1; d <= n; d++) {
+    for (let d = boundary === "symbol" ? 0 : 1; d <= n; d++) {
       const target = transition(s, d);
       if (target === -1) continue;
       if (target < 0) throw Error(`s = ${s}, d = ${d} returned ${target}. Use -1 to reject.`);
       const to = id(target);
-      sets.set(to, (sets.get(to) ?? "") + d.toString(17).toUpperCase());
+      if (!d) m.transitions.push({ from, to, on: "|" });
+      else sets.set(to, (sets.get(to) ?? "") + d.toString(17).toUpperCase());
     }
     for (const [to, on] of sets) m.transitions.push({ from, to, on: on.length === n ? "*" : on });
   }

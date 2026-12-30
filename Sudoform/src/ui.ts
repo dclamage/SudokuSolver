@@ -426,7 +426,7 @@ export function analysisPanel(
       scannable.filter((k) => k !== "entropy" || p.n === 9),
       selected as Kind,
     )}${selected === "@draft" && template ? `<option value="@draft" selected>${esc(nameOf(template))} · current tool</option>` : ""}${p.elements.map((e, i) => (isLineDefinition(e.kind) ? `<option value="@${i}" ${selected === "@" + i ? "selected" : ""}>${esc(nameOf(e))}</option>` : "")).join("")}</select></label>
-    <div id="scan-fields" class="stack">${scanFields(selected.startsWith("@") ? "custom" : (selected as Kind), p.n, template)}</div>
+    <div id="scan-fields" class="stack">${scanFields(selected.startsWith("@") ? "custom" : (selected as Kind), p.n, selected.startsWith("@") && selected !== "@draft" ? p.elements[Number(selected.slice(1))] : template)}</div>
     <label class="flex"><input type="checkbox" id="anchor">Start at selected cell only</label>
     ${button("scan", "Find placements", "search", "primary")}
     ${button("unique", "Suggest givens for uniqueness", "plus")}</div>`
@@ -441,6 +441,11 @@ export function analysisPanel(
 }
 
 export function scanFields(k: Kind, n: number, template?: ElementSpec) {
+  const segmented = k === "segmentSum" || (k === "custom" && template?.machine?.boundary);
+  const cuts = template?.cuts ?? (k === "segmentSum" ? [2] : []);
+  const length = segmented
+    ? Math.min(n, Math.max(3, template?.cells.length ?? 0, (cuts.at(-1) ?? 0) + 1))
+    : 3;
   return (
     parameterFields(
       {
@@ -463,8 +468,9 @@ export function scanFields(k: Kind, n: number, template?: ElementSpec) {
       ? ""
       : `<label>Cells including endpoints<select id="length">${options(
           range(n + 1 - Math.max(2, minCells(k))).map((i) => i + Math.max(2, minCells(k))),
-          3,
+          length,
         )}</select></label>
+    ${segmented ? `<label>Dots after cells<input id="scan-cuts" value="${cuts.join(", ")}" placeholder="2, 4"></label><small>Count from 1 along the path. Separate positions with commas.</small>` : ""}
     <label class="flex"><input id="bend" type="checkbox" checked>Include bends</label>
     <p class="help">Straight paths include diagonals. Bends cover every turn for three-cell arrows, and one right angle after the first cell for other paths.</p>`)
   );

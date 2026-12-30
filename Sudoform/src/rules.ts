@@ -1,5 +1,6 @@
 import { type Puzzle, type ElementSpec, range, groups, coversNegative, negativeValues } from "./model.js";
 
+import { regionCuts, splitAt } from "./segments.js";
 import { machineRule } from "./machine.js";
 import { patternRule } from "./pattern.js";
 
@@ -385,12 +386,9 @@ export function compileElement(p: Puzzle, e: ElementSpec): Rule[] {
     case "double":
       add(equation(c.slice(1, -1), [c[0], c[end]], 0));
       break;
+    case "segmentSum":
     case "regionSum": {
-      const runs: number[][] = [];
-      c.forEach((i, j) => {
-        if (!j || p.regions[i] !== p.regions[c[j - 1]]) runs.push([]);
-        runs.at(-1)!.push(i);
-      });
+      const runs = splitAt(c, k === "regionSum" ? regionCuts(c, p.regions) : e.cuts!);
       for (const run of runs.slice(1)) add(equation(run, runs[0], 0));
       break;
     }
@@ -419,7 +417,7 @@ export function compileElement(p: Puzzle, e: ElementSpec): Rule[] {
       chain((a, b) => a + b === (e.value === 5 ? 5 : 10));
       break;
     case "machine":
-      add(machineRule(e.machine!, n, c));
+      add(machineRule(e.machine!, n, c, e.cuts));
       break;
     case "pattern":
       add(patternRule(e.pattern!, n, c));

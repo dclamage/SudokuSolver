@@ -44,9 +44,17 @@ Choose **Global rules → All rules**. Use the checkboxes for default negative r
 
 Only orthogonal pairs are affected. **Either dot color covers ratios and differences** is checked by default, including in existing puzzles. A 1–2 pair can carry just one dot with both negative rules enabled. Uncheck it to require black for ratios and white for differences. A single dot then cannot cover both relations on 1–2. Numbered dots follow their color. The setting belongs to the puzzle and appears in its exported rules. X and V exempt only their own marker family. Positive clues still apply. **Nonconsecutive** is the strict rule on all edges, even marked ones. Use **Negative difference** for all white dots given.
 
+## Segment dots
+
+Choose **All constraints → Lines and arrows → Segment sum line**. Draw the line, then tap gaps in the numbered path or the coordinate strip. Each dot lies between two cells. **Use region borders** starts you with a dot at every region change. You can move or remove those dots independently of the regions. Choose **Apply line** when ready. Use **Select** to edit a placed line.
+
+With `14|5|23`, all three segments total 5. A single cell can form a segment. The solver compares the sums directly, without a preset total. Region Sum Lines still follow the puzzle's regions. Segment dots do not count as Kropki clues. The position of each dot travels with the line in editable files and SudokuPad exports. In the placement survey, enter the positions before the dots, counting from 1. For the example, choose five cells and enter `2, 3`.
+
 ## Try the visual rule preview
 
 Append `#visual` to the app URL to open **Visual rule** and add a shortcut to Tools. Read digits or adjacent pairs, match any or all of up to four tests, then specify how many items must match. In the 9×9 example, try `18253`. The pair 8–2 has sum 10 and difference 6, so it satisfies both tests but counts once. Inspect any pair and try replacing its second digit. Green choices make the whole line pass in isolation.
+
+Use **Run → Each segment** to check counts separately inside each segment. An adjacent pair never spans a dot in this mode. Tap the gaps or type `|` in the test sequence. **Examples → One odd per segment** demonstrates the count reset. **Examples → Equal segment sums** opens a live comparison and passes the dot positions to the native Segment Sum Line tool.
 
 **Open as state machine** copies the rule and the current valid test sequence into the regular editor. You can rename it, save a preset, or apply it to the grid there. Conversion is one-way. Blocks stay in memory for the current page session and grid size. Saved lines use the standard machine format.
 
@@ -57,6 +65,14 @@ Append `#visual` to the app URL to open **Visual rule** and add a shortcut to To
 3. Try `1?3` with alternating parity. The middle cell can be any even digit in the line test. Select the second step to highlight its transition. Try `132` to see where it fails. The trace shows reachable states at each prefix. The digits under **Fits** also account for the rest of the line. Save up to 64 expected passes or failures to rerun as you edit.
 4. The line test ignores the rest of the board. With selected cells or an existing line, **Read givens** fills in the known digits and **Test on grid** counts solutions up to 100 including all other clues, without changing the puzzle. **Apply to cells** uses the selection. **Draw line** activates the tool. Start at the bulb. **Analyze → Find placements** also works before the first copy is placed.
 5. Set the name, color, width and player-facing rule. **Save preset** stores or replaces that name in this browser for this grid size. Each placed line includes its own rule and tests. **Edit & test** changes the active drawing tool. Use **Select** on an existing line to change that copy.
+
+**Segment dots** controls how the machine sees a break.
+
+- **Whole line** preserves the original behavior.
+- **Restart at each dot** requires each segment to end in an accepting state and starts the next at the start states. Try **One 1 per segment** with `12|31|1`.
+- **Read dots as |** takes a transition for each dot, so the machine can carry information across the break. Enter `|` alone in a transition. A formula sees a dot as `d == 0`. The `*` digit class and `?` blanks never match a dot. Try **Alternating segments** with `13|24|3`.
+
+Tap a gap or type `|` in a test. When drawing a new line, the editor proposes the test's dot positions and lets you adjust them before committing. When editing a placed line or applying to a selection, **On the grid** has its own dot controls. **Use test dots** copies positions from a test of the same length. **Read givens** copies the current line and its dots into the tester.
 
 **Formula** opens a separate numeric draft. Start at a nonnegative integer. The next-state expression uses `s` for the state, `d` for the digit and `n` for grid size. Return `-1` to stop that path. The final test uses `s` and `n`. Arithmetic uses safe integers with truncating division. Comparisons, logical operators, parentheses and conditional expressions are supported. Use **Edit as table** to convert the reachable states to ordinary editable rows.
 
@@ -92,7 +108,7 @@ For a quadruple, tap the top left cell and enter the required digits separated b
 
 The current grid model covers one square board of order 4–16 with standard boxes, Latin rows and columns, or editable regions. Overlapping grids, arbitrary symbols, and general non-square topologies remain future work. SudokuPad export covers sizes 4–9. Sudoform and SudokuPad share scene data, but individual renderers can differ in typography, opacity and line caps. Custom constraints travel as visuals, rule text and optionally an embedded solution. SudokuPad does not run the TypeScript rule engine.
 
-The library includes 48 built-in constraint types plus custom binary, pattern and state-machine paths. The scanner covers three-cell arrows with every adjacent turn, straight paths, selected right-angle bends, single-cell markers, edges and outside clues. Longer arbitrary paths can be drawn directly. Custom rules and techniques are declarative. The engine does not execute user scripts.
+The library includes 49 built-in constraint types plus custom binary, pattern and state-machine paths. The scanner covers three-cell arrows with every adjacent turn, straight paths, selected right-angle bends, single-cell markers, edges and outside clues. Longer arbitrary paths can be drawn directly. Custom rules and techniques are declarative. The engine does not execute user scripts.
 
 The solver has separate workers for live checks and analysis. For count limits of at least 100,000, devices reporting three or more logical processors split the search across up to four workers. Each searches disjoint subtrees and reports cumulative progress. Other jobs run on a single worker. The structured logic includes singles, subsets, locked candidates, X-Wings, XY-Wings, alternating inference chains, variant support, locked sum digits, innies and outies. It does not yet cover all C# constraint options, grouped inference chains, f-puzzles imports, or every human deduction. Logical analysis uses the entire puzzle, including clues behind fog.
 

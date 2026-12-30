@@ -77,6 +77,7 @@ export const categories: [string, string[]][] = [
       "whispers",
       "palindrome",
       "regionSum",
+      "segmentSum",
       "between",
       "entropy",
       "modular",
@@ -101,6 +102,7 @@ const synonyms: Record<string, string> = {
   difference: "numbered white dot",
   ratio: "numbered black dot",
   regionSum: "rsl",
+  segmentSum: "dotted segmented region sum line arbitrary equal sums",
   whispers: "german whispers",
   unique: "different values",
   light: "fog lights",
@@ -168,6 +170,8 @@ export function toolHint(tool: Tool, template?: ElementSpec) {
   if (tool === "reveal") return "Start with the trigger, then tap the cells it reveals.";
   if (tool === "killer" || tool === "sum")
     return "Drag a cage, type the sum, then press Enter. Tap an existing cage to edit.";
+  if (tool === "segmentSum" || (tool === "machine" && template?.machine?.boundary))
+    return "Draw the line, then tap gaps to place segment dots.";
   if (tool === "machine") return "Draw from the bulb. Open Edit & test to try a sequence.";
   if (tool === "arrow") return "Drag from the circle to the tip, or tap cells in order.";
   if (tool === "thermo" || tool === "slow") return "Start at the bulb. Drag or tap each cell in order.";
