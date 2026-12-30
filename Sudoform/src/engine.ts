@@ -1,3 +1,4 @@
+import { fieldRules } from "./field-rules.js";
 import { initialMask, type Puzzle } from "./model.js";
 import { type Board, type Rule, bit, compile, digit, low, size } from "./rules.js";
 
@@ -21,13 +22,22 @@ export class Engine {
   private readonly stack: Board[] = [];
   visits = 0;
 
-  constructor(p: Puzzle, rules = compile(p)) {
+  constructor(p: Puzzle, rules?: Rule[]) {
+    const f = p.field;
+    const digits = !f || f.digits;
+    const offset = digits ? p.givens.length : 0;
+    // A standalone layout has no digit variables. A hybrid stores the
+    // layout immediately after its digits, sharing one propagation queue.
+    this.root = new Uint16Array(offset + (f ? p.givens.length : 0));
+    for (let i = 0; i < offset; i++) this.root[i] = initialMask(p, i);
+    if (f) f.clues.forEach((v, i) => (this.root[i + offset] = !v ? 3 : v === 1 || v === 3 ? 1 : 2));
+    rules ??= f ? [...(digits ? compile(p) : []), ...fieldRules(p, f)] : compile(p);
     this.rules = rules;
-    this.root = Uint16Array.from(p.givens, (_, i) => initialMask(p, i));
     // Permuting any two unused symbols preserves a puzzle of only equality
     // and inequality constraints. One witness then proves every unused symbol.
     const free = ((1 << p.n) - 1) & ~p.givens.reduce((m, d) => (d ? m | bit(d) : m), 0);
     this.interchangeable =
+      !f &&
       !p.givenMarks?.center.some(Boolean) &&
       rules.every(
         (r) =>
@@ -36,7 +46,7 @@ export class Engine {
       )
         ? free
         : 0;
-    this.watchers = p.givens.map(() => []);
+    this.watchers = Array.from(this.root, () => []);
     rules.forEach((r, j) => {
       for (const i of r.cells) this.watchers[i].push(j);
     });
@@ -190,8 +200,13 @@ export class Engine {
     };
   }
 
+  firstAnswer() {
+    // The search asks for one more witness than its count limit.
+    return this.search(0).solution;
+  }
+
   // Each witness certifies one candidate in every cell. Only query still-unseen values.
-  trueCandidates(cap = 1) {
+  trueCandidates(cap = 1, firstCell = 0) {
     if (!Number.isInteger(cap) || cap < 1 || cap > 10000)
       throw Error("Choose a per-candidate limit from 1 to 10,000.");
     const b = this.root.slice(),
@@ -223,7 +238,8 @@ export class Engine {
         });
         if (found <= budget) return { masks: Array.from(result), frequency: Array.from(frequency) };
       }
-      for (let i = 0; i < b.length; i++) {
+      // A layout preview does not need a witness for every digit.
+      for (let i = firstCell; i < b.length; i++) {
         for (let m = b[i]; m; m &= m - 1) {
           const d = low(m);
           if (cap === 1 && result[i] & d) {

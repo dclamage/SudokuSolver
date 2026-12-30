@@ -188,7 +188,7 @@ export function impact(
     } else {
       const rules = compileElement(trial, e);
       let kept = 0;
-      const copy = new Uint16Array(p.n * p.n);
+      const copy = new Uint16Array(engine.root.length);
       for (const b of boards) {
         // A failing filter may have modified its board.
         copy.set(b);
@@ -215,11 +215,12 @@ export function makeUnique(p: Puzzle) {
     const result = engine.search(256, 256, board);
     if (!result.count) throw Error("No solution to preserve.");
     if (result.count === 1) break;
-    const score = new Uint16Array(board.length);
+    const score = new Uint16Array(p.givens.length);
     for (const s of result.samples) {
-      for (let i = 0; i < s.length; i++) if (s[i] !== result.solution[i]) score[i]++;
+      for (let i = 0; i < score.length; i++) if (s[i] !== result.solution[i]) score[i]++;
     }
     const index = score.indexOf(Math.max(...score));
+    if (!score[index]) throw Error("Several layouts share the same digit grid. Add a layout clue first.");
     board[index] = bit(result.solution[index]);
     additions.push(index);
   }

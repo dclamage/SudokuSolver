@@ -1,9 +1,11 @@
+import { fieldDescription, fieldSymbol, type Field } from "./fields.js";
 import { needsValue, outsideRecipe } from "./recipe.js";
 import {
   type Puzzle,
   type ElementSpec,
   tools,
-  groups,
+  geometry,
+  enabled,
   range,
   physical,
   rc,
@@ -375,8 +377,73 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
   return s;
 }
 
+// Construction clues and private entries use the same drawing vocabulary,
+// but only the former are serialized for external solvers.
+export function layoutArt(
+  s: Scene,
+  n: number,
+  f: Field,
+  answers?: number[],
+  marks?: number[],
+  masks?: number[],
+) {
+  const offset = f.digits ? n * n : 0;
+  const state = f.clues.map((clue, i) => {
+    const mask = masks?.[offset + i];
+    return clue || answers?.[offset + i] || marks?.[i] || (mask === 1 || mask === 2 ? mask : 0);
+  });
+  for (let i = 0; i < state.length; i++) {
+    const v = state[i];
+    if (!v) continue;
+    const pos = center(i, n);
+    const clue = f.clues[i],
+      occupied = v === 1 || v === 3;
+    const color = clue ? "#19243c" : "#5142b0";
+    if (!clue || answers || marks || masks) {
+      s.underlays.push({
+        center: pos,
+        width: 1,
+        height: 1,
+        rounded: false,
+        backgroundColor: occupied ? "#c6eae3" : "#f5eddb",
+      });
+      if (f.kind === "snake" && occupied) {
+        for (const j of [i + 1, i + n]) {
+          if (j === i + 1 && j % n === 0) continue;
+          if (state[j] === 1 || state[j] === 3)
+            s.lines.push({ wayPoints: [pos, center(j, n)], color: "#6abdb0", thickness: f.digits ? 12 : 22 });
+        }
+      }
+    }
+    const scale = f.digits ? 0.31 : 0.63;
+    const at: Point = f.digits ? [pos[0] - 0.31, pos[1] + 0.31] : pos;
+    s.overlays.push({
+      center: at,
+      width: scale,
+      height: scale,
+      rounded: true,
+      text: fieldSymbol(f, v),
+      color,
+      fontSize: Math.round(scale * (v > 12 ? 38 : 56)),
+      backgroundColor: f.digits || v > 3 ? "#ffffff" : undefined,
+      borderColor: v > 3 ? color : undefined,
+    });
+  }
+}
+
 export function rulesText(p: Puzzle) {
-  const rules = new Set([`Place 1–${p.n} once in each row, column and outlined region.`]);
+  const h = enabled(p);
+  const labels = [h.rows && "row", h.columns && "column", h.regions && "outlined region"].filter(Boolean);
+  const list = labels.length > 1 ? labels.slice(0, -1).join(", ") + " and " + labels.at(-1) : labels[0];
+  const rules = new Set([
+    list
+      ? `Place 1–${p.n} once in each ${list}.`
+      : `Fill each cell with a digit from 1–${p.n}. Repeats are allowed unless a rule forbids them.`,
+  ]);
+  if (p.field) {
+    if (!p.field.digits) rules.clear();
+    rules.add(fieldDescription(p.field, p.n));
+  }
   if (p.givenMarks?.center.some(Boolean))
     rules.add(
       p.centerHints
@@ -420,6 +487,16 @@ export function scl(p: Puzzle, solution?: number[]) {
   if (lights && solution?.length !== n * n)
     throw Error("Fog needs a unique solution. Run the live check first.");
   const sceneData = scene(n, p.elements);
+  if (p.field) layoutArt(sceneData, n, p.field);
+  // Keep area boundaries visible without exporting them as uniqueness houses.
+  if (!enabled(p).regions)
+    p.regions.forEach((region, i) => {
+      const [y, x] = coord(i, n);
+      const border = (end: Point) =>
+        sceneData.lines.push({ wayPoints: [[y, x], end], thickness: 3, color: "#283442" });
+      if (x && p.regions[i - 1] !== region) border([y + 1, x]);
+      if (y && p.regions[i - n] !== region) border([y, x + 1]);
+    });
   const grid = range(n).map((y) =>
     range(n).map((x) => {
       const i = y * n + x;
@@ -439,12 +516,20 @@ export function scl(p: Puzzle, solution?: number[]) {
       title: p.title,
       author: p.author,
       rules: rulesText(p),
-      solution: solution?.map(symbol).join(""),
+      solution:
+        p.field && !p.field.digits
+          ? undefined
+          : solution
+              ?.slice(0, n * n)
+              .map(symbol)
+              .join(""),
     },
     cells: grid,
-    regions: groups(p)
-      .slice(2 * n)
-      .map((g) => g.map((i) => coord(i, n))),
+    regions: enabled(p).regions
+      ? geometry(p)
+          .slice(2 * n)
+          .map((g) => g.map((i) => coord(i, n)))
+      : [],
     ...sceneData,
     foglight: lights ? [...lights].map((i) => coord(i, n)) : undefined,
     triggereffect: links.length

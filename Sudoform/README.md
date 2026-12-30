@@ -25,6 +25,29 @@ Open [the local editor](http://127.0.0.1:4173/). Set `PORT` to choose another po
 4. Under **Fog of war**, paint initial lights. A correct digit clears its neighborhood by default. Adding a dynamic reveal switches to explicit links. Tap a trigger, tap its targets, and apply. Links may reveal distant cells. Include the trigger itself in the initial lights if it should start visible. **Playtest** uses separate entries, notes, and history. Correctness-dependent reveals require a unique solution.
 5. **Export** offers a SudokuPad link, SudokuPad JSON, SVG, and editable Sudoform JSON. Sharing or opening a link discloses its puzzle and any embedded solution to the recipient or service. SudokuPad may shorten long links. The app itself stores drafts in this browser's local storage. Export an editable file before changing devices or clearing site data.
 
+## Intentions
+
+Select cells on the board and open **Solver → Intentions** or search for **Intentions** in Tools. Drag to add or remove cells. Choose a set of digits, or a state such as Star, Egg or Dark. Choose **Every cell**, **At least one**, **None**, **Exactly**, **At least** or **At most**. Use **Add intention** to test another goal, then save.
+
+For example, select r1c1 and r1c2 in classic Sudoku, choose 5 and **At least one**. **Intended solution** tries to put a 5 in that pair while meeting every other intention. **Counterexample** shows a public solution with no 5 there, if one exists.
+
+- **Forced** means the public clues already guarantee that outcome. **Still open** means both outcomes are possible. **Impossible** means no public solution achieves it. Two individually possible goals can conflict. The editor checks compatibility separately.
+- **Live** updates the summary as you edit. In Set, **Show solution** respects all saved intentions. Playtest, uniqueness checks, public candidate counts, placement surveys and logical steps ignore them. Intentions are private construction data in the browser and the **editable Sudoform file**. They are absent from SVG and SudokuPad.
+
+## Grid rules and layouts
+
+Open **Grid settings** for standard boxes, a Latin square, free digits or a standalone layout. On the current digit grid, toggle row, column and region uniqueness independently. Uncheck all three to allow repeats. Regions stay available for drawing and Region Sum Lines. Box indexers, disjoint groups and region uniqueness still need full-sized regions. On a repeating line, Sandwich requires exactly one of each end digit.
+
+Select **Snake Egg**, **Star Battle** or **Yin-Yang** under **Puzzle layouts** or search by name. Choose **New puzzle** for a standalone board or **Current digits** to attach one independent layout to the current puzzle. Change the order of a new puzzle in **Size**. New puzzles leave existing projects in the puzzle menu. Use **Edit** on the solver panel to reopen a layout.
+
+- **Snake Egg** uses one orthogonal path with diagonal self-contact allowed. Enter egg sizes separated by commas, repeating a size once for each egg of that size. Each size is between 1 and the board order. Paint snake cells, egg cells, either end, or a specific egg size. Ends are optional. A 5×5 example has sizes 1, 2, 3 and 4. Mark r3c1 as an end and r1c5 as size 1 for a unique layout. In hybrids, a size-k egg contains 1 through k once each.
+- **Star Battle** uses an exact count per row and column, optionally per drawn region. Stars cannot touch, even diagonally. A 4×4 board with one star per row, column and box has two layouts. Attach it to a blank 4×4 Sudoku and select **Odd** to get 104 joint answers. Allowed digits constrain stars only.
+- **Yin-Yang** uses two independent states per cell. Configure connectivity and solid 2×2 exclusions by color. In a hybrid, allowed digits restrict dark cells only. Use the original **Shading** tool for a fixed digit-to-color mapping or a separate scratch sketch.
+
+**Clues** shows the public marks. **Forced** tests what all complete answers agree on. **Example** cycles through up to ten witnesses. **Impact** shows how many answers survive adding the active clue, including endpoints and egg sizes. Change the brush to repeat the survey. A cross means impossible, and a plus means at least the displayed count. With the Snake brush, solid links are required, dashed links are possible, and missing links are impossible. Drag to paint and use **Undo stroke** to compare. Large searches can take time. Use **Stop** or change a clue to cancel.
+
+**Count** reports layouts for a standalone puzzle and joint answers for hybrids. **Check digits and layout** tests uniqueness of each part separately and can show an alternative with changed cells highlighted. In **Playtest**, switch between **Layout** and **Digits**. The human logical steps currently cover digit rules only. SudokuPad receives clue graphics and rules, plus a verified digit solution when available. Use Sudoform for layout validation or custom house settings.
+
 ### Repeated edits
 
 - **White dot**, **Black dot**, **X** and **V** are separate tools. Tap the middle of a border, drag across it or tap the two cells. Repeat the same marker to remove it. A different dot replaces the old dot, and X and V replace each other. Numbered dots have their own **Ratio** and **Difference** tools. Enable negative rules explicitly under **Global rules → All rules**.
@@ -117,7 +140,7 @@ Use **Move an existing clue** for authored state machines, custom patterns, outs
 Open **Tools → Shading** or `#shading`. Paint dark or light clues, drag to extend a stroke, or tap the same color to erase. Use **Undo stroke** to back up. Choose connectivity and the 2×2 restriction independently for both colors, either color or neither.
 
 - **Shading only** treats the square grid as a two-color puzzle independent of Sudoku rows, givens and clues. **Forced** shows colors shared by all completions up to 100. When there are more, the preview shows only proven local deductions. **Example** previews one completion. **Save sketch** stores a single draft in the Sudoform project, separate from the Sudoku and its export.
-- **Link to digits** maps each digit to one color. Choose the dark digits and check the resulting Sudoku count. **Add rule** adds a real constraint with the painted clues. SudokuPad receives clue circles and rule text. Inferred shades stay private. Use **Elements → Shading** to edit a linked rule. A freely varying color variable per Sudoku cell, independent of its digit and shared between arbitrary rules, remains outside this mode.
+- **Link to digits** maps each digit to one color. Choose the dark digits and check the resulting Sudoku count. **Add rule** adds a real constraint with the painted clues. SudokuPad receives clue circles and rule text. Inferred shades stay private. Use **Elements → Shading** to edit a linked rule. For independent color choices, use the Yin-Yang layout. Arbitrary custom rules cannot yet read layout variables.
 
 ## Try the visual rule preview
 
@@ -175,7 +198,7 @@ For a quadruple, tap the top left cell and enter the required digits separated b
 
 ## Scope
 
-The current grid model covers one square board of order 4–16 with standard boxes, Latin rows and columns, or editable regions. Overlapping grids, arbitrary symbols, and general non-square topologies remain future work. SudokuPad export covers sizes 4–9. Sudoform and SudokuPad share scene data, but individual renderers can differ in typography, opacity and line caps. Custom constraints travel as visuals, rule text and optionally an embedded solution. SudokuPad does not run the TypeScript rule engine.
+The current grid model covers one square board of order 4–16 with independent digit houses, editable regions and up to one binary answer layer. Overlapping grids, arbitrary symbols, and general non-square topologies remain future work. SudokuPad export covers sizes 4–9. Sudoform and SudokuPad share scene data, but individual renderers can differ in typography, opacity and line caps. Custom constraints travel as visuals, rule text and optionally an embedded solution. SudokuPad does not run the TypeScript rule engine.
 
 The library includes built-in constraints, rule groups, shading, the rule builder and custom binary, pattern and state-machine paths. The scanner covers three-cell arrows with every adjacent turn, straight paths, selected right-angle bends, single-cell markers, edges and outside clues. Longer arbitrary paths can be drawn directly. Custom rules and techniques are declarative. The engine does not execute user scripts.
 

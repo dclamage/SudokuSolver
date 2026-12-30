@@ -1,0 +1,29 @@
+import type { Puzzle } from "./model.js";
+export interface Intention {
+  cells: number[];
+  layer: "digits" | "layout";
+  mask: number;
+  mode: "every" | "some" | "none" | "exactly" | "least" | "most";
+  count: number;
+}
+export function validIntentions(p: Puzzle, list: Intention[]) {
+  if (!Array.isArray(list) || list.length > 256) return false;
+  return list.every(
+    (t) =>
+      t &&
+      Array.isArray(t.cells) &&
+      t.cells.length > 0 &&
+      t.cells.length <= p.n * p.n &&
+      new Set(t.cells).size === t.cells.length &&
+      t.cells.every((i) => Number.isInteger(i) && i >= 0 && i < p.n * p.n) &&
+      Number.isInteger(t.mask) &&
+      t.mask > 0 &&
+      (t.layer === "layout"
+        ? !!p.field && t.mask <= 2
+        : t.layer === "digits" && p.field?.digits !== false && t.mask < 1 << p.n) &&
+      ["every", "some", "none", "exactly", "least", "most"].includes(t.mode) &&
+      Number.isInteger(t.count) &&
+      t.count >= 0 &&
+      t.count <= t.cells.length,
+  );
+}

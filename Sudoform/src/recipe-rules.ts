@@ -1,4 +1,4 @@
-import { type ElementSpec, type Puzzle, groups, range } from "./model.js";
+import { type ElementSpec, type Puzzle, geometry, range } from "./model.js";
 import {
   type Rule,
   type Board,
@@ -151,7 +151,7 @@ function pairs(p: Puzzle, e: ElementSpec, r: PairRecipe) {
 
 export function lookupCells(p: Puzzle, cells: number[], r: IndexRecipe) {
   const n = p.n,
-    boxes = groups(p).slice(2 * n);
+    boxes = geometry(p, r.lookup === "box" || r.lookup === "psycho").slice(2 * n);
   return cells.map((i) => {
     const pos = boxes[p.regions[i]].indexOf(i);
     return range(n).map((t) => {

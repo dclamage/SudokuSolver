@@ -1,0 +1,96 @@
+import type { Puzzle } from "./model.js";
+
+interface Layer {
+  // 0 unknown, 1 occupied, 2 unoccupied. A snake endpoint is 3.
+  // Values 4 and above mark a cell in an egg of size (value - 3).
+  clues: number[];
+  digits: boolean;
+}
+export type Field = Layer &
+  (
+    | { kind: "snake"; sizes: number[] }
+    | { kind: "stars"; count: number; regions: boolean; allowed: number[] }
+    | { kind: "yin"; connected: number; noSquare: number; allowed: number[] }
+  );
+export const fieldTitles = { snake: "Snake Egg", stars: "Star Battle", yin: "Yin-Yang" };
+export type Genre = keyof typeof fieldTitles;
+export const fieldNames = {
+  snake: ["Unknown", "Snake", "Egg", "End"],
+  stars: ["Unknown", "Star", "No star"],
+  yin: ["Unknown", "Dark", "Light"],
+};
+export function fieldName(f: Field, v: number) {
+  return v > 3 ? "Size " + (v - 3) : fieldNames[f.kind][v];
+}
+export function fieldSymbol(f: Field, v: number) {
+  if (!v) return "";
+  if (f.kind === "stars") return v === 1 ? "★" : "×";
+  if (f.kind === "yin") return v === 1 ? "●" : "○";
+  return v > 3 ? String(v - 3) : ["", "●", "○", "◎"][v];
+}
+export function newField(n: number, kind: Genre, digits = false): Field {
+  const clues = Array(n * n).fill(0);
+  const all = Array.from({ length: n }, (_, i) => i + 1);
+  if (kind === "snake") return { kind, clues, digits, sizes: n === 4 ? [1, 2, 4] : all.slice(0, n - 1) };
+  if (kind === "stars") return { kind, clues, digits, count: n >= 9 ? 2 : 1, regions: true, allowed: all };
+  return { kind, clues, digits, connected: 3, noSquare: 3, allowed: all };
+}
+export function validateField(p: Puzzle, f: Field) {
+  const { n } = p;
+  const within = (v: number, lo: number, hi: number) => Number.isInteger(v) && v >= lo && v <= hi;
+  const list = (a: number[], max: number) =>
+    Array.isArray(a) && within(a.length, 1, max) && a.every((v) => within(v, 1, n));
+  if (
+    !f ||
+    typeof f.digits !== "boolean" ||
+    !Array.isArray(f.clues) ||
+    f.clues.length !== n * n ||
+    !f.clues.every((v) => within(v, 0, f.kind === "snake" ? n + 3 : 2))
+  )
+    throw Error("Invalid layout clues.");
+  if (f.kind === "snake") {
+    if (!list(f.sizes, n * n) || f.sizes.reduce((a, b) => a + b, 0) > n * n - 2)
+      throw Error(`Use egg sizes from 1 to ${n} and leave at least two cells for the snake.`);
+    if (f.clues.some((v) => v > 3 && !f.sizes.includes(v - 3)))
+      throw Error("An egg clue is missing from the size list.");
+    if (f.clues.filter((v) => v === 3).length > 2) throw Error("A snake can have at most two ends.");
+    return;
+  }
+  if (!list(f.allowed, n) || new Set(f.allowed).size !== f.allowed.length)
+    throw Error("Choose allowed digits.");
+  if (f.kind === "stars" && typeof f.regions === "boolean" && within(f.count, 1, Math.ceil(n / 2))) return;
+  if (f.kind === "yin" && within(f.connected, 0, 3) && within(f.noSquare, 0, 3)) return;
+  throw Error("Invalid layout rules.");
+}
+
+export function fieldDescription(f: Field, n: number) {
+  if (f.kind === "snake")
+    return [
+      "Draw one orthogonal snake without branches, cycles or orthogonal self-contact. Diagonal contact is allowed.",
+      "The remaining orthogonally connected areas are eggs, one for each size in this list, including repeats. Sizes " +
+        f.sizes.join(", ") +
+        ".",
+      "Double rings mark ends. Filled circles mark snake cells, hollow circles mark egg cells and numbers give egg sizes.",
+      f.digits ? "Each egg of size k contains the digits 1 through k once each." : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  const link =
+    f.digits && f.allowed.length < n
+      ? (f.kind === "stars" ? "Stars" : "Dark cells") +
+        " may only occupy digits " +
+        f.allowed.join(", ") +
+        ". Other cells may contain any digit."
+      : "";
+  if (f.kind === "stars")
+    return `Place ${f.count} star${f.count === 1 ? "" : "s"} per row and column${f.regions ? " and in each outlined region" : ""}. Stars cannot touch, even diagonally. A cross excludes a star. ${link}`.trim();
+  const colors = ["", "dark", "light", "each"];
+  return [
+    "Shade each cell dark or light. Filled and hollow circles mark dark and light cells.",
+    f.connected ? `All cells of ${colors[f.connected]} color form one orthogonally connected area.` : "",
+    f.noSquare ? `No 2×2 block may be entirely ${f.noSquare === 3 ? "one color" : colors[f.noSquare]}.` : "",
+    link,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}

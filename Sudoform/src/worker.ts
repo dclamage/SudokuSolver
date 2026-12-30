@@ -1,22 +1,38 @@
 import { type ElementSpec, type Puzzle, validate } from "./model.js";
 import { shadeRule } from "./shading.js";
+import { survey, alternatives } from "./layout-analysis.js";
+import { checkIntentions, intendedAnswer } from "./intentions.js";
 import { Engine } from "./engine.js";
 import { impact, makeUnique } from "./impact.js";
 import { movesFor, startLogic, trace, type Move, type Position } from "./logic.js";
 
 export type Job =
+  | { op: "survey"; brush: number; cap: number }
+  | { op: "intentions" | "intended" }
+  | { op: "alternatives" }
   | { op: "sketch" }
   | { op: "check" | "estimate" | "unique" }
-  | { op: "count" | "candidates"; cap: number }
+  | { op: "count"; cap: number }
+  | { op: "candidates"; cap: number; layoutOnly?: boolean }
   | { op: "partition"; cap: number; index: number; workers: number }
   | { op: "moves" | "path"; position?: Position; skip?: Move }
   | { op: "impact"; template: ElementSpec; length: number; bend: boolean; anchor?: number };
 
 function run(p: Puzzle, job: Job, id: number) {
+  if (p.field && !p.field.digits && ["moves", "path", "impact", "unique"].includes(job.op))
+    throw Error("This analysis requires a digit grid.");
   switch (job.op) {
+    case "intentions":
+      return checkIntentions(p);
+    case "intended":
+      return intendedAnswer(p);
+    case "survey":
+      return survey(p, job.brush, job.cap);
+    case "alternatives":
+      return alternatives(p);
     case "sketch": {
       const rule = shadeRule(p.n, p.shadeSketch!, false);
-      const engine = new Engine(p, [rule]);
+      const engine = new Engine({ ...p, field: undefined }, [rule]);
       engine.root.fill(3);
       const masks = engine.root.slice();
       const valid = engine.propagate(masks);
@@ -40,13 +56,14 @@ function run(p: Puzzle, job: Job, id: number) {
     case "estimate":
       return new Engine(p).estimate();
     case "candidates":
-      return new Engine(p).trueCandidates(job.cap);
+      return new Engine(p).trueCandidates(job.cap, job.layoutOnly && p.field?.digits ? p.n * p.n : 0);
     case "moves":
     case "path": {
       const position = job.position ?? startLogic(p);
       const engine = new Engine(p);
-      if (!engine.propagate(Uint16Array.from(position.masks)))
-        throw Error("This position has a contradiction.");
+      const domains = engine.root.slice();
+      domains.set(position.masks);
+      if (!engine.propagate(domains)) throw Error("This position has a contradiction.");
       return job.op === "moves" ? movesFor(p, position) : trace(p, position, job.skip);
     }
     case "impact":

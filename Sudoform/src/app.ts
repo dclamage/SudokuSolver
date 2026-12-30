@@ -3,6 +3,7 @@ import {
   block,
   cosmetics,
   edges,
+  enabled,
   fog,
   globals,
   isLineDefinition,
@@ -23,6 +24,10 @@ import {
   type Puzzle,
   type Tool,
 } from "./model.js";
+import type { IntentionCheck } from "./intentions.js";
+import { intentionEditor } from "./intention-editor.js";
+import { fieldEditor, standalone } from "./field-editor.js";
+import { fieldName, fieldTitles, type Genre } from "./fields.js";
 import { shadeEditor } from "./shade-editor.js";
 import { choiceEditor } from "./choice-editor.js";
 import { recipeEditor, placeRecipe } from "./recipe-editor.js";
@@ -85,6 +90,7 @@ import {
   statusText,
 } from "./ui.js";
 import { startLogic, applyMove, describe, type Move, type Position, type trace } from "./logic.js";
+import type { alternatives } from "./layout-analysis.js";
 import type { Engine, Search } from "./engine.js";
 import type { Impact } from "./impact.js";
 import type { Job } from "./worker.js";
@@ -110,12 +116,19 @@ let play = false,
   ink: Ink = "digit",
   givenInk = false;
 let notes = initialNotes(p);
-type Attempt = { entries: number[]; notes: Marks };
+let layoutEntries = p.givens.map(() => 0),
+  brush = 1,
+  layoutInk = false;
+const pure = () => p.field?.digits === false;
+const painting = () => p.field && (play ? pure() || layoutInk : pure() && tool === "given");
+type Attempt = { entries: number[]; notes: Marks; layoutEntries: number[] };
 let past: Attempt[] = [],
   future: Attempt[] = [];
 let edit: ElementSpec | undefined, template: ElementSpec | undefined;
 let live = true,
   showSolution = false,
+  intended: number[] | undefined,
+  intentionStatus = "",
   showCandidates = false,
   waiting = false;
 let result: Search | undefined,
@@ -141,6 +154,7 @@ let logic: Position | undefined,
 let path: ReturnType<typeof trace> | undefined,
   pathIndex = 0,
   skipping = false;
+let sampleLabels: string[] = [];
 let samples: number[][] = [],
   sampleIndex = 0,
   suggested: number[] = [];
@@ -197,8 +211,13 @@ function activeScan() {
   return i < 0 ? (template && isLineDefinition(tool) ? "@draft" : "arrow") : "@" + i;
 }
 
-const playBoard = () => ({ ...p, givens: p.givens.map((d, i) => d || entries[i]) });
-const activeSolution = () => (result?.count === 1 ? result.solution : undefined);
+const playBoard = (): Puzzle => ({
+  ...p,
+  givens: p.givens.map((d, i) => d || entries[i]),
+  field: p.field ? { ...p.field, clues: p.field.clues.map((v, i) => v || layoutEntries[i]) } : undefined,
+});
+const activeSolution = () =>
+  result?.count === 1 && !pure() ? result.solution.slice(0, p.n * p.n) : undefined;
 const at = (i: number) => rc(i, p.n);
 const isPhone = () => matchMedia("(max-width:950px)").matches;
 
@@ -255,6 +274,19 @@ function renderToolList(query = "") {
   }
 }
 function renderLeft() {
+  if (p.field && pure() && !play) {
+    get("left").innerHTML =
+      `<div class="spread"><h2>${fieldTitles[p.field.kind]}</h2>${button("tool:grid", "New grid", "plus", "link")}${ib("close-drawer", "Close tools", "close", "mobile")}</div>
+    <div class="stack">${button("tool:" + p.field.kind, "Edit clues and rules", p.field.kind, "primary")}
+    ${p.field.kind === "stars" ? button("tool:region", "Edit regions", "grid") : ""}
+    ${button("tool:cosmetics", "Cosmetics", "cosmetics")}
+    <h3>Rules</h3><p class="help">${esc(rulesText(p))}</p>
+    <h3>New layout</h3>${(Object.keys(fieldTitles) as Genre[])
+      .filter((k) => k !== p.field?.kind)
+      .map((k) => button("tool:" + k, fieldTitles[k], k))
+      .join("")}</div>`;
+    return;
+  }
   const title = play ? "Puzzle rules" : "Tools";
   get("left").innerHTML =
     `<div class="spread"><h2>${title}</h2>${play ? "" : button("tool:grid", "New grid", "plus", "link")}${ib("close-drawer", "Close tools", "close", "mobile")}</div>` +
@@ -273,7 +305,7 @@ function renderStatus() {
       : button("drawer:right", statusText(waiting, result, error), "", state)) +
     button(
       "candidates",
-      "Candidates",
+      pure() ? "Forced" : "Candidates",
       "candidates",
       showCandidates ? "enabled" : "",
       `aria-label="True candidates" aria-pressed="${showCandidates}"`,
@@ -295,6 +327,21 @@ function toolbar() {
     range(p.n)
       .map((i) => button("digit:" + (i + 1), symbol(i + 1), "", ""))
       .join("") + ib("zero", "Delete digit", "delete");
+  if (p.field && painting()) {
+    const f = p.field;
+    const toggle = (v: number, label: string) =>
+      button("field-brush:" + v, label, "", brush === v ? "primary" : "btn", `aria-pressed="${v === brush}"`);
+    get("below").classList.add("drawing");
+    get("keypad").innerHTML =
+      `<div class="context-actions">${toggle(1, fieldName(f, 1))}${toggle(2, fieldName(f, 2))}${!play && f.kind === "snake" ? toggle(3, "End") : ""}${toggle(0, "Erase")}${toggle(-1, "Inspect")}</div>`;
+    get("hint").innerHTML = play
+      ? (f.digits ? button("layout-ink", "Digits", "given") : "") +
+        button("play-check", "Check") +
+        button("restart", "Reset")
+      : button("tool:" + f.kind, "Clues & rules", f.kind) +
+        (f.kind === "stars" ? button("tool:region", "Regions", "grid") : "");
+    return;
+  }
   let hint = "";
   if (fogPreview) hint = button("fog-preview", "Exit fog preview", "eye", "primary");
   else if (play || tool === "given") {
@@ -303,7 +350,8 @@ function toolbar() {
     hint =
       `<div class="ink-bar">${mode("digit", "Digit", "given")}${mode("corner", "Corner", "corner")}${mode("center", "Center", "center")}${
         play
-          ? button("play-check", "Check") + button("restart", "Reset")
+          ? button("play-check", "Check") +
+            (p.field ? button("layout-ink", "Layout") : button("restart", "Reset"))
           : button(
               "given-ink",
               "Given marks",
@@ -436,9 +484,10 @@ function renderBoard() {
     ((isKind(tool) && fog.includes(tool)) || (panel === "layer" && isKind(layer) && fog.includes(layer)));
   if (play) {
     v.values = entries;
+    v.layoutEntries = layoutEntries;
   }
   if (play || fogPreview) v.visible = visibleCells(p, play ? entries : [], activeSolution() ?? []);
-  if (showSolution) v.solution = result?.solution;
+  if (showSolution) v.solution = intended ?? result?.solution;
   if (showCandidates && candidateData) {
     v.mask = candidateData.masks;
     v.frequency = panel === "frequency" || colorCounts ? candidateData.frequency : undefined;
@@ -448,7 +497,13 @@ function renderBoard() {
     for (const placement of fullScan.placements) starts[placement.cells[0]]++;
     v.starts = starts;
   }
-  if (panel === "count") v.solution = samples[sampleIndex];
+  if (panel === "count") {
+    v.solution = samples[sampleIndex];
+    if (p.field && sampleIndex > 0)
+      v.highlight = range(p.n * p.n).filter((i) =>
+        [i, i + p.n * p.n].some((j) => samples[0][j] !== v.solution?.[j]),
+      );
+  }
   if (panel === "unique") {
     v.solution = suggested;
     v.highlight = range(p.n * p.n).filter((i) => suggested[i] && !p.givens[i]);
@@ -545,11 +600,27 @@ function renderRight(reset = false) {
           showSolution,
           colorCounts,
           candidateCap,
+          pure(),
         ) +
+        (play
+          ? ""
+          : button(
+              "tool:intentions",
+              "Intentions" + (p.intentions?.length ? " (" + p.intentions.length + ")" : ""),
+              "intentions",
+              "control full",
+            ) +
+            (p.intentions?.length
+              ? `<small id="live-intentions" role="status">${esc(intentionStatus)}</small>`
+              : "") +
+            (showSolution && intended ? "<small>This solution satisfies all intentions.</small>" : "")) +
+        (p.field
+          ? `<div class="stack field-card">${play ? "" : button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind)}${p.field.digits ? button("compare", "Check digits and layout", "analyze") : ""}<small>${p.field.digits ? "Counts include digits and layouts. Logical steps cover digits only." : "Each solution is one layout."}${showCandidates ? " Forced states are marked. Blank cells allow both." : ""}</small></div>`
+          : "") +
         (tasks.pending ? cancel : "") +
         '<hr style="margin-bottom:1.2rem">' +
         (play
-          ? `<h2>Playtest</h2><p class="help">${esc(p.title)} · ${entries.filter(Boolean).length} entries</p>`
+          ? `<h2>Playtest</h2><p class="help">${esc(p.title)} · ${entries.filter(Boolean).length + layoutEntries.filter(Boolean).length} entries</p>`
           : layers(p, hidden, activeKey()));
       break;
     case "layer":
@@ -575,7 +646,15 @@ function renderRight(reset = false) {
       break;
     case "path": {
       const { steps, solved, bypass } = path!;
-      const title = skipping ? (bypass ? "Bypass found" : "No bypass found") : solved ? "Solved" : "Stalled";
+      const title = skipping
+        ? bypass
+          ? "Bypass found"
+          : "No bypass found"
+        : solved
+          ? p.field
+            ? "Digits filled"
+            : "Solved"
+          : "Stalled";
       right.innerHTML =
         heading(title, quickAnalysis ? "back" : "logic") +
         `<p class="help">${steps.length} steps. ${
@@ -601,7 +680,10 @@ function renderRight(reset = false) {
         heading("Frequencies", "analyze") +
         `<p class="help">${details}</p><h3>${at(i)}</h3>` +
         digits(candidateData!.masks[i])
-          .map((d) => `<div class="stat">${symbol(d)}<span>${cellCount(i, d)}</span></div>`)
+          .map(
+            (d) =>
+              `<div class="stat">${p.field && pure() ? fieldName(p.field, d) : symbol(d)}<span>${cellCount(i, d)}</span></div>`,
+          )
           .join("");
       break;
     }
@@ -611,7 +693,12 @@ function renderRight(reset = false) {
         details +
         samples
           .map((_, i) =>
-            button("sample:" + i, `Solution ${i + 1}`, "", "choice" + (sampleIndex === i ? " active" : "")),
+            button(
+              "sample:" + i,
+              sampleLabels[i] ?? `Solution ${i + 1}`,
+              "",
+              "choice" + (sampleIndex === i ? " active" : ""),
+            ),
           )
           .join("");
       break;
@@ -630,6 +717,7 @@ function render() {
 }
 function clearAnalysis() {
   tasks.cancel();
+  intended = undefined;
   showSolution = showCandidates = fogPreview = false;
   candidateData = undefined;
   preview = undefined;
@@ -638,7 +726,36 @@ function clearAnalysis() {
   applied = moveIndex = 0;
   panel = "home";
 }
+function checkPrivateGoals() {
+  if (!p.intentions?.length) return;
+  function status(text: string) {
+    intentionStatus = text;
+    const el = get("live-intentions");
+    if (el) el.textContent = text;
+  }
+  if (!result?.count) {
+    status("No public solution");
+    return;
+  }
+  status("Checking intentions…");
+  checker.run<IntentionCheck>(
+    p,
+    { op: "intentions" },
+    (r) => {
+      const k = r.tests.filter((t) => t.verdict === "forced").length;
+      status(
+        r.possible.length
+          ? `${k} of ${r.tests.length} forced · All compatible`
+          : r.tests.some((t) => t.verdict === "impossible")
+            ? "An intention is impossible"
+            : "Intentions conflict",
+      );
+    },
+    status,
+  );
+}
 function check(delay = 0) {
+  intentionStatus = "";
   clearTimeout(timer);
   checker.cancel();
   waiting = true;
@@ -653,6 +770,7 @@ function check(delay = 0) {
         result = data;
         ms = time;
         waiting = false;
+        checkPrivateGoals();
         if (panel === "home") renderRight();
         renderBoard();
       },
@@ -669,6 +787,7 @@ function changed(reset = false) {
   if (reset) stickyCandidates = false;
   pressedEdge = hoverEdge = undefined;
   p = workspace.puzzle;
+  intentionStatus = "";
   if (isStamp(template?.recipe)) {
     const current = p.elements.find((e) => isStamp(e.recipe) && e.label === template?.label);
     template = current;
@@ -681,6 +800,9 @@ function changed(reset = false) {
   result = undefined;
   error = "";
   entries = p.givens.map(() => 0);
+  layoutEntries = entries.slice();
+  if (reset) brush = 1;
+  layoutInk = false;
   notes = initialNotes(p);
   past = [];
   future = [];
@@ -720,7 +842,9 @@ function command<T>(job: Job, success: (data: T, time: number) => void, inline =
   }
   const target =
     override ??
-    (play && ["path", "moves", "candidates", "count", "estimate"].includes(job.op) ? playBoard() : p);
+    (play && ["path", "moves", "candidates", "count", "estimate", "alternatives"].includes(job.op)
+      ? playBoard()
+      : p);
   tasks.run<T>(
     target,
     job,
@@ -858,6 +982,39 @@ function addElement(e: ElementSpec, index = -1) {
   drawer();
 }
 function selectTool(k: string) {
+  if (k === "intentions") {
+    dialog('<div class="lab" id="intentions"></div>');
+    closeEditor = intentionEditor(get("intentions"), p, selected, (list) => {
+      commit((q) => {
+        if (list.length) q.intentions = list;
+        else delete q.intentions;
+      });
+      modal.close();
+      drawer();
+    });
+    return;
+  }
+  if (Object.hasOwn(fieldTitles, k)) {
+    dialog('<div id="field-editor" class="lab"></div>');
+    closeEditor = fieldEditor(get("field-editor"), p, k as Genre, (next, fresh) => {
+      if (fresh) create(next);
+      else {
+        if (!next.field && p.intentions?.some((t) => t.layer === "layout")) {
+          warn("Remove layout intentions before removing this layout.");
+          return;
+        }
+        selected = [];
+        tool = "given";
+        brush = 1;
+        commit((q) => (q.field = next.field));
+        modal.close();
+        drawer();
+      }
+    });
+    return;
+  }
+  if (pure() && !["grid", "region", "given", "cosmetics", "select", "erase", ...cosmetics].includes(k))
+    return;
   if (k === "shading") return editElement({ kind: k, cells: [] });
   if (k === "group") return editElement({ kind: k, cells: [] });
   if (k === "recipe") {
@@ -1009,6 +1166,12 @@ function finish(cells = selected) {
 
 function enter(d: number, mode: Ink = ink) {
   if (fogPreview) return;
+  if (painting()) {
+    if (selected.length && (d === 0 || d <= 2 || (!play && p.field?.kind === "snake" && d === 3)))
+      paintCells(selected, d);
+    return;
+  }
+  if (pure()) return;
   get("message").hidden = true;
   if (!selected.length) {
     notify("Choose a cell first.");
@@ -1017,7 +1180,7 @@ function enter(d: number, mode: Ink = ink) {
   if (play) {
     const next = structuredClone({ entries, notes });
     if (!enterValue(p, selected, mode, d, preferences, next)) return;
-    past.push({ entries, notes });
+    past.push({ entries, notes, layoutEntries });
     future = [];
     ({ entries, notes } = next);
     if (mode !== "digit" && showCandidates) stickyCandidates = false;
@@ -1054,8 +1217,8 @@ function history(redo: boolean) {
   if (play) {
     const previous = (redo ? future : past).pop();
     if (!previous) return;
-    (redo ? past : future).push({ entries, notes });
-    ({ entries, notes } = previous);
+    (redo ? past : future).push({ entries, notes, layoutEntries });
+    ({ entries, notes, layoutEntries } = previous);
     clearAnalysis();
     if (stickyCandidates) candidates();
     render();
@@ -1073,10 +1236,49 @@ function stamp(spec: ElementSpec, cells: number[]) {
 function onEdge(e: ElementSpec, edge: number[]) {
   return isStamp(e.recipe) && e.marks!.some(([i, j]) => edgeKey(i, j) === edgeKey(edge[0], edge[1]));
 }
+function layoutComplete(q: Puzzle) {
+  const f = q.field;
+  if (!f || !f.clues.includes(0)) return true;
+  // Drawing all positive positions is sufficient in a fixed-count puzzle.
+  if (f.kind === "stars") return f.clues.filter((v) => v === 1).length === q.n * f.count;
+  if (f.kind === "snake")
+    return (
+      f.clues.filter((v) => v === 1 || v === 3).length === q.n * q.n - f.sizes.reduce((a, b) => a + b, 0)
+    );
+  return false;
+}
+function paintCells(cells: number[], value: number) {
+  const f = p.field!;
+  const editable = play ? cells.filter((i) => !f.clues[i]) : cells;
+  if (!editable.length) return;
+  const prior = play ? layoutEntries : f.clues;
+  const next = prior.slice(),
+    ink = prior[editable[0]] === value ? 0 : value;
+  for (const i of editable) next[i] = ink;
+  if (next.filter((v) => v === 3).length > 2) {
+    notify("A snake has two ends. Erase an end before moving it.");
+    return;
+  }
+  if (!editable.some((i) => next[i] !== prior[i])) return;
+  selected = [];
+  if (play) {
+    past.push({ entries, notes, layoutEntries });
+    future = [];
+    layoutEntries = next;
+    clearAnalysis();
+    if (stickyCandidates) candidates();
+    render();
+  } else commit((q) => (q.field!.clues = next));
+}
 function pick(cells: number[], edge?: number[]) {
   get("message").hidden = true;
   if (!cells.length || fogPreview) return;
   const i = cells[0];
+  if (painting() && panel === "home" && brush >= 0) {
+    paintCells(cells, brush);
+    renderBoard();
+    return;
+  }
   if (panel === "placements") {
     filterScan(i);
     renderRight(true);
@@ -1205,7 +1407,8 @@ function exportDialog() {
   let pad = "";
   try {
     const url = padUrl(p, activeSolution());
-    pad = `<p class="help">${activeSolution() ? "Includes the verified unique solution." : "No verified unique solution. The link includes the current clues only."} Visible artwork and rules are included. SudokuPad may not enforce every variant.</p>
+    pad = `<p class="help">${activeSolution() ? "Includes the verified unique solution." : "No verified unique solution. The link includes the current clues only."} Visible artwork and rules are included. ${!enabled(p).rows || !enabled(p).columns ? "SudokuPad may still check rows or columns. Use Sudoform for the custom grid rules." : "SudokuPad may not enforce every variant."}</p>
+      ${p.field ? '<p class="help">The link carries layout clues and rules. Layout answers and their validation stay in Sudoform.</p>' : ""}
       <label>SudokuPad link<input readonly id="url" value="${esc(url)}"></label>
       <div class="pair">${button("copy-url", "Copy link")}<a class="primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open SudokuPad</a></div>
       ${button("scl", "Download SudokuPad JSON")}`;
@@ -1214,7 +1417,7 @@ function exportDialog() {
   }
   dialog(
     heading("Export", "dismiss") +
-      `<div class="stack">${pad}<hr>${button("file", "Save editable puzzle", "export")}${button("svg", "Download artwork (SVG)")}<p class="help">Export includes hidden layers. Given marks go to SudokuPad. Working notes, solver annotations and playtest entries stay here.</p></div>`,
+      `<div class="stack">${pad}<hr>${button("file", "Save editable puzzle", "export")}${button("svg", "Download artwork (SVG)")}<p class="help">Export includes hidden layers. ${p.intentions?.length ? "Editable files include private intentions. " : ""}Given marks go to SudokuPad. Working notes, solver annotations and playtest entries stay here.</p></div>`,
   );
 }
 function download(data: string, type: string, ext: string) {
@@ -1287,11 +1490,16 @@ function renderCounts() {
   el.innerHTML =
     i === undefined
       ? "<small>Select a cell for counts.</small>"
-      : `<small>${at(i)} · Solutions by digit</small><div>${
+      : `<small>${at(i)} · Solutions by ${pure() ? "layout" : "digit"}</small><div>${
           digits(candidateData.masks[i])
-            .map((d) => `<span><b>${symbol(d)}</b> ${cellCount(i, d)}</span>`)
+            .map(
+              (d) =>
+                `<span><b>${p.field && pure() ? fieldName(p.field, d) : symbol(d)}</b> ${cellCount(i, d)}</span>`,
+            )
             .join("") || "No solution"
         }</div>`;
+  if (p.field?.digits && i !== undefined)
+    el.innerHTML += `<div>${[1, 2].map((d) => `<span><b>${fieldName(p.field!, d)}</b> ${cellCount(i + p.n * p.n, d)}</span>`).join("")}</div>`;
 }
 get("right").addEventListener("submit", (event) => {
   if ((event.target as HTMLElement).id !== "candidate-settings") return;
@@ -1311,7 +1519,7 @@ function candidates(cap = 1) {
       candidateData = data;
       if (freq) {
         panel = "frequency";
-        details = `Solutions per digit in the selected cell, capped at ${cap}. Green means exactly one.`;
+        details = `Solutions per ${pure() ? "layout state" : "digit"} in the selected cell, capped at ${cap}. Green means exactly one.`;
       } else if (!data.masks.some(Boolean)) {
         notify("No solution.");
       }
@@ -1415,9 +1623,31 @@ function act(action: string) {
         ".svg",
       );
       break;
+    case "apply-houses":
+      commit((q) => {
+        q.houses = {
+          rows: input("house-rows").checked,
+          columns: input("house-columns").checked,
+          regions: input("house-regions").checked,
+        };
+      });
+      modal.close();
+      break;
     case "new": {
       const n = Number(value("size")),
-        q = blank(n, value("layout") === "Latin square" ? 1 : undefined);
+        layout = value("layout"),
+        q = blank(n);
+      if (Object.hasOwn(fieldTitles, layout)) {
+        if (value("givens").trim())
+          throw Error("For a hybrid, start with a digit grid and add a layout from Tools.");
+        create(standalone(layout as Genre, n));
+        break;
+      }
+      if (layout !== "Standard boxes") {
+        const latin = layout === "Latin square";
+        q.houses = { rows: latin, columns: latin, regions: false };
+        q.regions.fill(0);
+      }
       const raw = value("givens").replace(/\s/g, "").toUpperCase();
       if (raw) {
         if (raw.length !== n * n || !/^[.0-9A-G]+$/.test(raw))
@@ -1430,6 +1660,7 @@ function act(action: string) {
     case "clear":
       commit((q) => {
         q.elements = [];
+        if (q.field && !q.field.digits) q.field.clues.fill(0);
         q.givens.fill(0);
         delete q.notes;
         delete q.givenMarks;
@@ -1441,6 +1672,8 @@ function act(action: string) {
     case "play":
       hoverEdge = pressedEdge = undefined;
       play = cmd === "play";
+      layoutInk = false;
+      brush = 1;
       ink = "digit";
       givenInk = false;
       stickyCandidates = false;
@@ -1507,7 +1740,8 @@ function act(action: string) {
       break;
     case "restart":
       clearAnalysis();
-      past.push({ entries, notes });
+      past.push({ entries, notes, layoutEntries });
+      layoutEntries = layoutEntries.map(() => 0);
       future = [];
       entries = entries.map(() => 0);
       notes = initialNotes(p);
@@ -1521,7 +1755,7 @@ function act(action: string) {
           notify(
             !data.count
               ? "These entries admit no solution."
-              : trial.givens.includes(0)
+              : (!pure() && trial.givens.includes(0)) || !layoutComplete(trial)
                 ? "The entries still allow a solution."
                 : "Puzzle solved!",
           ),
@@ -1543,6 +1777,16 @@ function act(action: string) {
       break;
     case "configure":
       if (isKind(arg) && negatives.includes(arg)) editElement({ kind: arg, cells: [] });
+      break;
+    case "field-brush":
+      brush = i;
+      toolbar();
+      break;
+    case "layout-ink":
+      layoutInk = !layoutInk;
+      brush = 1;
+      selected = [];
+      render();
       break;
     case "tool":
       selectTool(arg);
@@ -1617,6 +1861,7 @@ function act(action: string) {
       if (live) check();
       else {
         checker.cancel();
+        intentionStatus = "";
         clearTimeout(timer);
         waiting = false;
         renderRight();
@@ -1634,7 +1879,36 @@ function act(action: string) {
         break;
       }
       clearAnalysis();
-      if (result?.solution.length) {
+      if (!play && p.intentions?.length) {
+        command<number[]>(
+          { op: "intended" },
+          (answer) => {
+            if (!answer.length) {
+              notify("No joint answer. Open Intentions to check each goal.");
+              return;
+            }
+            intended = answer;
+            showSolution = true;
+            drawer();
+          },
+          true,
+        );
+      } else if (play) {
+        command<Search>(
+          { op: "check" },
+          (data) => {
+            if (!data.count) {
+              notify("These entries admit no solution.");
+              return;
+            }
+            intended = data.solution;
+            showSolution = true;
+            drawer();
+          },
+          true,
+          playBoard(),
+        );
+      } else if (result?.solution.length) {
         showSolution = true;
         drawer();
         renderBoard();
@@ -1780,7 +2054,27 @@ function act(action: string) {
       });
       drawer();
       break;
+    case "compare":
+      quickAnalysis = true;
+      clearAnalysis();
+      command<ReturnType<typeof alternatives>>({ op: "alternatives" }, ({ first, digits, layout }) => {
+        panel = "count";
+        samples = [first];
+        sampleIndex = 0;
+        sampleLabels = ["First solution"];
+        if (digits.length) {
+          samples.push(digits);
+          sampleLabels.push("Different digits");
+        }
+        if (layout.length) {
+          samples.push(layout);
+          sampleLabels.push("Different layout");
+        }
+        details = `<div class="stat">Digits<span>${digits.length ? "Multiple" : "Unique"}</span></div><div class="stat">Layout<span>${layout.length ? "Multiple" : "Unique"}</span></div><p class="help">${samples.length > 1 ? "Choose an alternative to highlight changes from the first solution." : "Both parts are forced."}</p>`;
+      });
+      break;
     case "count": {
+      sampleLabels = [];
       quickAnalysis = panel === "home";
       if (quickAnalysis) clearAnalysis();
       else if (!input("cap").reportValidity()) break;
@@ -1967,6 +2261,10 @@ function markerTool() {
 function eraseAt(event: PointerEvent) {
   const { x, y, i } = gridPoint(event);
   if (i < 0 || play || fogPreview || panel !== "home") return;
+  if (painting()) {
+    paintCells([i], 0);
+    return;
+  }
   const edge = edgeAt(p.n, x, y);
   if (edge && template && isStamp(template.recipe) && onEdge(template, edge) && !hidden.has("recipe")) {
     stamp(template, edge);
@@ -2131,6 +2429,14 @@ document.addEventListener("keydown", (e) => {
   }
   const writing = play || tool === "given";
   const mod = e.ctrlKey || e.metaKey;
+  if (
+    pure() &&
+    !mod &&
+    !e.altKey &&
+    !key.startsWith("arrow") &&
+    !["escape", "backspace", "delete", "0", "1", "2", "3", "g"].includes(key)
+  )
+    return;
   if (writing && !e.altKey) {
     const numeric = e.code.match(/^(?:Numpad|Digit)([0-9])$/)?.[1] ?? (/^[0-9]$/.test(key) ? key : undefined);
     if ((mod || e.shiftKey) && (numeric !== undefined || key === "delete" || key === "backspace")) {
@@ -2237,7 +2543,12 @@ document.addEventListener("keydown", (e) => {
     if (k) selectTool(k);
   }
 });
+function openLayout() {
+  const kind = location.hash.slice(1);
+  if ((kind === "intentions" || Object.hasOwn(fieldTitles, kind)) && !modal.open && !play) selectTool(kind);
+}
 window.addEventListener("hashchange", () => {
+  openLayout();
   renderLeft();
   if (location.hash === "#shading" && !modal.open && !play) selectTool("shading");
   if (location.hash === "#groups" && !modal.open && !play) selectTool("group");
@@ -2246,6 +2557,7 @@ window.addEventListener("hashchange", () => {
 });
 render();
 check();
+openLayout();
 if (location.hash === "#visual") openVisual();
 if (location.hash === "#shading") selectTool("shading");
 if (location.hash === "#groups") selectTool("group");

@@ -6,6 +6,8 @@ import {
   type ElementSpec,
   range,
   groups,
+  geometry,
+  enabled,
   coversNegative,
   negativeValues,
 } from "./model.js";
@@ -163,7 +165,7 @@ export function equation(positive: number[], negative: number[], total: number, 
 // Prefix dynamic programming for outside clues. Prefixes with the same
 // used digits, running statistic and first digit have identical futures.
 // Cache their feasibility and record every digit on a successful path.
-function lineClue(e: ElementSpec): Rule {
+function lineClue(e: ElementSpec, unique: boolean): Rule {
   const { cells, kind, value: target } = e;
   const n = cells.length,
     both = bit(n) | 1;
@@ -171,13 +173,14 @@ function lineClue(e: ElementSpec): Rule {
   const cache = new Map<number, boolean>();
   function scan(b: Board, pos: number, used: number, score: number, first: number): boolean {
     if (score > target!) return false;
-    if (pos === n) return score === target;
+    if (pos === n) return score === target && (kind !== "sandwich" || (used & both) === both);
     if (kind === "sky" && score + n - digit(used) < target!) return false;
-    const key = (used * 257 + score) * 17 + first;
+    const key = ((pos * 65536 + used) * 257 + score) * 17 + first;
     const answer = cache.get(key);
     if (answer !== undefined) return answer;
     let found = false;
-    for (let m = b[cells[pos]] & ~used; m; m &= m - 1) {
+    const excluded = unique ? used : kind === "sandwich" ? used & both : 0;
+    for (let m = b[cells[pos]] & ~excluded; m; m &= m - 1) {
       const d = low(m),
         v = digit(d);
       let delta = 0;
@@ -246,7 +249,7 @@ export function compileElement(p: Puzzle, e: ElementSpec): Rule[] {
     case "sandwich":
     case "sky":
     case "xsum":
-      add(lineClue(e));
+      add(lineClue(e, Math.abs(c[1] - c[0]) === 1 ? enabled(p).rows : enabled(p).columns));
       break;
     case "little":
       add(equation(c, [], e.value!));
@@ -254,14 +257,17 @@ export function compileElement(p: Puzzle, e: ElementSpec): Rule[] {
     case "rowIndex":
     case "colIndex":
     case "boxIndex": {
-      const houses = groups(p);
+      const houses = geometry(p, k === "boxIndex");
+      const h = enabled(p);
+      const unique = k === "rowIndex" ? h.columns : k === "colIndex" ? h.rows : h.regions;
       for (const i of c) {
         const idx =
           k === "rowIndex" ? n + (i % n) : k === "colIndex" ? Math.floor(i / n) : 2 * n + p.regions[i];
         const house = houses[idx],
           position = house.indexOf(i) + 1;
         house.forEach((j, t) => {
-          if (i !== j) add(binary(n, (a, b) => (a === t + 1) === (b === position))(i, j));
+          if (i !== j)
+            add(binary(n, (a, b) => (a === t + 1 ? b === position : !unique || b !== position))(i, j));
         });
       }
       break;
@@ -335,7 +341,7 @@ export function compileElement(p: Puzzle, e: ElementSpec): Rule[] {
       );
       break;
     case "disjoint": {
-      const boxes = groups(p).slice(2 * n);
+      const boxes = geometry(p).slice(2 * n);
       for (let i = 0; i < n; i++) all(boxes.map((box) => box[i]));
       break;
     }

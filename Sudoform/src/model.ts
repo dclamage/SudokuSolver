@@ -1,3 +1,5 @@
+import { validIntentions, type Intention } from "./intention-model.js";
+import { type Field, validateField } from "./fields.js";
 import {
   type Recipe,
   type Edge,
@@ -226,7 +228,15 @@ export interface Marks {
   center: number[];
   corner: number[];
 }
+export interface Houses {
+  rows: boolean;
+  columns: boolean;
+  regions: boolean;
+}
 export interface Puzzle {
+  field?: Field;
+  intentions?: Intention[];
+  houses?: Houses;
   shadeSketch?: Shading;
   givenMarks?: Marks;
   centerHints?: boolean;
@@ -300,6 +310,8 @@ export function ruleFor(e: ElementSpec, p: Puzzle): string {
     });
     return e.description?.trim() || `${branchLabel(e.group)} of [${clauses.join(" | ")}]`;
   }
+  if (e.kind === "sandwich" && (!enabled(p).rows || !enabled(p).columns))
+    return `The clued line contains exactly one 1 and one ${p.n}. Digits between them sum to the clue.`;
   if (e.kind === "values") return `Each marked cell contains one of ${e.numbers!.map(symbol).join(", ")}.`;
   if (e.kind === "recipe") return e.description?.trim() || describeRecipe(e);
   if (e.kind === "machine") {
@@ -363,15 +375,26 @@ export function initialMask(p: Puzzle, i: number) {
   );
 }
 
-export function groups(p: Puzzle) {
+export function enabled(p: Puzzle): Houses {
+  return p.houses ?? { rows: true, columns: true, regions: true };
+}
+
+// Rows and columns always exist. Indexers may also need full-sized boxes
+// even when none of these collections enforce digit uniqueness.
+export function geometry(p: Puzzle, requireBoxes = true) {
   const { n, regions } = p;
   const idx = range(n);
   const rows = idx.map((r) => idx.map((c) => r * n + c));
   const cols = idx.map((c) => idx.map((r) => r * n + c));
   const boxes = idx.map(() => [] as number[]);
   regions.forEach((r, i) => boxes[r].push(i));
-  if (boxes.some((box) => box.length !== n)) throw Error(`Each region needs ${n} cells.`);
+  if (requireBoxes && boxes.some((box) => box.length !== n)) throw Error(`Each region needs ${n} cells.`);
   return [...rows, ...cols, ...boxes];
+}
+
+export function groups(p: Puzzle) {
+  const h = enabled(p);
+  return geometry(p, h.regions).filter((_, i) => (i < p.n ? h.rows : i < 2 * p.n ? h.columns : h.regions));
 }
 
 export function ray(n: number, a: number, b: number, diagonal: boolean) {
@@ -398,6 +421,9 @@ export function validate(p: Puzzle): Puzzle {
     Array.isArray(a) && a.length === len && a.every((v) => integer(v, lo, hi));
   if (
     p.version !== 1 ||
+    (p.houses !== undefined &&
+      (!p.houses ||
+        ![p.houses.rows, p.houses.columns, p.houses.regions].every((x) => typeof x === "boolean"))) ||
     (p.centerHints !== undefined && typeof p.centerHints !== "boolean") ||
     (p.eitherDotColor !== undefined && typeof p.eitherDotColor !== "boolean") ||
     !integer(n, 4, 16) ||
@@ -412,6 +438,19 @@ export function validate(p: Puzzle): Puzzle {
     )
   )
     throw Error("Invalid Sudoform puzzle.");
+  if (p.intentions !== undefined && !validIntentions(p, p.intentions)) throw Error("Invalid intentions.");
+  if (p.field !== undefined) {
+    validateField(p, p.field);
+    if (
+      !p.field.digits &&
+      (p.givens.some(Boolean) ||
+        p.givenMarks ||
+        p.notes ||
+        p.elements.some((e) => !cosmetics.includes(e.kind)) ||
+        Object.values(enabled(p)).some(Boolean))
+    )
+      throw Error("Digit rules, givens and notes require a digit grid.");
+  }
   for (const marks of [p.givenMarks, p.notes])
     if (
       marks !== undefined &&

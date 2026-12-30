@@ -1,5 +1,15 @@
 import { type Marks, type Puzzle, type ElementSpec, symbol, range, rc } from "./model.js";
-import { scene, type Point, type Shape, type Cage, type Scene, type Path, towards, coord } from "./scene.js";
+import {
+  layoutArt,
+  scene,
+  type Point,
+  type Shape,
+  type Cage,
+  type Scene,
+  type Path,
+  towards,
+  coord,
+} from "./scene.js";
 import { toolKey } from "./editing.js";
 import { escapeHtml } from "./icons.js";
 import { digits, bit } from "./rules.js";
@@ -85,6 +95,14 @@ function art(s: Scene) {
   ].join("");
 }
 
+// Keep variant artwork in view while a setter paints an area. This layer
+// contains no givens, solution digits, or interactive cell targets.
+export function clueOverlay(p: Puzzle) {
+  return p.elements.length
+    ? `<svg class="paint-context" viewBox="0 0 ${p.n} ${p.n}" aria-hidden="true">${art(scene(p.n, p.elements))}</svg>`
+    : "";
+}
+
 export interface View {
   selected: number[];
   hidden: Set<string>;
@@ -94,6 +112,7 @@ export interface View {
   notes?: Marks;
   compact?: boolean;
   solution?: number[];
+  layoutEntries?: number[];
   values?: number[];
   visible?: Set<number> | null;
   preview?: ElementSpec;
@@ -135,6 +154,7 @@ export function board(p: Puzzle, v: View) {
   }
   const elements = p.elements.filter((e) => v.play || !v.hidden.has(toolKey(e.kind, e)));
   const s = scene(n, elements);
+  if (p.field) layoutArt(s, n, p.field, v.solution, v.layoutEntries, v.mask);
   let contents = `<rect width="${n}" height="${n}" fill="white"/>${bg}${s.underlays.map(drawShape).join("")}${colors}
     <path d="${thin}" stroke="#9595a5" stroke-width=".014"/>
     <path d="${thick}" stroke="#12111b" stroke-linecap="square" stroke-width=".053"/>
@@ -163,6 +183,7 @@ export function board(p: Puzzle, v: View) {
       contents +=
         fill(i, "#b3b3c8") +
         `<rect x="${x}" y="${y}" width="1" height="1" stroke="#9695ae" stroke-width=".016" fill="none"/>`;
+    if (p.field && !p.field.digits) continue;
     const given = !covered && (v.play || !v.hidden.has("given")) && p.givens[i];
     const d = given || v.values?.[i] || v.solution?.[i];
     if (d)
@@ -177,7 +198,8 @@ export function board(p: Puzzle, v: View) {
     else if (v.mask?.[i]) {
       const cols = Math.ceil(Math.sqrt(n)),
         rows = Math.ceil(n / cols);
-      const offset = s.cages.some((c) => c.value && c.cells.some(([r, j]) => r === y && j === x)) ? 0.22 : 0;
+      const offset =
+        p.field || s.cages.some((c) => c.value && c.cells.some(([r, j]) => r === y && j === x)) ? 0.25 : 0;
       const remove = v.eliminate?.find(([j]) => j === i)?.[1] ?? 0;
       for (const d of digits(v.mask[i])) {
         const count = v.frequency?.[i * 16 + d - 1],

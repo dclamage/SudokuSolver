@@ -1,0 +1,267 @@
+import { type Puzzle, range, rc, symbol } from "./model.js";
+import { type Intention, validIntentions } from "./intention-model.js";
+import type { IntentionCheck } from "./intentions.js";
+import { fieldName, fieldSymbol, fieldTitles } from "./fields.js";
+import { heading } from "./ui.js";
+import { clueOverlay } from "./board.js";
+import { paintGrid } from "./paint-grid.js";
+import { Tasks } from "./session.js";
+
+const modes = {
+  every: "Every cell",
+  some: "At least one",
+  none: "None",
+  exactly: "Exactly",
+  least: "At least",
+  most: "At most",
+};
+const numeric = (mode: Intention["mode"]) => ["exactly", "least", "most"].includes(mode);
+
+export function intentionEditor(
+  host: HTMLElement,
+  p: Puzzle,
+  selected: number[],
+  save: (list: Intention[]) => void,
+) {
+  const tasks = new Tasks(),
+    list = structuredClone(p.intentions ?? []);
+  const get = (id: string) => host.querySelector<HTMLElement>("#" + id)!;
+  const button = (id: string) => get(id) as HTMLButtonElement;
+  const pure = p.field?.digits === false;
+  const targets = range(p.n).map((i) => i + 1);
+  let cells = new Set(selected),
+    mask = pure ? 1 : 0,
+    layer: Intention["layer"] = pure ? "layout" : "digits";
+  let editing = -1,
+    dirty = false,
+    adding = true,
+    answer: number[] | undefined,
+    check: IntentionCheck | undefined;
+  host.innerHTML =
+    heading("Intentions", "dismiss") +
+    `<div class="lab-body">
+    <section class="lab-board">
+      <div class="spread"><b id="intent-area"></b><button class="link" id="intent-all">All cells</button><button class="link" id="intent-clear">Clear area</button></div>
+      <div id="intent-grid" class="paint-grid"></div>
+      <small id="intent-note">Select an area on the grid. Drag to add or remove cells.</small>
+      <div class="preview-box">
+        <div class="spread"><b id="intent-status" role="status"></b><button class="link" id="intent-stop">Stop</button></div>
+        <div class="lab-actions"><button id="intent-clues">Clues</button><button id="intent-solution">Intended solution</button></div>
+      </div>
+    </section>
+    <section class="lab-controls">
+      ${p.field?.digits ? `<div class="brushes"><button class="btn" id="want-digits">Digits</button><button class="btn" id="want-layout">${fieldTitles[p.field.kind]}</button></div>` : ""}
+      <b id="intent-want"></b><div id="intent-values" class="dark-digits"></div>
+      <div class="lab-line"><label>Matches in this area<select id="intent-mode">${Object.entries(modes)
+        .map(([key, label]) => `<option value="${key}">${label}</option>`)
+        .join("")}</select></label>
+      <label id="intent-amount">Count<input type="number" min="0" value="1" max="${p.n * p.n}" id="intent-count"></label></div>
+      <div class="brushes"><button id="intent-new" class="btn">New area</button><button id="intent-add" class="primary">Add intention</button></div>
+      <div id="intent-list"></div>
+    </section>
+    </div><div class="lab-foot"><small>Private to this editable file. Counts and exports to SudokuPad use public clues only.</small><button class="primary" id="intent-save">Save intentions</button></div>`;
+  const mode = get("intent-mode") as HTMLSelectElement,
+    qty = get("intent-count") as HTMLInputElement;
+  const message = get("intent-status");
+  const grid = paintGrid(get("intent-grid"), p, (i, start) => {
+    dirty = true;
+    if (start) adding = !cells.has(i);
+    if (adding) cells.add(i);
+    else cells.delete(i);
+    paint();
+  });
+  get("intent-grid").insertAdjacentHTML("beforeend", clueOverlay(p));
+  function target(): Intention {
+    const how = mode.value as Intention["mode"];
+    return { cells: Array.from(cells), mask, layer, mode: how, count: numeric(how) ? qty.valueAsNumber : 0 };
+  }
+  function label(t: Intention) {
+    const values =
+      t.layer === "digits"
+        ? targets
+            .filter((d) => t.mask & (1 << (d - 1)))
+            .map(symbol)
+            .join(", ")
+        : fieldName(p.field!, t.mask);
+    return modes[t.mode] + (numeric(t.mode) ? " " + t.count : "") + " · " + values;
+  }
+  function paint() {
+    const t = target();
+    get("intent-area").textContent = `${cells.size} cell${cells.size === 1 ? "" : "s"} selected`;
+    get("intent-amount").hidden = !numeric(t.mode);
+    button("intent-add").disabled = !validIntentions(p, [t]) || (editing === -1 && list.length >= 256);
+    button("intent-add").textContent = editing < 0 ? "Add intention" : "Update intention";
+    const pending = dirty && cells.size > 0;
+    button("intent-save").textContent = pending
+      ? editing < 0
+        ? "Add & save"
+        : "Update & save"
+      : "Save intentions";
+    button("intent-save").disabled = pending && button("intent-add").disabled;
+    get("intent-want").textContent = layer === "layout" ? "Desired state" : "Match any selected digit";
+    button("intent-solution").disabled = !check?.possible.length;
+    button("intent-clues").setAttribute("aria-pressed", String(!answer));
+    button("intent-solution").setAttribute("aria-pressed", String(!!answer && answer === check?.possible));
+    if (p.field?.digits)
+      for (const key of ["digits", "layout"])
+        button("want-" + key).setAttribute("aria-pressed", String(layer === key));
+    const values = layer === "digits" ? targets : [1, 2];
+    get("intent-values").innerHTML = values
+      .map(
+        (d) =>
+          `<button data-ival="${d}" aria-pressed="${!!(mask & (1 << (d - 1)))}">${layer === "layout" ? fieldName(p.field!, d) : symbol(d)}</button>`,
+      )
+      .join("");
+    for (const b of host.querySelectorAll<HTMLButtonElement>("[data-ival]"))
+      b.onclick = () => {
+        const v = 1 << (Number(b.dataset.ival) - 1);
+        dirty = true;
+        mask = layer === "digits" ? mask ^ v : v;
+        paint();
+      };
+    grid.forEach((b, i) => {
+      const value = pure ? "" : symbol(answer?.[i] || p.givens[i]);
+      const state = p.field?.clues[i] || answer?.[i + (pure ? 0 : p.n * p.n)] || 0;
+      b.innerHTML = `<span>${value}</span>` + (state ? `<b>${fieldSymbol(p.field!, state)}</b>` : "");
+      b.className = (cells.has(i) ? "picked " : "") + (p.givens[i] ? "given " : "") + (pure ? "" : "hybrid");
+      b.setAttribute("aria-pressed", String(cells.has(i)));
+      b.setAttribute(
+        "aria-label",
+        rc(i, p.n) + " " + value + (state ? " " + fieldName(p.field!, state) : ""),
+      );
+    });
+  }
+  function reset() {
+    dirty = false;
+    cells.clear();
+    editing = -1;
+    answer = undefined;
+    get("intent-note").textContent = "Drag to add or remove cells. Choose the digits or state you want.";
+    paint();
+    renderList();
+  }
+  function renderList() {
+    get("intent-list").innerHTML =
+      list
+        .map((t, i) => {
+          const test = check?.tests[i];
+          const area = t.cells.map((c) => rc(c, p.n)).join(", ");
+          return `<div class="intent-row"><button class="choice ${editing === i ? "active" : ""}" data-intent="${i}" title="${area}">${label(t)}<small>${area}</small></button>
+        <button class="link danger" data-drop="${i}" aria-label="Remove intention ${i + 1}">Remove</button>
+        ${test ? `<div class="spread"><b class="${test.verdict === "forced" ? "lab-ok" : test.verdict === "impossible" ? "danger" : ""}">${{ open: "Still open", forced: "Forced", impossible: "Impossible" }[test.verdict]}</b>${test.counterexample.length ? `<button class="link" data-counter="${i}">Counterexample</button>` : ""}</div>` : ""}</div>`;
+        })
+        .join("") || "<small>No intentions yet. Add one to test it against the public puzzle.</small>";
+  }
+  function analyze() {
+    tasks.cancel();
+    check = undefined;
+    reset();
+    button("intent-stop").hidden = !list.length;
+    message.className = "";
+    message.textContent = list.length ? "Checking public clues and intentions…" : "No intentions yet";
+    if (!list.length) return;
+    tasks.run<IntentionCheck>(
+      { ...p, intentions: list },
+      { op: "intentions" },
+      (r) => {
+        check = r;
+        button("intent-stop").hidden = true;
+        const forced = r.tests.filter((t) => t.verdict === "forced").length;
+        message.className = r.possible.length ? "lab-ok" : "danger";
+        message.textContent = !r.publicAnswer.length
+          ? "Public clues have no solution"
+          : !r.possible.length
+            ? r.tests.some((t) => t.verdict === "impossible")
+              ? "An intention is impossible"
+              : "Individually possible, incompatible together"
+            : `Compatible · ${forced} of ${list.length} forced`;
+        paint();
+        renderList();
+      },
+      (err) => {
+        button("intent-stop").hidden = true;
+        message.textContent = err;
+      },
+    );
+  }
+  get("intent-list").onclick = (e) => {
+    const b = (e.target as HTMLElement).closest("button");
+    if (!b) return;
+    if (b.dataset.drop !== undefined) {
+      list.splice(+b.dataset.drop, 1);
+      analyze();
+      return;
+    }
+    dirty = false;
+    editing = Number(b.dataset.intent ?? b.dataset.counter);
+    const t = list[editing];
+    cells = new Set(t.cells);
+    mask = t.mask;
+    layer = t.layer;
+    mode.value = t.mode;
+    qty.value = String(t.count || 1);
+    if (numeric(t.mode)) qty.value = String(t.count);
+    answer = b.dataset.counter !== undefined ? check?.tests[editing].counterexample : undefined;
+    get("intent-note").textContent = answer
+      ? `This public solution violates intention ${editing + 1}. Other intentions were ignored.`
+      : "Edit this area or start a new one.";
+    renderList();
+    paint();
+    if (matchMedia("(max-width:720px)").matches) get("intent-grid").scrollIntoView({ block: "start" });
+  };
+  button("intent-all").onclick = () => {
+    dirty = true;
+    cells = new Set(range(p.n * p.n));
+    paint();
+  };
+  button("intent-clear").onclick = () => {
+    cells.clear();
+    paint();
+  };
+  button("intent-new").onclick = reset;
+  if (p.field?.digits) {
+    button("want-digits").onclick = () => {
+      layer = "digits";
+      dirty = true;
+      mask = 0;
+      paint();
+    };
+    button("want-layout").onclick = () => {
+      layer = "layout";
+      dirty = true;
+      mask = 1;
+      paint();
+    };
+  }
+  mode.onchange = qty.oninput = () => {
+    dirty = true;
+    paint();
+  };
+  button("intent-add").onclick = () => {
+    list[editing < 0 ? list.length : editing] = target();
+    analyze();
+  };
+  button("intent-stop").onclick = () => {
+    tasks.cancel();
+    button("intent-stop").hidden = true;
+    message.textContent = "Check stopped.";
+  };
+  button("intent-solution").onclick = () => {
+    answer = check?.possible;
+    get("intent-note").textContent = "One complete answer satisfying every intention together.";
+    paint();
+  };
+  button("intent-clues").onclick = () => {
+    answer = undefined;
+    get("intent-note").textContent = "Showing public givens and layout clues.";
+    paint();
+  };
+  button("intent-save").onclick = () => {
+    if (dirty && cells.size) list[editing < 0 ? list.length : editing] = target();
+    save(list);
+  };
+  analyze();
+  cells = new Set(selected);
+  paint();
+  return () => tasks.cancel();
+}

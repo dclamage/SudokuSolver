@@ -1,3 +1,4 @@
+import { fieldTitles, type Genre } from "./fields.js";
 import { isGlobal, isStamp, needsDots, outsideRecipe } from "./recipe.js";
 import { icon, escapeHtml as esc } from "./icons.js";
 import {
@@ -6,6 +7,7 @@ import {
   type Kind,
   cosmetics,
   edges,
+  enabled,
   fog,
   globals,
   isKind,
@@ -47,6 +49,10 @@ export const options = (values: (string | number)[], selected: string | number =
 export const selectKind = (list: Kind[], chosen?: Kind) =>
   list.map((k) => `<option value="${k}" ${k === chosen ? "selected" : ""}>${tools[k][0]}</option>`).join("");
 export const defaults: Record<string, [string, string]> = {
+  intentions: ["Intentions", ""],
+  snake: [fieldTitles.snake, ""],
+  stars: [fieldTitles.stars, ""],
+  yin: [fieldTitles.yin, ""],
   given: ["Digits", "D"],
   select: ["Select", "V"],
   erase: ["Erase", "E"],
@@ -101,9 +107,20 @@ function toggleRule(p: Puzzle, k: Kind) {
   );
 }
 
+function fieldTools(query = "") {
+  const match = query.trim().toLowerCase().replace(/[- ]/g, "");
+  return (Object.keys(fieldTitles) as Genre[]).filter((k) =>
+    (fieldTitles[k] + " layout").toLowerCase().replace(/[- ]/g, "").includes(match),
+  );
+}
+
 export function toolList(p: Puzzle, active: string, query = "") {
   if (query.trim()) {
-    const results = matchingTools(query);
+    const results = [
+      ...("intentions goals targets".includes(query.trim().toLowerCase()) ? ["intentions"] : []),
+      ...fieldTools(query),
+      ...matchingTools(query),
+    ];
     return results.length
       ? results
           .map((k) => (isKind(k) && globals.includes(k) ? toggleRule(p, k) : toolButton(k, active)))
@@ -120,7 +137,9 @@ export function toolList(p: Puzzle, active: string, query = "") {
     rows(markerKeys, "marker-tools") +
     `<hr><div class="category spread">Global rules${enabled ? " (" + enabled + ")" : ""}${button("tool:global", "All rules " + icon("right"), "", "link")}</div>` +
     `<div class="tool-group">${mainGlobals.map((k) => toggleRule(p, k)).join("")}</div><hr>` +
-    rows(["recipe", "group", "machine", "shading", "cosmetics", "fog", "grid"])
+    rows(["recipe", "group", "machine", "shading", "intentions", "cosmetics", "fog", "grid"]) +
+    '<hr><div class="category">Puzzle layouts</div>' +
+    rows(fieldTools())
   );
 }
 
@@ -152,14 +171,18 @@ export function catalog(p: Puzzle, query: string) {
         );
       })
       .join("");
+  const layouts = fieldTools(query);
   const results =
     (custom.length ? `<h3>Reuse from this puzzle</h3><div class="library">${custom.join("")}</div>` : "") +
     (query
       ? `<div class="library">${rows(matches)}</div>`
       : categories
           .map(([group, items]) => `<h3>${group}</h3><div class="library">${rows(items)}</div>`)
-          .join(""));
-  return matches.length || custom.length ? results : '<p class="help">No matching constraints.</p>';
+          .join("")) +
+    (layouts.length ? `<h3>Puzzle layouts</h3><div class="library">${rows(layouts)}</div>` : "");
+  return matches.length || custom.length || layouts.length
+    ? results
+    : '<p class="help">No matching constraints.</p>';
 }
 
 export function library(type: string, p: Puzzle) {
@@ -207,11 +230,18 @@ export function settings(p: Puzzle) {
       range(13).map((i) => i + 4),
       p.n,
     )}</select></label>
-    <label>Regions<select id="layout"><option>Standard boxes</option><option>Latin square</option></select></label></div>
+    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option>Free digits</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="yin">Yin-Yang</option></select></label></div>
     <label>Given string (optional)<textarea id="givens" placeholder="Use . or 0 for empty cells"></textarea></label>
     ${button("new", "Create new puzzle", "plus", "primary")}
-    <hr><h3>Current grid</h3><p class="help">Draw each irregular region over ${p.n} cells. Counts resume when every region has the right size.</p>
-    ${button("tool:region", "Edit regions", "grid")}${button("clear", "Clear digits and elements", "erase", "btn danger")}
+    <hr>${
+      p.field && !p.field.digits
+        ? `<h3>Current grid</h3>${button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind)}`
+        : `<h3>Current grid · use each digit once</h3>
+    <div class="flex">${(["rows", "columns", "regions"] as const).map((key) => `<label class="flex"><input type="checkbox" id="house-${key}" ${enabled(p)[key] ? "checked" : ""}>${key[0].toUpperCase() + key.slice(1)}</label>`).join("")}</div>
+    <p class="help">Uncheck all three to allow repeats. Drawn regions stay available to clues. Region uniqueness requires ${p.n} cells per region.</p>
+    ${button("apply-houses", "Apply grid rules", "check")}`
+    }
+    ${button("tool:region", "Edit regions", "grid")}${button("clear", p.field && !p.field.digits ? "Clear clues and artwork" : "Clear digits and elements", "erase", "btn danger")}
     </div>`
   );
 }
@@ -332,12 +362,13 @@ export function editor(e: ElementSpec, n: number, index: number) {
 }
 
 export function layers(p: Puzzle, hidden: Set<string>, active: string) {
+  const pure = p.field?.digits === false;
   const given = p.givens.filter(Boolean).length;
   const marked = p.givenMarks?.center.filter((mask, i) => mask || p.givenMarks!.corner[i]).length ?? 0;
   const kindsUsed = [...new Set(p.elements.map((e) => toolKey(e.kind, e)))];
   return (
-    `<div class="spread"><h2>Elements <span class="badge">${p.elements.length + given + marked}</span></h2>${button("tool:more", "Add", "plus", "link")}</div><div class="layer-list">` +
-    ["given", ...(marked ? ["givenMarks"] : []), ...kindsUsed]
+    `<div class="spread"><h2>Elements <span class="badge">${p.elements.length + given + marked}</span></h2>${button(pure ? "tool:cosmetics" : "tool:more", "Add", "plus", "link")}</div><div class="layer-list">` +
+    [...(pure ? [] : ["given"]), ...(marked ? ["givenMarks"] : []), ...kindsUsed]
       .map((k) => {
         const matches = p.elements.filter((e) => toolKey(e.kind, e) === k);
         const count = k === "given" ? given : matches.length;
@@ -395,6 +426,7 @@ export function solverCard(
   reveal: boolean,
   colorCounts: boolean,
   candidateCap: number,
+  pure = false,
 ) {
   const status = statusText(pending, result, error);
   const good = result?.count === 1;
@@ -403,10 +435,10 @@ export function solverCard(
     <div class="stat">Solve time <span>${result ? (ms < 1 ? "&lt; 1" : Math.round(ms)) + " ms" : "—"}</span></div>
     ${error ? `<p class="help danger">${esc(error)}</p>` : ""}
     ${!live ? button("check", "Check now", "", "btn full") : ""}</div><hr>
-    ${switcher("True candidates", "candidates", candidates, "candidates")}
+    ${switcher(pure ? "Forced cells" : "True candidates", "candidates", candidates, "candidates")}
     ${candidates ? `<div class="count-option">${switcher("Color by solution count", "color-counts", colorCounts)}${colorCounts ? `<form id="candidate-settings" class="cap-row"><label for="candidate-cap">Count cap</label><input type="number" required min="2" max="10000" id="candidate-cap" value="${candidateCap}"><button class="btn">Apply</button></form><small>Green means one solution. Blue darkens up to ${candidateCap}+.</small><div id="cell-counts" class="precise"></div>` : ""}</div>` : ""}
     ${button("solution", reveal ? "Hide solution" : "Show solution", reveal ? "hide" : "eye", "control")}
-    <div id="solver-actions">${button("logic", "Logical steps", "logic", "outline")}${button("path", "Solve path", "path", "outline")}${button("count", "Count", "count", "outline")}${button("analyze", "Analyze", "analyze", "outline")}</div>`;
+    <div id="solver-actions">${pure ? "" : button("logic", "Logical steps", "logic", "outline") + button("path", "Solve path", "path", "outline")}${button("count", "Count", "count", "outline")}${button("analyze", "Analyze", "analyze", "outline")}</div>`;
 }
 
 export function statusText(pending: boolean, result: Search | undefined, error: string) {
@@ -436,9 +468,11 @@ export function analysisPanel(
     heading("Analyze") +
     `<div class="stack">
     ${
-      play
-        ? `<p class="help">Using your playtest entries. Switch to Set to survey placements.</p>`
-        : `<div class="stack">
+      p.field && !p.field.digits
+        ? "<p class='help'>Count layouts and check the two possibilities in each cell.</p>"
+        : play
+          ? `<p class="help">Using your playtest entries. Switch to Set to survey placements.</p>`
+          : `<div class="stack">
     <h3>Constraint placements</h3>
     <label>Constraint<select id="scan-kind">${selectKind(
       scannable.filter((k) => k !== "entropy" || p.n === 9),

@@ -1,4 +1,14 @@
-import { type Puzzle, type ElementSpec, groups, range, rc, nameOf, ruleFor, initialMask } from "./model.js";
+import {
+  type Puzzle,
+  type ElementSpec,
+  groups,
+  enabled,
+  range,
+  rc,
+  nameOf,
+  ruleFor,
+  initialMask,
+} from "./model.js";
 import { bit, digits, digit, size, type Board, type Rule, compile } from "./rules.js";
 
 import { splitAt } from "./segments.js";
@@ -20,9 +30,11 @@ export interface Move {
 
 function peers(p: Puzzle) {
   const houses = groups(p);
+  const h = enabled(p);
+  const labels = [h.rows && "Row", h.columns && "Column", h.regions && "Region"].filter(Boolean);
   return {
     houses,
-    names: houses.map((_, i) => ["Row", "Column", "Region"][Math.floor(i / p.n)] + " " + ((i % p.n) + 1)),
+    names: houses.map((_, i) => labels[Math.floor(i / p.n)] + " " + ((i % p.n) + 1)),
   };
 }
 
@@ -148,8 +160,11 @@ function classic(p: Puzzle, s: Position, moves: Move[]) {
       }
   });
   const bivalue = range(n * n).filter((i) => !values[i] && size[masks[i]] === 2);
+  const h = enabled(p);
   const sees = (i: number, j: number) =>
-    Math.floor(i / n) === Math.floor(j / n) || i % n === j % n || p.regions[i] === p.regions[j];
+    (h.rows && Math.floor(i / n) === Math.floor(j / n)) ||
+    (h.columns && i % n === j % n) ||
+    (h.regions && p.regions[i] === p.regions[j]);
   for (const pivot of bivalue) {
     const wings = bivalue.filter((i) => sees(i, pivot) && size[masks[i] & masks[pivot]] === 1);
     for (let a = 0; a < wings.length; a++)
@@ -168,6 +183,7 @@ function classic(p: Puzzle, s: Position, moves: Move[]) {
         );
       }
   }
+  if (!h.rows || !h.columns) return;
   for (const axis of [0, 1])
     for (let d = 1; d <= n; d++) {
       const lines = houses.slice(axis * n, (axis + 1) * n);

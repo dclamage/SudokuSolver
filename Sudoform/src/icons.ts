@@ -1,6 +1,10 @@
 import { isKind, tools } from "./model.js";
 
 const paths: Record<string, string> = {
+  intentions:'<g stroke="#7557c8"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill="#7557c8"/></g>',
+  snake:'<g stroke="#137d75"><path d="M5 19h12a3.5 3.5 0 0 0 0-7H7a3.5 3.5 0 0 1 0-7h10" stroke-width="3"/><circle cx="18" cy="5" r="3" fill="#137d75"/></g>',
+  stars:'<path d="m12 2 3 6.5 7 .9-5.2 5.1 1.4 7L12 18l-6.2 3.5 1.4-7L2 9.4l7-.9z" stroke="#b27910" fill="#f9cf70"/>',
+  yin:'<circle cx="12" cy="12" r="10"/><path fill="currentColor" d="M12 2a10 10 0 0 0 0 20c-7-3 7-14 0-20"/>',
   group:'<g stroke="#6546cd"><rect x="2" y="3" width="7" height="7" rx="2"/><rect x="2" y="14" width="7" height="7" rx="2"/><path d="M9 6.5h4v11H9m4-5.5h4"/><circle cx="20" cy="12" r="2.8" fill="#6546cd"/></g>',
   values:'<rect x="2" y="2" width="20" height="20" rx="3"/><path d="M6 10l2-2v8m5-8h4l-3 4q6 5-1 4"/>',
   shading:'<circle cx="12" cy="12" r="10"/><path fill="currentColor" d="M12 2a10 10 0 0 0 0 20c-7-3 7-14 0-20"/>',

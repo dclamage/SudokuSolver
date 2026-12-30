@@ -3143,3 +3143,355 @@ dialog:has(.lab) {
     scroll-margin-top: 0.7rem;
   }
 }
+
+.field-card {
+  padding: 0.75rem 0;
+  color: var(--muted);
+  line-height: 1.4;
+}
+#field-grid .on {
+  background: #c6eae3;
+}
+#field-grid .off {
+  background: #f5eddb;
+}
+#field-grid b {
+  color: #5142b0;
+  font-size: 1.04em;
+}
+#field-grid .clue b {
+  color: #19243c;
+}
+#field-grid .hybrid b {
+  position: absolute;
+  right: 3%;
+  top: 2%;
+  font-size: 0.48em;
+}
+#field-description,
+#egg-summary {
+  color: var(--muted);
+}
+#field-cancel[hidden] {
+  display: none;
+}
+#field-editor .dark-digits {
+  flex-wrap: wrap;
+}
+#field-editor .dark-digits button {
+  min-width: 2rem;
+}
+#field-editor .field-brushes button {
+  flex: 1 auto;
+  padding-inline: 0.2rem;
+  white-space: nowrap;
+}
+#field-editor .lab-line label {
+  min-width: 0;
+}
+#field-editor .lab-line label select {
+  text-overflow: ellipsis;
+}
+#field-editor .lab-line label:last-child:not(:first-child) {
+  max-width: 7.3rem;
+}
+@media (max-width: 720px) {
+  #field-editor .preview-box {
+    order: -1;
+    padding: 0.35rem 0.55rem;
+    gap: 0.3rem;
+  }
+  #field-editor .preview-box button {
+    min-height: 36px;
+  }
+  #field-editor #field-note {
+    font-size: 0.81rem;
+  }
+  #field-editor .lab-line {
+    gap: 0.35rem;
+  }
+  #field-editor .lab-foot {
+    gap: 0.3rem;
+  }
+  #field-editor .lab-foot small {
+    font-size: 0.79rem;
+  }
+  #field-editor .lab-foot button {
+    padding-inline: 0.65rem;
+  }
+  #field-editor .field-brushes button {
+    font-size: 0.84rem;
+  }
+  #keypad .context-actions:has([data-do^="field-brush"]) {
+    gap: 0.28em;
+  }
+  #keypad .context-actions button[data-do^="field-brush"] {
+    padding-inline: 0.52em;
+    min-height: 39px;
+  }
+}
+@media (max-width: 370px) {
+  #field-editor .field-brushes button {
+    font-size: 0.79rem;
+  }
+  #field-editor .field-brushes {
+    gap: 0.2rem;
+  }
+}
+
+#below.drawing:has([data-do^="field-brush"]) #hint {
+  display: flex;
+}
+#below.drawing:has([data-do^="field-brush"]) #keypad {
+  height: auto;
+}
+#field-grid .route {
+  position: absolute;
+  background: #74bfb5;
+  pointer-events: none;
+  z-index: 1;
+}
+#field-grid .route.across {
+  width: 100%;
+  left: 50%;
+  top: 36%;
+  height: 28%;
+}
+#field-grid .route.down {
+  height: 100%;
+  top: 50%;
+  left: 36%;
+  width: 28%;
+}
+#field-grid .route.possible {
+  background: transparent;
+}
+#field-grid .route.across.possible {
+  border-top: 2px dashed #638d9f;
+  top: 49%;
+}
+#field-grid .route.down.possible {
+  border-left: 2px dashed #638d9f;
+  left: 49%;
+}
+#field-grid .route.required {
+  background: #197873;
+}
+#field-grid b,
+#field-grid span {
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
+}
+#field-grid .hybrid .route.body {
+  opacity: 0.35;
+}
+#field-grid .survey {
+  font-size: calc(24cqw / var(--n));
+  color: var(--muted);
+}
+#field-grid .survey b {
+  position: absolute;
+  right: 3%;
+  top: 1%;
+  font-size: 1.1em;
+}
+#field-grid .survey span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: white;
+  color: #363a83;
+  padding: 0.18em;
+  min-width: 1.65em;
+  border-radius: 0.45em;
+  font-weight: 650;
+}
+#field-grid .survey.possible {
+  background: #e0e7ff;
+}
+#field-grid .survey.single {
+  background: #c6eae3;
+}
+#field-grid .survey.single span {
+  color: #116353;
+}
+#field-grid .survey.never {
+  background: #f3f3f6;
+}
+#field-grid .survey.never span {
+  color: #a44452;
+  background: none;
+  font-size: 1.4em;
+}
+#impact-tools:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  font-size: 0.82rem;
+}
+#impact-tools label {
+  flex: none;
+}
+#impact-tools #impact-cap {
+  width: 5rem;
+  margin: 0;
+  padding: 0.2em;
+  min-height: 32px;
+}
+#field-editor .lab-actions {
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+}
+#field-editor .lab-actions button {
+  padding-inline: 0.15rem;
+  font-size: clamp(0.76rem, 3.4vw, 0.94rem);
+}
+@media (max-width: 380px) {
+  #field-editor .lab-line label:last-child:not(:first-child) {
+    max-width: 5.5rem;
+  }
+}
+
+#intentions #intent-stop[hidden],
+#intentions label[hidden] {
+  display: none;
+}
+#intentions #intent-amount {
+  max-width: 6rem;
+}
+#intent-values {
+  flex-wrap: wrap;
+}
+#intent-values button {
+  min-width: 2.1rem;
+}
+#intent-grid {
+  scroll-margin-top: 0.75rem;
+}
+#intent-grid button {
+  color: #4730b2;
+}
+#intent-grid .given {
+  color: var(--ink);
+}
+#intent-grid button.picked {
+  background: #e9e3fe;
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+#intent-grid .hybrid b {
+  position: absolute;
+  top: 1%;
+  right: 2%;
+  font-size: 0.46em;
+}
+#intent-list {
+  max-height: min(36dvh, 22rem);
+  overflow: auto;
+}
+.intent-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--line);
+}
+.intent-row .choice {
+  margin: 0;
+  display: block;
+}
+.intent-row small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+.intent-row .spread {
+  grid-column: 1/-1;
+  font-size: 0.9em;
+  min-height: 2.1rem;
+}
+#intentions .link {
+  min-height: 34px;
+}
+#intentions .lab-board {
+  gap: 0.44rem;
+}
+#intentions .preview-box button {
+  min-height: 36px;
+}
+#intentions .lab-actions {
+  flex-wrap: nowrap;
+}
+#intentions .lab-actions button {
+  padding-inline: 0.3rem;
+}
+#intentions .lab-foot small {
+  font-size: 0.81rem;
+}
+@media (max-width: 720px) {
+  #intent-list {
+    max-height: none;
+  }
+  #intentions .lab-foot {
+    align-items: center;
+    gap: 0.4rem;
+  }
+  #intentions .lab-foot button {
+    padding-inline: 0.55em;
+  }
+  #intentions .lab-foot small {
+    font-size: 0.74rem;
+  }
+  #intentions .lab-controls {
+    gap: 0.65rem;
+  }
+}
+
+#field-grid .survey em {
+  position: absolute;
+  top: 2%;
+  left: 4%;
+  color: var(--ink);
+  font-style: normal;
+}
+#live-intentions:not(:empty) {
+  display: block;
+  color: var(--muted);
+  margin: 0 0 0.4rem;
+}
+
+#field-grid,
+#intent-grid {
+  position: relative;
+}
+.paint-context {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0.48;
+}
+#intent-grid span,
+#intent-grid b,
+#field-grid strong {
+  position: relative;
+  z-index: 2;
+  font-weight: inherit;
+  pointer-events: none;
+}
+
+@media (max-width: 450px) {
+  #intent-values,
+  #field-editor .dark-digits {
+    gap: 0.16rem;
+  }
+  #intent-values button,
+  #field-editor .dark-digits button {
+    min-width: 1.5rem;
+    padding-inline: 0.1rem;
+  }
+}
