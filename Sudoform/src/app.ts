@@ -20,6 +20,16 @@ import {
   type Tool,
 } from "./model.js";
 import { patternRule } from "./pattern.js";
+import {
+  edgeAt,
+  isMarker,
+  markerIndex,
+  markers,
+  markerKeys,
+  toggleMarker,
+  toolHint,
+  toolKey,
+} from "./editing.js";
 import { sample } from "./sample.js";
 import { board, type View } from "./board.js";
 import { padUrl, rulesText, scl, visibleCells } from "./scene.js";
@@ -31,6 +41,9 @@ import {
   heading,
   options,
   toolList,
+  quickTools,
+  catalog,
+  scannable,
   library,
   settings,
   editor,
@@ -46,6 +59,7 @@ import {
   selectKind,
   constraints,
   countLabel,
+  statusText,
 } from "./ui.js";
 import { startLogic, applyMove, describe, type Move, type Position, type trace } from "./logic.js";
 import type { Engine, Search } from "./engine.js";
@@ -88,7 +102,7 @@ let candidateData: ReturnType<Engine["trueCandidates"]> | undefined;
 let panel = "home",
   details = "",
   preview: ElementSpec | undefined,
-  layer: Kind = "thermo";
+  layer = "thermo";
 let scan: Impact | undefined,
   fullScan: Impact,
   scanAnchor: number | undefined,
@@ -109,6 +123,30 @@ let pointer: number | undefined,
   drag: number[] = [],
   added = false;
 let fogPreview = false;
+let hoverEdge: number[] | undefined, pressedEdge: number[] | undefined;
+let quickAnalysis = false,
+  stickyCandidates = false,
+  colorCounts = false;
+const preferences = { wasd: false, space: false, blue: false };
+const preferenceKey = "sudoform.shortcuts.v1";
+try {
+  const saved = JSON.parse(localStorage.getItem(preferenceKey) ?? "{}");
+  preferences.wasd = saved.wasd === true;
+  preferences.space = saved.space === true;
+  preferences.blue = saved.blue === true;
+} catch {
+  /* Settings are optional when site storage is disabled. */
+}
+const activeKey = () => toolKey(tool, template);
+function activeScan() {
+  if (!isKind(tool)) return "arrow";
+  if (scannable.includes(tool)) return tool;
+  const i = p.elements.findIndex(
+    (e) => e.kind === tool && e.label === template?.label && (tool === "custom" || tool === "pattern"),
+  );
+  return i < 0 ? "arrow" : "@" + i;
+}
+
 const playBoard = () => ({ ...p, givens: p.givens.map((d, i) => d || entries[i]) });
 const activeSolution = () => (result?.count === 1 ? result.solution : undefined);
 const at = (i: number) => rc(i, p.n);
@@ -156,20 +194,51 @@ function renderHeader() {
   renderDock();
   document.title = `${p.title} · Sudoform`;
 }
+function renderToolList(query = "") {
+  get("tools").innerHTML = toolList(p, activeKey(), query);
+  for (const el of get("tools").querySelectorAll<HTMLButtonElement>("button.tool")) {
+    const key = el.title.match(/\(([A-Z])\)$/)?.[1];
+    if (key && ((preferences.wasd && "WAD".includes(key)) || parseInt(key, 17) <= p.n)) {
+      el.querySelector(".key")?.remove();
+      el.title = el.title.slice(0, -4);
+    }
+  }
+}
 function renderLeft() {
   const title = play ? "Puzzle rules" : "Tools";
   get("left").innerHTML =
-    `<div class="spread"><h2>${title}</h2>${ib("close-drawer", "Close tools", "close", "mobile")}</div>` +
+    `<div class="spread"><h2>${title}</h2>${play ? "" : button("tool:grid", "New grid", "plus", "link")}${ib("close-drawer", "Close tools", "close", "mobile")}</div>` +
     (play
       ? `<div class="stack"><hr><h3>${esc(p.title)}</h3><p class="help">${esc(rulesText(p))}</p>${button("restart", "Restart playtest")}</div>`
-      : `<div class="search">${icon("search")}<input id="find" type="search" placeholder="Find a tool" aria-label="Find a tool"><kbd>/</kbd></div><div id="tools">${toolList(tool)}</div>`);
+      : `<div class="search">${icon("search")}<input id="find" type="search" placeholder="Find a tool" aria-label="Find a tool"><kbd>/</kbd></div><div id="tools"></div>`);
+  if (!play) renderToolList();
+}
+function renderStatus() {
+  const bar = get("phone-status");
+  if (!bar) return;
+  const state = result?.count === 1 ? "good" : error || result?.count === 0 ? "danger" : "";
+  bar.innerHTML =
+    (play
+      ? button("play-check", "Check", "check", "")
+      : button("drawer:right", statusText(waiting, result, error), "", state)) +
+    button(
+      "candidates",
+      "Candidates",
+      "candidates",
+      showCandidates ? "enabled" : "",
+      `aria-label="True candidates" aria-pressed="${showCandidates}"`,
+    );
 }
 function toolbar() {
   get("toolbar").innerHTML =
     `<div class="flex">${button(play ? "drawer:left" : "tool:grid", `${p.n} × ${p.n} ${icon("down")}`, "grid", "btn")}
-    ${!play && tool !== "given" ? button("drawer:left", titleFor(tool), "", "btn wide") : ""}</div>
+    ${!play && tool !== "given" ? `<b class="active-tool wide">${esc(template?.label && ["custom", "pattern"].includes(tool) ? template.label : titleFor(activeKey()))}</b>` : ""}</div>
+    <div id="phone-status" class="mobile"></div>
     <div class="flex"><div class="group">${ib("minus", "Zoom out")}${button("fit", Math.round(zoom * 100) + "%", "", "")}${ib("plus", "Zoom in")}</div>
     ${ib("fit", "Fit grid", "fit", "btn")}</div>`;
+  renderStatus();
+  const drawing = !play && tool !== "given" && !fogPreview;
+  get("below").classList.toggle("drawing", drawing);
   get("keypad").classList.toggle("many", p.n > 10);
   get("keypad").style.setProperty("--keys", String(p.n > 10 ? Math.ceil((p.n + 1) / 2) : p.n + 1));
   get("keypad").innerHTML =
@@ -191,15 +260,47 @@ function toolbar() {
     )}</select></label>${button("tool:given", "Done")}`;
   else if (isKind(tool)) {
     hint =
-      `<b>${titleFor(tool)}</b>` +
-      (["dot", "xv", "whispers", "text", "custom", "pattern", ...cosmetics].includes(tool)
-        ? button("style", "Style & rule", "", "link")
+      (tool === "dot" || tool === "xv"
+        ? `<div class="flex marker-switch">${markerKeys
+            .filter((key) => markers[key].kind === tool)
+            .map((key) => button("tool:" + key, markers[key].title, key, key === activeKey() ? "picked" : ""))
+            .join("")}</div>`
+        : `<b>${titleFor(tool)}</b>`) +
+      ([
+        "dot",
+        "xv",
+        "thermo",
+        "arrow",
+        "renban",
+        "palindrome",
+        "slow",
+        "between",
+        "double",
+        "regionSum",
+        "zipper",
+        "modular",
+        "entropy",
+        "nabner",
+        "whispers",
+        "text",
+        "custom",
+        "pattern",
+        ...cosmetics,
+      ].includes(tool)
+        ? button("style", tool === "dot" || tool === "xv" ? "Style" : "Style & rule", "", "link")
         : "") +
-      button("finish", "Apply", "", "primary") +
+      (!edges.includes(tool) && !singles.includes(tool) && !outside.includes(tool) && tool !== "quad"
+        ? button("finish", "Apply", "", "primary")
+        : "") +
       button("tool:given", "Done");
-  } else if (tool === "select") hint = "Select an element to edit it. Drag to select multiple cells.";
-  else if (tool === "erase") hint = "Tap a digit or element to remove it.";
-  get("hint").innerHTML = hint;
+  } else if (drawing) hint = `<b>${titleFor(tool)}</b>` + button("tool:given", "Done");
+  if (drawing) {
+    get("keypad").innerHTML =
+      `<div class="context-actions">${hint}</div><div class="instruction">${esc(toolHint(tool, template))}</div>`;
+    hint = "";
+  }
+  get("hint").innerHTML = hint || `<div class="mobile quick-tools">${quickTools(activeKey())}</div>`;
+  get("below").classList.toggle("can-place", selected.length > 0);
 }
 function extent() {
   const padding =
@@ -207,8 +308,17 @@ function extent() {
   return { padding, scale: p.n + padding * 2 };
 }
 function renderBoard() {
-  const v: View = { selected, hidden, play, preview, regions: tool === "region" && !play };
-  v.fogEdit = !play && ((isKind(tool) && fog.includes(tool)) || (panel === "layer" && fog.includes(layer)));
+  const v: View = {
+    selected,
+    hidden,
+    play,
+    preview,
+    blue: preferences.blue,
+    regions: tool === "region" && !play,
+  };
+  v.fogEdit =
+    !play &&
+    ((isKind(tool) && fog.includes(tool)) || (panel === "layer" && isKind(layer) && fog.includes(layer)));
   if (play) {
     v.values = entries;
     v.mask = notes;
@@ -217,7 +327,7 @@ function renderBoard() {
   if (showSolution) v.solution = result?.solution;
   if (showCandidates && candidateData) {
     v.mask = candidateData.masks;
-    v.frequency = panel === "frequency" ? candidateData.frequency : undefined;
+    v.frequency = panel === "frequency" || colorCounts ? candidateData.frequency : undefined;
   }
   if (panel === "placements" && scanAnchor === undefined) {
     const starts = p.givens.map(() => 0);
@@ -245,6 +355,11 @@ function renderBoard() {
     v.chain = move?.chain;
   }
   if (drag.length) v.selected = drag;
+  if (hoverEdge && !play && panel === "home" && (tool === "dot" || tool === "xv")) {
+    v.preview = { ...template, kind: tool, cells: hoverEdge };
+    v.selected = [];
+  }
+  get("below").classList.toggle("can-place", selected.length > 0);
   if (
     panel === "home" &&
     !play &&
@@ -261,6 +376,7 @@ function renderBoard() {
   svg.innerHTML = board(p, v);
 }
 function renderRight(reset = false) {
+  renderStatus();
   const right = get("right");
   const top = reset ? 0 : right.scrollTop;
   right.classList.toggle(
@@ -271,18 +387,18 @@ function renderRight(reset = false) {
   switch (panel) {
     case "home":
       right.innerHTML =
-        solverCard(live, waiting, result, ms, error, showCandidates, showSolution) +
+        solverCard(live, waiting, result, ms, error, showCandidates, showSolution, colorCounts) +
         (tasks.pending ? cancel : "") +
         '<hr style="margin-bottom:1.2rem">' +
         (play
           ? `<h2>Playtest</h2><p class="help">${esc(p.title)} · ${entries.filter(Boolean).length} entries</p>`
-          : layers(p, hidden));
+          : layers(p, hidden, activeKey()));
       break;
     case "layer":
       right.innerHTML = layerDetails(p, layer);
       break;
     case "analyze":
-      right.innerHTML = analysisPanel(p, play);
+      right.innerHTML = analysisPanel(p, play, activeScan(), template?.kind === tool ? template : undefined);
       break;
     case "busy":
       right.innerHTML = heading("Working…") + cancel;
@@ -297,7 +413,7 @@ function renderRight(reset = false) {
       const { steps, solved, bypass } = path!;
       const title = skipping ? (bypass ? "Bypass found" : "No bypass found") : solved ? "Solved" : "Stalled";
       right.innerHTML =
-        heading(title, "logic") +
+        heading(title, quickAnalysis ? "back" : "logic") +
         `<p class="help">${steps.length} steps. ${
           skipping
             ? "One deterministic solve with the selected deduction withheld. A stalled route cannot rule out other bypasses."
@@ -330,7 +446,7 @@ function renderRight(reset = false) {
     }
     case "count":
       right.innerHTML =
-        heading("Solutions", "analyze") +
+        heading("Solutions", quickAnalysis ? "back" : "analyze") +
         details +
         samples
           .map((_, i) =>
@@ -387,7 +503,9 @@ function check(delay = 0) {
   }, delay);
 }
 function changed(reset = false) {
-  const refresh = !reset && live && showCandidates && panel === "home";
+  const refresh = !reset && stickyCandidates;
+  if (reset) stickyCandidates = false;
+  pressedEdge = hoverEdge = undefined;
   p = workspace.puzzle;
   clearAnalysis();
   clearTimeout(timer);
@@ -453,46 +571,40 @@ function command<T>(job: Job, success: (data: T, time: number) => void, inline =
 function back() {
   clearAnalysis();
   drawer();
+  if (stickyCandidates) candidates();
+  toolbar();
   renderRight(true);
   renderBoard();
 }
 function changeTool(k: Tool, settings?: ElementSpec) {
-  const keep = showCandidates && panel === "home" && !!candidateData;
-  const last = candidateData;
-  clearAnalysis();
-  if (keep) {
-    showCandidates = true;
-    candidateData = last;
+  if (!showCandidates || panel !== "home") {
+    clearAnalysis();
+    if (stickyCandidates) candidates();
   }
+  hoverEdge = pressedEdge = undefined;
+  fogPreview = false;
+  get("message").hidden = true;
   template = settings;
   tool = k;
   modal.close();
   drawer();
-  if (isKind(k)) {
-    selected = [];
-    hidden.delete(k);
-    notify(
-      k === "quad"
-        ? "Tap the top left cell of a 2×2 block."
-        : outside.includes(k)
-          ? "Start on the outer edge and drag inward along the clue direction."
-          : k === "reveal"
-            ? "Drag from the trigger to cells it reveals."
-            : k === "light"
-              ? "Paint cells that start visible."
-              : singles.includes(k)
-                ? "Tap or drag across cells."
-                : "Drag a path, or tap cells in order and choose Apply.",
-    );
-  }
+  selected = [];
+  if (isKind(k)) hidden.delete(activeKey());
+  else if (k === "given") hidden.delete("given");
   render();
+  svg.focus({ preventScroll: true });
 }
 function editElement(e: ElementSpec, index = -1) {
   edit = e;
   dialog(editor(e, p.n, index));
+  const first = modal.querySelector<HTMLInputElement | HTMLSelectElement>(
+    "#properties input:not([type=color]), #properties select",
+  );
+  first?.focus();
+  if (first instanceof HTMLInputElement) first.select();
 }
 function addElement(e: ElementSpec, index = -1) {
-  hidden.delete(e.kind);
+  hidden.delete(toolKey(e.kind, e));
   selected = [];
   commit((q) => {
     if (index >= 0) q.elements[index] = e;
@@ -502,13 +614,19 @@ function addElement(e: ElementSpec, index = -1) {
   drawer();
 }
 function selectTool(k: string) {
-  if (k === "more" || k === "cosmetics" || k === "fog") {
+  if (isMarker(k)) {
+    const { kind, value } = markers[k];
+    changeTool(kind, { ...(template?.kind === kind ? template : {}), kind, value, cells: [] });
+    return;
+  }
+  if (k === "more" || k === "global" || k === "cosmetics" || k === "fog") {
     dialog(
       library(k, p) +
         (k === "fog"
           ? button("fog-preview", fogPreview ? "Stop preview" : "Preview starting fog", "eye", "btn full")
           : ""),
     );
+    if (k === "more" && !isPhone()) input("catalog-search").focus();
     return;
   }
   if (k === "grid") {
@@ -517,11 +635,19 @@ function selectTool(k: string) {
   }
   if (isKind(k) && globals.includes(k)) {
     const i = p.elements.findIndex((e) => e.kind === k);
-    if (i >= 0) editElement(p.elements[i], i);
-    else if (k === "distance") editElement({ kind: k, cells: [] });
+    if (i < 0 && k === "distance") editElement({ kind: k, cells: [] });
     else {
-      addElement({ kind: k, cells: [] });
-      notify(titleFor(k) + " enabled");
+      hidden.delete(k);
+      commit((q) => {
+        if (i >= 0) q.elements = q.elements.filter((e) => e.kind !== k);
+        else q.elements.push({ kind: k, cells: [] });
+      });
+      const toggle = modal.querySelector<HTMLButtonElement>(`[data-do="tool:${k}"]`);
+      if (modal.open && toggle) {
+        toggle.classList.toggle("enabled", i < 0);
+        toggle.setAttribute("aria-checked", String(i < 0));
+        toggle.querySelector(".tick")!.innerHTML = i < 0 ? icon("check") : "";
+      }
     }
     return;
   }
@@ -541,8 +667,8 @@ function cloneLabel() {
   while (used.has(String(i))) i++;
   return String(i);
 }
-function numbersFor(k: Kind) {
-  const numbers = value("numbers").split(",").map(Number);
+function numbersFor(k: Kind, raw = value("numbers")) {
+  const numbers = raw.split(",").map(Number);
   const max = k === "quad" ? p.n : (p.n * (p.n + 1)) / 2;
   const limit = k === "quad" ? 4 : 16;
   if (numbers.length > limit || !numbers.every((d) => Number.isInteger(d) && d >= 1 && d <= max))
@@ -586,6 +712,12 @@ function finish(cells = selected) {
   const e = { ...template, kind: tool, cells: [...cells] };
   if (e.kind === "whispers") e.value ??= Math.ceil(p.n / 2);
   if (e.kind === "clone") e.label = cloneLabel();
+  if (tool === "dot" || tool === "xv") {
+    selected = [];
+    hidden.delete(activeKey());
+    commit((q) => toggleMarker(q, e));
+    return;
+  }
   if (["killer", "sum", "ratio", "difference", "multi", "quad"].includes(tool) || outside.includes(tool))
     editElement(e);
   else addElement(e);
@@ -599,7 +731,7 @@ function enter(d: number) {
   }
   if (play) {
     if (selected.every((i) => p.givens[i])) return;
-    const refresh = showCandidates && panel === "home";
+    const refresh = stickyCandidates;
     clearAnalysis();
     past.push({ entries: entries.slice(), notes: notes.slice() });
     future = [];
@@ -622,6 +754,14 @@ function enter(d: number) {
     notify("Close analysis to edit givens.");
     return;
   }
+  if (tool !== "given" && tool !== "select") {
+    if (!d) {
+      selected = [];
+      renderBoard();
+    } else notify("Choose Digits to enter a given.");
+    return;
+  }
+  if (selected.every((i) => p.givens[i] === d)) return;
   hidden.delete("given");
   commit((q) => {
     for (const i of selected) q.givens[i] = d;
@@ -634,12 +774,13 @@ function history(redo: boolean) {
     (redo ? past : future).push({ entries, notes });
     ({ entries, notes } = previous);
     clearAnalysis();
+    if (stickyCandidates) candidates();
     render();
     return;
   }
   if (workspace.history(redo)) changed();
 }
-function pick(cells: number[]) {
+function pick(cells: number[], edge?: number[]) {
   get("message").hidden = true;
   if (!cells.length || fogPreview) return;
   const i = cells[0];
@@ -656,24 +797,45 @@ function pick(cells: number[]) {
     return;
   }
   if (tool === "region") {
+    if (cells.every((i) => p.regions[i] === region)) return;
     commit((q) => {
       for (const j of cells) q.regions[j] = region;
     });
     return;
   }
+  if ((tool === "erase" || tool === "select") && edge && cells.length === 1) {
+    const idx = p.elements.findLastIndex(
+      (e) =>
+        edges.includes(e.kind) && !hidden.has(toolKey(e.kind, e)) && edge.every((i) => e.cells.includes(i)),
+    );
+    if (idx >= 0) {
+      if (tool === "erase") commit((q) => q.elements.splice(idx, 1));
+      else editElement(p.elements[idx], idx);
+      return;
+    }
+  }
   if (tool === "erase") {
+    if (
+      !cells.some(
+        (j) => p.givens[j] || p.elements.some((e) => e.cells.includes(j) && !hidden.has(toolKey(e.kind, e))),
+      )
+    )
+      return;
     commit((q) => {
       const removed = new Set<number>();
       for (const j of cells) {
         if (q.givens[j]) q.givens[j] = 0;
-        else removed.add(q.elements.findLastIndex((e) => e.cells.includes(j) && !hidden.has(e.kind)));
+        else
+          removed.add(
+            q.elements.findLastIndex((e) => e.cells.includes(j) && !hidden.has(toolKey(e.kind, e))),
+          );
       }
       q.elements = q.elements.filter((_, index) => !removed.has(index));
     });
     return;
   }
   if (tool === "select" && cells.length === 1) {
-    const matching = p.elements.filter((e) => e.cells.includes(i) && !hidden.has(e.kind));
+    const matching = p.elements.filter((e) => e.cells.includes(i) && !hidden.has(toolKey(e.kind, e)));
     if (matching.length === 1) {
       editElement(matching[0], p.elements.indexOf(matching[0]));
       return;
@@ -685,6 +847,13 @@ function pick(cells: number[]) {
             .map((e) => button("edit:" + p.elements.indexOf(e), titleFor(e.kind), e.kind, "tool"))
             .join(""),
       );
+      return;
+    }
+  }
+  if ((tool === "killer" || tool === "sum") && cells.length === 1 && !selected.length) {
+    const index = p.elements.findLastIndex((e) => e.kind === tool && e.cells.includes(i));
+    if (index >= 0) {
+      editElement(p.elements[index], index);
       return;
     }
   }
@@ -758,17 +927,21 @@ function analyze() {
 function doScan() {
   const key = value("scan-kind"),
     k = key.startsWith("@") ? "custom" : (key as Kind);
-  const v = get("value") ? Number(value("value")) : undefined;
-  if (get("value") && !input("value").reportValidity()) return;
+  const param = get("scan-fields").querySelector<HTMLInputElement>("#value");
+  const v = param ? Number(param.value) : undefined;
+  if (param && !param.reportValidity()) return;
   const length = get("length") ? Number(value("length")) : 2;
   const anchor = input("anchor").checked ? selected[0] : undefined;
   if (input("anchor").checked && anchor === undefined) {
     notify("Select a starting cell first.");
     return;
   }
-  scanTemplate = k === "custom" ? p.elements[Number(key.slice(1))] : { kind: k, cells: [], value: v };
+  scanTemplate =
+    k === "custom"
+      ? p.elements[Number(key.slice(1))]
+      : { ...(template?.kind === k ? template : {}), kind: k, cells: [], value: v };
   if (k === "clone") scanTemplate.label = cloneLabel();
-  if (get("numbers")) scanTemplate.numbers = numbersFor(k);
+  if (get("scan-fields").querySelector("#numbers")) scanTemplate.numbers = numbersFor(k);
   command<Impact>(
     { op: "impact", template: scanTemplate, length, bend: !!input("bend")?.checked, anchor },
     (data) => {
@@ -792,14 +965,13 @@ function candidates(cap = 1) {
   clearAnalysis();
   showCandidates = true;
   command<ReturnType<Engine["trueCandidates"]>>(
-    { op: "candidates", cap },
+    { op: "candidates", cap: !freq && colorCounts ? 8 : cap },
     (data) => {
       candidateData = data;
       if (freq) {
         panel = "frequency";
         details = `Solutions per digit in the selected cell, capped at ${cap}. Green means exactly one.`;
       } else if (!data.masks.some(Boolean)) {
-        showCandidates = false;
         notify("No solution.");
       }
     },
@@ -808,6 +980,7 @@ function candidates(cap = 1) {
 }
 function logical() {
   get("message").hidden = true;
+  quickAnalysis = false;
   if (result?.count === 0) {
     notify("Resolve the contradiction before exploring steps.");
     return;
@@ -835,6 +1008,7 @@ function act(action: string) {
       break;
     case "back":
     case "cancel":
+      if (cmd === "cancel") stickyCandidates = false;
       back();
       break;
     case "document":
@@ -915,7 +1089,9 @@ function act(action: string) {
       break;
     case "set":
     case "play":
+      hoverEdge = pressedEdge = undefined;
       play = cmd === "play";
+      stickyCandidates = false;
       clearAnalysis();
       drawer();
       selected = [];
@@ -969,7 +1145,10 @@ function act(action: string) {
       finish();
       break;
     case "style":
-      if (isKind(tool)) editElement(template ?? { kind: tool, cells: [] });
+      if (isKind(tool)) {
+        const e = template ?? { kind: tool, cells: [] };
+        editElement(tool === "whispers" ? { ...e, value: e.value ?? Math.ceil(p.n / 2) } : e);
+      }
       break;
     case "digit":
     case "zero":
@@ -981,12 +1160,18 @@ function act(action: string) {
       renderBoard();
       renderRight();
       break;
+    case "resume": {
+      const e = p.elements.findLast((e) => toolKey(e.kind, e) === arg);
+      if (!e) changeTool("given");
+      else changeTool(e.kind, { ...e, cells: [] });
+      break;
+    }
     case "layer":
       if (arg === "given") {
         changeTool("given");
         break;
       }
-      layer = arg as Kind;
+      layer = arg;
       panel = "layer";
       renderRight(true);
       renderBoard();
@@ -1032,6 +1217,7 @@ function act(action: string) {
     case "solution":
       if (showSolution) {
         showSolution = false;
+        if (stickyCandidates) candidates();
         renderBoard();
         renderRight();
         break;
@@ -1054,11 +1240,18 @@ function act(action: string) {
           true,
         );
       break;
+    case "color-counts":
+      colorCounts = !colorCounts;
+      candidates();
+      renderBoard();
+      break;
     case "candidates":
+      stickyCandidates = !showCandidates;
       if (showCandidates) back();
       else {
         drawer();
         candidates();
+        toolbar();
       }
       break;
     case "logic":
@@ -1081,6 +1274,11 @@ function act(action: string) {
       break;
     case "bypass":
     case "path":
+      quickAnalysis = panel === "home";
+      if (quickAnalysis) {
+        clearAnalysis();
+        logic = startLogic(play ? playBoard() : p);
+      }
       skipping = cmd === "bypass";
       command<ReturnType<typeof trace>>(
         { op: "path", position: logic, skip: skipping ? moves[moveIndex] : undefined },
@@ -1170,13 +1368,15 @@ function act(action: string) {
       drawer();
       break;
     case "count": {
-      if (!input("cap").reportValidity()) break;
-      const cap = Math.min(1e9, Math.max(1, Number(value("cap"))));
+      quickAnalysis = panel === "home";
+      if (quickAnalysis) clearAnalysis();
+      else if (!input("cap").reportValidity()) break;
+      const cap = quickAnalysis ? 10000 : Math.min(1e9, Math.max(1, Number(value("cap"))));
       command<Search>({ op: "count", cap }, (r, time) => {
         panel = "count";
         samples = r.samples;
         sampleIndex = 0;
-        details = `<h3>${countLabel(r.count, r.capped)} solutions</h3><p class="help">${r.visits.toLocaleString()} nodes · ${r.workers ?? 1} worker${r.workers ? "s" : ""} · ${time.toFixed(2)} ms. Up to ten examples shown.</p>`;
+        details = `<h3>${countLabel(r.count, r.capped)} solution${r.count === 1 && !r.capped ? "" : "s"}</h3><p class="help">${r.visits.toLocaleString()} nodes · ${r.workers ?? 1} worker${r.workers ? "s" : ""} · ${time.toFixed(2)} ms. Up to ten examples shown.</p>`;
       });
       break;
     }
@@ -1199,9 +1399,15 @@ function act(action: string) {
         heading("Setting with Sudoform", "dismiss") +
           `<div class="stack">
       <p>Open the puzzle title to start a new grid, save details, import a project or return to a local puzzle. Changes save in this browser.</p>
-      <p>Choose a constraint and drag through its cells, or tap cells in order and choose Apply. Arrows start at the circle. Use Select to edit a mark or change its color.</p>
+      <p>Choose a tool and drag, or tap cells in order and choose Apply. For dots and XV, tap a border. Repeat to remove it. Right-click a mark with its tool to erase it.</p>
+      <p>Click a name in Elements to draw more of the same kind. Use its ••• menu or Select to edit individual clues. The eye hides artwork while keeping the rule active.</p>
       <p>Analyze tests placements, counts solutions, and measures candidate frequencies. Logical steps lists available deductions. Playtest keeps entries separate from givens.</p>
-      <p class="help">/ Find a tool · Arrows Move · Shift Extend · D Digits · E Erase · V Select · Enter Apply · Esc Exit · ⌘/Ctrl Z Undo · Shift Z Redo</p>
+      <p class="help">/ Find a tool · Arrows Move · Shift Extend · O White dot · B Black dot · X Sum 10 · E Erase · V Select · Enter Apply · Esc Cancel · ⌘/Ctrl Z Undo · Shift Z Redo</p>
+      <h3>Optional f-puzzles preferences</h3>
+      <label class="flex"><input type="checkbox" data-pref="wasd" ${preferences.wasd ? "checked" : ""}>Move with WASD and Shift+WASD</label>
+      <small>This replaces W, A and D tool shortcuts.</small>
+      <label class="flex"><input type="checkbox" data-pref="space" ${preferences.space ? "checked" : ""}>Space or numpad Enter switches digits and notes in Playtest</label>
+      <label class="flex"><input type="checkbox" data-pref="blue" ${preferences.blue ? "checked" : ""}>Show entered digits in blue</label>
       ${button("tool:grid", "Create a grid", "grid", "primary")}</div>`,
       );
       break;
@@ -1226,14 +1432,24 @@ document.addEventListener("click", (event) => {
     warn((err as Error).message);
   }
 });
+modal.addEventListener("close", () => {
+  if (modal.open) return;
+  modal.replaceChildren();
+  if (edit?.cells.length && panel === "home") {
+    selected = [];
+    renderBoard();
+  }
+  edit = undefined;
+});
 modal.addEventListener("submit", (event) => {
   event.preventDefault();
   const index = Number((event.target as HTMLFormElement).dataset.index);
   const e = { ...edit! };
-  if (get("value")) e.value = Number(value("value"));
-  if (get("color")) e.color = value("color");
-  if (get("width")) e.width = Number(value("width"));
-  if (get("label")) e.label = value("label");
+  const field = (id: string) => modal.querySelector<HTMLInputElement>("#" + id)?.value;
+  if (field("value") !== undefined) e.value = Number(field("value"));
+  if (field("color")) e.color = field("color");
+  if (field("width")) e.width = Number(field("width"));
+  if (field("label")) e.label = field("label");
   if (e.kind === "custom") {
     const table = range(p.n).map(() => 0);
     modal.querySelectorAll<HTMLButtonElement>(".active[data-pair]").forEach((el) => {
@@ -1252,7 +1468,7 @@ modal.addEventListener("submit", (event) => {
       e.description = value("description");
       patternRule(e.pattern, p.n, e.cells);
     }
-    if (get("numbers")) e.numbers = numbersFor(e.kind);
+    if (field("numbers") !== undefined) e.numbers = numbersFor(e.kind, field("numbers"));
     if (index < 0 && !e.cells.length && !globals.includes(e.kind)) changeTool(e.kind, e);
     else addElement(e, index);
   } catch (err) {
@@ -1261,10 +1477,24 @@ modal.addEventListener("submit", (event) => {
 });
 document.addEventListener("input", (event) => {
   const el = event.target as HTMLInputElement;
-  if (el.id === "find") get("tools").innerHTML = toolList(tool, el.value);
+  if (el.id === "find") renderToolList(el.value);
+  if (el.id === "catalog-search") {
+    get("catalog").innerHTML = catalog(p, el.value.trim());
+    modal.scrollTop = 0;
+  }
 });
 document.addEventListener("change", (event) => {
   const el = event.target as HTMLInputElement;
+  if (el.dataset.pref && Object.hasOwn(preferences, el.dataset.pref)) {
+    preferences[el.dataset.pref as keyof typeof preferences] = el.checked;
+    try {
+      localStorage.setItem(preferenceKey, JSON.stringify(preferences));
+    } catch {
+      warn("This preference will last until you reload.");
+    }
+    renderLeft();
+    renderBoard();
+  }
   if (el.id === "region") region = Number(el.value) - 1;
   if (el.id === "scan-kind")
     get("scan-fields").innerHTML = scanFields(el.value.startsWith("@") ? "custom" : (el.value as Kind), p.n);
@@ -1276,31 +1506,84 @@ document.addEventListener("change", (event) => {
     el.value = "";
   }
 });
-function hit(event: PointerEvent) {
+function gridPoint(event: PointerEvent) {
   const r = svg.getBoundingClientRect();
   const { padding, scale } = extent();
-  const x = Math.floor(((event.clientX - r.left) / r.width) * scale - padding);
-  const y = Math.floor(((event.clientY - r.top) / r.height) * scale - padding);
-  return x >= 0 && x < p.n && y >= 0 && y < p.n ? y * p.n + x : -1;
+  const x = ((event.clientX - r.left) / r.width) * scale - padding;
+  const y = ((event.clientY - r.top) / r.height) * scale - padding;
+  return { x, y, i: x >= 0 && x < p.n && y >= 0 && y < p.n ? Math.floor(y) * p.n + Math.floor(x) : -1 };
 }
+function markerTool() {
+  return (
+    !play &&
+    !fogPreview &&
+    panel === "home" &&
+    (tool === "dot" || tool === "xv" || tool === "difference" || tool === "ratio")
+  );
+}
+
+function eraseAt(event: PointerEvent) {
+  const { x, y, i } = gridPoint(event);
+  if (i < 0 || play || fogPreview || panel !== "home") return;
+  const edge = edgeAt(p.n, x, y);
+  const index =
+    isKind(tool) && !hidden.has(activeKey())
+      ? edges.includes(tool) && edge
+        ? markerIndex(p.elements, tool, edge)
+        : p.elements.findLastIndex((e) => e.kind === tool && e.cells.includes(i))
+      : -1;
+  if (index >= 0 && !hidden.has(toolKey(p.elements[index].kind, p.elements[index]))) {
+    selected = [];
+    commit((q) => q.elements.splice(index, 1));
+  } else if (tool === "given" && p.givens[i])
+    commit((q) => {
+      q.givens[i] = 0;
+    });
+}
+svg.addEventListener("contextmenu", (e) => {
+  if (!play && panel === "home") e.preventDefault();
+});
+svg.addEventListener("pointerleave", () => {
+  if (!hoverEdge || pointer !== undefined) return;
+  hoverEdge = undefined;
+  renderBoard();
+});
 svg.addEventListener("pointerdown", (e) => {
-  if (e.button !== 0 || pointer !== undefined) return;
-  const i = hit(e);
+  if (pointer !== undefined) return;
+  if (e.button === 2) {
+    eraseAt(e);
+    return;
+  }
+  if (e.button !== 0) return;
+  const { x, y, i } = gridPoint(e);
   if (i < 0) return;
   if (isPhone() && get("left").classList.contains("open")) {
     drawer();
     return;
   }
+  // Suppress the synthetic mouse down after a tap. It can move focus from
+  // a newly opened clue input to the dialog backdrop.
+  e.preventDefault();
   svg.focus({ preventScroll: true });
   pointer = e.pointerId;
   svg.setPointerCapture(pointer);
-  added = e.shiftKey;
+  added = e.shiftKey || e.ctrlKey || e.metaKey;
+  pressedEdge = hoverEdge = markerTool() && !added && !selected.length ? edgeAt(p.n, x, y) : undefined;
   drag = added ? [...new Set([...selected, i])] : [i];
   renderBoard();
 });
 svg.addEventListener("pointermove", (e) => {
+  const { x, y, i } = gridPoint(e);
+  if (pointer === undefined && e.pointerType === "mouse" && markerTool() && !selected.length) {
+    const edge = edgeAt(p.n, x, y);
+    if (hoverEdge?.[0] !== edge?.[0] || hoverEdge?.[1] !== edge?.[1]) {
+      hoverEdge = edge;
+      renderBoard();
+    }
+    return;
+  }
   if (e.pointerId !== pointer) return;
-  const i = hit(e);
+  if (pressedEdge && (i < 0 || !pressedEdge.includes(i))) pressedEdge = hoverEdge = undefined;
   if (i < 0 || drag.at(-1) === i) return;
   if (drag.at(-2) === i) drag.pop();
   else if (!drag.includes(i)) {
@@ -1318,7 +1601,8 @@ svg.addEventListener("pointermove", (e) => {
 });
 svg.addEventListener("pointerup", (e) => {
   if (e.pointerId !== pointer) return;
-  const cells = drag;
+  const cells = pressedEdge ?? drag;
+  pressedEdge = hoverEdge = undefined;
   pointer = undefined;
   drag = [];
   if (added) {
@@ -1327,7 +1611,8 @@ svg.addEventListener("pointerup", (e) => {
     return;
   }
   try {
-    pick(cells);
+    const { x, y } = gridPoint(e);
+    pick(cells, edgeAt(p.n, x, y));
   } catch (err) {
     warn((err as Error).message);
   }
@@ -1335,21 +1620,46 @@ svg.addEventListener("pointerup", (e) => {
 svg.addEventListener("lostpointercapture", (e) => {
   if (e.pointerId === pointer) {
     pointer = undefined;
+    pressedEdge = hoverEdge = undefined;
     drag = [];
     renderBoard();
   }
 });
 
 document.addEventListener("keydown", (e) => {
+  let key = e.key.toLowerCase();
+  if (e.isComposing) return;
+  if (
+    e.target instanceof HTMLInputElement &&
+    ["find", "catalog-search"].includes(e.target.id) &&
+    (key === "arrowdown" || key === "arrowup" || key === "enter")
+  ) {
+    const list = get(e.target.id === "find" ? "tools" : "catalog");
+    const options = Array.from(list.querySelectorAll("button"));
+    if (!options.length) return;
+    e.preventDefault();
+    const current = options.findIndex((b) => b.classList.contains("matched"));
+    if (key === "enter") {
+      options[Math.max(current, 0)].click();
+      return;
+    }
+    const next =
+      current < 0
+        ? key === "arrowdown"
+          ? 0
+          : options.length - 1
+        : (current + (key === "arrowdown" ? 1 : -1) + options.length) % options.length;
+    for (const b of options) b.classList.toggle("matched", b === options[next]);
+    options[next].scrollIntoView({ block: "nearest" });
+    return;
+  }
   if (modal.open) return;
-  const key = e.key.toLowerCase();
   if (
     e.target instanceof HTMLInputElement ||
     e.target instanceof HTMLSelectElement ||
     e.target instanceof HTMLTextAreaElement
   ) {
     if (e.target.id === "find") {
-      if (key === "enter") get("tools").querySelector("button")?.click();
       if (key === "escape") {
         renderLeft();
         drawer();
@@ -1365,9 +1675,35 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
+  if (e.altKey) return;
+  if (preferences.wasd && (key === "w" || key === "a" || key === "s" || key === "d")) {
+    key = { w: "arrowup", a: "arrowleft", s: "arrowdown", d: "arrowright" }[key];
+  }
+  if (
+    play &&
+    preferences.space &&
+    (key === " " || e.code === "NumpadEnter") &&
+    !(e.target instanceof HTMLButtonElement)
+  ) {
+    e.preventDefault();
+    if (!e.repeat) act(ink === "digit" ? "notes-mode" : "digit-mode");
+    return;
+  }
   if (key === "escape") {
-    back();
-    if (!play) changeTool("given");
+    if (pointer !== undefined) {
+      if (svg.hasPointerCapture(pointer)) svg.releasePointerCapture(pointer);
+      pointer = undefined;
+      drag = [];
+      pressedEdge = hoverEdge = undefined;
+      renderBoard();
+      return;
+    }
+    if (panel !== "home" || fogPreview) back();
+    else if (get("left").classList.contains("open") || get("right").classList.contains("open")) drawer();
+    else if (selected.length) {
+      selected = [];
+      renderBoard();
+    } else if (!play) changeTool("given");
     return;
   }
   if (key === "/" && !play) {
@@ -1391,7 +1727,7 @@ document.addEventListener("keydown", (e) => {
         : key === "arrowdown"
           ? (i + n) % (n * n)
           : i - (i % n) + (((i % n) + (key === "arrowright" ? 1 : n - 1)) % n);
-    selected = e.shiftKey ? [...new Set([...selected, next])] : [next];
+    selected = !selected.length ? [0] : e.shiftKey ? [...selected.filter((i) => i !== next), next] : [next];
     renderBoard();
     if (panel === "frequency") renderRight();
     return;
@@ -1406,7 +1742,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (!play) {
-    const k = ["given", "erase", "select", ...constraints, "cosmetics", "fog", "grid"].find(
+    const k = ["given", "erase", "select", ...markerKeys, ...constraints, "cosmetics", "fog", "grid"].find(
       (k) => shortcut(k)?.toLowerCase() === key,
     );
     if (k) selectTool(k);

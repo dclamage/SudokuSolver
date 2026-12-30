@@ -1,0 +1,174 @@
+import {
+  outside,
+  type ElementSpec,
+  type Kind,
+  type Puzzle,
+  type Tool,
+  globals,
+  isKind,
+  kinds,
+  tools,
+} from "./model.js";
+
+// Palette presets share the document format, solver and export with the full editors.
+export const markers = {
+  white: { kind: "dot", value: 1, title: "White dot", hint: "Kropki · consecutive", key: "O" },
+  black: { kind: "dot", value: 2, title: "Black dot", hint: "Kropki · ratio 1:2", key: "B" },
+  x: { kind: "xv", value: 10, title: "Sum 10", hint: "XV · adjacent digits sum to 10", key: "X" },
+  v: { kind: "xv", value: 5, title: "Sum 5", hint: "XV · adjacent digits sum to 5", key: "" },
+} as const;
+export type Marker = keyof typeof markers;
+export const markerKeys = Object.keys(markers) as Marker[];
+export const isMarker = (k: string): k is Marker => Object.hasOwn(markers, k);
+export function toolKey(tool: Tool, e?: ElementSpec) {
+  if (tool === "dot") return e?.value === 2 ? "black" : "white";
+  if (tool === "xv") return e?.value === 5 ? "v" : "x";
+  return tool;
+}
+
+// The center of an edge is unambiguous. Near intersections and cell centers,
+// leave the existing tap-two-cells and drag gestures available.
+export function edgeAt(n: number, x: number, y: number) {
+  const col = Math.floor(x),
+    row = Math.floor(y);
+  if (row < 0 || col < 0 || row >= n || col >= n) return;
+  const vertical = Math.round(x),
+    horizontal = Math.round(y);
+  if (vertical > 0 && vertical < n && Math.abs(x - vertical) <= 0.24 && Math.abs(y - row - 0.5) < 0.27) {
+    const right = row * n + vertical;
+    return [right - 1, right];
+  }
+  if (
+    horizontal > 0 &&
+    horizontal < n &&
+    Math.abs(y - horizontal) <= 0.24 &&
+    Math.abs(x - col - 0.5) < 0.27
+  ) {
+    const below = horizontal * n + col;
+    return [below - n, below];
+  }
+}
+
+export function markerIndex(elements: ElementSpec[], kind: Kind, cells: number[]) {
+  return elements.findLastIndex(
+    (e) =>
+      e.kind === kind && e.cells.length === 2 && e.cells.includes(cells[0]) && e.cells.includes(cells[1]),
+  );
+}
+
+export function toggleMarker(p: Puzzle, e: ElementSpec) {
+  const index = markerIndex(p.elements, e.kind, e.cells);
+  if (index < 0) p.elements.push(e);
+  else if (toolKey(e.kind, p.elements[index]) === toolKey(e.kind, e)) p.elements.splice(index, 1);
+  else p.elements[index] = e;
+}
+
+export const mainGlobals: Kind[] = ["knight", "king", "nc"];
+export const categories: [string, string[]][] = [
+  ["Dots and edges", [...markerKeys, "difference", "ratio", "less", "quad"]],
+  [
+    "Lines and arrows",
+    [
+      "thermo",
+      "slow",
+      "arrow",
+      "double",
+      "renban",
+      "whispers",
+      "palindrome",
+      "regionSum",
+      "between",
+      "entropy",
+      "modular",
+      "zipper",
+      "nabner",
+    ],
+  ],
+  ["Cages and regions", ["killer", "sum", "multi", "unique", "clone"]],
+  ["Cell markers", ["even", "odd", "min", "max", "rowIndex", "colIndex", "boxIndex"]],
+  ["Outside clues", ["sandwich", "xsum", "little", "sky"]],
+  ["Global constraints", globals],
+  ["Custom constraints", ["custom", "pattern"]],
+];
+const synonyms: Record<string, string> = {
+  diag: "negative diagonal descending",
+  antiDiag: "positive diagonal ascending",
+  white: "white kropki dots difference consecutive",
+  black: "black kropki dots ratio double",
+  x: "xv sum 10",
+  v: "xv sum 5",
+  less: "inequality greater than",
+  difference: "numbered white dot",
+  ratio: "numbered black dot",
+  regionSum: "rsl",
+  whispers: "german whispers",
+  unique: "different values",
+  light: "fog lights",
+  reveal: "custom fog clearing",
+  shade: "highlight color",
+  grid: "new puzzle grid settings",
+  region: "regions jigsaw irregular",
+  given: "given digits",
+  select: "select edit",
+  erase: "erase remove delete",
+  cosmetics: "cosmetics",
+  fog: "fog of war",
+  nc: "non consecutive",
+};
+const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+export function matchingTools(
+  query: string,
+  keys: string[] = [
+    "given",
+    "select",
+    "erase",
+    ...markerKeys,
+    ...kinds.filter((k) => k !== "dot" && k !== "xv"),
+    "cosmetics",
+    "fog",
+    "grid",
+    "region",
+  ],
+) {
+  const q = normalize(query);
+  const words = query.trim().split(/\s+/).map(normalize).filter(Boolean);
+  const results = keys.map((k) => {
+    const name = normalize(isMarker(k) ? markers[k].title : isKind(k) ? tools[k][0] : (synonyms[k] ?? k));
+    const aliases = normalize(synonyms[k] ?? "");
+    let rank = 4;
+    if (!q || name === q || name + "s" === q || (isMarker(k) && q === k)) rank = 0;
+    else if (name.startsWith(q)) rank = 1;
+    else if (name.includes(q)) rank = 2;
+    else if (
+      aliases.includes(q) ||
+      words.every((word) => (name + "s").includes(word) || aliases.includes(word))
+    )
+      rank = 3;
+    return { k, rank };
+  });
+  return results
+    .filter((row) => row.rank < 4)
+    .sort((a, b) => a.rank - b.rank)
+    .map((row) => row.k);
+}
+
+export function toolHint(tool: Tool, template?: ElementSpec) {
+  if (tool === "dot" || tool === "xv") {
+    const key = toolKey(tool, template) as Marker;
+    return `${markers[key].hint}. Tap a border to place or remove. Or drag across two cells.`;
+  }
+  if (tool === "difference" || tool === "ratio")
+    return "Tap a border to enter its value, or drag across two cells.";
+  if (outside.includes(tool as Kind)) return "Start on the outer edge and drag inward in the clue direction.";
+  if (tool === "quad") return "Tap the top left cell of a 2×2 block.";
+  if (tool === "reveal") return "Start with the trigger, then tap the cells it reveals.";
+  if (tool === "killer" || tool === "sum")
+    return "Drag a cage, type the sum, then press Enter. Tap an existing cage to edit.";
+  if (tool === "arrow") return "Drag from the circle to the tip, or tap cells in order.";
+  if (tool === "thermo" || tool === "slow") return "Start at the bulb. Drag or tap each cell in order.";
+  if (tool === "region") return "Choose a region, then drag across its cells.";
+  if (tool === "select") return "Tap a mark to edit it. Drag across cells to select them.";
+  if (tool === "erase") return "Tap a digit or mark to remove it. Undo restores it.";
+  if (isKind(tool)) return tools[tool][1];
+  return "";
+}

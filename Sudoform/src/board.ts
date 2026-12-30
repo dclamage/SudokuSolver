@@ -1,5 +1,6 @@
 import { type Puzzle, type ElementSpec, symbol, range, rc } from "./model.js";
 import { scene, type Point, type Shape, type Cage, type Scene, type Path, towards, coord } from "./scene.js";
+import { toolKey } from "./editing.js";
 import { escapeHtml } from "./icons.js";
 import { digits, bit } from "./rules.js";
 import type { LinkPoint } from "./chains.js";
@@ -99,6 +100,7 @@ export interface View {
   eliminate?: [number, number][];
   regions?: boolean;
   play?: boolean;
+  blue?: boolean;
   fogEdit?: boolean;
   starts?: number[];
 }
@@ -128,7 +130,7 @@ export function board(p: Puzzle, v: View) {
       else thin += line;
     }
   }
-  const elements = p.elements.filter((e) => v.play || !v.hidden.has(e.kind));
+  const elements = p.elements.filter((e) => v.play || !v.hidden.has(toolKey(e.kind, e)));
   const s = scene(n, elements);
   let contents = `<rect width="${n}" height="${n}" fill="white"/>${bg}${s.underlays.map(drawShape).join("")}${colors}
     <path d="${thin}" stroke="#9595a5" stroke-width=".014"/>
@@ -161,7 +163,14 @@ export function board(p: Puzzle, v: View) {
     const given = !covered && (v.play || !v.hidden.has("given")) && p.givens[i];
     const d = given || v.values?.[i] || v.solution?.[i];
     if (d)
-      contents += label(x + 0.5, y + 0.5, symbol(d), 0.705, given ? "#08080e" : "#5736cb", given ? 600 : 500);
+      contents += label(
+        x + 0.5,
+        y + 0.5,
+        symbol(d),
+        0.705,
+        given ? "#08080e" : v.blue ? "#1258ce" : "#5736cb",
+        given ? 600 : 500,
+      );
     else if (v.mask?.[i]) {
       const cols = Math.ceil(Math.sqrt(n)),
         rows = Math.ceil(n / cols);
@@ -169,7 +178,14 @@ export function board(p: Puzzle, v: View) {
       const remove = v.eliminate?.find(([j]) => j === i)?.[1] ?? 0;
       for (const d of digits(v.mask[i])) {
         const count = v.frequency?.[i * 16 + d - 1],
-          color = remove & bit(d) ? "#d21a48" : count === 1 ? "#086739" : count ? "#7940bd" : "#363554";
+          color =
+            remove & bit(d)
+              ? "#d21a48"
+              : count === 1
+                ? "#086739"
+                : count
+                  ? `hsl(218 80% ${55 - (Math.min(8, count) - 2) * 5}%)`
+                  : "#363554";
         const cx = x + 0.07 + ((((d - 1) % cols) + 0.5) * 0.86) / cols;
         const cy = y + 0.09 + offset + ((Math.floor((d - 1) / cols) + 0.5) * (0.82 - offset)) / rows;
         if (v.chain) nodes.set(i * n + d, [cy, cx]);

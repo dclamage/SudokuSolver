@@ -3,7 +3,6 @@ import {
   type Puzzle,
   type ElementSpec,
   type Kind,
-  type Tool,
   cosmetics,
   edges,
   fog,
@@ -20,6 +19,7 @@ import {
   symbol,
   tools,
 } from "./model.js";
+import { categories, isMarker, markers, mainGlobals, markerKeys, matchingTools, toolKey } from "./editing.js";
 import { stroke } from "./scene.js";
 import { describe, type Move } from "./logic.js";
 import type { Search } from "./engine.js";
@@ -42,7 +42,7 @@ export const options = (values: (string | number)[], selected: string | number =
 export const selectKind = (list: Kind[], chosen?: Kind) =>
   list.map((k) => `<option value="${k}" ${k === chosen ? "selected" : ""}>${tools[k][0]}</option>`).join("");
 export const defaults: Record<string, [string, string]> = {
-  given: ["Given digits", "D"],
+  given: ["Digits", "D"],
   select: ["Select", "V"],
   erase: ["Erase", "E"],
   region: ["Edit regions", ""],
@@ -51,8 +51,10 @@ export const defaults: Record<string, [string, string]> = {
   fog: ["Fog of war", "F"],
   grid: ["Grid settings", "G"],
 };
-export const titleFor = (k: string) => (isKind(k) ? tools[k][0] : defaults[k][0]);
-export const shortcut = (k: string) => (isKind(k) ? tools[k][3] : defaults[k][1]);
+export const titleFor = (k: string) =>
+  isMarker(k) ? markers[k].title : isKind(k) ? tools[k][0] : defaults[k][0];
+export const shortcut = (k: string) =>
+  isMarker(k) ? markers[k].key : isKind(k) ? tools[k][3] : defaults[k][1];
 export const switcher = (label: string, action: string, on: boolean, glyph = "", css = "control") =>
   button(
     action,
@@ -63,52 +65,109 @@ export const switcher = (label: string, action: string, on: boolean, glyph = "",
   );
 export const constraints = kinds.filter(physical);
 export const scannable = constraints.filter((k) => !globals.includes(k) && k !== "custom" && k !== "pattern");
-export const toolButton = (k: string, tool?: Tool) => {
+export const toolButton = (k: string, active?: string, compact = false) => {
   const key = shortcut(k);
+  const title = titleFor(k);
+  const hint = isMarker(k) ? markers[k].hint : isKind(k) ? tools[k][1] : title;
   return button(
     "tool:" + k,
-    `<span>${titleFor(k)}</span>${key ? `<span class="key">${key}</span>` : k === "more" ? icon("right") : ""}`,
+    compact
+      ? ""
+      : `<span>${title}</span>${key ? `<span class="key">${key}</span>` : k === "more" ? icon("right") : ""}`,
     k,
-    `tool ${tool === k ? "active" : ""}`,
-    `aria-label="${titleFor(k)}" aria-pressed="${tool === k}"`,
+    `tool ${active === k ? "active" : ""}`,
+    `aria-label="${title}" title="${esc(compact ? title : hint)}${key ? " (" + key + ")" : ""}" aria-pressed="${active === k}"`,
   );
 };
-export function toolList(tool: Tool, query = "") {
-  if (query) {
-    const results = ["given", "select", "erase", ...kinds, "cosmetics", "fog", "grid", "region"].filter(
-      (k) =>
-        titleFor(k).toLowerCase().includes(query.toLowerCase()) ||
-        (k === "dot" && /black|white|ratio|consec/.test(query.toLowerCase())),
-    );
+
+function toggleRule(p: Puzzle, k: Kind) {
+  const on = p.elements.some((e) => e.kind === k);
+  const label = tools[k][0];
+  return button(
+    "tool:" + k,
+    `<span class="tick">${on ? icon("check") : ""}</span><span>${label}</span>`,
+    "",
+    "tool toggle-rule" + (on ? " enabled" : ""),
+    `role="checkbox" aria-checked="${on}" title="${tools[k][1]}"`,
+  );
+}
+
+export function toolList(p: Puzzle, active: string, query = "") {
+  if (query.trim()) {
+    const results = matchingTools(query);
     return results.length
-      ? results.map((k) => toolButton(k, tool)).join("")
+      ? results
+          .map((k) => (isKind(k) && globals.includes(k) ? toggleRule(p, k) : toolButton(k, active)))
+          .join("")
       : '<p class="help">No matching tools.</p>';
   }
-  const rows = (keys: string[]) =>
-    `<div class="tool-group">${keys.map((k) => toolButton(k, tool)).join("")}</div>`;
+  const rows = (keys: string[], css = "") =>
+    `<div class="tool-group ${css}">${keys.map((k) => toolButton(k, active)).join("")}</div>`;
+  const enabled = p.elements.filter((e) => globals.includes(e.kind)).length;
   return (
-    rows(["given", "select", "erase"]) +
-    '<hr><div class="category spread">Constraints' +
-    ib("tool:custom", "Create custom constraint", "plus") +
-    "</div>" +
-    rows([...constraints.slice(0, 7), "more"]) +
-    "<hr>" +
+    rows(["given", "select", "erase"], "basics") +
+    `<div class="category spread">Constraints ${button("tool:more", "All constraints " + icon("right"), "", "link")}</div>` +
+    rows(["thermo", "arrow", "killer", "renban", "whispers", "palindrome"]) +
+    rows(markerKeys, "marker-tools") +
+    `<hr><div class="category spread">Global rules${enabled ? " (" + enabled + ")" : ""}${button("tool:global", "All rules " + icon("right"), "", "link")}</div>` +
+    `<div class="tool-group">${mainGlobals.map((k) => toggleRule(p, k)).join("")}</div><hr>` +
     rows(["cosmetics", "fog", "grid"])
   );
 }
 
+export function quickTools(active: string) {
+  return ["given", "thermo", "arrow", "killer", "white", "black", "erase"]
+    .map((k) => toolButton(k, active, true))
+    .join("");
+}
+
+export function catalog(p: Puzzle, query: string) {
+  const keys = categories.flatMap(([, keys]) => keys);
+  const matches = matchingTools(query, keys);
+  const custom = p.elements.flatMap((e, i) =>
+    (e.kind === "custom" || e.kind === "pattern") && nameOf(e).toLowerCase().includes(query.toLowerCase())
+      ? [button("reuse:" + i, esc(nameOf(e)), "custom", "tool")]
+      : [],
+  );
+  const rows = (items: string[]) =>
+    items
+      .map((k) => {
+        if (isKind(k) && globals.includes(k)) return toggleRule(p, k);
+        const help = isMarker(k) ? markers[k].hint : isKind(k) ? tools[k][1] : "";
+        return button(
+          "tool:" + k,
+          `<span>${titleFor(k)}<small>${help}</small></span>`,
+          k,
+          "tool",
+          `aria-label="${titleFor(k)}"`,
+        );
+      })
+      .join("");
+  const results =
+    (custom.length ? `<h3>Reuse from this puzzle</h3><div class="library">${custom.join("")}</div>` : "") +
+    (query
+      ? `<div class="library">${rows(matches)}</div>`
+      : categories
+          .map(([group, items]) => `<h3>${group}</h3><div class="library">${rows(items)}</div>`)
+          .join(""));
+  return matches.length || custom.length ? results : '<p class="help">No matching constraints.</p>';
+}
+
 export function library(type: string, p: Puzzle) {
-  const keys = type === "fog" ? fog : type === "cosmetics" ? cosmetics : constraints;
-  const custom = p.elements.filter((e) => e.kind === "custom" || e.kind === "pattern");
+  if (type === "more")
+    return `<div class="catalog-head">${heading("All constraints", "dismiss")}<div class="search">${icon("search")}<input id="catalog-search" type="search" placeholder="Search constraints" aria-label="Search constraints"></div></div><div id="catalog">${catalog(p, "")}</div>`;
+  if (type === "global")
+    return (
+      heading("Global rules", "dismiss") +
+      `<div id="globals">${globals.map((k) => toggleRule(p, k)).join("")}</div>`
+    );
+  const keys = type === "fog" ? fog : cosmetics;
   return (
     heading(titleFor(type), "dismiss") +
     (type === "fog"
-      ? '<p class="help">Paint initially visible cells. Without links, each correct entry reveals its neighborhood. Adding a link switches to explicit reveals only.</p>'
+      ? '<p class="help">Paint starting lights. Each correct entry clears its neighborhood until you add explicit reveal links.</p>'
       : "") +
-    `<div class="library">${keys.map((k) => toolButton(k)).join("")}</div>` +
-    (type === "more" && custom.length
-      ? `<hr><h3>Reuse custom lines</h3>${custom.map((e) => button("reuse:" + p.elements.indexOf(e), esc(e.label), "custom", "tool")).join("")}`
-      : "")
+    `<div class="library">${keys.map((k) => toolButton(k)).join("")}</div>`
   );
 }
 
@@ -239,29 +298,35 @@ export function editor(e: ElementSpec, n: number, index: number) {
   );
 }
 
-export function layers(p: Puzzle, hidden: Set<string>) {
+export function layers(p: Puzzle, hidden: Set<string>, active: string) {
   const given = p.givens.filter(Boolean).length;
-  const kindsUsed = [...new Set(p.elements.map((e) => e.kind))];
+  const kindsUsed = [...new Set(p.elements.map((e) => toolKey(e.kind, e)))];
   return (
-    `<div class="spread"><h2>Elements</h2><span class="badge">${p.elements.length + given}</span></div><div class="layer-list">` +
+    `<div class="spread"><h2>Elements <span class="badge">${p.elements.length + given}</span></h2>${button("tool:more", "Add", "plus", "link")}</div><div class="layer-list">` +
     ["given", ...kindsUsed]
       .map((k) => {
-        const count = k === "given" ? given : p.elements.filter((e) => e.kind === k).length;
+        const matches = p.elements.filter((e) => toolKey(e.kind, e) === k);
+        const count = k === "given" ? given : matches.length;
+        const kind = matches[0]?.kind ?? "given";
         const off = hidden.has(k);
-        return `<div class="layer-row">${button("layer:" + k, `<span class="truncate">${titleFor(k)}</span><small>${count}</small>`, k, "layer")}
-        ${ib("visibility:" + k, (off ? "Show " : "Hide ") + titleFor(k), off ? "hide" : "eye", off ? "off" : "")}</div>`;
+        const global = isKind(kind) && globals.includes(kind);
+        const name = k === "given" ? "Given digits" : titleFor(k);
+        return `<div class="layer-row${active === k ? " current" : ""}">${button((global ? "layer:" : "resume:") + k, `<span class="truncate">${name}</span><small>${global ? "On" : count}</small>`, global ? "global" : k, "layer", `title="${global ? "Manage" : "Use"} ${name}"`)}
+        ${k !== "given" && !global ? ib("layer:" + k, "Edit " + name, "details") : ""}
+        ${!global || kind === "diag" || kind === "antiDiag" ? ib("visibility:" + k, (off ? "Show " : "Hide ") + name, off ? "hide" : "eye", off ? "off" : "") : ""}</div>`;
       })
       .join("") +
     "</div>"
   );
 }
 
-export function layerDetails(p: Puzzle, k: Kind) {
+export function layerDetails(p: Puzzle, k: string) {
+  const kind = isMarker(k) ? markers[k].kind : (k as Kind);
   return (
-    heading(tools[k][0]) +
-    `<p class="help">${tools[k][1]}</p>${p.elements
+    heading(titleFor(k)) +
+    `<p class="help">${isMarker(k) ? markers[k].hint : tools[kind][1]}</p>${p.elements
       .map((e, i) =>
-        e.kind === k
+        toolKey(e.kind, e) === k
           ? button(
               "edit:" + i,
               `${esc(nameOf(e))} ${e.value ?? ""}<small>${e.cells.map((j) => rc(j, p.n)).join(" → ")}</small>`,
@@ -271,7 +336,7 @@ export function layerDetails(p: Puzzle, k: Kind) {
           : "",
       )
       .join("")}` +
-    (globals.includes(k) ? "" : button("tool:" + k, "Add another", "plus", "btn full"))
+    (globals.includes(kind) ? "" : button("tool:" + k, "Add another", "plus", "btn full"))
   );
 }
 
@@ -283,8 +348,23 @@ export function solverCard(
   error: string,
   candidates: boolean,
   reveal: boolean,
+  colorCounts: boolean,
 ) {
-  const status = error
+  const status = statusText(pending, result, error);
+  const good = result?.count === 1;
+  return `<div class="spread"><h2>Solver</h2>${switcher("Live", "live", live, "", "live")}</div>
+    <div id="stats" class="precise"><div class="stat">Solutions <span class="flex ${good ? "good" : error || result?.count === 0 ? "danger" : ""}">${good ? icon("check") : ""}${status}</span></div>
+    <div class="stat">Solve time <span>${result ? (ms < 1 ? "&lt; 1" : Math.round(ms)) + " ms" : "—"}</span></div>
+    ${error ? `<p class="help danger">${esc(error)}</p>` : ""}
+    ${!live ? button("check", "Check now", "", "btn full") : ""}</div><hr>
+    ${switcher("True candidates", "candidates", candidates, "candidates")}
+    ${candidates ? `<div class="count-option">${switcher("Color by solution count", "color-counts", colorCounts)}${colorCounts ? "<small>Green leaves one solution. Blue darkens from 2 through 8+.</small>" : ""}</div>` : ""}
+    ${button("solution", reveal ? "Hide solution" : "Show solution", reveal ? "hide" : "eye", "control")}
+    <div id="solver-actions">${button("logic", "Logical steps", "logic", "outline")}${button("path", "Solve path", "path", "outline")}${button("count", "Count", "count", "outline")}${button("analyze", "Analyze", "analyze", "outline")}</div>`;
+}
+
+export function statusText(pending: boolean, result: Search | undefined, error: string) {
+  return error
     ? "Invalid"
     : pending
       ? "Checking…"
@@ -295,20 +375,11 @@ export function solverCard(
           : result.count === 1
             ? "Unique"
             : "Multiple";
-  const good = result?.count === 1;
-  return `<div class="spread"><h2>Solver</h2>${switcher("Live", "live", live, "", "live")}</div>
-    <div id="stats" class="precise"><div class="stat">Solutions <span class="flex ${good ? "good" : error || result?.count === 0 ? "danger" : ""}">${good ? icon("check") : ""}${status}</span></div>
-    <div class="stat">Solve time <span>${result ? (ms < 1 ? "&lt; 1" : Math.round(ms)) + " ms" : "—"}</span></div>
-    ${error ? `<p class="help danger">${esc(error)}</p>` : ""}
-    ${!live ? button("check", "Check now", "", "btn full") : ""}</div><hr>
-    ${switcher("True candidates", "candidates", candidates, "candidates")}
-    ${button("solution", reveal ? "Hide solution" : "Show solution", reveal ? "hide" : "eye", "control")}
-    <div class="pair" id="solver-actions">${button("logic", "Logical steps", "logic", "outline")}${button("analyze", "Analyze", "analyze", "outline")}</div>`;
 }
 
 export const countLabel = (count: number, capped: boolean) =>
   (capped ? "More than " : "") + count.toLocaleString("en-US");
-export function analysisPanel(p: Puzzle, play = false) {
+export function analysisPanel(p: Puzzle, play = false, selected = "arrow", template?: ElementSpec) {
   return (
     heading("Analyze") +
     `<div class="stack">
@@ -319,9 +390,9 @@ export function analysisPanel(p: Puzzle, play = false) {
     <h3>Constraint placements</h3>
     <label>Constraint<select id="scan-kind">${selectKind(
       scannable.filter((k) => k !== "entropy" || p.n === 9),
-      "arrow",
-    )}${p.elements.map((e, i) => (e.kind === "custom" || e.kind === "pattern" ? `<option value="@${i}">${esc(nameOf(e))}</option>` : "")).join("")}</select></label>
-    <div id="scan-fields" class="stack">${scanFields("arrow", p.n)}</div>
+      selected as Kind,
+    )}${p.elements.map((e, i) => (e.kind === "custom" || e.kind === "pattern" ? `<option value="@${i}" ${selected === "@" + i ? "selected" : ""}>${esc(nameOf(e))}</option>` : "")).join("")}</select></label>
+    <div id="scan-fields" class="stack">${scanFields(selected.startsWith("@") ? "custom" : (selected as Kind), p.n, template)}</div>
     <label class="flex"><input type="checkbox" id="anchor">Start at selected cell only</label>
     ${button("scan", "Find placements", "search", "primary")}
     ${button("unique", "Suggest givens for uniqueness", "plus")}</div>`
@@ -335,20 +406,22 @@ export function analysisPanel(p: Puzzle, play = false) {
   );
 }
 
-export function scanFields(k: Kind, n: number) {
+export function scanFields(k: Kind, n: number, template?: ElementSpec) {
   return (
     parameterFields(
       {
         kind: k,
         cells: [],
         value:
-          k === "whispers"
+          template?.value ??
+          (k === "whispers"
             ? Math.ceil(n / 2)
             : k === "sky"
               ? 2
               : k === "sum" || k === "killer" || outside.includes(k)
                 ? n
-                : undefined,
+                : undefined),
+        numbers: template?.numbers,
       },
       n,
     ) +

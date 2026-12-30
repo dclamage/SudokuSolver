@@ -1,5 +1,9 @@
 # AI Agent Contribution Guidelines (AGENTS.MD)
 
+## Deployment authorization
+
+David authorizes deployments for this repository without a separate permission request. This overrides the global requirement to ask before deploying. Use judgment about when to deploy, validate the change, and verify the running application afterward.
+
 ## 1. Introduction
     - **Purpose**: This document guides AI agents in contributing to the SudokuSolver codebase, ensuring consistency, quality, and maintainability.
     - **Philosophy**: AI contributions should augment human developers by implementing new features, optimizing performance, fixing bugs, and assisting with documentation, all while adhering to the established coding standards and architectural patterns.
