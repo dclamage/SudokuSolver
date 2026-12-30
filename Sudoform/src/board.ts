@@ -40,8 +40,16 @@ function drawShape(shape: Shape) {
   );
 }
 
-function label(x: number, y: number, text: string, font: number, color = "#12121b", weight = 600) {
-  return `<text x="${x}" y="${y}" dy=".35em" text-anchor="middle" font-size="${font}" font-weight="${weight}" fill="${color}">${escapeHtml(text)}</text>`;
+function label(
+  x: number,
+  y: number,
+  text: string,
+  font: number,
+  color = "#12121b",
+  weight = 600,
+  halo = false,
+) {
+  return `<text x="${x}" y="${y}" dy=".35em" text-anchor="middle" font-size="${font}" font-weight="${weight}" ${halo ? 'paint-order="stroke" stroke="white" stroke-width=".063"' : ""} fill="${color}">${escapeHtml(text)}</text>`;
 }
 
 function drawPath({ wayPoints, color, thickness, headLength }: Path) {
@@ -283,20 +291,26 @@ export function board(p: Puzzle, v: View) {
     if (!hasDigits(p)) continue;
     const given = !covered && (v.play || !v.hidden.has("given")) && p.givens[i];
     const d = given || v.values?.[i] || v.solution?.[i];
+    const corner = p.route?.marks[i] || p.route?.cells[i],
+      ring = p.route?.portals?.some((e) => e.includes(i));
+    const shift = (corner ? 0.068 : 0) - (ring ? 0.068 : 0);
     if (d)
       contents += label(
-        x + 0.5,
-        y + 0.5,
+        x + 0.5 + shift,
+        y + 0.5 + shift,
         valueText(p, d),
-        p.fill && d > 9 ? 0.55 : 0.705,
+        p.fill && d > 9 ? 0.55 : corner || ring ? 0.58 : 0.705,
         given ? "#08080e" : v.blue ? "#1258ce" : "#5736cb",
         given ? 600 : 500,
+        !!p.route && !!(v.routeNotes || v.solution || p.route.links.length),
       );
     else if (v.mask?.[i]) {
       const cols = Math.ceil(Math.sqrt(valueCount(p))),
         rows = Math.ceil(valueCount(p) / cols);
       const offset =
-        p.field || s.cages.some((c) => c.value && c.cells.some(([r, j]) => r === y && j === x)) ? 0.25 : 0;
+        corner || p.field || s.cages.some((c) => c.value && c.cells.some(([r, j]) => r === y && j === x))
+          ? 0.25
+          : 0;
       const remove = v.eliminate?.find(([j]) => j === i)?.[1] ?? 0;
       for (const d of digits(v.mask[i])) {
         const count = v.frequency?.[i * 16 + d - 1],
@@ -309,7 +323,11 @@ export function board(p: Puzzle, v: View) {
                   ? `hsl(218 80% ${53 - (29 * Math.log(count / 2)) / Math.log(Math.max(3, v.cap ?? 8) / 2)}%)`
                   : "#363554";
         const cx = x + 0.07 + ((((d - 1) % cols) + 0.5) * 0.86) / cols;
-        const cy = y + 0.09 + offset + ((Math.floor((d - 1) / cols) + 0.5) * (0.82 - offset)) / rows;
+        const cy =
+          y +
+          0.09 +
+          offset +
+          ((Math.floor((d - 1) / cols) + 0.5) * (0.82 - offset - (ring ? 0.25 : 0))) / rows;
         if (v.chain) nodes.set(i * n + d, [cy, cx]);
         contents += label(
           cx,

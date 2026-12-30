@@ -293,3 +293,212 @@ test("A digit grid with a layout, a path and unknown regions counts the full joi
   assert.ok(a.layout.length && a.regions.length && a.route.length);
   assert.equal(a.first.length, 16 * 4 + 24);
 });
+
+function directed(path, doors = [], portals = []) {
+  return (
+    !doors.some(([a, b]) => path.some((i, k) => i === b && path[k + 1] === a)) &&
+    portals.every(
+      ([a, b]) =>
+        (!path.includes(a) && !path.includes(b)) ||
+        (path.includes(a) && path.includes(b) && Math.abs(path.indexOf(a) - path.indexOf(b)) === 1),
+    )
+  );
+}
+
+test("One-way gates and teleport pairs agree with independent self-avoiding paths and their marginals", () => {
+  const p = route("path", 4, [0, 15]),
+    r = p.route;
+  for (const doors of [
+    [[0, 1]],
+    [
+      [1, 0],
+      [4, 8],
+      [15, 11],
+    ],
+    [
+      [7, 6],
+      [9, 10],
+      [12, 8],
+    ],
+  ]) {
+    r.doors = doors;
+    check(
+      p,
+      walk(0, 15)
+        .filter((path) => directed(path, doors))
+        .map((path) => pathKey([path])),
+    );
+  }
+  r.portals = [
+    [1, 13],
+    [2, 8],
+  ];
+  const paths = [];
+  function visit(path) {
+    const i = path.at(-1);
+    if (i === 15) {
+      if (directed(path, r.doors, r.portals)) paths.push(pathKey([path]));
+      return;
+    }
+    for (const j of range(16)) {
+      if (path.includes(j)) continue;
+      const adjacent = Math.abs((i % 4) - (j % 4)) + Math.abs((i >> 2) - (j >> 2)) === 1;
+      if (adjacent || r.portals.some((pair) => pair.includes(i) && pair.includes(j))) visit([...path, j]);
+    }
+  }
+  visit([0]);
+  assert.ok(paths.length > 5);
+  check(p, paths);
+  r.portals = [[1, 2]];
+  check(
+    p,
+    walk(0, 15)
+      .filter((path) => directed(path, r.doors, r.portals))
+      .map((path) => pathKey([path])),
+  );
+});
+test("Loop orientation follows the doors and the order of three checkpoints without overcounting", () => {
+  const p = route("loop", 4, [0, 1, 5]);
+  p.route.cover = "some";
+  const paths = walk(0, 0, true)
+    .filter((path) => path.includes(1) && path.includes(5))
+    .map((path) => (path.indexOf(1) < path.indexOf(5) ? path : path.reverse()));
+  for (const doors of [
+    [[0, 1]],
+    [[1, 0]],
+    [
+      [0, 1],
+      [5, 6],
+      [10, 9],
+    ],
+  ]) {
+    p.route.doors = doors;
+    check(
+      p,
+      paths.filter((path) => directed(path, doors)).map((path) => pathKey([path])),
+    );
+  }
+});
+test("Flexible destinations choose a bijection, support opposite parity and constrain unused doors", () => {
+  const p = route("flow", 4, [0, 15, 1, 14]);
+  const r = p.route;
+  r.flexible = true;
+  r.cover = "some";
+  r.doors = [
+    [0, 1],
+    [12, 8],
+    [15, 11],
+    [5, 9],
+  ];
+  const paths = [];
+  for (const dest of [1, 14]) {
+    for (const a of walk(0, dest).filter((x) => directed(x, r.doors)))
+      for (const b of walk(15, 15 - dest).filter((x) => directed(x, r.doors))) {
+        if (a.every((i) => !b.includes(i))) paths.push([a, b]);
+      }
+  }
+  assert.deepEqual(new Set(paths.map(([a]) => a.at(-1))), new Set([1, 14]));
+  check(p, paths.map(pathKey));
+  const q = blank(4);
+  q.route = { ...r, digits: true, smallerDoors: true, splitParity: true, rule: "parity" };
+  const all = new Engine(blank(4)).search(300, 300).samples;
+  const oracle = () => {
+    const answers = [];
+    for (const s of all) {
+      if (q.route.smallerDoors && r.doors.some(([a, b]) => s[a] <= s[b])) continue;
+      if (q.route.splitParity && s[0] % 2 === s[15] % 2) continue;
+      if (
+        q.route.matchPortals &&
+        (q.route.portals.some(([i, j]) => s[i] !== s[j]) ||
+          new Set(q.route.portals.map(([i]) => s[i])).size !== q.route.portals.length)
+      )
+        continue;
+      for (const pair of paths)
+        if (
+          pair.every(
+            (path) =>
+              directed(path, r.doors, q.route.portals) &&
+              (q.route.rule !== "parity" || path.every((i) => s[i] % 2 === s[path[0]] % 2)),
+          )
+        )
+          answers.push(s.join("") + "-" + pathKey(pair));
+    }
+    const result = new Engine(validate(q)).search(100000, 100000);
+    assert.equal(result.capped, false);
+    assert.deepEqual(
+      result.samples.map((s) => s.slice(0, 16).join("") + "-" + key(q, s)).sort(),
+      answers.sort(),
+    );
+    return result.count;
+  };
+  oracle();
+  q.route.smallerDoors = false;
+  assert.ok(oracle() > 0);
+  q.route.splitParity = false;
+  q.route.rule = "free";
+  q.route.smallerDoors = true;
+  assert.ok(oracle() > 0);
+  q.route.smallerDoors = false;
+  q.route.matchPortals = true;
+  q.route.portals = [
+    [1, 2],
+    [4, 5],
+  ];
+  assert.equal(oracle(), 0);
+});
+test("Off-route teleports, wall spots and green grapes are independent public clues", () => {
+  const p = route("path", 4, [0, 1], true),
+    r = p.route;
+  r.links = [[0, 1]];
+  r.portals = [
+    [2, 4],
+    [3, 5],
+  ];
+  r.matchPortals = true;
+  const samples = new Engine(blank(4)).search(300, 300).samples.filter((s) => s[2] === s[4] && s[3] === s[5]);
+  assert.ok(samples.length);
+  assert.equal(new Engine(validate(p)).search(300).count, samples.length);
+  r.portals.push([4, 7]);
+  assert.throws(() => validate(p), /teleport/);
+  r.portals.pop();
+  r.doors = [
+    [6, 7],
+    [7, 6],
+  ];
+  assert.throws(() => validate(p), /door/);
+  r.doors = [];
+  r.grapes = [[6, 7]];
+  assert.equal(new Engine(validate(p)).search().count, 0);
+  const q = route("path", 4, [0, 5]);
+  q.route.diagonal = true;
+  q.route.links = [[0, 5]];
+  q.route.stops = [0];
+  assert.equal(new Engine(validate(q)).search().count, 0);
+  q.route.portals = [[0, 5]];
+  assert.equal(new Engine(validate(q)).search().count, 1);
+});
+
+test("A two-rat draft prefers short connections before exploring detours", () => {
+  const p = route("flow", 6, [0, 34, 1, 35], true);
+  Object.assign(p.route, {
+    diagonal: true,
+    cover: "some",
+    splitParity: true,
+    flexible: true,
+    doors: [[17, 16]],
+    portals: [[3, 31]],
+    grapes: [[6, 12]],
+    smallerDoors: true,
+    matchPortals: true,
+    rule: "parity",
+    stops: [7],
+  });
+  const result = new Engine(validate(p)).boundedSearch(100, 10, 5000);
+  assert.equal(result?.count, 100);
+  for (const s of result.samples) {
+    assert.equal(s[3], s[31]);
+    assert.equal(Math.abs(s[6] - s[12]), 5);
+    assert.ok(s[17] > s[16]);
+    assert.notEqual(s[0] % 2, s[34] % 2);
+  }
+});

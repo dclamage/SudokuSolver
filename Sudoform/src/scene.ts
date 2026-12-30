@@ -1,6 +1,7 @@
 import { locationOf, exteriorDescription, arrows } from "./exterior.js";
 import {
   routeDescription,
+  hasEdge,
   routeEdges,
   edgeOffset,
   routeOffset,
@@ -505,6 +506,7 @@ export function routeArt(s: Scene, p: Puzzle, answer?: number[], masks?: number[
     off = edgeOffset(p),
     cells = routeOffset(p);
   const line = (a: number, b: number, color: string, width: number) =>
+    !hasEdge(r.portals ?? [], [a, b]) &&
     s.lines.push({ wayPoints: [center(a, n), center(b, n)], color, thickness: width });
   const cross = (pos: Point) =>
     s.overlays.push({
@@ -529,11 +531,13 @@ export function routeArt(s: Scene, p: Puzzle, answer?: number[], masks?: number[
           neighbors[j].push(i);
         }
       });
+      let component = 0;
       r.marks.forEach((mark, cell) => {
         if (mark && !groups.has(cell)) {
           const q = new Set([cell]);
+          const group = r.flexible ? component++ : mark - 1;
           for (const i of q) {
-            groups.set(i, colors[(mark - 1) % colors.length]);
+            groups.set(i, colors[group % colors.length]);
             for (const j of neighbors[i]) q.add(j);
           }
         }
@@ -576,7 +580,56 @@ export function routeArt(s: Scene, p: Puzzle, answer?: number[], masks?: number[
       thickness: 8,
     });
   }
-  for (const [a, b] of [...r.blocked, ...(notes?.blocked ?? [])]) cross(mid(center(a, n), center(b, n)));
+  for (const [a, b] of [...r.blocked, ...(notes?.blocked ?? [])])
+    if (!hasEdge(r.portals ?? [], [a, b])) cross(mid(center(a, n), center(b, n)));
+  for (const [a, b] of r.doors ?? []) {
+    const pos = mid(center(a, n), center(b, n));
+    const wayPoints = [towards(pos, center(a, n), 0.24), towards(pos, center(b, n), 0.24)];
+    s.arrows.push(
+      { wayPoints, color: "#fff", thickness: 7, headLength: 0.19 },
+      { wayPoints, color: "#6f36b9", thickness: 3.5, headLength: 0.16 },
+    );
+  }
+  for (const [a, b] of r.grapes ?? [])
+    s.overlays.push({
+      center: mid(center(a, n), center(b, n)),
+      width: 0.28,
+      height: 0.28,
+      rounded: true,
+      backgroundColor: "#47aa44",
+      borderColor: "#144419",
+    });
+  for (const i of r.stops ?? [])
+    s.overlays.push({
+      center: [Math.floor(i / n) + 1, (i % n) + 1],
+      width: 0.24,
+      height: 0.24,
+      rounded: true,
+      backgroundColor: "#482174",
+    });
+  r.portals?.forEach((pair, k) => {
+    const [a, b] = pair,
+      col = routeColors[k % routeColors.length];
+    const used =
+      answer?.[cells + a] === 1 ||
+      (!answer && masks?.[cells + a] === 1) ||
+      [...(notes?.links ?? []), ...r.links].some((e) => e.includes(a) || e.includes(b));
+    const skipped = hasEdge(r.blocked, pair) || hasEdge(notes?.blocked ?? [], pair);
+    for (const i of pair) {
+      const [y, x] = center(i, n);
+      s.overlays.push({
+        center: [y + 0.27, x + 0.27],
+        width: 0.39,
+        height: 0.39,
+        rounded: true,
+        borderColor: col,
+        backgroundColor: used ? col : "#ffffff",
+        color: used ? "#fff" : col,
+        text: skipped ? "×" : String(k + 1),
+        fontSize: k < 9 ? 17 : k < 99 ? 14 : 10,
+      });
+    }
+  });
   for (let i = 0; i < n * n; i++) {
     const mark = r.marks[i],
       v = r.cells[i];
@@ -603,7 +656,13 @@ export function routeArt(s: Scene, p: Puzzle, answer?: number[], masks?: number[
       backgroundColor: color,
       borderColor: "#ffffff",
       color: "white",
-      text: r.kind === "flow" ? String.fromCharCode(64 + mark) : String(mark),
+      text: r.flexible
+        ? mark === 1
+          ? "S"
+          : "F"
+        : r.kind === "flow"
+          ? String.fromCharCode(64 + mark)
+          : String(mark),
       fontSize: (hybrid ? 17 : 26) * (mark > 9 && r.kind !== "flow" ? 0.78 : 1),
     });
   }

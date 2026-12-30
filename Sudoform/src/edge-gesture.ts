@@ -7,9 +7,10 @@ export function edgeGesture(
   n: number,
   edgeMode: () => boolean,
   cell: (i: number, start: boolean) => void,
-  edge: (pair: Edge, start: boolean) => void,
+  edge: (pair: Edge, start: boolean, from: number) => void,
   select: (i: number) => void,
   diagonal = () => false,
+  cornerMode = () => false,
 ) {
   let pointer = -1,
     prev = -1,
@@ -30,7 +31,7 @@ export function edgeGesture(
     const pair: Edge = a < b ? [a, b] : [b, a];
     const key = pair[0] * n * n + pair[1];
     if (!touched.has(key)) {
-      edge(pair, !touched.size);
+      edge(pair, !touched.size, a);
       touched.add(key);
     }
     pending = -1;
@@ -53,7 +54,12 @@ export function edgeGesture(
   }
   host.onpointerdown = (e) => {
     if (!e.isPrimary || e.button !== 0) return;
-    const { i } = hit(e);
+    const { i: raw, x, y } = hit(e);
+    const i =
+      cornerMode() && raw >= 0
+        ? Math.max(0, Math.min(n - 2, Math.round(y) - 1)) * n +
+          Math.max(0, Math.min(n - 2, Math.round(x) - 1))
+        : raw;
     if (i < 0) return;
     e.preventDefault();
     host.setPointerCapture(e.pointerId);

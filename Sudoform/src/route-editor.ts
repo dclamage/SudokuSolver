@@ -26,9 +26,27 @@ import { routeColors as color } from "./scene.js";
 import { Tasks } from "./session.js";
 import { heading, options } from "./ui.js";
 
-type Tool = "mark" | "walls" | "links" | "blocked" | "erase" | "clear" | "visit" | "avoid" | "inspect";
-const isEdge = (tool: Tool) => ["walls", "links", "blocked", "erase", "inspect"].includes(tool);
+type Tool =
+  | "portals"
+  | "stops"
+  | "doors"
+  | "grapes"
+  | "mark"
+  | "walls"
+  | "links"
+  | "blocked"
+  | "erase"
+  | "clear"
+  | "visit"
+  | "avoid"
+  | "inspect";
+const isEdge = (tool: Tool) =>
+  ["doors", "grapes", "walls", "links", "blocked", "erase", "inspect"].includes(tool);
 const titles: Record<Tool, string> = {
+  portals: "Teleport",
+  stops: "Wall spot",
+  doors: "Door",
+  grapes: "Grape",
   mark: "Number",
   walls: "Wall",
   links: "Line",
@@ -84,6 +102,7 @@ export function routeEditor(
       cap = 100,
       probe = -1,
       focus = -1,
+      teleport = -1,
       erasing = false;
     const history: { route: Route; notes: RouteNotes }[] = [];
     function push() {
@@ -106,6 +125,7 @@ export function routeEditor(
       : heading("Paths & loops", "dismiss") +
         `<div class="lab-body"><section class="lab-board">
       ${tools(["mark", "visit", "avoid", "clear"])}
+      ${!play ? tools(r.digits && n >= 6 ? ["portals", "doors", "stops", "grapes"] : ["portals", "doors", "stops"]) : ""}
       ${gridHtml}
       <div class="preview-box">
       <div class="spread"><b role="status" id="rt-status"></b><button class="link" id="rt-stop">Stop</button></div>
@@ -124,12 +144,16 @@ export function routeEditor(
           : ""
       }
       <label>Coverage<select id="rt-cover"><option value="all">All cells</option><option value="some">Partial</option>${draft.field ? '<option value="dark">Match layout</option>' : ""}</select></label></div>
+      <label class="flex" id="rt-flexbox"><input type="checkbox" id="rt-flex">Each start can reach any finish</label>
       <div class="stack" id="rt-symbols"><b id="rt-tip"></b><small id="rt-labels"></small>
       <div id="rt-palette" class="dark-digits"></div></div>
       <label class="flex"><input type="checkbox" id="rt-diag">Allow diagonals in open 2×2 areas</label>
       ${
         r.digits
-          ? `<label>Adjacent digits along the route<select id="rt-step">${steps.map((k) => `<option value="${k}">${stepNames[k]}</option>`).join("")}</select></label>
+          ? `<label class="flex" id="rt-paritybox"><input type="checkbox" id="rt-parity">One even path and one odd path</label>
+      <label class="flex" id="rt-matchbox"><input type="checkbox" id="rt-match">Same teleport number means same digit, different pairs differ</label>
+      <label class="flex" id="rt-smallbox"><input type="checkbox" id="rt-small">Doors always point to smaller digits</label>
+      <label>Adjacent digits along the route<select id="rt-step">${steps.map((k) => `<option value="${k}">${stepNames[k]}</option>`).join("")}</select></label>
       ${p.chaos ? "" : '<label class="flex"><input id="rt-prime" type="checkbox">Prime sum of visited digits per visited region</label>'}`
           : ""
       }
@@ -145,8 +169,11 @@ export function routeEditor(
     const grid = get("grid"),
       cells = paintGrid(grid, draft, () => {}, false);
     const flow = () => r.kind === "flow";
-    const label = (v: number) => (flow() ? String.fromCharCode(64 + v) : String(v));
+    const label = (v: number) =>
+      r.flexible ? (v === 1 ? "Start" : "Finish") : flow() ? String.fromCharCode(64 + v) : String(v);
     function next() {
+      if (r.flexible)
+        return r.marks.filter((x) => x === 1).length > r.marks.filter((x) => x === 2).length ? 2 : 1;
       const max = flow() ? 26 : n * n;
       for (let d = 1; d <= max; d++) if (r.marks.filter((v) => v === d).length < (flow() ? 2 : 1)) return d;
       return max;
@@ -188,13 +215,14 @@ export function routeEditor(
       );
       for (const b of host.querySelectorAll<HTMLElement>("[data-rt-tool]")) {
         b.setAttribute("aria-pressed", String(b.dataset.rtTool === tool));
-        if (b.dataset.rtTool === "mark") b.textContent = (flow() ? "Pair " : "Mark ") + label(pencil);
+        if (b.dataset.rtTool === "mark")
+          b.textContent = (r.flexible ? "" : flow() ? "Pair " : "Mark ") + label(pencil);
       }
       const steps = routeEdges(n, r),
         offset = edgeOffset(draft),
         idx = probe - offset;
       cells.forEach((b, i) => {
-        b.classList.toggle("pending", i === focus || !!steps[idx]?.includes(i));
+        b.classList.toggle("pending", i === teleport || i === focus || !!steps[idx]?.includes(i));
         const info = r.marks[i]
           ? (flow() ? "pair " : "checkpoint ") + label(r.marks[i])
           : r.cells[i] === 1
@@ -210,38 +238,54 @@ export function routeEditor(
           : focus >= 0
             ? rc(focus, n)
             : tool === "mark"
-              ? (flow() ? "Pair " : "Mark ") + label(pencil)
+              ? (r.flexible ? "" : flow() ? "Pair " : "Mark ") + label(pencil)
               : titles[tool];
       btn("undo").disabled = !history.length;
       get("hint").textContent =
-        tool === "mark"
-          ? flow()
-            ? "Tap two cells for each matching pair. Letters advance automatically."
-            : "Tap cells in order. Each tap advances the number. Tap a number to remove it."
-          : isEdge(tool)
-            ? tool === "inspect"
-              ? "Select a cell or two neighbors to inspect exact usage or a lower bound."
-              : "Tap a step, tap two neighbors or drag. Arrow keys draw from the focused cell."
-            : "Drag through cells. Existing marks can be cleared with Clear cell.";
+        tool === "portals"
+          ? teleport < 0
+            ? "Tap any two cells to pair them. Tap a ring to remove its pair."
+            : "Choose the matching cell. Tap the first cell again to cancel."
+          : tool === "stops"
+            ? "Tap a corner to block both diagonals. With the keyboard, choose the upper left cell."
+            : tool === "doors"
+              ? "Drag in the direction of travel or tap two cells in order. Repeat to erase."
+              : tool === "grapes"
+                ? "Mark neighbors that differ by at least 5. This applies even off the path."
+                : tool === "mark"
+                  ? r.flexible
+                    ? "Place starts and finishes in any order. Tap a mark to clear it."
+                    : flow()
+                      ? "Tap two cells for each matching pair. Letters advance automatically."
+                      : "Tap cells in order. Each tap advances the number. Tap a number to remove it."
+                  : isEdge(tool)
+                    ? tool === "inspect"
+                      ? "Select a cell or two neighbors to inspect exact usage or a lower bound."
+                      : "Tap a step, tap two neighbors or drag. Arrow keys draw from the focused cell."
+                    : "Drag through cells. Existing marks can be cleared with Clear cell.";
       if (play) return;
       for (const b of host.querySelectorAll<HTMLElement>("[data-rt-kind]"))
         b.setAttribute("aria-pressed", String(b.dataset.rtKind === r.kind));
-      get("tip").textContent = flow()
-        ? "Matching endpoints"
-        : r.kind === "path"
-          ? "Start, checkpoints and finish"
-          : "Ordered checkpoints";
-      get("labels").textContent = flow()
-        ? "Connect matching letters without sharing cells."
-        : r.kind === "path"
-          ? "Place at least two numbers. The lowest and highest mark the ends."
-          : "One loop through all numbers in order. Numbers are optional.";
+      get("tip").textContent = r.flexible
+        ? "Starts and finishes"
+        : flow()
+          ? "Matching endpoints"
+          : r.kind === "path"
+            ? "Start, checkpoints and finish"
+            : "Ordered checkpoints";
+      get("labels").textContent = r.flexible
+        ? "Each start must reach a different finish."
+        : flow()
+          ? "Connect matching letters without sharing cells."
+          : r.kind === "path"
+            ? "Place at least two numbers. The lowest and highest mark the ends."
+            : "One loop through all numbers in order. Numbers are optional.";
       const first = Math.max(1, Math.min(pencil - 4, (flow() ? 26 : n * n) - 7));
-      get("palette").innerHTML = range(8)
+      get("palette").innerHTML = range(r.flexible ? 2 : 8)
         .map((i) => i + first)
         .map(
           (d) =>
-            `<button data-rt-pen="${d}" style="--pair:${color[(d - 1) % color.length]}" aria-pressed="${tool === "mark" && d === pencil}">${label(d)}</button>`,
+            `<button data-rt-pen="${d}" style="--pair:${color[(d - 1) % color.length]}" aria-pressed="${tool === "mark" && d === pencil}">${r.flexible ? (d === 1 ? "S" : "F") : label(d)}</button>`,
         )
         .join("");
       get("palette").classList.toggle("flow", flow());
@@ -258,7 +302,17 @@ export function routeEditor(
           : "Counts include all layers.";
       input("cover").value = r.cover;
       input("diag").checked = r.diagonal;
-      if (get("step")) input("step").value = r.rule;
+      get("flexbox").hidden = !flow();
+      input("flex").checked = !!r.flexible;
+      if (get("step")) {
+        input("step").value = r.rule;
+        get("paritybox").hidden = !r.flexible;
+        input("parity").checked = !!r.splitParity;
+        get("matchbox").hidden = !r.portals?.length;
+        input("match").checked = !!r.matchPortals;
+        get("smallbox").hidden = !r.doors?.length;
+        input("small").checked = !!r.smallerDoors;
+      }
       if (get("prime")) input("prime").checked = r.primeRegions;
     }
     function status(text: string, error = false, busy = false) {
@@ -310,6 +364,34 @@ export function routeEditor(
       n,
       () => isEdge(tool),
       (i, start) => {
+        if (tool === "portals") {
+          if (!start) return;
+          if (r.portals?.some((e) => e.includes(i))) {
+            push();
+            const pair = r.portals.find((e) => e.includes(i))!;
+            markRoute(r, pair, "erase");
+            r.portals = r.portals.filter((e) => !e.includes(i));
+          } else if (teleport < 0 || teleport === i) {
+            teleport = teleport < 0 ? i : -1;
+            draw();
+            return;
+          } else {
+            push();
+            (r.portals ??= []).push(i < teleport ? [i, teleport] : [teleport, i]);
+            r.matchPortals ??= r.digits;
+          }
+          teleport = -1;
+          run();
+          return;
+        }
+        if (tool === "stops") {
+          if (!start || i % n === n - 1 || i >= n * n - n) return;
+          push();
+          r.diagonal = true;
+          r.stops = r.stops?.includes(i) ? r.stops.filter((a) => a !== i) : [...(r.stops ?? []), i];
+          run();
+          return;
+        }
         if (start) push();
         if (tool === "mark") {
           if (!start) return;
@@ -317,7 +399,7 @@ export function routeEditor(
             pencil = r.marks[i];
             r.marks[i] = 0;
           } else {
-            if (r.marks.filter((k) => k === pencil).length >= (flow() ? 2 : 1)) {
+            if (!r.flexible && r.marks.filter((k) => k === pencil).length >= (flow() ? 2 : 1)) {
               if (flow()) {
                 history.pop();
                 status("Clear one end of this pair first.", true);
@@ -338,7 +420,27 @@ export function routeEditor(
         }
         run();
       },
-      (edge, start) => {
+      (edge, start, from) => {
+        if (tool === "doors" || tool === "grapes") {
+          if (start) {
+            push();
+            erasing =
+              tool === "doors"
+                ? !!r.doors?.some((e) => e[0] === from && hasEdge([e], edge))
+                : hasEdge(r.grapes ?? [], edge);
+          }
+          r.doors = (r.doors ?? []).filter((e) => !hasEdge([e], edge));
+          r.grapes = (r.grapes ?? []).filter((e) => !hasEdge([e], edge));
+          if (!erasing) {
+            r.walls = r.walls.filter((e) => !hasEdge([e], edge));
+            if (tool === "doors") {
+              r.doors.push(from === edge[0] ? edge : [edge[1], edge[0]]);
+              r.smallerDoors ??= r.digits;
+            } else r.grapes.push(edge);
+          }
+          run();
+          return;
+        }
         if (tool === "inspect") {
           const k = routeEdges(n, r).findIndex(([a, b]) => edgeId(a, b) === edgeId(...edge));
           if (k >= 0) probe = edgeOffset(draft) + k;
@@ -369,7 +471,13 @@ export function routeEditor(
           notes.links = notes.links.filter((e) => !hasEdge([e], edge));
           notes.blocked = notes.blocked.filter((e) => !hasEdge([e], edge));
           if (kind === "links" || kind === "blocked") notes[kind].push(edge);
-        } else markRoute(r, edge, kind);
+        } else {
+          if (kind === "walls" || kind === "erase") {
+            r.doors = r.doors?.filter((e) => !hasEdge([e], edge));
+            r.grapes = r.grapes?.filter((e) => !hasEdge([e], edge));
+          }
+          markRoute(r, edge, kind);
+        }
         run();
       },
       (i) => {
@@ -377,11 +485,13 @@ export function routeEditor(
         if (i >= 0 && tool === "inspect") probe = routeOffset(draft) + i;
         draw();
       },
-      () => r.diagonal && tool !== "walls",
+      () => r.diagonal && !["walls", "doors", "grapes"].includes(tool),
+      () => tool === "stops",
     );
     for (const b of host.querySelectorAll<HTMLElement>("[data-rt-tool]"))
       b.onclick = () => {
         tool = b.dataset.rtTool as Tool;
+        teleport = -1;
         probe = -1;
         if (tool !== "inspect") mode = "clues";
         cancel();
@@ -389,6 +499,7 @@ export function routeEditor(
     btn("undo").onclick = () => {
       const old = history.pop()!;
       r = draft.route = old.route;
+      teleport = -1;
       notes = old.notes;
       pencil = next();
       cancel();
@@ -402,6 +513,11 @@ export function routeEditor(
         r.marks.fill(0);
         r.links = [];
         r.walls = [];
+        r.portals = [];
+        r.doors = [];
+        r.grapes = [];
+        r.stops = [];
+        teleport = -1;
         r.blocked = [];
         pencil = 1;
       }
@@ -428,6 +544,9 @@ export function routeEditor(
         push();
         if (kind === "flow" || flow()) r.marks.fill(0);
         r.kind = kind;
+        teleport = -1;
+        r.flexible = false;
+        r.splitParity = false;
         if (r.cover !== "dark") r.cover = kind === "path" ? "some" : "all";
         tool = "mark";
         pencil = next();
@@ -437,12 +556,48 @@ export function routeEditor(
     get("palette").onclick = (e) => {
       const k = (e.target as HTMLElement).closest<HTMLElement>("[data-rt-pen]")?.dataset.rtPen;
       if (k) {
+        teleport = -1;
         pencil = +k;
         tool = "mark";
         mode = "clues";
         cancel();
       }
     };
+    input("flex").onchange = () => {
+      push();
+      r.flexible = input("flex").checked;
+      r.splitParity = false;
+      const seen = new Map<number, number>();
+      r.marks = r.marks.map((x) => {
+        if (!x) return 0;
+        const count = (seen.get(x) ?? 0) + 1;
+        seen.set(x, count);
+        return r.flexible ? count : count <= 26 ? count : 0;
+      });
+      tool = "mark";
+      pencil = next();
+      teleport = -1;
+      cancel();
+      run();
+    };
+    if (get("step")) {
+      input("parity").onchange = () => {
+        push();
+        r.splitParity = input("parity").checked;
+        if (r.splitParity) r.rule = "parity";
+        run();
+      };
+      input("match").onchange = () => {
+        push();
+        r.matchPortals = input("match").checked;
+        run();
+      };
+      input("small").onchange = () => {
+        push();
+        r.smallerDoors = input("small").checked;
+        run();
+      };
+    }
     input("cover").onchange = () => {
       push();
       r.cover = input("cover").value as Route["cover"];
@@ -460,6 +615,7 @@ export function routeEditor(
       input("step").onchange = () => {
         push();
         r.rule = input("step").value as RouteRule;
+        if (r.rule !== "parity") r.splitParity = false;
         run();
       };
     if (get("prime"))

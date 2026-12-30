@@ -168,8 +168,10 @@ export function intentionEditor(
     if (layer === "steps" && !answer)
       get("intent-note").textContent =
         cells.size > 1 && !validIntentions(p, [t])
-          ? "Check that each pair is adjacent and the count fits the path."
-          : "Drag through neighboring cells in order. Select at least two.";
+          ? "Use neighbors or paired teleports. Check that the count fits the path."
+          : p.route?.portals?.length
+            ? "Tap in order, including both ends of each teleport."
+            : "Drag through neighboring cells in order. Select at least two.";
     get("intent-amount").hidden = !numeric(t.mode);
     button("intent-all").hidden = layer === "steps" || !!relation;
     {
