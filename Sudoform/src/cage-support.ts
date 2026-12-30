@@ -35,7 +35,7 @@ export function cageSchedule(p: Puzzle, rules: Rule[]) {
           ? [...cover].filter((i) => !inside.has(i))
           : h.cells.filter((i) => !cover.has(i));
         const value = outside ? sum - target : target - sum;
-        if (!left.length || left.length > 4 || count < 2) continue;
+        if (!left.length || left.length > 4) continue;
         if (value <= 0 || value > left.length * n) extra.push({ cells: left, filter: () => false });
         else extra.push(equalTotals(p, [left], value, !outside));
       }

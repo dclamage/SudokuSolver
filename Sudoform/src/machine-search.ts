@@ -1,0 +1,187 @@
+import { countingCircles } from "./counting-circles.js";
+import { compileMachine } from "./machine.js";
+import type { ElementSpec } from "./model.js";
+import { bit, digit, low, size, type Rule } from "./rules.js";
+import { sandwich } from "./sandwich.js";
+
+// Only optimize deterministic, unsegmented machines. The extra state is
+// a rejecting sink, so missing transitions participate in every proof.
+function deterministic(e: ElementSpec, n: number) {
+  if (e.kind !== "machine" || e.cuts?.length) return;
+  const a = compileMachine(e.machine!, n);
+  const start = a.start.indexOf(1);
+  if (a.start.lastIndexOf(1) !== start) return;
+  const next = new Uint8Array((a.count + 1) * n).fill(a.count);
+  for (let k = 0; k < a.on.length; k++) {
+    for (let m = a.on[k] & 65535; m; m &= m - 1) {
+      const i = a.from[k] * n + digit(low(m)) - 1;
+      if (next[i] !== a.count && next[i] !== a.to[k]) return;
+      next[i] = a.to[k];
+    }
+  }
+  return { start, next, accept: a.accept };
+}
+type DFA = NonNullable<ReturnType<typeof deterministic>>;
+
+// By induction, every ordering of a distinct set must lead to the same
+// state, whichever digit came last. Otherwise retain the sequential rule.
+function acceptedSets(a: DFA, n: number, length: number) {
+  const state = new Uint8Array(1 << n);
+  state[0] = a.start;
+  const sets: number[] = [];
+  for (let mask = 1; mask < state.length; mask++) {
+    if (size[mask] > length) continue;
+    let end = -1;
+    for (let m = mask; m; m &= m - 1) {
+      const d = low(m),
+        next = a.next[state[mask ^ d] * n + digit(d) - 1];
+      if (end >= 0 && end !== next) return;
+      end = next;
+    }
+    state[mask] = end;
+    if (size[mask] === length && a.accept[end]) sets.push(mask);
+  }
+  return sets;
+}
+
+// Classify every permutation of a house by its sandwich sum. For each
+// (used digits, state), memoize the totals seen so far (0..42 on a 9).
+// One disagreement, including a missing transition, rejects the rewrite.
+function totals(a: DFA, n: number, bread: number) {
+  const full = (1 << n) - 1;
+  const flags = new Uint8Array(43);
+  const seen = new Uint32Array((a.accept.length + 1) << (n + 1));
+  function visit(state: number, used: number, total: number): boolean {
+    if (used === full) {
+      const value = a.accept[state] ? 1 : 2;
+      if (flags[total] && flags[total] !== value) return false;
+      flags[total] = value;
+      return true;
+    }
+    const key = (((state << n) | used) << 1) + (total >>> 5);
+    const mark = 1 << total;
+    if (seen[key] & mark) return true;
+    seen[key] |= mark;
+    const inside = size[used & bread] === 1;
+    for (let m = full ^ used; m; m &= m - 1) {
+      const d = low(m),
+        v = digit(d);
+      if (!visit(a.next[state * n + v - 1], used | d, inside && !(d & bread) ? total + v : total))
+        return false;
+    }
+    return true;
+  }
+  if (visit(a.start, 0, 0)) return flags;
+}
+
+// Recognize the complete family of independent "zero or d copies of
+// digit d" machines. Check the actual transition and acceptance tables,
+// including the overflow transition, irrespective of state names.
+function occurrence(e: ElementSpec, n: number) {
+  const a = deterministic(e, n);
+  if (!a || a.start !== 0) return 0;
+  const d = a.accept.length - 1;
+  if (d < 1 || d > n) return 0;
+  for (let state = 0; state <= d; state++) {
+    if (!!a.accept[state] !== (state === 0 || state === d)) return 0;
+    for (let v = 1; v <= n; v++) if (a.next[state * n + v - 1] !== state + (v === d ? 1 : 0)) return 0;
+  }
+  return bit(d);
+}
+
+function combineCounts(n: number, rules: Rule[], units: Rule[]) {
+  const groups = new Map<string, Rule[]>();
+  for (const r of rules) {
+    if (r.source?.kind !== "machine" || r.cells.length <= n || new Set(r.cells).size !== r.cells.length)
+      continue;
+    const key = r.cells.join();
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(r);
+  }
+  for (const group of groups.values()) {
+    if (group.length !== n || group.reduce((m, r) => m | occurrence(r.source!, n), 0) !== (1 << n) - 1)
+      continue;
+    rules = rules.filter((r) => !group.includes(r));
+    rules.push(
+      countingCircles(
+        n,
+        group[0].cells,
+        units.filter((u) => u.house),
+      ),
+    );
+  }
+  return rules;
+}
+
+export function machineSearch(n: number, rules: Rule[]) {
+  if (n > 9 || !rules.some((r) => r.source?.kind === "machine" || r.source?.kind === "group")) return rules;
+  const units = rules.filter((r) => r.distinct);
+  return combineCounts(n, rules, units).map((r): Rule => {
+    const e = r.source;
+    if (!e || !(e.kind === "machine" || (e.kind === "group" && e.group?.join === "any"))) return r;
+    const variants = e.kind === "machine" ? [e] : e.group!.children;
+    const cells = variants[0].cells;
+    if (
+      cells.length > n ||
+      new Set(cells).size !== cells.length ||
+      !variants.every(
+        (v) =>
+          v.kind === "machine" && v.cells.length === cells.length && v.cells.every((i, j) => cells[j] === i),
+      ) ||
+      !units.some((u) => cells.every((i) => u.cells.includes(i)))
+    )
+      return r;
+    const options: { bread: number; target: number }[] = [];
+    for (const variant of variants) {
+      const a = deterministic(variant, n);
+      if (!a) return r;
+      if (variants.length === 1) {
+        const sets = acceptedSets(a, n, cells.length);
+        if (sets) return distinctSets(cells, sets);
+      }
+      if (cells.length !== n) return r;
+      let bread = 0;
+      for (let d = 1; d <= n; d++) if (a.next[a.start * n + d - 1] !== a.start) bread |= bit(d);
+      if (size[bread] !== 2) return r;
+      const flags = totals(a, n, bread);
+      if (!flags) return r;
+      for (let t = 0; t < flags.length; t++) if (flags[t] === 1) options.push({ bread, target: t });
+    }
+    return options.length <= 4 ? sandwich(cells, options) : r;
+  });
+}
+
+// A distinct group must use one of the listed digit sets. Keep the
+// union of feasible sets and place any mandatory digit with one home.
+function distinctSets(cells: number[], sets: number[]): Rule {
+  return {
+    cells,
+    filter(b) {
+      let once = 0,
+        twice = 0,
+        fixed = 0;
+      for (let j = 0; j < cells.length; j++) {
+        const m = b[cells[j]];
+        twice |= once & m;
+        once |= m;
+        if (size[m] === 1) fixed |= m;
+      }
+      let any = 0,
+        must = once;
+      options: for (let j = 0; j < sets.length; j++) {
+        const m = sets[j];
+        if ((m & once) !== m || (m & fixed) !== fixed) continue;
+        for (let k = 0; k < cells.length; k++) if (!(m & b[cells[k]])) continue options;
+        any |= m;
+        must &= m;
+      }
+      if (!any) return false;
+      for (let j = 0; j < cells.length; j++) {
+        const i = cells[j],
+          only = b[i] & must & ~twice;
+        if (size[only] > 1 || !(b[i] = only || b[i] & any)) return false;
+      }
+      return true;
+    },
+  };
+}

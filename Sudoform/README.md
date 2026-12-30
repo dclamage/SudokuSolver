@@ -240,6 +240,8 @@ On the Apple M6 Mac mini with Node 24.22.2, the December 25 snapshot gave 276 ma
 
 The December 30 rerun used the same 400 IDs, machine, toolchain, adapter and one-second budget. It matched 290 solutions. The same 93 were unsupported. Sudoform timed out on 17 and ISS on zero. All 12 translated Region Sum cases matched, up from 5. Across the 290 completed pairs, median times were 0.735 ms for Sudoform and 0.626 ms for ISS. The respective 90th percentiles were 63.631 ms and 2.314 ms. Sudoform was faster on 134. The completed subset changed and the machine also performed development work during the run. Treat these as observations, especially near a timeout threshold.
 
+The subsequent December 30 optimization pass matched all 307 translated puzzles with zero timeouts for either solver. The 93 unsupported inputs were unchanged. The full-index audit reached 4,149 matches with 125 timeouts. See the [performance notes](PERFORMANCE.md) for fixed-population timings, the original 17 cases, filter experiments and the allocation replay.
+
 ## Combine clues
 
 Open **Tools → Rule group** or `#groups`. Tap or drag cells in order for a sum, then choose **+ Rule** and draw a thermometer on its own path. **Any** permits both to hold. **Exactly one** excludes that case. Select **+ Group** to nest a set of conditions, then select its parent to add another sibling. **Count…** supports =, ≠, <, ≤, > and ≥. A nested group counts once. A grid counts once even if multiple branches hold. In a phone layout, **Cells** and **Rules** jump between views.

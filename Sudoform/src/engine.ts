@@ -1,3 +1,4 @@
+import { DigitSearch } from "./digit-search.js";
 import { cageSchedule } from "./cage-support.js";
 import { sumNetwork } from "./sum-network.js";
 import { fillRules } from "./fillomino.js";
@@ -31,6 +32,8 @@ export interface DomainProblem {
 const exhausted = Symbol("probe budget");
 
 export class Engine {
+  private digits?: DigitSearch;
+  private readonly digitSize: number = 0;
   private maxVisits = Infinity;
   readonly rules: Rule[];
   private readonly schedule: Rule[];
@@ -122,6 +125,17 @@ export class Engine {
     }
     this.schedule = rules;
     const length = this.root.length + (this.sums?.length ?? 0);
+    if (
+      !("domains" in input) &&
+      input.n <= 9 &&
+      input.elements.length &&
+      !input.chaos &&
+      !input.field &&
+      !input.fill &&
+      !input.route &&
+      !input.exterior
+    )
+      this.digitSize = input.n;
     this.watchers = Array.from({ length }, () => []);
     rules.forEach((r, j) => {
       for (const i of r.cells) this.watchers[i].push(j);
@@ -248,6 +262,7 @@ export class Engine {
     const samples: number[][] = [];
     let count = 0;
     this.visits = 0;
+    this.digits?.reset();
     const result = () => ({
       count: Math.min(limit, count),
       capped: count > limit,
@@ -257,11 +272,26 @@ export class Engine {
     });
     for (let i = index; i < frontier.length && count <= limit; i += workers) {
       this.walk(frontier[i], 0, limit + 1 - count, (b) => {
-        if (samples.length < 10) samples.push(Array.from(b, digit));
+        if (samples.length < 10) samples.push(this.sample(b));
         if ((++count & 8191) === 0) progress?.(result());
       });
     }
     return result();
+  }
+
+  // Delay the additional tables until propagation actually needs a guess.
+  // Each choice fixes at least one variable, including a two-home split.
+  // Views share one allocation. Keep lazy growth for unusually large inputs.
+  private prepareDigits(b: Board) {
+    if (!this.digitSize || this.digits || this.branch(b) < 0) return;
+    this.digits = new DigitSearch(this.digitSize, b.length, this.schedule);
+    if (b.length > 256) return;
+    const pool = new Uint16Array(b.length * b.length);
+    for (let i = 0; i < b.length; i++) this.stack[i] = pool.subarray(i * b.length, (i + 1) * b.length);
+  }
+
+  private sample(b: Board) {
+    return Array.from(this.sums ? b.subarray(0, this.root.length) : b, digit);
   }
 
   // Each recursion depth owns one reusable board, independent of the number of nodes.
@@ -280,20 +310,25 @@ export class Engine {
       return found;
     }
     const choice = this.prefer?.(b);
-    const i = choice ? choice[0] : this.branch(b);
+    if (!depth) this.prepareDigits(b);
+    const digits = this.digits;
+    const i = digits ? digits.pick(b) : choice ? choice[0] : this.branch(b);
     if (i === -1) {
-      visit?.(this.sums ? b.subarray(0, this.root.length) : b);
+      visit?.(b);
       return 1;
     }
     const next = (this.stack[depth] ??= new Uint16Array(b.length));
     let found = 0;
-    let first = choice?.[1] ?? 0;
+    const split = digits?.split ?? 0;
+    let first = choice?.[1] ?? split;
     for (let m = b[i]; m && found < remaining;) {
       next.set(b);
       next[i] = first || low(m);
-      first = 0;
       m ^= next[i];
-      if (this.propagate(next, i)) found += this.walk(next, depth + 1, remaining - found, visit);
+      first = split ? m : 0;
+      if (digits ? digits.queue.propagate(next, i, b[i] ^ next[i]) : this.propagate(next, i))
+        found += this.walk(next, depth + 1, remaining - found, visit);
+      else digits?.failed(i);
     }
     return found;
   }
@@ -302,6 +337,7 @@ export class Engine {
     const b = this.expand(start),
       samples: number[][] = [];
     this.visits = 0;
+    this.digits?.reset();
     const count = this.propagate(b)
       ? this.walk(
           b,
@@ -309,7 +345,7 @@ export class Engine {
           limit + 1,
           sampleLimit
             ? (solution) => {
-                if (samples.length < sampleLimit) samples.push(Array.from(solution, digit));
+                if (samples.length < sampleLimit) samples.push(this.sample(solution));
               }
             : undefined,
         )
@@ -346,6 +382,7 @@ export class Engine {
   trueCandidates(cap = 1, firstCell = 0) {
     if (!Number.isInteger(cap) || cap < 1 || cap > 10000)
       throw Error("Choose a per-candidate limit from 1 to 10,000.");
+    this.digits?.reset();
     const b = this.expand(this.root),
       result = new Uint16Array(this.answerLength);
     const frequency = new Uint32Array(this.answerLength * 16);

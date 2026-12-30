@@ -1,5 +1,7 @@
+import { renban } from "./renban.js";
+import { sandwich } from "./sandwich.js";
 import { linkProgram } from "./linked.js";
-import { equalTotals } from "./sum-support.js";
+import { equalTotals, sharedHouse } from "./sum-support.js";
 import { matching } from "./matching.js";
 import { followsRegions } from "./chaos.js";
 import { shadeRule } from "./shading.js";
@@ -175,6 +177,8 @@ export function equation(positive: number[], negative: number[], total: number, 
 // Cache their feasibility and record every digit on a successful path.
 export function lineClue(e: ElementSpec, unique: boolean): Rule {
   const { cells, kind, value: target } = e;
+  if (unique && kind === "sandwich" && cells.length <= 9)
+    return sandwich(cells, [{ bread: bit(cells.length) | 1, target: target! }]);
   const n = cells.length,
     both = bit(n) | 1;
   const support = new Uint16Array(n);
@@ -452,7 +456,12 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false): R
     case "zipper": {
       const mid = Math.floor(c.length / 2);
       const target = c.length % 2 ? [c[mid]] : [c[0], c[end]];
-      for (let j = c.length % 2 ? 0 : 1; j < mid; j++) add(equation([c[j], c[end - j]], target, 0));
+      for (let j = c.length % 2 ? 0 : 1; j < mid; j++) {
+        const pair = [c[j], c[end - j]];
+        // With a one-cell target the positive addends are already
+        // strictly smaller than the center. Only the pair can repeat.
+        add(equation(pair, target, 0, withHouses && target.length === 1 && sharedHouse(p, pair)));
+      }
       break;
     }
     case "thermo":
@@ -516,27 +525,7 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false): R
     }
     case "renban":
       all(c);
-      add({
-        cells: c,
-        filter(b) {
-          let possible = 0,
-            union = 0;
-          for (const i of c) union |= b[i];
-          for (let left = 0; left <= n - c.length; left++) {
-            const window = ((1 << c.length) - 1) << left;
-            if ((union & window) !== window) continue;
-            let ok = true;
-            for (const i of c)
-              if (!(b[i] & window)) {
-                ok = false;
-                break;
-              }
-            if (ok) possible |= window;
-          }
-          for (const i of c) if (!(b[i] &= possible)) return false;
-          return true;
-        },
-      });
+      add(renban(n, c));
       break;
     case "between":
       add({

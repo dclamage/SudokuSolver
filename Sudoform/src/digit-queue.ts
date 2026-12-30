@@ -1,0 +1,244 @@
+import { renban } from "./renban.js";
+import { searchSum } from "./sum-support.js";
+import { bit, low, size, type Board, type Rule } from "./rules.js";
+
+interface Unit {
+  cells: number[];
+  // Cells seeing every position in a subset of the unit.
+  locks?: (number[] | undefined)[];
+}
+
+// Compile shared exclusions once. A singleton then updates its peers
+// directly, before any expensive sum, disjunction or automaton runs.
+export class DigitQueue {
+  private readonly peers: number[][];
+  private readonly watch: number[][];
+  private readonly filters: Rule[] = [];
+  private readonly units: Unit[] = [];
+  private readonly previous: Board;
+  private readonly singles: Uint16Array;
+  private readonly fast: Uint32Array;
+  private readonly slow: Uint32Array;
+  private readonly queued: Uint16Array;
+  private readonly pairs = new Uint32Array(512);
+  private epoch = 0;
+  private ns = 0;
+  private nf = 0;
+  private nr = 0;
+
+  constructor(n: number, length: number, rules: Rule[]) {
+    const seen = Array.from({ length }, () => new Set<number>());
+    this.watch = Array.from({ length }, () => []);
+    this.previous = new Uint16Array(length);
+    this.singles = new Uint16Array(length);
+    this.fast = new Uint32Array(rules.length);
+    this.slow = new Uint32Array(rules.length);
+    this.queued = new Uint16Array(rules.length);
+    const tables = new Map<string, PairTable>();
+    const full = (1 << n) - 1;
+    for (const r of rules) {
+      if (r.distinct) {
+        for (const i of r.cells) for (const j of r.cells) if (i !== j) seen[i].add(j);
+        if (r.cells.length > 2)
+          this.units.push({
+            cells: r.cells,
+            locks: r.house ? new Array(full + 1).fill(undefined) : undefined,
+          });
+        continue;
+      }
+      if (r.allowed && r.cells.length === 2) {
+        let unequal = true,
+          exact = true;
+        for (let d = 1; d <= n; d++) {
+          if (r.allowed[d] & bit(d)) unequal = false;
+          if (r.allowed[d] !== (full ^ bit(d))) exact = false;
+        }
+        const [a, b] = r.cells;
+        if (a !== b && unequal) {
+          seen[a].add(b);
+          seen[b].add(a);
+          if (exact) continue;
+        }
+        if (a !== b && r.allowed.length === n + 1) {
+          this.filters.push(pairLookup(r.cells, r.allowed, n, tables));
+          continue;
+        }
+      }
+      // The walkthrough explains mandatory Renban digits as a separate
+      // step. In search, apply them immediately.
+      const filter = r.source?.kind === "renban" ? renban(n, r.cells, true) : searchSum(r);
+      // Multiple mentions in a rule must enqueue a newly fixed cell once.
+      const unique = new Set(filter.cells);
+      this.filters.push(unique.size === filter.cells.length ? filter : { ...filter, cells: [...unique] });
+    }
+    this.peers = seen.map((s) => [...s]);
+    const masks = new Uint16Array(length);
+    for (let id = 0; id < this.units.length; id++) {
+      const { cells, locks } = this.units[id];
+      masks.fill(0);
+      for (let j = 0; j < cells.length; j++) {
+        const i = cells[j];
+        this.watch[i].push(id);
+        if (locks) for (const peer of this.peers[i]) masks[peer] |= 1 << j;
+      }
+      if (!locks) continue;
+      for (let i = 0; i < length; i++) {
+        const mask = masks[i];
+        if (size[mask] < 2 || cells.includes(i)) continue;
+        for (let m = mask; m; m = (m - 1) & mask) if (m & (m - 1)) (locks[m] ??= []).push(i);
+      }
+    }
+    for (let j = 0; j < this.filters.length; j++)
+      for (const i of this.filters[j].cells) this.watch[i].push(j + this.units.length);
+  }
+
+  private changed(i: number, mask: number, lost: number) {
+    if (size[mask] === 1) this.singles[this.ns++] = i;
+    const ids = this.watch[i];
+    for (let j = 0; j < ids.length; j++) {
+      const id = ids[j];
+      const prior = this.queued[id];
+      this.queued[id] = prior | lost;
+      if (prior) continue;
+      if (id < this.units.length) this.fast[this.nf++] = id;
+      else this.slow[this.nr++] = id;
+    }
+  }
+
+  private unit(b: Board, unit: Unit, lost: number) {
+    const { cells, locks } = unit;
+    const { pairs } = this;
+    let union = 0,
+      twice = 0,
+      fixed = 0,
+      paired = 0;
+    if (this.epoch >= 0xfffffffe) {
+      pairs.fill(0);
+      this.epoch = 0;
+    }
+    const epoch = (this.epoch += 2);
+    for (let j = 0; j < cells.length; j++) {
+      const mask = b[cells[j]];
+      twice |= union & mask;
+      union |= mask;
+      if (size[mask] === 1) fixed |= mask;
+      if (size[mask] === 2) {
+        if (pairs[mask] >= epoch) {
+          if (paired & mask) return false;
+          paired |= mask;
+          pairs[mask] = epoch + 1;
+        } else pairs[mask] = epoch;
+      }
+    }
+    if (size[union] < cells.length) return false;
+    const unique = locks ? union & ~twice & ~fixed : 0;
+    if (paired || unique) {
+      for (let j = 0; j < cells.length; j++) {
+        const i = cells[j],
+          m = b[i],
+          only = m & unique;
+        if (size[m] === 2 && pairs[m] > epoch) {
+          if (only) return false;
+          continue;
+        }
+        const keep = only || m & ~paired;
+        if (!keep || size[only] > 1) return false;
+        if (m !== keep) this.changed(i, (b[i] = keep), m ^ keep);
+      }
+    }
+    if (!locks) return true;
+    // Only a digit which lost a position can form a new lock.
+    for (let m = twice & lost; m; m &= m - 1) {
+      const d = low(m);
+      let positions = 0;
+      for (let j = 0; j < cells.length; j++) if (b[cells[j]] & d) positions |= 1 << j;
+      const outside = locks[positions];
+      if (!outside) continue;
+      for (let j = 0; j < outside.length; j++) {
+        const i = outside[j];
+        if (b[i] & d) {
+          if (!(b[i] &= ~d)) return false;
+          this.changed(i, b[i], d);
+        }
+      }
+    }
+    return true;
+  }
+
+  // The parent is already at a fixed point. Only one cell changed.
+  propagate(b: Board, cell: number, lost: number) {
+    this.ns = this.nf = this.nr = 0;
+    this.queued.fill(0);
+    this.changed(cell, b[cell], lost);
+    while (this.ns || this.nf || this.nr) {
+      if (this.ns) {
+        const i = this.singles[--this.ns],
+          d = b[i],
+          peers = this.peers[i];
+        for (let j = 0; j < peers.length; j++) {
+          const p = peers[j];
+          if (b[p] & d) {
+            if (!(b[p] &= ~d)) return false;
+            this.changed(p, b[p], d);
+          }
+        }
+      } else if (this.nf) {
+        const id = this.fast[--this.nf],
+          removed = this.queued[id];
+        this.queued[id] = 0;
+        if (!this.unit(b, this.units[id], removed)) return false;
+      } else {
+        const id = this.slow[--this.nr],
+          rule = this.filters[id - this.units.length];
+        const cells = rule.cells,
+          previous = this.previous;
+        this.queued[id] = 0;
+        for (let j = 0; j < cells.length; j++) previous[j] = b[cells[j]];
+        if (!rule.filter(b)) return false;
+        for (let j = 0; j < cells.length; j++) {
+          const i = cells[j];
+          if (previous[j] === b[i]) continue;
+          if (!b[i]) return false;
+          this.changed(i, b[i], previous[j] ^ b[i]);
+        }
+      }
+    }
+    return true;
+  }
+}
+
+interface PairTable {
+  left: Uint16Array;
+  right: Uint16Array;
+}
+
+// For a relation on a small alphabet, close the digit rows under union
+// once. At propagation time both directions cost one indexed read.
+function pairLookup(cells: number[], rows: Uint16Array, n: number, tables: Map<string, PairTable>): Rule {
+  const [i, j] = cells;
+  const key = rows.join();
+  if (!tables.has(key)) {
+    const right = new Uint16Array(1 << n),
+      left = right.slice();
+    for (let a = 1; a <= n; a++) {
+      right[bit(a)] = rows[a];
+      for (let m = rows[a]; m; m &= m - 1) left[low(m)] |= bit(a);
+    }
+    for (let m = 1; m < right.length; m++) {
+      const prior = m & (m - 1);
+      right[m] = right[prior] | right[low(m)];
+      left[m] = left[prior] | left[low(m)];
+    }
+    tables.set(key, { left, right });
+  }
+  const { left, right } = tables.get(key)!;
+  return {
+    cells,
+    filter(b) {
+      const a = b[i];
+      b[i] &= left[b[j]];
+      b[j] &= right[a];
+      return !!b[i];
+    },
+  };
+}

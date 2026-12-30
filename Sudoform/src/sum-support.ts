@@ -91,6 +91,55 @@ export function sharedHouse(p: Puzzle, cells: number[]) {
   );
 }
 
+// For a non-distinct fixed sum, bit s means a prefix can total s. Two
+// words cover targets through 63. Higher prefixes can never return to
+// the target since every digit is positive. The backward pass shifts
+// the target toward zero, intersecting the saved prefix at each cell.
+function fixedSum(cells: number[], target: number): Rule {
+  const lo = new Int32Array(cells.length + 1),
+    hi = lo.slice();
+  lo[0] = 1;
+  return {
+    cells,
+    filter(b) {
+      for (let j = 0; j < cells.length; j++) {
+        let a = 0,
+          z = 0;
+        for (let m = b[cells[j]]; m; m &= m - 1) {
+          const d = digit(low(m));
+          a |= lo[j] << d;
+          z |= (hi[j] << d) | (lo[j] >>> (32 - d));
+        }
+        if (!(a | z)) return false;
+        lo[j + 1] = a;
+        hi[j + 1] = z;
+      }
+      let left = target < 32 ? 1 << target : 0,
+        right = target < 32 ? 0 : 1 << (target - 32);
+      for (let j = cells.length - 1; j >= 0; j--) {
+        let support = 0,
+          a = 0,
+          z = 0;
+        for (let m = b[cells[j]]; m; m &= m - 1) {
+          const d = digit(low(m));
+          const l = ((left >>> d) | (right << (32 - d))) & lo[j];
+          const h = (right >>> d) & hi[j];
+          if (l | h) {
+            support |= low(m);
+            a |= l;
+            z |= h;
+          }
+        }
+        if (!support) return false;
+        b[cells[j]] = support;
+        left = a;
+        right = z;
+      }
+      return true;
+    },
+  };
+}
+
 export function equalTotals(
   p: Puzzle,
   runs: number[][],
@@ -99,6 +148,15 @@ export function equalTotals(
   withHouses = false,
 ): Rule {
   const n = p.n;
+  if (
+    target !== undefined &&
+    target >= 0 &&
+    target < 64 &&
+    runs.length === 1 &&
+    !distinct &&
+    !(withHouses && sharedHouse(p, runs[0]))
+  )
+    return fixedSum(runs[0], target);
   const layers = runs.map((run) => segment(n, run, distinct || (withHouses && sharedHouse(p, run))));
   const max = Math.min(target ?? Infinity, ...runs.map((run) => run.length * n));
   const allowed = new Uint8Array(max + 1);
@@ -116,6 +174,42 @@ export function equalTotals(
         if (!any) return false;
       }
       for (const layer of layers) if (!layer.back(b, allowed)) return false;
+      return true;
+    },
+  };
+}
+
+// A cheap interval is often enough to fail an open sum. With only two
+// or three variables left, exact support pays for the holes it removes.
+// The public filter stays exact for deductions and individual clue tests.
+export function searchSum(rule: Rule): Rule {
+  const e = rule.source;
+  if (!e || (e.kind !== "little" && e.kind !== "sum") || e.cells.length < 4) return rule;
+  const cells = rule.cells,
+    target = e.value!;
+  return {
+    cells,
+    filter(b) {
+      let min = 0,
+        max = 0,
+        open = 0;
+      for (let j = 0; j < cells.length; j++) {
+        const m = b[cells[j]];
+        min += digit(low(m));
+        max += digit(m);
+        if (m & (m - 1)) open++;
+      }
+      if (target < min || target > max) return false;
+      if (open === 2 || open === 3) return rule.filter(b);
+      for (let j = 0; j < cells.length; j++) {
+        const i = cells[j],
+          m = b[i];
+        const lower = digit(m) + target - max,
+          upper = digit(low(m)) + target - min;
+        const below = lower <= 1 ? 0 : (1 << (lower - 1)) - 1;
+        const through = upper >= 16 ? 65535 : (1 << upper) - 1;
+        if (!(b[i] &= through & ~below)) return false;
+      }
       return true;
     },
   };

@@ -1,0 +1,91 @@
+import { machineSearch } from "./machine-search.js";
+import { DigitQueue } from "./digit-queue.js";
+import { low, size, type Board, type Rule } from "./rules.js";
+
+// Search-only choices for a digit board. Scores affect traversal order,
+// never the set of allowed assignments or a worker's public partition.
+export class DigitSearch {
+  private readonly weights: Uint32Array;
+  private readonly initial: Uint32Array;
+  private readonly houses: number[][] = [];
+  private failures = 0;
+  split = 0;
+
+  readonly queue: DigitQueue;
+  constructor(n: number, length: number, rules: Rule[]) {
+    this.queue = new DigitQueue(n, length, machineSearch(n, rules));
+    this.weights = new Uint32Array(length).fill(1);
+    for (const rule of rules) {
+      if (rule.house) this.houses.push(rule.cells);
+      else for (const i of rule.cells) this.weights[i]++;
+    }
+    this.initial = this.weights.slice();
+  }
+
+  reset() {
+    this.weights.set(this.initial);
+    this.failures = 0;
+  }
+
+  failed(i: number) {
+    this.weights[i] += 2;
+    if (++this.failures % 256 === 0) {
+      for (let j = 0; j < this.weights.length; j++)
+        this.weights[j] = (this.weights[j] + this.initial[j]) >>> 1;
+    }
+  }
+
+  pick(b: Board) {
+    let best = -1,
+      score = 0,
+      count = 17;
+    for (let i = 0; i < b.length; i++) {
+      const n = size[b[i]];
+      if (n <= 1) continue;
+      const s = this.weights[i];
+      if (s * count > score * n || (s * count === score * n && n < count)) {
+        best = i;
+        score = s;
+        count = n;
+      }
+    }
+    this.split = 0;
+    if (best < 0 || count <= 2) return best;
+    // A digit with two homes gives a binary choice. Rank pairs by
+    // their combined weight and stay with a single cell if its score
+    // per option is much higher.
+    let quality = 0;
+    for (let h = 0; h < this.houses.length; h++) {
+      const cells = this.houses[h];
+      let once = 0,
+        twice = 0,
+        thrice = 0;
+      for (let j = 0; j < cells.length; j++) {
+        const m = b[cells[j]];
+        thrice |= twice & m;
+        twice |= once & m;
+        once |= m;
+      }
+      for (let mask = twice & ~thrice; mask; mask &= mask - 1) {
+        const d = low(mask);
+        let first = -1;
+        for (let j = 0; j < cells.length; j++) {
+          const i = cells[j];
+          if (!(b[i] & d)) continue;
+          if (first < 0) {
+            first = i;
+            continue;
+          }
+          const weight = this.weights[first] + this.weights[i];
+          if (weight > quality && weight * count >= 3 * score) {
+            quality = weight;
+            best = this.weights[first] >= this.weights[i] ? first : i;
+            this.split = d;
+          }
+          break;
+        }
+      }
+    }
+    return best;
+  }
+}

@@ -46,14 +46,17 @@ function connect({ cells, total }: Run, houses: number[][], t: Table): Rule {
       let pool = 0,
         required = 0,
         excluded = 0;
-      for (const i of cells) {
+      for (let j = 0; j < cells.length; j++) {
+        const i = cells[j];
         pool |= b[i];
         if (size[b[i]] === 1) required |= b[i];
       }
       // A digit absent from the rest of any common house belongs to this run.
-      for (const h of outside) {
+      for (let j = 0; j < outside.length; j++) {
+        const h = outside[j];
         let rest = 0;
-        for (const i of h) {
+        for (let k = 0; k < h.length; k++) {
+          const i = h[k];
           rest |= b[i];
           if (size[b[i]] === 1) excluded |= b[i];
         }
@@ -66,14 +69,19 @@ function connect({ cells, total }: Run, houses: number[][], t: Table): Rule {
       masks: for (let k = 0; k < possible.length; k++) {
         const m = possible[k];
         if ((m & pool) !== m || (m & required) !== required || !(codes[k] & b[index])) continue;
-        for (const i of cells) if (!(b[i] & m)) continue masks;
+        for (let j = 0; j < cells.length; j++) if (!(b[cells[j]] & m)) continue masks;
         keep |= m;
         lock &= m;
         allowed |= codes[k];
       }
       if (!keep) return false;
-      for (const i of cells) if (!(b[i] &= keep)) return false;
-      if (lock) for (const h of outside) for (const i of h) if (!(b[i] &= ~lock)) return false;
+      for (let j = 0; j < cells.length; j++) if (!(b[cells[j]] &= keep)) return false;
+      if (lock) {
+        for (let j = 0; j < outside.length; j++) {
+          const h = outside[j];
+          for (let k = 0; k < h.length; k++) if (!(b[h[k]] &= ~lock)) return false;
+        }
+      }
       b[index] = allowed;
       return true;
     },
@@ -130,11 +138,13 @@ function balance(house: number[], runs: Run[], t: Table): Rule | undefined {
         required = 0,
         taken = 0,
         claimed = 0;
-      for (const i of rest) {
+      for (let j = 0; j < rest.length; j++) {
+        const i = rest[j];
         pool |= b[i];
         if (size[b[i]] === 1) required |= b[i];
       }
-      for (const i of used) {
+      for (let j = 0; j < used.length; j++) {
+        const i = used[j];
         taken |= b[i];
         if (size[b[i]] === 1) claimed |= b[i];
       }
@@ -144,7 +154,8 @@ function balance(house: number[], runs: Run[], t: Table): Rule | undefined {
         big = -1,
         keep = 0,
         lock = t.full;
-      for (const m of possible)
+      for (let j = 0; j < possible.length; j++) {
+        const m = possible[j];
         if ((m & pool) === m && (m & required) === required) {
           const sum = t.sums[m];
           if (sum + min > target || sum + max < target) continue;
@@ -153,9 +164,10 @@ function balance(house: number[], runs: Run[], t: Table): Rule | undefined {
           keep |= m;
           lock &= m;
         }
+      }
       if (big < 0) return false;
-      for (const i of rest) if (!(b[i] &= keep)) return false;
-      if (lock) for (const i of used) if (!(b[i] &= ~lock)) return false;
+      for (let j = 0; j < rest.length; j++) if (!(b[rest[j]] &= keep)) return false;
+      if (lock) for (let j = 0; j < used.length; j++) if (!(b[used[j]] &= ~lock)) return false;
       for (let j = 0; j < terms.length; j++) {
         const term = terms[j],
           lower = target - max + hi[j] - big,
@@ -181,9 +193,11 @@ function exact(runs: number[][], total: Total): Rule {
     filter(b: Board) {
       if (!(b[total.index] & 32768)) return true;
       let known = 0;
-      segments: for (const run of runs) {
+      segments: for (let j = 0; j < runs.length; j++) {
+        const run = runs[j];
         let sum = 0;
-        for (const i of run) {
+        for (let k = 0; k < run.length; k++) {
+          const i = run[k];
           if (size[b[i]] !== 1) continue segments;
           sum += digit(b[i]);
         }
@@ -198,9 +212,14 @@ function exact(runs: number[][], total: Total): Rule {
 export function sumNetwork(p: Puzzle, rules: Rule[], offset: number) {
   if (p.n > 9 || p.chaos || p.fill || p.field || p.route || !rules.some((r) => r.runs)) return;
   const houses = rules.filter((r) => r.house && r.cells.length === p.n).map((r) => r.cells);
+  // A short AllDifferent also guarantees a distinct run. Only complete
+  // houses can supply the fixed total used by balance and connect.
+  const groups = rules.filter((r) => r.distinct).map((r) => r.cells);
   const lines = rules.filter(
     (r) =>
-      r.runs && r.runs.length >= 2 && r.runs.every((g) => houses.some((h) => g.every((i) => h.includes(i)))),
+      r.runs &&
+      r.runs.length >= 2 &&
+      r.runs.every((g) => new Set(g).size === g.length && groups.some((h) => g.every((i) => h.includes(i)))),
   );
   if (lines.length < 2) return;
   const t = table(p.n);

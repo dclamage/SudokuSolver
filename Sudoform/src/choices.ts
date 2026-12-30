@@ -2,6 +2,73 @@ import { acceptsCount } from "./blocks.js";
 import { type Puzzle, type ElementSpec } from "./model.js";
 import { type Rule, type Board, bit, low, size, digit, binary, compileElement } from "./rules.js";
 
+// Flatten small AND/OR trees of digit tests at compile time. Each term
+// restricts only its named cells. After two viable terms, only cells
+// restricted by both can still lose a digit. Bound the expansion before
+// distributing any product so large expressions use the general filter.
+function valueAlternatives(group: NonNullable<ElementSpec["group"]>, cells: number[]): Rule | undefined {
+  type Term = Map<number, number>;
+  function expand(e: ElementSpec): Term[] | undefined {
+    if (e.kind === "values")
+      return [new Map(e.cells.map((i) => [i, e.numbers!.reduce((m, d) => m | bit(d), 0)]))];
+    if (e.kind !== "group" || !e.group || !["any", "all"].includes(e.group.join)) return;
+    const all = e.group.join === "all";
+    let terms: Term[] = all ? [new Map()] : [];
+    for (const child of e.group.children) {
+      const choices = expand(child);
+      if (!choices || (all ? terms.length * choices.length : terms.length + choices.length) > 64) return;
+      if (!all) terms.push(...choices);
+      else {
+        const product: Term[] = [];
+        for (const a of terms)
+          for (const b of choices) {
+            const term = new Map(a);
+            for (const [i, m] of b) term.set(i, (term.get(i) ?? 65535) & m);
+            product.push(term);
+          }
+        terms = product;
+      }
+    }
+    return terms;
+  }
+  const terms = expand({ kind: "group", cells, group });
+  if (!terms) return;
+  const width = Math.max(...cells) + 1;
+  const masks = terms.map((term) => {
+    const row = new Uint16Array(width).fill(65535);
+    for (const [i, mask] of term) row[i] = mask;
+    return row;
+  });
+  const indices = terms.map((term) => [...term.keys()]);
+  const common = new Uint16Array(cells.length),
+    keep = new Uint16Array(width);
+  return {
+    cells,
+    filter(b) {
+      let length = -1;
+      options: for (let t = 0; t < masks.length; t++) {
+        const row = masks[t],
+          ids = indices[t];
+        for (let j = 0; j < ids.length; j++) if (!(b[ids[j]] & row[ids[j]])) continue options;
+        const first = length < 0;
+        let end = 0;
+        for (let j = 0; j < (first ? ids.length : length); j++) {
+          const i = first ? ids[j] : common[j];
+          const union = first ? row[i] : keep[i] | row[i];
+          if (b[i] & ~union) {
+            keep[i] = union;
+            common[end++] = i;
+          }
+        }
+        if (!end) return true;
+        length = end;
+      }
+      for (let j = 0; j < length; j++) b[common[j]] &= keep[common[j]];
+      return length >= 0;
+    },
+  };
+}
+
 // A branch can expand to several propagators. They must succeed together,
 // and no tentative eliminations may escape into another branch.
 export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>, withHouses = false): Rule[] {
@@ -55,6 +122,10 @@ export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>,
         },
       },
     ];
+  }
+  if (group.join === "any") {
+    const flat = valueAlternatives(group, cells);
+    if (flat) return [flat];
   }
   const lost = new Uint16Array(cells.length * 16);
   const base = new Uint16Array(scratch.length);

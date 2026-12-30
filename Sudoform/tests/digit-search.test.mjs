@@ -1,0 +1,225 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Engine } from "../dist/engine.js";
+import { blank, range, ruleGroup } from "../dist/model.js";
+import { bit, compile, compileElement } from "../dist/rules.js";
+import { renban } from "../dist/renban.js";
+import { sandwich } from "../dist/sandwich.js";
+import { equalTotals, searchSum } from "../dist/sum-support.js";
+import { machineSearch } from "../dist/machine-search.js";
+
+const classic = new Engine(blank(4)).search(300, 300).samples;
+const total = (ds) => ds.reduce((a, b) => a + b, 0);
+function check(p, valid) {
+  const expected = classic.filter(valid);
+  assert.ok(expected.length > 0 && expected.length < classic.length);
+  const e = new Engine(p);
+  const r = e.search(300, 300);
+  assert.equal(r.capped, false);
+  assert.deepEqual(r.samples.map(String).sort(), expected.map(String).sort());
+  assert.equal(e.search(300, 0).count, expected.length);
+  assert.equal(
+    range(3).reduce((n, i) => n + e.countPart(300, i, 3).count, 0),
+    expected.length,
+  );
+  const tc = e.trueCandidates(3);
+  for (let i = 0; i < 16; i++)
+    for (let d = 1; d <= 4; d++)
+      assert.equal(tc.frequency[i * 16 + d - 1], Math.min(3, expected.filter((a) => a[i] === d).length));
+}
+let seed = 43;
+function random(n) {
+  seed = (seed * 16807) % 2147483647;
+  return seed % n;
+}
+
+test("Renban mask tables match enumeration of viable runs, including the high bit", () => {
+  for (const n of [4, 6, 9, 16])
+    for (const len of [2, 3, n - 1, n]) {
+      const rule = renban(n, range(len), true);
+      for (let t = 0; t < 200; t++) {
+        const masks = range(len).map(() => 1 + random((1 << n) - 1));
+        const a = Uint16Array.from(masks);
+        const pool = masks.reduce((s, m) => s | m, 0);
+        const windows = range(n - len + 1)
+          .map((j) => ((1 << len) - 1) << j)
+          .filter((w) => (w & pool) === w && masks.every((m) => m & w));
+        const keep = windows.reduce((s, w) => s | w, 0);
+        const must = windows.reduce((s, w) => s & w, keep);
+        const expected = masks.map((m, i) => {
+          const only = m & must & ~masks.reduce((s, v, j) => (i === j ? s : s | v), 0);
+          return only & (only - 1) ? 0 : only || m & keep;
+        });
+        assert.equal(rule.filter(a), expected.every(Boolean));
+        if (expected.every(Boolean)) assert.deepEqual([...a], expected);
+      }
+    }
+});
+
+function between(a, x, y) {
+  const i = a.indexOf(x),
+    j = a.indexOf(y);
+  return total(a.slice(Math.min(i, j) + 1, Math.max(i, j)));
+}
+test("sandwich support agrees with all permutations on narrowing and widening domains", () => {
+  const options = [
+    { bread: bit(1) | bit(4), target: 2 },
+    { bread: bit(2) | bit(3), target: 0 },
+  ];
+  const rule = sandwich(range(4), options);
+  const rows = classic
+    .map((a) => a.slice(0, 4))
+    .filter((a) => between(a, 1, 4) === 2 || between(a, 2, 3) === 0);
+  for (let k = 0; k < 300; k++) {
+    const b = Uint16Array.from(range(4), () => 1 + random(15));
+    const ok = rows.filter((a) => a.every((v, i) => bit(v) & b[i]));
+    assert.equal(rule.filter(b), !!ok.length);
+    if (ok.length)
+      assert.deepEqual(
+        [...b],
+        range(4).map((i) => ok.reduce((s, a) => s | bit(a[i]), 0)),
+      );
+  }
+});
+
+test("signed word boundaries and sparse fixed sums retain every supported digit", () => {
+  const p = blank(9);
+  for (const target of [9, 27, 31, 32, 33, 53, 62, 63, 64, 81]) {
+    const cells = range(9);
+    const r = equalTotals(p, [cells], target);
+    const search = searchSum({ ...r, source: { kind: "little", cells, value: target } });
+    for (let t = 0; t < 20; t++) {
+      const masks = cells.map(() => bit(1 + random(9)) | bit(1 + random(9)));
+      const supported = new Uint16Array(9),
+        tuple = [];
+      function visit(j, left) {
+        if (j === 9) {
+          if (!left) tuple.forEach((d, k) => (supported[k] |= bit(d)));
+          return;
+        }
+        for (let d = 1; d <= 9; d++)
+          if (masks[j] & bit(d)) {
+            tuple[j] = d;
+            visit(j + 1, left - d);
+          }
+      }
+      visit(0, target);
+      const precise = Uint16Array.from(masks),
+        cheap = precise.slice();
+      assert.equal(r.filter(precise), !!supported[0]);
+      if (supported[0]) {
+        assert.deepEqual(precise, supported);
+        assert.ok(search.filter(cheap));
+        assert.ok(supported.every((m, j) => (m & cheap[j]) === m));
+      }
+    }
+  }
+});
+test("zipper addends only exclude repeats in an active house", () => {
+  const p = blank(4),
+    z = { kind: "zipper", cells: [0, 1, 2] };
+  for (const rows of [false, true]) {
+    p.houses = { rows, columns: false, regions: false };
+    const [rule] = compileElement(p, z, true);
+    assert.equal(rule.filter(Uint16Array.of(1, 2, 1)), !rows);
+  }
+});
+test("independent custom pairs, short all-different sets and shared sums preserve answers", () => {
+  const p = blank(4);
+  const cells = [0, 6, 1, 7];
+  p.elements = [
+    { kind: "unique", cells: [0, 6] },
+    { kind: "unique", cells: [1, 7] },
+    { kind: "segmentSum", cells, cuts: [2] },
+    { kind: "segmentSum", cells: [4, 5, 6, 7], cuts: [2] },
+    { kind: "custom", cells: [1, 2], table: [6, 9, 2, 1] },
+  ];
+  check(
+    p,
+    (a) =>
+      a[0] !== a[6] &&
+      a[1] !== a[7] &&
+      a[0] + a[6] === a[1] + a[7] &&
+      a[4] + a[5] === 5 &&
+      [6, 9, 2, 1][a[1] - 1] & bit(a[2]),
+  );
+});
+
+function machine(cells, count, accept, next) {
+  const states = range(count).map((i) => ({ name: String(i), start: i === 0, accept: accept(i) }));
+  const transitions = [];
+  for (const from of range(count))
+    for (let d = 1; d <= 4; d++) {
+      const to = next(from, d);
+      if (to < count) transitions.push({ from, to, on: String(d) });
+    }
+  return { kind: "machine", cells, machine: { states, transitions, examples: [] } };
+}
+test("machine rewrites respect the actual transition table, including missing arcs and cuts", () => {
+  const p = blank(4),
+    cells = range(4);
+  const adjacent = (x, y) =>
+    machine(
+      cells,
+      3,
+      (s) => s === 2,
+      (s, d) => (s === 2 ? 2 : d === x || d === y ? s + 1 : s ? 3 : 0),
+    );
+  const a = adjacent(1, 4),
+    b = adjacent(2, 3);
+  p.elements = [ruleGroup("any", [a, b])];
+  const optimized = () => {
+    const rules = compile(p);
+    return machineSearch(4, rules).at(-1) !== rules.at(-1);
+  };
+  assert.ok(optimized());
+  check(p, (v) => between(v.slice(0, 4), 1, 4) === 0 || between(v.slice(0, 4), 2, 3) === 0);
+  p.elements = [a];
+  a.machine.transitions = a.machine.transitions.filter((t) => !(t.from === 1 && t.on === "4"));
+  assert.ok(!optimized());
+  check(p, (v) => v.indexOf(4) + 1 === v.indexOf(1));
+  a.machine.boundary = "restart";
+  a.cuts = [2];
+  assert.ok(!optimized());
+  const parity = machine(
+    [0, 1],
+    2,
+    (s) => s === 0,
+    (s, d) => (s + d) % 2,
+  );
+  p.elements = [parity];
+  assert.ok(optimized());
+  check(p, (v) => (v[0] + v[1]) % 2 === 0);
+  p.houses = { rows: false, columns: false, regions: false };
+  assert.ok(!optimized());
+});
+test("Counting Circles fusion needs a complete set of digit counters", () => {
+  const p = blank(4),
+    cells = [1, 7, 2, 4, 11];
+  p.elements = range(4).map((i) =>
+    machine(
+      cells,
+      i + 2,
+      (s) => !s || s === i + 1,
+      (s, d) => s + (d === i + 1 ? 1 : 0),
+    ),
+  );
+  const rules = compile(p);
+  assert.equal(machineSearch(4, rules).length, rules.length - 3);
+  const valid = (a, d) => {
+    const count = cells.filter((i) => a[i] === d).length;
+    return count === 0 || count === d;
+  };
+  check(p, (a) => [1, 2, 3, 4].every((d) => valid(a, d)));
+  p.elements.pop();
+  const partial = compile(p);
+  assert.equal(machineSearch(4, partial).length, partial.length);
+  check(p, (a) => [1, 2, 3].every((d) => valid(a, d)));
+});
+test("overlapping Boolean alternatives include unconstrained cells in every surviving branch", () => {
+  const p = blank(4);
+  const is = (i, d) => ({ kind: "values", cells: [i], numbers: [d] });
+  const branch = ruleGroup("all", [is(0, 1), ruleGroup("any", [is(0, 2), is(6, 3)])]);
+  p.elements = [ruleGroup("any", [branch, ruleGroup("all", [is(0, 3), is(7, 4)])])];
+  check(p, (a) => (a[0] === 1 && a[6] === 3) || (a[0] === 3 && a[7] === 4));
+});
