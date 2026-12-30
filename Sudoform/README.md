@@ -43,6 +43,12 @@ Use **Save & find clues** on an open intention, or **Solver → Find clues** (al
 - Choose givens, dots, XV, two-cell killers, three-cell arrows, thermometers and renbans. Layout givens, route visits and steps, Fillomino sizes, joins and borders appear on the matching layers.
 - With a complete answer set the finder ranks by counterexamples removed and then flexibility preserved. It lists up to 300 results. Above the cap it ranks from a sample and probes up to 48 suggestions. A forced label still requires a proof against the public clues. An unfinished check stays unresolved. It skips markers that might alter negative rules. It searches around one compatible answer, so useful clues for a different intended answer can be absent.
 
+### Review clues
+
+**Solver → Review clues** (`#review`) checks the effect of removing each clue individually. Compare the current answer with a witness that becomes possible without the selected clue. A redundant clue preserves the complete public answer set. For linked markers, extrema and other interactions, the checker compares both sets when each has at most 512 answers. Unfinished comparisons stay unresolved. Optionally protect a single forced intention instead. This narrower check can permit additional solutions.
+
+Remove one clue and run the check again. For example, every given in a completed row could be redundant in isolation, even though removing all of them would change the puzzle. A clue can also be valuable for the intended solve path even when it is redundant for uniqueness.
+
 ## Grid rules and layouts
 
 Open **Grid settings** for standard boxes, a Latin square, free digits or a standalone layout. On the current digit grid, toggle row, column and region uniqueness independently. Uncheck all three to allow repeats. Regions stay available for drawing and Region Sum Lines. Box indexers, disjoint groups and region uniqueness still need full-sized regions. On a repeating line, Sandwich requires exactly one of each end digit.

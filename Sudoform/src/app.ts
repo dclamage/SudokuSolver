@@ -24,6 +24,7 @@ import {
   type Tool,
 } from "./model.js";
 import type { IntentionCheck } from "./intentions.js";
+import { reviewEditor } from "./review-editor.js";
 import { suggestionEditor } from "./suggestion-editor.js";
 import { intentionEditor } from "./intention-editor.js";
 import { routeEditor, standaloneRoute } from "./route-editor.js";
@@ -696,7 +697,7 @@ function renderRight(reset = false) {
               "intentions",
               "control full",
             ) +
-            button("tool:suggest", "Find clues", "scan", "control full") +
+            `<div class="clue-tools">${button("tool:suggest", "Find clues", "search", "control")}${button("tool:review", "Review clues", "check", "control")}</div>` +
             (p.intentions?.length
               ? `<small id="live-intentions" role="status">${esc(intentionStatus)}</small>`
               : "") +
@@ -1008,10 +1009,10 @@ function openVisual() {
   });
 }
 let closeEditor: (() => void) | undefined;
-function findClues(index?: number) {
+function findClues(index?: number, review = false) {
   closeEditor?.();
   dialog('<div class="lab" id="suggestions"></div>');
-  closeEditor = suggestionEditor(
+  closeEditor = (review ? reviewEditor : suggestionEditor)(
     get("suggestions"),
     p,
     selected,
@@ -1122,6 +1123,7 @@ function addElement(e: ElementSpec, index = -1) {
 }
 function selectTool(k: string) {
   if (k === "suggest") return findClues();
+  if (k === "review") return findClues(undefined, true);
   if (k === "fill") {
     dialog('<div id="fill-editor" class="lab"></div>');
     closeEditor = fillEditor(get("fill-editor"), p, selected, (next, fresh) => {
@@ -2836,6 +2838,7 @@ function openLayout() {
   if (
     (kind === "intentions" ||
       kind === "suggest" ||
+      kind === "review" ||
       kind === "chaos" ||
       kind === "fill" ||
       kind === "route" ||

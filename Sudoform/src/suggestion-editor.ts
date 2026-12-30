@@ -43,23 +43,8 @@ export function previewGrid(p: Puzzle, selected: number[], solution?: number[], 
   return `<svg role="img" aria-label="Puzzle preview" viewBox="-${pad} -${pad} ${span} ${span}">${board(p, { selected, hidden: new Set(), solution, highlight: solution && other ? differences(p, solution, other) : [] })}</svg>`;
 }
 
-export function suggestionEditor(
-  host: HTMLElement,
-  p: Puzzle,
-  selected: number[],
-  save: (next: Puzzle) => void,
-  initial = p.intentions?.length ? 0 : -1,
-) {
-  const tasks = new Tasks();
-  const get = (id: string) => host.querySelector<HTMLElement>("#sf-" + id)!;
-  const btn = (id: string) => get(id) as HTMLButtonElement;
-  const input = (id: string) => get(id) as HTMLInputElement;
-  let data: Suggestions | undefined,
-    index = 0,
-    mode = "clue",
-    page = 0;
-  const labels = families(p);
-  const targets = (p.intentions ?? []).map((t, i) => {
+export function goalOptions(p: Puzzle) {
+  return (p.intentions ?? []).map((t, i) => {
     const values = t.constraint
       ? (t.mask === 2 ? "Violate " : "") + nameOf(t.constraint)
       : t.layer === "digits"
@@ -80,8 +65,26 @@ export function suggestionEditor(
               : t.mask === 1
                 ? "Visit"
                 : "Skip";
-    return `<option value="${i}">${i + 1} · ${esc(values)} · ${location(p, t.cells) || "Global"}</option>`;
+    return `<option value="${i}">${i + 1} · ${t.constraint ? "" : t.mode + (["exactly", "least", "most"].includes(t.mode) ? " " + t.count : "") + " "}${esc(values)} · ${location(p, t.cells) || "Global"}</option>`;
   });
+}
+export function suggestionEditor(
+  host: HTMLElement,
+  p: Puzzle,
+  selected: number[],
+  save: (next: Puzzle) => void,
+  initial = p.intentions?.length ? 0 : -1,
+) {
+  const tasks = new Tasks();
+  const get = (id: string) => host.querySelector<HTMLElement>("#sf-" + id)!;
+  const btn = (id: string) => get(id) as HTMLButtonElement;
+  const input = (id: string) => get(id) as HTMLInputElement;
+  let data: Suggestions | undefined,
+    index = 0,
+    mode = "clue",
+    page = 0;
+  const labels = families(p);
+  const targets = goalOptions(p);
   host.innerHTML =
     heading("Find clues", "dismiss") +
     `<div class="lab-body">

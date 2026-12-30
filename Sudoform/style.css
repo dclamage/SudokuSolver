@@ -3706,3 +3706,12 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
 #suggestions .lab-actions label {display:flex;align-items:center;gap:.35em}
 #suggestions .lab-actions label input {flex:none}
 .trial-tabs button {flex-basis:4.2rem}
+.clue-tools {display:flex;gap:.6em;flex-wrap:wrap}
+.clue-tools .control {width:auto;flex:1 0 auto}
+#audit-list {max-height:min(48dvh,32rem);overflow:auto}
+#audit-list .choice {display:block;width:100%;overflow-wrap:anywhere}
+#audit-list small {display:block}
+#audit-list b {font-size:.85rem;white-space:nowrap}
+#audit-tabs button {flex-basis:auto}
+#audit-goal {text-overflow:ellipsis}
+@media(max-width:720px){#audit-list{max-height:45dvh}}
