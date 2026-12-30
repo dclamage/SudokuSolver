@@ -23,6 +23,7 @@ import {
   type Tool,
 } from "./model.js";
 import { machineEditor } from "./machine-editor.js";
+import { visualPreview } from "./visual-preview.js";
 import { patternRule } from "./pattern.js";
 import {
   edgeAt,
@@ -238,7 +239,7 @@ function renderLeft() {
     `<div class="spread"><h2>${title}</h2>${play ? "" : button("tool:grid", "New grid", "plus", "link")}${ib("close-drawer", "Close tools", "close", "mobile")}</div>` +
     (play
       ? `<div class="stack"><hr><h3>${esc(p.title)}</h3><p class="help">${esc(rulesText(p))}</p>${button("restart", "Restart playtest")}</div>`
-      : `<div class="search">${icon("search")}<input id="find" type="search" placeholder="Find a tool" aria-label="Find a tool"><kbd>/</kbd></div><div id="tools"></div>`);
+      : `<div class="search">${icon("search")}<input id="find" type="search" placeholder="Find a tool" aria-label="Find a tool"><kbd>/</kbd></div>${location.hash === "#visual" ? button("visual", "Visual rule · Preview", "machine", "btn full") : ""}<div id="tools"></div>`);
   if (!play) renderToolList();
 }
 function renderStatus() {
@@ -662,6 +663,12 @@ function changeTool(k: Tool, settings?: ElementSpec) {
   else if (k === "given") hidden.delete("given");
   render();
   svg.focus({ preventScroll: true });
+}
+function openVisual() {
+  if (play || modal.open) return;
+  drawer();
+  dialog('<div id="visual-preview"></div>');
+  visualPreview(get("visual-preview"), p.n, (e) => editElement(e));
 }
 let closeMachine: (() => void) | undefined;
 function editElement(e: ElementSpec, index = -1) {
@@ -1124,6 +1131,9 @@ function act(action: string) {
       break;
     case "close-drawer":
       drawer();
+      break;
+    case "visual":
+      openVisual();
       break;
     case "dismiss":
       modal.close();
@@ -1972,5 +1982,10 @@ document.addEventListener("keydown", (e) => {
     if (k) selectTool(k);
   }
 });
+window.addEventListener("hashchange", () => {
+  renderLeft();
+  if (location.hash === "#visual") openVisual();
+});
 render();
 check();
+if (location.hash === "#visual") openVisual();

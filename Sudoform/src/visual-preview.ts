@@ -1,0 +1,254 @@
+import {
+  type Blocks,
+  type Condition,
+  amounts,
+  buildMachine,
+  comparisons,
+  digitMeasures,
+  matches,
+  measure,
+  pairMeasures,
+  passes,
+  ruleText,
+} from "./blocks.js";
+import { icon } from "./icons.js";
+import { compileMachine, readSequence, testMachine } from "./machine.js";
+import { type ElementSpec, range, symbol } from "./model.js";
+import { ib } from "./ui.js";
+
+interface Draft {
+  rule: Blocks;
+  sample: string;
+  selected: number;
+}
+// Keep the blocks around while the setter tries the generated line in the editor.
+const drafts = new Map<number, Draft>();
+function example(n: number, key = "two"): Draft {
+  const gap: Condition = { measure: "gap", comparison: "ge", value: Math.ceil(n / 2) };
+  const rule: Blocks = { scope: "pairs", join: "any", tests: [gap], amount: "all", count: 1 };
+  if (key === "whispers") return { rule, sample: "1" + symbol(n) + "2" + symbol(n - 1), selected: 0 };
+  if (key === "odd")
+    return {
+      rule: {
+        ...rule,
+        scope: "digits",
+        amount: "exact",
+        tests: [{ measure: "parity", comparison: "eq", value: 1 }],
+      },
+      sample: "214",
+      selected: 1,
+    };
+  const large = n >= 8;
+  return {
+    rule: {
+      ...rule,
+      tests: [
+        { measure: "sum", comparison: "eq", value: large ? 10 : n + 1 },
+        { ...gap, value: large ? 5 : n - 1 },
+      ],
+      amount: "exact",
+      count: 2,
+    },
+    sample: large ? "18253" : "1" + n + "2" + (n - 1),
+    selected: 1,
+  };
+}
+
+export function visualPreview(root: HTMLElement, n: number, open: (e: ElementSpec) => void) {
+  const draft = drafts.get(n) ?? example(n);
+  drafts.set(n, draft);
+  const { rule } = draft;
+  const el = (id: string) => root.querySelector<HTMLElement>("#vr-" + id)!;
+  const action = (op: string, label: string, attrs = "") =>
+    `<button type="button" data-vr="${op}" ${attrs}>${label}</button>`;
+  const select = (name: string, label: string, options: Record<string, string>, value: string) =>
+    `<select data-vr="${name}" aria-label="${label}">${Object.entries(options)
+      .map(([key, text]) => `<option value="${key}" ${value === key ? "selected" : ""}>${text}</option>`)
+      .join("")}</select>`;
+  const number = (name: string, label: string, value: number) =>
+    `<input data-vr="${name}" aria-label="${label}" type="number" value="${Number.isFinite(value) ? value : ""}" ${name === "count" ? 'min="0" inputmode="numeric"' : ""}>`;
+  root.innerHTML = `<div class="spread machine-top"><h2>Visual rule <small>Preview</small></h2>
+    <div class="flex"><select id="vr-preset" aria-label="Load example"><option value="" disabled selected>Examples</option>
+    <option value="two">Two matching pairs</option><option value="whispers">German whispers</option><option value="odd">One odd digit</option></select>${ib("dismiss", "Close", "close")}</div></div>
+    <div class="vr-body"><section id="vr-blocks" class="stack" aria-label="Rule blocks"></section>
+    <section class="stack vr-lab"><div class="spread"><label for="vr-sample">Try a line</label><b id="vr-outcome" aria-live="polite"></b></div>
+    <input id="vr-sample" spellcheck="false" autocapitalize="characters" maxlength="512" ${n <= 9 ? 'inputmode="numeric"' : ""}>
+    <div id="vr-trace" class="stack"></div></section></div>
+    <div class="vr-bottom"><div class="grow"><b>Rule for solvers</b><p id="vr-rule" class="help"></p></div>
+    <div class="vr-convert">${action("open", "Open as state machine" + icon("right"), 'class="primary" id="vr-open"')}<small>Blocks reset on reload.</small></div></div>`;
+  const sample = el("sample") as HTMLInputElement;
+  let generated: ElementSpec | undefined;
+  let sequence: number[] = [];
+  function testFields(t: Condition, i: number) {
+    if (t.measure === "parity")
+      return select("parity:" + i, "Parity " + (i + 1), { 0: "Even", 1: "Odd" }, String(t.value));
+    return (
+      select("comparison:" + i, "Comparison " + (i + 1), comparisons, t.comparison) +
+      number("value:" + i, "Value " + (i + 1), t.value)
+    );
+  }
+  function explain(t: Condition, a: number, b: number) {
+    const ok = passes(t, a, b);
+    const value = measure(t.measure, a, b);
+    const result =
+      t.measure === "parity" ? (value ? "Odd" : "Even") : `${value} ${comparisons[t.comparison]} ${t.value}`;
+    return `<div class="spread"><span>${{ ...pairMeasures, ...digitMeasures }[t.measure]}</span><b class="${ok ? "good" : "muted"}">${result} ${ok ? "✓" : "×"}</b></div>`;
+  }
+  function render() {
+    const pairs = rule.scope === "pairs";
+    const single = rule.tests.length === 1;
+    const count = rule.amount !== "all" && rule.amount !== "none";
+    el("blocks").innerHTML =
+      `<div class="vr-block flex"><b>Read</b>${select("scope", "Read", { pairs: "Each adjacent pair", digits: "Each digit" }, rule.scope)}</div>
+      <div class="vr-block vr-match"><div class="flex"><b>Match</b>${single ? "this test" : select("join", "Match", { any: "Any of these tests", all: "All of these tests" }, rule.join)}</div>
+      ${rule.tests
+        .map(
+          (t, i) => `${i ? `<strong>${rule.join === "all" ? "AND" : "OR"}</strong>` : ""}<div class="vr-test">
+        ${select("measure:" + i, "Measure " + (i + 1), pairs ? pairMeasures : digitMeasures, t.measure)}
+        ${testFields(t, i)}
+        ${single ? "" : action("remove:" + i, icon("close"), `aria-label="Remove test ${i + 1}"`)}</div>`,
+        )
+        .join("")}
+      ${rule.tests.length < 4 ? action("add", icon("plus") + "Add test", 'class="link"') : ""}</div>
+      <div class="vr-block vr-target flex"><b>Require</b>${select("amount", "Require", amounts, rule.amount)}${count ? number("count", "Match count", rule.count) : ""} <span id="vr-unit">${count ? "matches" : pairs ? "of the pairs" : "of the digits"}</span></div>`;
+    sample.value = draft.sample;
+    update();
+  }
+
+  // Use the compiled solver for both the verdict and replacement candidates.
+  // The block interpreter explains how each individual match was counted.
+  function update() {
+    generated = undefined;
+    if (rule.amount !== "all" && rule.amount !== "none")
+      el("unit").textContent = rule.count === 1 ? "match" : "matches";
+    const trace = el("trace"),
+      verdict = el("outcome"),
+      text = el("rule");
+    const next = el("open") as HTMLButtonElement;
+    verdict.textContent = "";
+    next.disabled = true;
+    trace.innerHTML = "";
+    trace.classList.remove("danger");
+    text.textContent = "";
+    const pairs = rule.scope === "pairs";
+    try {
+      const machine = buildMachine(rule, n);
+      const compiled = compileMachine(machine, n);
+      text.textContent = ruleText(rule);
+      generated = {
+        kind: "machine",
+        cells: [],
+        label: pairs ? "Pair rule" : "Digit rule",
+        description: text.textContent,
+        machine,
+      };
+      next.disabled = false;
+      const masks = readSequence(draft.sample, n);
+      if (masks.length < 2 || draft.sample.includes("?"))
+        throw Error("Use at least two filled digits. Try blanks in the state machine editor.");
+      sequence = masks.map((mask) => 32 - Math.clz32(mask));
+      const accepted = testMachine(compiled, masks).accepted;
+      machine.examples.push({ input: sequence.map(symbol).join(""), accept: accepted });
+      verdict.textContent = accepted ? "✓ Passes" : "× Fails";
+      verdict.className = accepted ? "good" : "danger";
+      const items = sequence
+        .slice(+pairs)
+        .map((b, i) => ({ a: sequence[i], b, hit: matches(rule, sequence[i], b) }));
+      const index = Math.min(draft.selected, items.length - 1);
+      draft.selected = index;
+      const { a, b, hit } = items[index];
+      const name = (a: number, b: number) => (pairs ? symbol(a) + "–" + symbol(b) : symbol(b));
+      const total = items.filter((item) => item.hit).length;
+      const pos = index + Number(pairs);
+      masks[pos] = (1 << n) - 1;
+      const allowed = testMachine(compiled, masks).support[pos] ?? 0;
+      trace.innerHTML = `<div class="spread"><b>${total} of ${items.length} ${pairs ? "pairs" : "digits"} match</b><small>Tap to inspect</small></div>
+        <div class="vr-items">${items.map(({ a, b, hit }, i) => action("item:" + i, name(a, b) + (hit ? " ✓" : " ×"), `aria-pressed="${i === index}" class="${hit ? "hit" : ""}"`)).join("")}</div>
+        <div class="vr-inspect"><b>${name(a, b)} ${hit ? "counts once" : "doesn’t count"}</b>
+        ${rule.tests.map((t) => explain(t, a, b)).join("")}</div>
+        <div><b>Replace digit ${pos + 1}</b><p class="help">Green choices pass the line rule alone.</p></div>
+        <div class="vr-items vr-digits">${range(n)
+          .map((i) =>
+            action(
+              "replace:" + (i + 1),
+              symbol(i + 1),
+              `class="${allowed & (1 << i) ? "hit" : ""}" aria-pressed="${i + 1 === b}" aria-label="${symbol(i + 1)} ${allowed & (1 << i) ? "passes" : "fails"}"`,
+            ),
+          )
+          .join("")}</div>`;
+    } catch (error) {
+      trace.classList.add("danger");
+      trace.textContent = (error as Error).message;
+      if (!generated) text.textContent = "Complete the blocks to generate a rule.";
+    }
+  }
+  root.addEventListener("input", (event) => {
+    const field = event.target as HTMLInputElement;
+    if (field === sample) draft.sample = field.value;
+    else if (field.type === "number") {
+      const [op, i] = field.dataset.vr!.split(":");
+      if (op === "count") rule.count = field.valueAsNumber;
+      else rule.tests[+i].value = field.valueAsNumber;
+    } else return;
+    update();
+  });
+  root.addEventListener("change", (event) => {
+    const field = event.target as HTMLSelectElement;
+    if (field === el("preset")) {
+      const next = example(n, field.value);
+      Object.assign(rule, next.rule);
+      draft.sample = next.sample;
+      draft.selected = next.selected;
+      field.value = "";
+    } else {
+      if (field.tagName !== "SELECT") return;
+      const [op, i] = field.dataset.vr!.split(":");
+      if (op === "scope") {
+        rule.scope = field.value as Blocks["scope"];
+        for (const t of rule.tests) t.measure = rule.scope === "pairs" ? "sum" : "digit";
+      } else if (op === "measure") {
+        const test = rule.tests[+i];
+        test.measure = field.value as Condition["measure"];
+        if (test.measure === "parity") {
+          test.comparison = "eq";
+          test.value = test.value === 0 ? 0 : 1;
+        }
+      } else if (op === "parity") rule.tests[+i].value = Number(field.value);
+      else if (op === "comparison") rule.tests[+i].comparison = field.value as Condition["comparison"];
+      else if (op === "join") rule.join = field.value as Blocks["join"];
+      else if (op === "amount") {
+        rule.amount = field.value as Blocks["amount"];
+        if (!Number.isInteger(rule.count) || rule.count < 0) rule.count = 1;
+      }
+    }
+    render();
+    root.querySelector<HTMLElement>(`[data-vr="${field.dataset.vr}"]`)?.focus({ preventScroll: true });
+  });
+  root.addEventListener("click", (event) => {
+    const key = (event.target as Element).closest<HTMLButtonElement>("button[data-vr]")?.dataset.vr;
+    if (!key) return;
+    const [op, value] = key.split(":");
+    if (op === "open" && generated) open(generated);
+    if (op === "add" || op === "remove") {
+      if (op === "add")
+        rule.tests.push({ measure: rule.scope === "pairs" ? "gap" : "digit", comparison: "eq", value: 1 });
+      else rule.tests.splice(+value, 1);
+      render();
+      el("blocks")
+        .querySelectorAll<HTMLElement>(".vr-test select:first-child")
+        [op === "add" ? rule.tests.length - 1 : Math.min(+value, rule.tests.length - 1)]?.focus({
+          preventScroll: true,
+        });
+    }
+    if (op === "item" || op === "replace") {
+      if (op === "item") draft.selected = +value;
+      else {
+        sequence[draft.selected + Number(rule.scope === "pairs")] = +value;
+        sample.value = draft.sample = sequence.map(symbol).join("");
+      }
+      update();
+      root.querySelector<HTMLElement>(`[data-vr="${key}"]`)?.focus({ preventScroll: true });
+    }
+  });
+  render();
+}

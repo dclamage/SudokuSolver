@@ -44,6 +44,12 @@ Choose **Global rules → All rules**. Use the checkboxes for default negative r
 
 Only orthogonal pairs are affected. **Either dot color covers ratios and differences** is checked by default, including in existing puzzles. A 1–2 pair can carry just one dot with both negative rules enabled. Uncheck it to require black for ratios and white for differences. A single dot then cannot cover both relations on 1–2. Numbered dots follow their color. The setting belongs to the puzzle and appears in its exported rules. X and V exempt only their own marker family. Positive clues still apply. **Nonconsecutive** is the strict rule on all edges, even marked ones. Use **Negative difference** for all white dots given.
 
+## Try the visual rule preview
+
+Append `#visual` to the app URL to open **Visual rule** and add a shortcut to Tools. Read digits or adjacent pairs, match any or all of up to four tests, then specify how many items must match. In the 9×9 example, try `18253`. The pair 8–2 has sum 10 and difference 6, so it satisfies both tests but counts once. Inspect any pair and try replacing its second digit. Green choices make the whole line pass in isolation.
+
+**Open as state machine** copies the rule and the current valid test sequence into the regular editor. You can rename it, save a preset, or apply it to the grid there. Conversion is one-way. Blocks stay in memory for the current page session and grid size. Saved lines use the standard machine format.
+
 ## Build and test a state machine
 
 1. Open **State machine** in Tools. Drag-select cells in Digits first to try an exact path. **Load** offers alternating parity, exactly one 1, an ending of 12, a sum divisible by three and a blank starting point.
