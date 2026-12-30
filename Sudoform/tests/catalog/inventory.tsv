@@ -1,0 +1,191 @@
+row	type	name	family	credit
+2	rule	Ambiguous Kropki	Pairs	sirxemic
+3	rule	Ambiguous XV	Pairs	Calvinball
+4	rule	Ambiguous Quadruples	Groups	curlingclips
+5	rule	American Whispers Line	Paths	Shmiddty
+6	rule	Anti-Bishop	Globals	Kara Jo Kalinowski
+7	rule	Anti-Diagonal	Groups	curlingclips
+8	rule	Anti-Factor Lines	Paths	SudokuFan
+9	rule	Anti-flatmates	Globals	SudokuFan
+10	rule	Anti-flatmates (customizable)	Globals	curlingclips
+11	rule	Anti-friendly cells	Masks	sirxemic
+12	rule	Anti-Giraffe	Globals	gdc
+13	rule	Anti-Kropki dots	Pairs	SudokuFan
+14	rule	Anti-neighbor sums	Globals	sirxemic
+15	template	Anti-Pairdoku	Boards	Flabort
+16	rule	Anti-Quadruples	Masks	—
+17	rule	Anti-Quadruples	Masks	curlingclips
+18	rule	Anti-taxicab	Globals	sirxemic
+19	rule	Arrows+	Groups	curlingclips
+20	rule	Autophilic/autophobic	Masks	curlingclips
+21	rule	Autophilic/autophobic	Masks	pwinn
+22	template	Average Arrows	Paths	sirxemic
+23	rule	Battenburg quads	Negatives	curlingclips
+24	rule	Best Friends	Pairs	pwinn
+25	rule	Bishop Line/non colored, extra region	Groups	Hilan/Jasura
+26	template	Bishopsgate (1st Cell)	Globals	Allagem
+27	template	Bishopsgate (2nd Cell)	Globals	Allagem
+28	rule	Bit Clocks	Globals	curlingclips
+29	rule	Bounce Lines	Indexing	curlingclips
+30	rule	Candy Dots	Shared values	curlingclips
+31	template	Chameleon Digits	Values	curlingclips
+32	rule	Chess Lines	Pairs	gdc
+33	rule	Chinese Whispers	Pairs	Hilan/Jasura
+34	rule	Chinese Whispers	Pairs	curlingclips
+35	rule	Circuit Board Line	Groups	sirxemic
+36	rule	Clock Faces	Negatives	curlingclips
+37	rule	Clueless Sudoku	Masks	SudokuFan
+38	template	Counting Circles	Groups	sirxemic
+39	rule	Counting Circles 2.0	Groups	curlingclips
+40	rule	Counting Parity	Globals	sirxemic
+41	rule	Diagonal Entropic Mirror	Globals	sirxemic
+42	rule	Diagonal Modular Mirror	Globals	sirxemic
+43	rule	Difference	Pairs	Kara Jo Kalinowski
+44	rule	Differences Count	Groups	gdc
+45	rule	Divisible by 11	Paths	sirxemic
+46	rule	Dutch Flatmates 2.0	Globals	curlingclips
+47	rule	Entropic Whisper Lines	Paths	gdc
+48	rule	Equal Split Lines	Segments	gdc
+49	rule	Equality Cages	Groups	curlingclips
+50	rule	One column match per row	Globals	SudokuFan
+51	rule	Factor Lines	Pairs	AkashG23
+52	rule	Fifteen Puzzle	Groups	SudokuFan
+53	rule	Fillomino	Boards	SudokuFan
+54	rule	First Hidden Skyscrapers	Sight lines	sirxemic
+55	rule	First Seen Odd/Even	Sight lines	curlingclips
+56	template	Fog with an outer perimeter	Fog	curlingclips
+57	rule	Forbidden Pairs	Globals	sirxemic
+58	rule	Forbidden sums cages	Pairs	SudokuFan
+59	rule	Friendlier cells	Masks	sirxemic
+60	rule	Friendly cells	Masks	sirxemic
+61	rule	Friendly cells (customizable)	Masks	curlingclips
+62	rule	Full Rank	Shared values	phil_the
+63	rule	Generalized Flatmates	Globals	StartUp / SudokuFan
+64	rule	Given pencilmarks	Masks	SudokuFan
+65	rule	Global Anti MinMax	Globals	EFlatMinor
+66	rule	Global Box Indexing	Indexing	sirxemic
+67	rule	No three equal parities	Globals	Lulero
+68	rule	Gravity Cages	Groups	pwinn
+69	rule	Greater Count	Sight lines	gdc
+70	rule	Hidden Cages Sums	Shared values	Hilan/Jasura
+71	rule	Hidden Sum Killer Cages	Groups	curlingclips
+72	rule	Hide diagonal segments in corners of fog	Fog	SudokuFan
+73	rule	Hot Arrows / Cold Arrows	Indexing	gdc
+74	rule	Index lines	Indexing	ChinStrap
+75	rule	Indexing cages	Indexing	Hilan/Jasura
+76	rule	Infinite loop	Boards	Chameleon
+77	rule	Keep Consecutive Friends Close	Globals	sirxemic
+78	template	Killer cages where repeats are allowed	Groups	sirxemic
+79	rule	Killer cages where repeats are allowed	Groups	curlingclips
+80	rule	Killer Lines	Groups	—
+81	rule	Knightmare	Globals	sirxemic
+82	rule	Kreska-ish	Pairs	curlingclips
+83	rule	Kropki Circles	Globals	EFlatMinor
+84	rule	Variable Kropki Circles	Globals	SudokuFan
+85	rule	Kropki/XV regional negative constraint	Negatives	curlingclips
+86	rule	Magic square	Groups	Chameleon
+87	rule	Mean Mini	Boards	curlingclips
+88	rule	Mean Mini	Boards	curlingclips
+89	rule	Mean Mini Samurai	Boards	curlingclips
+90	rule	Mean Mini Samurai	Boards	curlingclips
+91	rule	Mean Mini Samurai	Boards	curlingclips
+92	rule	Mean Quartet	Boards	curlingclips
+93	rule	Minarism	Pairs	AkashG23
+94	rule	Minesweeper - Odd	Globals	gdc
+95	rule	Modular Lots / Entropic Lots	Paths	gdc
+96	rule	Modulo Zipper Lines	Groups	Hilan/Jasura
+97	rule	Multi Distant Kropki	Pairs	Hilan/Jasura
+98	rule	Nabner Lines	Paths	sirxemic
+99	rule	Negative Killer Cages	Negatives	curlingclips
+100	rule	No 7	Globals	sirxemic
+101	rule	No Adjacent 2x2's with Same Sum	Globals	Hilan/Jasura
+102	rule	No Adjacent Dominoes with Same Sum	Globals	Hilan/Jasura
+103	rule	No strong unique rectangles	Globals	SudokuFan
+104	rule	No unique rectangles	Globals	SudokuFan
+105	rule	N of M	Boards	AbeCede
+106	rule	Non-integer ratio dots	Pairs	SudokuFan
+107	template	Numbered Rooms Outside Clues Interactable 4x4	Sight lines	ChinStrap
+108	template	Numbered Rooms Outside Clues Interactable 6x6	Sight lines	ChinStrap
+109	template	Numbered Rooms Outside Clues Interactable 9x9	Sight lines	ChinStrap
+110	rule	Octoquadri	Boards	curlingclips
+111	rule	Odd anti-knight and even anti-bishop	Globals	Bobo
+112	rule	Odd Lots and Even Lots	Paths	gdc
+113	rule	Odd/Even Stripes	Globals	gdc
+114	rule	Omnipotent lines	Pairs	SudokuFan
+115	rule	Opposite X-sums	Sight lines	curlingclips
+116	rule	Parity Arrows	Paths	Phil The Hat
+117	rule	Parity Mirror	Globals	Calvinball
+118	rule	Parity Party	Sight lines	sirxemic
+119	rule	Parker Miracle	Globals	curlingclips
+120	rule	Pill arrows with a different base	Groups	SudokuFan
+121	rule	Pink Diamond	Groups	LJ Jamie
+122	rule	Power dots	Groups	SudokuFan
+123	rule	Prime Difference Line	Pairs	LJ Jamie
+124	rule	Prime line	Pairs	Bobo
+125	rule	Prime Positions	Groups	SudokuFan
+126	rule	Product cages	Groups	Bobo
+127	rule	Production Lines	Groups	sirxemic
+128	rule	Quad Sums	Negatives	curlingclips
+129	template	Quattro Quadri	Boards	Maya
+130	rule	Ratio	Pairs	Kara Jo Kalinowski
+131	template	RBC Sudoku	Values	curlingclips
+132	rule	Rellik Cages	Groups	StartUp
+133	rule	Rellik Cages	Groups	curlingclips
+134	rule	Renban Arrows	Groups	pwinn
+135	rule	Rossini	Negatives	curlingclips
+136	rule	Rotational Pairs	Shared values	sirxemic
+137	rule	Rotational Sums	Globals	sirxemic
+138	template	Running Start Outside Clues Interactable 4x4	Sight lines	ChinStrap
+139	template	Running Start Outside Clues Interactable 6x6	Sight lines	ChinStrap
+140	template	Running Start Outside Clues Interactable 9x9	Sight lines	ChinStrap
+141	template	Rule Activation Cells	Shared values	cirne
+142	rule	Run-on-nabneR	Paths	gdc
+143	rule	Run-on-Renban	Paths	gdc
+144	rule	Same Odd/Even Parity	Pairs	Kara Jo Kalinowski
+145	template	Samurai 4x4	Boards	RockyRoer
+146	template	Samurai 9x9	Boards	sirxemic
+147	rule	Schulyer Dots	Pairs	Maya
+148	rule	Selective Box Indexing	Indexing	sirxemic / Shmiddty
+149	rule	Semi-Killer Cages	Groups	curlingclips
+150	rule	Shaken Clones	Groups	SudokuFan
+151	rule	Shifter Lines	Segments	EFlatMinor
+152	rule	Skyscraper Cells	Sight lines	Kara Jo Kalinowski
+153	rule	Skyscraper Lines	Sight lines	ChinStrap
+154	template	Skyscraper Outside Clues Interactable 4x4	Sight lines	ChinStrap
+155	template	Skyscraper Outside Clues Interactable 6x6	Sight lines	ChinStrap
+156	template	Skyscraper Outside Clues Interactable 9x9	Sight lines	ChinStrap
+157	rule	Slide & Seek	Boards	Chameleon
+158	rule	Slingshot	Indexing	sirxemic
+159	rule	Snowflake Shading	Shared values	curlingclips
+160	rule	Somedoku	Boards	StartUp
+161	rule	Split Peas	Groups	Gene
+162	template	Squishdoku	Boards	ThePedallingPianist
+163	rule	Star Battle	Boards	SudokuFan
+164	rule	Stostone	Boards	chameleon
+165	rule	Strict Killer	Groups	SudokuFan
+166	template	Suduoku	Groups	I Love Sleeping
+167	rule	Suguru	Boards	sirxemic
+168	rule	Suguru Lines	Globals	gdc
+169	rule	Sum Dots	Groups	randall
+170	rule	Swiss Whispers Line	Paths	Shmiddty
+171	rule	Ten Dots	Indexing	Chameleon
+172	rule	Ten-line / 10-line	Segments	Chameleon
+173	rule	Tennis Balls	Pairs	AkashG23
+174	rule	Touchy Sudoku	Globals	pwinn
+175	rule	Treasure line	Indexing	curlingclips
+176	rule	Triplet	Globals	curlingclips
+177	rule	Unique Dominoes	Shared values	curlingclips
+178	rule	Unique RC targeting arrows	Indexing	curlingclips
+179	rule	Up-to-N Sums	Sight lines	curlingclips
+180	rule	Vaults	Groups	SudokuFan
+181	rule	W-Sums	Sight lines	Gene
+182	template	Windoku	Groups	SudokuFan
+183	rule	X-Products	Sight lines	sirxemic
+184	rule	X-Sum Arrows	Groups	curlingclips
+185	rule	XY-Difference Pairs	Indexing	pwinn
+186	rule	XY-Difference Pairs	Negatives	curlingclips
+187	rule	XY-Sandwiches	Sight lines	Wiggel
+188	rule	Yajilin	Boards	Chameleon
+189	rule	Yin-Yang	Boards	SudokuFan
+190	rule	Ziffer Line	Groups	curlingclips
+191	rule	Zipper Line	Groups	sirxemic

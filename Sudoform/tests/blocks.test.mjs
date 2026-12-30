@@ -105,3 +105,38 @@ test("invalid or oversized programs surface an error before conversion", () => {
     /No line/,
   );
 });
+
+test("nested groups count true branches once with all threshold comparisons", () => {
+  const leaf = (measure, value) => ({ measure, comparison: "eq", value });
+  const tests = [
+    { join: "any", tests: [leaf("sum", 5), leaf("gap", 1)] },
+    { join: "all", tests: [{ join: "none", tests: [leaf("first", 4)] }, leaf("second", 3)] },
+    { join: "one", tests: [leaf("first", 2), leaf("second", 3)] },
+  ];
+  for (const [operator, compare] of Object.entries({
+    eq: (n) => n === 1,
+    ne: (n) => n !== 1,
+    lt: (n) => n < 1,
+    le: (n) => n <= 1,
+    ge: (n) => n >= 1,
+    gt: (n) => n > 1,
+  })) {
+    const rule = { ...pairs, amount: "all", join: "count", threshold: 1, operator, tests };
+    const machine = compileMachine(buildMachine(rule, 4), 4);
+    for (let a = 1; a <= 4; a++)
+      for (let b = 1; b <= 4; b++) {
+        const hits = [
+          a + b === 5 || Math.abs(a - b) === 1,
+          a !== 4 && b === 3,
+          (a === 2) !== (b === 3),
+        ].filter(Boolean).length;
+        assert.equal(
+          testMachine(machine, readSequence("" + a + b, 4)).accepted,
+          compare(hits),
+          [operator, a, b].join(" "),
+        );
+      }
+  }
+  assert.throws(() => buildMachine({ ...pairs, tests: [{ join: "all", tests: [] }] }, 9), /test/);
+  assert.throws(() => buildMachine({ ...pairs, join: "count", threshold: -1 }, 9), /count/);
+});

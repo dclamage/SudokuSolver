@@ -2744,3 +2744,75 @@ dialog:has(#recipe-editor) {
     padding: 0.75rem;
   }
 }
+
+.vr-branch {
+  min-width: 0;
+}
+.vr-child,
+.vr-result .vr-result {
+  border-left: 3px solid #49a9a0;
+  margin: 0.6em 0;
+  padding: 0.45em 0 0.45em 0.55em;
+  background: #ffffff60;
+}
+.vr-deep {
+  padding-left: 0;
+  margin-left: -3px;
+  border-top: 1px dashed #49a9a0;
+}
+.vr-branch .vr-heading,
+.vr-branch .vr-threshold,
+.vr-inspect .spread {
+  flex-wrap: wrap;
+}
+.vr-branch .vr-heading select {
+  flex: 1;
+  min-width: 7em;
+}
+.vr-branch .vr-heading button {
+  margin-left: auto;
+  padding: 0.35em;
+}
+.vr-branch .vr-test {
+  margin: 0.45em 0;
+  grid-template-columns: minmax(0, 1fr) 3.7em 4.4em 2.25em;
+}
+.vr-branch .vr-test button {
+  grid-column: -2;
+}
+.vr-branch .vr-test select,
+.vr-branch .vr-test input {
+  width: 100%;
+  min-width: 0;
+}
+.vr-threshold input {
+  width: 4.4em;
+}
+.vr-add {
+  display: flex;
+  gap: 1em;
+}
+.vr-result {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .vr-branch .vr-test {
+    grid-template-columns: 1fr 1fr auto;
+  }
+  .vr-branch .vr-test select:first-child {
+    grid-column: 1/-1;
+  }
+  .vr-child {
+    padding-left: 0.3em;
+  }
+  .vr-branch .vr-heading b {
+    min-width: 0;
+  }
+  .vr-heading select {
+    max-width: 100%;
+  }
+}
+.vr-branch .vr-threshold select {
+  width: 4em;
+  flex: none;
+}

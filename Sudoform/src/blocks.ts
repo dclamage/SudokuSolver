@@ -10,17 +10,22 @@ export const pairMeasures = {
   second: "Second digit",
 };
 export const digitMeasures = { digit: "Digit", parity: "Parity", band: "Remainder mod 3" };
-export const comparisons = { eq: "=", ne: "≠", ge: "≥", le: "≤" };
+export const comparisons = { eq: "=", ne: "≠", lt: "<", gt: ">", ge: "≥", le: "≤" };
 export const amounts = { all: "All", none: "None", exact: "Exactly", min: "At least", max: "At most" };
 export interface Condition {
   measure: keyof typeof pairMeasures | keyof typeof digitMeasures;
   comparison: keyof typeof comparisons;
   value: number;
 }
-export interface Blocks {
+export const joins = { all: "All · AND", any: "Any · OR", none: "None", one: "Exactly one", count: "Count…" };
+export interface Branch {
+  join: keyof typeof joins;
+  tests: (Condition | Branch)[];
+  operator?: keyof typeof comparisons;
+  threshold?: number;
+}
+export interface Blocks extends Branch {
   scope: "pairs" | "digits";
-  join: "any" | "all";
-  tests: Condition[];
   amount: keyof typeof amounts;
   count: number;
 }
@@ -46,50 +51,109 @@ export function measure(key: Condition["measure"], a: number, b: number) {
       return b % 3;
   }
 }
-export function passes(test: Condition, a: number, b: number) {
-  const x = measure(test.measure, a, b);
-  switch (test.comparison) {
+function compare(x: number, operator: keyof typeof comparisons, target: number) {
+  switch (operator) {
     case "eq":
-      return x === test.value;
+      return x === target;
     case "ne":
-      return x !== test.value;
-    case "ge":
-      return x >= test.value;
+      return x !== target;
+    case "lt":
+      return x < target;
     case "le":
-      return x <= test.value;
+      return x <= target;
+    case "gt":
+      return x > target;
+    case "ge":
+      return x >= target;
   }
 }
-export function matches(rule: Blocks, a: number, b: number) {
-  return rule.join === "all"
-    ? rule.tests.every((t) => passes(t, a, b))
-    : rule.tests.some((t) => passes(t, a, b));
+export function passes(test: Condition, a: number, b: number) {
+  return compare(measure(test.measure, a, b), test.comparison, test.value);
+}
+
+// A nested group contributes one Boolean to its parent, regardless of the
+// number of passing leaves it contains. Only compilation walks the tree in solving.
+export function branchCount(branch: Branch, a: number, b: number) {
+  let count = 0;
+  for (const t of branch.tests) if ("join" in t ? matches(t, a, b) : passes(t, a, b)) count++;
+  return count;
+}
+export function matches(branch: Branch, a: number, b: number): boolean {
+  const count = branchCount(branch, a, b);
+  switch (branch.join) {
+    case "all":
+      return count === branch.tests.length;
+    case "any":
+      return count > 0;
+    case "none":
+      return count === 0;
+    case "one":
+      return count === 1;
+    case "count":
+      return compare(count, branch.operator ?? "eq", branch.threshold ?? 1);
+  }
+}
+export function branchLabel(branch: Branch) {
+  return branch.join === "count"
+    ? `Count ${comparisons[branch.operator ?? "eq"]} ${branch.threshold ?? 1}`
+    : joins[branch.join];
+}
+function validateBranch(branch: Branch) {
+  if (!branch.tests.length) throw Error("Add at least one test to each group.");
+  if (
+    branch.join === "count" &&
+    (!Number.isSafeInteger(branch.threshold ?? 1) || (branch.threshold ?? 1) < 0)
+  )
+    throw Error("Use a nonnegative whole number for the branch count.");
+  for (const t of branch.tests) {
+    if ("join" in t) validateBranch(t);
+    else if (!Number.isSafeInteger(t.value)) throw Error("Each test needs a whole number.");
+  }
 }
 export function ruleText(rule: Blocks) {
   const names = { ...pairMeasures, ...digitMeasures };
-  const words = { eq: "equals", ne: "does not equal", ge: "is at least", le: "is at most" };
-  const tests = rule.tests.map((t) => {
-    if (
-      t.measure === "parity" &&
-      (t.comparison === "eq" || t.comparison === "ne") &&
-      (t.value === 0 || t.value === 1)
-    )
-      return "the digit is " + ((t.value === 1) === (t.comparison === "eq") ? "odd" : "even");
-    const name = t.measure === "rise" ? "second digit minus the first" : names[t.measure].toLowerCase();
-    return `the ${name} ${words[t.comparison]} ${t.value}`;
-  });
+  const words = {
+    eq: "equals",
+    ne: "does not equal",
+    lt: "is less than",
+    gt: "is greater than",
+    ge: "is at least",
+    le: "is at most",
+  };
+  function describe(branch: Branch): string {
+    const tests = branch.tests.map((t): string => {
+      if ("join" in t) return "(" + describe(t) + ")";
+      if (
+        t.measure === "parity" &&
+        (t.comparison === "eq" || t.comparison === "ne") &&
+        (t.value === 0 || t.value === 1)
+      )
+        return "the digit is " + ((t.value === 1) === (t.comparison === "eq") ? "odd" : "even");
+      const name = t.measure === "rise" ? "second digit minus the first" : names[t.measure].toLowerCase();
+      return `the ${name} ${words[t.comparison]} ${t.value}`;
+    });
+    if (branch.join === "all" || branch.join === "any")
+      return tests.join(branch.join === "all" ? " and " : " or ");
+    const prefix =
+      branch.join === "none"
+        ? "none"
+        : branch.join === "one"
+          ? "exactly one"
+          : comparisons[branch.operator ?? "eq"] + " " + (branch.threshold ?? 1);
+    return prefix + " of [" + tests.join(", ") + "] pass";
+  }
   const item = rule.scope === "pairs" ? "adjacent pair" : "digit";
   const subject =
     rule.amount === "all" ? "Every" : rule.amount === "none" ? "No" : amounts[rule.amount] + " " + rule.count;
   const plural = rule.amount !== "all" && rule.amount !== "none" && rule.count !== 1;
-  return `Read from the bulb. ${subject} ${item}${plural ? "s" : ""} ${rule.amount === "none" ? "may" : "must"} match. A ${rule.scope === "pairs" ? "pair" : "digit"} matches if ${tests.join(rule.join === "all" ? " and " : " or ")}.`;
+  return `Read from the bulb. ${subject} ${item}${plural ? "s" : ""} ${rule.amount === "none" ? "may" : "must"} match. A ${rule.scope === "pairs" ? "pair" : "digit"} matches if ${describe(rule)}.`;
 }
 
 // A state remembers just the preceding digit and how many items matched.
 // Branches that can no longer reach the target are omitted. A pair satisfying
 // both arms of an OR still advances the counter only once.
 export function buildMachine(rule: Blocks, n: number, segmented = false): Machine {
-  if (!rule.tests.length || rule.tests.some((t) => !Number.isSafeInteger(t.value)))
-    throw Error("Each test needs a whole number.");
+  validateBranch(rule);
   if (!Number.isSafeInteger(rule.count) || rule.count < 0)
     throw Error("Choose a nonnegative whole number for the count.");
   const m: Machine = {

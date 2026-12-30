@@ -163,7 +163,7 @@ export function catalog(p: Puzzle, query: string) {
 
 export function library(type: string, p: Puzzle) {
   if (type === "more")
-    return `<div class="catalog-head">${heading("All constraints", "dismiss")}<div class="search">${icon("search")}<input id="catalog-search" type="search" placeholder="Search constraints" aria-label="Search constraints"></div></div><div id="catalog">${catalog(p, "")}</div>`;
+    return `<div class="catalog-head">${heading("All constraints", "dismiss")}${button("visual", "Visual rule · Combine tests", "machine", "link")}<div class="search">${icon("search")}<input id="catalog-search" type="search" placeholder="Search constraints" aria-label="Search constraints"></div></div><div id="catalog">${catalog(p, "")}</div>`;
   if (type === "global")
     return (
       heading("Global rules", "dismiss") +

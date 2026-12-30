@@ -63,9 +63,20 @@ Choose **All constraints → Lines and arrows → Segment sum line**. Draw the l
 
 With `14|5|23`, all three segments total 5. A single cell can form a segment. The solver compares the sums directly, without a preset total. Region Sum Lines still follow the puzzle's regions. Segment dots do not count as Kropki clues. The position of each dot travels with the line in editable files and SudokuPad exports. In the placement survey, enter the positions before the dots, counting from 1. For the example, choose five cells and enter `2, 3`.
 
+## Sudoku Maker compatibility
+
+Run `npm run catalog` from Sudoform and open `dist/compatibility.html`. Append `-- --json` to also write the results as JSON. The report includes a downloadable Sudoform project for each solver comparison. Inspect these isolated examples using the puzzle menu. A blank grid with a test constraint can have zero or many full Sudoku solutions.
+
+The [catalog](https://docs.google.com/spreadsheets/d/1C5rQaYlDJb3HVzHJSp5UibgM9uo57fwRdxgUOl8t7nA/edit#gid=0) snapshot covers first-tab rows 2–191, checked December 30, 2026 UTC. The local inventory retains row numbers, short names, families, and source credits. Alternate implementations remain separate. Tests require no network, imported scripts or external puzzle files.
+
+- Each test specifies the scope of one case. For example, a scoped case may exercise one clue size, direction or polarity. Built-in, custom and combined rows compare an independent predicate with the production solver after a project JSON round trip. Combined rows include manual mask or multi-rule workarounds.
+- `npm test` runs every contract. For at most 10,000 possible tuples the harness checks all inputs. Larger domains use seeded samples, labeled witnesses and single-digit mutations. A partial-mask test must preserve valid assignments. The isolated comparisons exclude Sudoku houses. Every 4×4 project also checks full solutions and candidate frequencies against all 288 standard grids.
+- Reference-only rows test a specific requirement against positive and negative examples. They count as gaps. They establish neither impossibility nor complete puzzle behavior. No row guarantees drawing, export, technique parity or execution of third-party code.
+- To extend coverage, replace a `missing(...)` case under `tests/catalog` with a real project, preserve the independent predicate and witnesses, then remove the ID from the expected gaps in `tests/catalog.test.mjs`. Include the new row in `inventory.tsv` if adding to the snapshot. Regenerate the report after changing constraints or tests.
+
 ## Try the visual rule preview
 
-Append `#visual` to the app URL to open **Visual rule** and add a shortcut to Tools. Read digits or adjacent pairs, match any or all of up to four tests, then specify how many items must match. In the 9×9 example, try `18253`. The pair 8–2 has sum 10 and difference 6, so it satisfies both tests but counts once. Inspect any pair and try replacing its second digit. Green choices make the whole line pass in isolation.
+Open **All constraints → Visual rule** or append `#visual` to the URL. Read digits or adjacent pairs. **+ Group** nests conditions. **All** requires every branch, **Any** accepts one or more, **None** negates the group’s OR and **Exactly one** excludes overlaps. **Count…** compares the number of true branches with a chosen integer. Each nested group counts once. The final **Require** control counts matching items on the line or within each segment. In the 9×9 example, try `18253`. The pair 8–2 has sum 10 and difference 6, so it satisfies both tests but counts once. Inspect any pair and try replacing its second digit. Green choices make the whole line pass in isolation.
 
 Use **Run → Each segment** to check counts separately inside each segment. An adjacent pair never spans a dot in this mode. Tap the gaps or type `|` in the test sequence. **Examples → One odd per segment** demonstrates the count reset. **Examples → Equal segment sums** opens a live comparison and passes the dot positions to the native Segment Sum Line tool.
 

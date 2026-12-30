@@ -6,7 +6,8 @@
     "build": "tsc && tsc --module commonjs --outDir .portable && node build.mjs",
     "dev": "npm run build && node serve.mjs",
     "test": "npm run build && node --test tests/*.test.mjs",
-    "bench": "npm run build && node tests/bench.mjs"
+    "bench": "npm run build && node tests/bench.mjs",
+    "catalog": "npm run build && node --test tests/catalog.test.mjs && node tests/catalog/report.mjs"
   },
   "devDependencies": {
     "typescript": "7.1.2"

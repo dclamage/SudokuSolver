@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sudoku Maker compatibility · Sudoform</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      max-width: 1150px;
+      padding: 26px 22px 80px;
+      background: #f8f8fc;
+      color: #242039;
+      font:
+        16px/1.5 -apple-system,
+        BlinkMacSystemFont,
+        Segoe UI,
+        sans-serif;
+    }
+    a {
+      color: #5037ae;
+      text-underline-offset: 0.2em;
+    }
+    header,
+    nav,
+    summary,
+    .line {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      justify-content: space-between;
+    }
+    header b {
+      letter-spacing: -0.04em;
+      font-size: 20px;
+    }
+    header b:before {
+      content: "✜";
+      color: #6043ca;
+      margin-right: 8px;
+    }
+    h1 {
+      font-size: clamp(31px, 5vw, 46px);
+      letter-spacing: -0.045em;
+      line-height: 1.1;
+      margin: 36px 0 10px;
+    }
+    p {
+      max-width: 86ch;
+      margin: 8px 0 18px;
+    }
+    p,
+    small,
+    #count {
+      color: #56516a;
+    }
+    nav {
+      position: sticky;
+      top: 0;
+      background: #f8f8fc;
+      padding: 10px 0;
+      z-index: 1;
+      gap: 8px;
+    }
+    select,
+    input,
+    button {
+      font: inherit;
+      padding: 10px;
+      border: 1px solid #c6c4d6;
+      border-radius: 8px;
+      background: white;
+      color: inherit;
+      min-width: 0;
+    }
+    select,
+    button,
+    summary {
+      cursor: pointer;
+    }
+    input {
+      flex: 1;
+      min-width: 12em;
+    }
+    button:hover,
+    summary:hover {
+      background: #f2efff;
+    }
+    #metrics {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin: 24px 0 8px;
+    }
+    #metrics button {
+      text-align: left;
+      padding: 12px 15px;
+    }
+    #metrics b {
+      font-size: 26px;
+      display: block;
+    }
+    button[aria-pressed="true"] {
+      background: #ede8ff;
+      border-color: #6749ce;
+      color: #422796;
+    }
+    #count {
+      margin: 4px 0 15px;
+      font-size: 14px;
+    }
+    main {
+      background: white;
+      border: 1px solid #dedce8;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    details + details {
+      border-top: 1px solid #e1dfec;
+    }
+    details {
+      scroll-margin-top: 100px;
+    }
+    summary {
+      display: grid;
+      grid-template-columns: 4em minmax(0, 1fr) 10em 9em 1em;
+      gap: 10px;
+      list-style: none;
+      padding: 15px;
+    }
+    summary::-webkit-details-marker {
+      display: none;
+    }
+    summary:after {
+      content: "+";
+      color: #5939b9;
+      font-size: 20px;
+    }
+    details[open] summary:after {
+      content: "−";
+    }
+    summary b,
+    code {
+      overflow-wrap: anywhere;
+    }
+    summary span {
+      text-align: center;
+      padding: 4px 8px;
+      background: #ddf5ee;
+      color: #09614e;
+      font-size: 14px;
+      font-weight: 600;
+      border-radius: 6px;
+    }
+    .reference {
+      background: #fff1d7;
+      color: #794209;
+    }
+    .combined {
+      background: #eae9ff;
+      color: #4d3998;
+    }
+    section {
+      padding: 0 18px 22px 88px;
+    }
+    section p {
+      margin: 5px 0 12px;
+    }
+    code {
+      white-space: normal;
+      font-size: 14px;
+    }
+    .line {
+      font-size: 14px;
+      gap: 8px 20px;
+      margin-top: 10px;
+    }
+    .line button {
+      background: #5337ba;
+      color: white;
+      border: none;
+    }
+    @media (max-width: 740px) {
+      body {
+        padding: 16px 12px 60px;
+      }
+      nav {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+      }
+      nav input {
+        grid-column: 1/-1;
+      }
+      nav button {
+        display: none;
+      }
+      #metrics {
+        grid-template-columns: 1fr 1fr;
+      }
+      #metrics button {
+        padding: 8px;
+        font-size: 14px;
+      }
+      #metrics button:first-child {
+        grid-column: 1/-1;
+      }
+      #metrics b {
+        display: inline;
+        margin-right: 8px;
+        font-size: 18px;
+      }
+      summary {
+        grid-template-columns: 3em auto 1fr 1em;
+        padding: 12px;
+        gap: 6px;
+      }
+      summary b {
+        grid-column: 2/4;
+      }
+      summary small:nth-of-type(2) {
+        grid-area: 2/3;
+      }
+      summary span {
+        grid-area: 2/2;
+        font-size: 12px;
+      }
+      summary:after {
+        grid-area: 1/4;
+      }
+      section {
+        padding: 0 14px 20px;
+      }
+      details {
+        scroll-margin-top: 140px;
+      }
+    }
+  </style>
+  <header><b>Sudoform</b><a href="./#builder">Open Rule builder</a></header>
+  <h1>Sudoku Maker compatibility</h1>
+  <p>
+    Each row tests one interpretation and set of parameters. Expand a row to see the scope and examples. A
+    solver comparison checks the rule in isolation. It doesn’t certify a playable puzzle, placement gestures,
+    the original script or exported graphics.
+  </p>
+  <div id="metrics"></div>
+  <nav>
+    <input type="search" placeholder="Search by name, row or author" aria-label="Search" />
+    <select id="type" aria-label="Source entries">
+      <option value="rule">Custom constraints</option>
+      <option value="template">Templates</option>
+      <option value="">All entries</option>
+    </select>
+    <select id="family" aria-label="Family">
+      <option value="">All families</option></select
+    ><button id="reset">Reset</button>
+  </nav>
+  <div role="status" id="count"></div>
+  <main></main>
+  <p>
+    <small
+      >First tab, rows 2–191 · Snapshot checked December 30, 2026 UTC · <a id="sheet">Source sheet</a>.
+      Reference only means we have a test for the intended behavior and no verified Sudoform definition for
+      this case. A different encoding may exist.</small
+    >
+  </p>
+  <script type="application/json" id="results">
+    /* results */
+  </script>
+  <script>
+    const { rows, source } = JSON.parse(document.getElementById("results").textContent);
+    const $ = (s) => document.querySelector(s),
+      search = $("input"),
+      type = $("#type"),
+      family = $("#family");
+    const names = {
+      all: "All rows",
+      native: "Built-in",
+      custom: "Custom rule",
+      combined: "Combined",
+      reference: "Reference only",
+    };
+    let mode = "all";
+    $("#sheet").href = source + "1";
+    for (const name of [...new Set(rows.map((x) => x.family))].sort()) family.add(new Option(name, name));
+    function add(parent, tag, text) {
+      const x = document.createElement(tag);
+      x.textContent = text ?? "";
+      parent.append(x);
+      return x;
+    }
+    function detail(row) {
+      const root = add($("main"), "details"),
+        top = add(root, "summary");
+      root.id = "row-" + row.id;
+      add(top, "small", "#" + row.id);
+      add(top, "b", row.name);
+      add(top, "small", row.family);
+      add(top, "span", names[row.mode]).className = row.mode;
+      root.ontoggle = () => {
+        if (!root.open || root.children.length > 1) return;
+        const body = add(root, "section");
+        add(body, "b", row.scope);
+        add(
+          body,
+          "p",
+          row.puzzle
+            ? row.strategy +
+                " · " +
+                row.accepted.toLocaleString() +
+                " accepted · " +
+                row.rejected.toLocaleString() +
+                " rejected · " +
+                row.partial +
+                " partial candidate checks"
+            : row.reason + " · Only the reference examples ran.",
+        );
+        if (row.cells)
+          add(
+            body,
+            "p",
+            row.puzzle.n +
+              "×" +
+              row.puzzle.n +
+              " · " +
+              (row.cells.length === row.puzzle.n ** 2
+                ? "Read the board in row order"
+                : row.cells
+                    .map((i) => "r" + (1 + Math.floor(i / row.puzzle.n)) + "c" + (1 + (i % row.puzzle.n)))
+                    .join(" → ")),
+          );
+        for (const [what, v] of [
+          ["Pass", row.yes],
+          ["Fail", row.no],
+        ]) {
+          const line = add(body, "div");
+          add(line, "b", what + "  ");
+          add(line, "code", v.join(" "));
+        }
+        if (row.puzzle) {
+          const tools = new Set(
+            row.puzzle.elements.map((x) => (x.kind === "recipe" ? x.recipe.type : x.kind)),
+          );
+          if (row.puzzle.givenMarks) tools.add("given center marks");
+          add(
+            body,
+            "p",
+            "Uses " +
+              [...tools].join(", ") +
+              ". Import the example from the puzzle menu to inspect it. The test digits above are separate from the saved project.",
+          );
+        }
+        const links = add(body, "div");
+        links.className = "line";
+        if (row.puzzle)
+          add(links, "button", "Download example").onclick = () => {
+            const link = document.createElement("a");
+            link.download = "maker-" + row.id + ".sudoform.json";
+            link.href = URL.createObjectURL(
+              new Blob([JSON.stringify(row.puzzle, null, 2)], { type: "application/json" }),
+            );
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+          };
+        add(links, "a", "Sheet row " + row.id).href = source + row.id;
+        add(links, "a", "Link to result").href = "#" + root.id;
+        add(links, "small", "Source credit · " + row.credit);
+      };
+    }
+    function render() {
+      const base = rows.filter(
+        (r) =>
+          (!type.value || type.value === r.type) &&
+          (!family.value || family.value === r.family) &&
+          [r.name, r.id, "#" + r.id, r.credit, r.reason, r.scope]
+            .join(" ")
+            .toLowerCase()
+            .includes(search.value.trim().toLowerCase()),
+      );
+      const pick = (r, k) => k === "all" || r.mode === k;
+      $("#metrics").replaceChildren();
+      for (const [k, v] of Object.entries(names)) {
+        const b = add($("#metrics"), "button");
+        add(b, "b", base.filter((r) => pick(r, k)).length);
+        b.append(v);
+        b.setAttribute("aria-pressed", mode === k);
+        b.onclick = () => {
+          mode = k;
+          render();
+        };
+      }
+      const show = base.filter((r) => pick(r, mode));
+      $("#count").textContent =
+        show.length +
+        " shown · " +
+        base.filter((r) => r.puzzle).length +
+        " of " +
+        base.length +
+        " matching rows have solver comparisons";
+      $("main").replaceChildren();
+      show.forEach(detail);
+      if (!show.length) add($("main"), "p", "No matches. Try another family or search term.");
+    }
+    search.oninput = family.onchange = type.onchange = render;
+    function reset() {
+      mode = "all";
+      type.value = "rule";
+      family.value = search.value = "";
+      render();
+    }
+    $("#reset").onclick = reset;
+    function jump() {
+      const id = Number(location.hash.match(/^#row-(\d+)$/)?.[1]),
+        r = rows.find((r) => r.id === id);
+      if (!r) return;
+      reset();
+      type.value = r.type;
+      render();
+      const target = $("#row-" + id);
+      target.open = true;
+      target.scrollIntoView();
+    }
+    window.onhashchange = jump;
+    render();
+    jump();
+  </script>
+</html>

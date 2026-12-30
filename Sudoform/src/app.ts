@@ -1320,6 +1320,7 @@ function act(action: string) {
       if (Object.hasOwn(examples, arg)) editElement(preset(arg as Example, p.n));
       break;
     case "visual":
+      if (modal.querySelector("#catalog")) modal.close();
       openVisual();
       break;
     case "dismiss":
