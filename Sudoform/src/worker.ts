@@ -1,10 +1,13 @@
 import type { BypassOptions } from "./bypass.js";
+import type { ExteriorKind } from "./exterior.js";
+import { outsideSurvey } from "./exterior-survey.js";
+import { variable } from "./exterior.js";
 import { combinations } from "./branch-analysis.js";
 import { review } from "./review.js";
 import { suggest, type Request } from "./suggest.js";
 import { tileSurvey } from "./tile-survey.js";
 import { analyzeRoute } from "./route-analysis.js";
-import { hasDigits } from "./route.js";
+import { hasDigits, afterRoute } from "./route.js";
 import { type ElementSpec, type Puzzle, validate } from "./model.js";
 import { shadeRule } from "./shading.js";
 import { survey, alternatives } from "./layout-analysis.js";
@@ -15,6 +18,7 @@ import { impact, makeUnique } from "./impact.js";
 import { movesFor, startLogic, trace, type Move, type Position } from "./logic.js";
 
 export type Job =
+  | { op: "outside-survey"; kind: ExteriorKind; value: number }
   | { op: "branches"; index: number; cap: number }
   | { op: "review"; target: number; area: number[] }
   | { op: "suggest"; request: Request }
@@ -27,7 +31,7 @@ export type Job =
   | { op: "sketch" }
   | { op: "check" | "estimate" | "unique" }
   | { op: "count"; cap: number }
-  | { op: "candidates"; cap: number; layoutOnly?: boolean }
+  | { op: "candidates"; cap: number; layoutOnly?: boolean; exteriorOnly?: boolean }
   | { op: "partition"; cap: number; index: number; workers: number }
   | { op: "moves" | "path"; position?: Position; skip?: Move; options?: BypassOptions }
   | { op: "impact"; template: ElementSpec; length: number; bend: boolean; anchor?: number };
@@ -36,6 +40,8 @@ function run(p: Puzzle, job: Job, id: number) {
   if (!hasDigits(p) && ["moves", "path", "impact", "unique"].includes(job.op))
     throw Error("This analysis requires a digit grid.");
   switch (job.op) {
+    case "outside-survey":
+      return outsideSurvey(p, job.kind, job.value);
     case "branches":
       return combinations(p, job.index, job.cap);
     case "review":
@@ -58,7 +64,10 @@ function run(p: Puzzle, job: Job, id: number) {
       return alternatives(p);
     case "sketch": {
       const rule = shadeRule(p.n, p.shadeSketch!, false);
-      const engine = new Engine({ ...p, field: undefined, chaos: undefined, route: undefined }, [rule]);
+      const engine = new Engine(
+        { ...p, field: undefined, chaos: undefined, route: undefined, exterior: undefined },
+        [rule],
+      );
       engine.root.fill(3);
       const masks = engine.root.slice();
       const valid = engine.propagate(masks);
@@ -82,14 +91,18 @@ function run(p: Puzzle, job: Job, id: number) {
     case "estimate":
       return new Engine(p).estimate();
     case "candidates":
-      return new Engine(p).trueCandidates(job.cap, job.layoutOnly && p.field?.digits ? p.n * p.n : 0);
+      return new Engine(p).trueCandidates(
+        job.cap,
+        job.exteriorOnly ? afterRoute(p) : job.layoutOnly && p.field?.digits ? p.n * p.n : 0,
+      );
     case "moves":
     case "path": {
       const position = job.position ?? startLogic(p);
       if (!position.visible) {
         const engine = new Engine(p);
         const domains = engine.root.slice();
-        for (let i = 0; i < position.masks.length; i++) domains[i] &= position.masks[i];
+        for (let i = 0; i < p.n * p.n; i++) domains[i] &= position.masks[i];
+        for (const c of p.exterior?.cells ?? []) domains[variable(p, c.id)] &= position.masks[c.id];
         if (!engine.propagate(domains)) throw Error("This position has a contradiction.");
       }
       return job.op === "moves"

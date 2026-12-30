@@ -1,7 +1,8 @@
 import { cageSchedule } from "./cage-support.js";
 import { sumNetwork } from "./sum-network.js";
 import { fillRules } from "./fillomino.js";
-import { hasDigits, routeLength } from "./route.js";
+import { exteriorRules } from "./exterior.js";
+import { hasDigits, afterExterior, afterRoute } from "./route.js";
 import { routeRules, seedRoute, routePicker } from "./route-rules.js";
 import { RegionPlan, unplaced, type RegionProbe } from "./region-plan.js";
 import { fieldRules } from "./field-rules.js";
@@ -44,7 +45,7 @@ export class Engine {
     const offset = digits ? p.givens.length : 0;
     // A standalone layout has no digit variables. A hybrid stores the
     // layout immediately after its digits, sharing one propagation queue.
-    this.answerLength = offset + (f ? p.givens.length : 0) + (p.route ? routeLength(p.n, p.route) : 0);
+    this.answerLength = afterExterior(p);
     this.root = new Uint16Array(this.answerLength + (p.chaos ? p.n * p.n : 0));
     if (p.chaos) {
       this.plan = rules?.find((r) => r.regionCheck)?.regionCheck ?? new RegionPlan(p);
@@ -52,6 +53,10 @@ export class Engine {
     }
     for (let i = 0; i < offset; i++) this.root[i] = initialMask(p, i);
     if (f) f.clues.forEach((v, i) => (this.root[i + offset] = !v ? 3 : v === 1 || v === 3 ? 1 : 2));
+    if (p.exterior) {
+      const start = afterRoute(p);
+      p.exterior.cells.forEach((e, i) => (this.root[start + i] = e.value ? bit(e.value) : (1 << p.n) - 1));
+    }
     if (p.route) {
       seedRoute(p, this.root);
       this.pickRoute = routePicker(p);
@@ -61,6 +66,7 @@ export class Engine {
       if (p.fill) rules.push(...fillRules(p));
       if (f) rules.push(...fieldRules(p, f));
       if (p.route) rules.push(...routeRules(p));
+      if (p.exterior) rules.push(...exteriorRules(p));
     }
     if (this.plan)
       rules = [...rules.filter((r) => !r.regionCheck), { ...this.plan.rule(), regionCheck: this.plan }];
@@ -75,6 +81,7 @@ export class Engine {
       !p.chaos &&
       !p.fill &&
       !p.route &&
+      !p.exterior &&
       !p.givenMarks?.center.some(Boolean) &&
       rules.every(
         (r) =>

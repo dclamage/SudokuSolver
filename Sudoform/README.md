@@ -88,6 +88,16 @@ Open **Paths & loops** in Tools or at `#route`. Choose **New puzzle** for a stan
 - **Intentions** can test visits in an area or use of steps along a private ordered chain. **Playtest → Draw route** records a separate attempt with undo and solution checking.
 - In digit hybrids, constrain each step by prime sums, consecutive digits, a difference of at least five, same parity or divisibility. Prime totals per visited fixed region are also available. The [Rat Run 1](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?chlang=en&id=000IFI) test checks that combination. Teleports, directed doors and interchangeable endpoints are still open. SudokuPad receives public marks and rules. It does not solve or validate the route.
 
+### Escape the Grid
+
+Open **Escape the Grid** from Tools or `#escape` on a digit puzzle. Tap an empty perimeter square for an unknown [Numbered Rooms](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?chlang=en&id=0008WX) clue. If the first digit is X, the Xth cell contains the exterior digit. The default direction points inward. The four corners read diagonally. Tap an active slot to change its direction, fix its value, or choose a different relationship. Free digits, Running Start, Skyscrapers, Sandwich, X-Sums and ray sums are also available. The playable values use the grid alphabet 1–N, so a total of zero or greater than N is unavailable.
+
+Choose **Crossing line** and drag from an interior cell through the perimeter and back. Alternatively tap cells in order and select **Add line**. A new outside square takes the chosen relationship. Crossing a previously created digit reuses it. Use a Renban, thermometer, Whispers, arrow or another supported path. The list also includes custom binary, pattern and state machine lines in the puzzle. Select **Outside digit** again to position or inspect clues.
+
+**Find positions** tests a fixed digit on every unused exterior square in its default direction. Tap a solution count to place it. A cross means impossible, a question mark means unresolved and >100 is a lower bound. **True Candidates** checks each active exterior variable with the current frequency cap. **Compare inside and outside** tests each part for uniqueness. In **Intentions** the outside choices can share a target with interior digits.
+
+Playtest accepts digits and pencilmarks in the perimeter using the same keys and keypad. Logical steps can use a clue to resolve a crossing path or use the path to determine the clue. SudokuPad export carries perimeter artwork, line geometry and rule text. Interactive outside values require Sudoform.
+
 ### Fillomino
 
 Choose **Fillomino** from the puzzle layouts or open `#fill`. Set the board size and largest allowed region independently. Sizes range from 1 to 16. A size can appear in several disconnected regions. Each connected group of equal numbers must have exactly that many cells.

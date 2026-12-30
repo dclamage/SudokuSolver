@@ -1,3 +1,4 @@
+import { variable } from "./exterior.js";
 import { leaves, outside, range, type Puzzle, nameOf } from "./model.js";
 import { fieldName } from "./fields.js";
 import { type Family, describeProposal, families, location, propose } from "./proposals.js";
@@ -6,7 +7,7 @@ import { heading } from "./ui.js";
 import { escapeHtml as esc } from "./icons.js";
 import { outsideRecipe } from "./recipe.js";
 import { board } from "./board.js";
-import { afterRoute, edgeOffset, routeOffset, routeEdges, hasDigits } from "./route.js";
+import { afterExterior, edgeOffset, routeOffset, routeEdges, hasDigits } from "./route.js";
 import type { Suggestions } from "./suggest.js";
 import { valueCount, valueText } from "./values.js";
 
@@ -21,7 +22,7 @@ export function differences(p: Puzzle, a: number[], b: number[]) {
     const r = i + routeOffset(p);
     if (p.route && a[r] !== b[r]) diff.add(i);
     if (p.chaos) {
-      const s = afterRoute(p);
+      const s = afterExterior(p);
       if (all.some((j) => (a[i + s] === a[j + s]) !== (b[i + s] === b[j + s]))) diff.add(i);
     }
   }
@@ -32,13 +33,19 @@ export function differences(p: Puzzle, a: number[], b: number[]) {
         diff.add(j);
       }
     });
+  for (const cell of p.exterior?.cells ?? []) {
+    const i = variable(p, cell.id);
+    if (a[i] !== b[i]) diff.add(cell.id);
+  }
   return [...diff];
 }
 
 export function previewGrid(p: Puzzle, selected: number[], solution?: number[], other?: number[]) {
-  const pad = leaves(p.elements).some((e) => outside.includes(e.kind) || outsideRecipe(e.recipe))
-    ? 0.85
-    : 0.04;
+  const pad = p.exterior
+    ? 1.04
+    : leaves(p.elements).some((e) => outside.includes(e.kind) || outsideRecipe(e.recipe))
+      ? 0.85
+      : 0.04;
   const span = p.n + pad * 2;
   return `<svg role="img" aria-label="Puzzle preview" viewBox="-${pad} -${pad} ${span} ${span}">${board(p, { selected, hidden: new Set(), solution, highlight: solution && other ? differences(p, solution, other) : [] })}</svg>`;
 }

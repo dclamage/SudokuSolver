@@ -168,6 +168,7 @@ export function stepVariables(p: Puzzle, cells: number[]) {
   });
 }
 export const afterRoute = (p: Puzzle) => routeOffset(p) + (p.route ? routeLength(p.n, p.route) : 0);
+export const afterExterior = (p: Puzzle) => afterRoute(p) + (p.exterior?.cells.length ?? 0);
 export interface RouteNotes {
   links: Edge[];
   blocked: Edge[];

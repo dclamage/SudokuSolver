@@ -1,3 +1,4 @@
+import { validateExterior, type Exterior } from "./exterior.js";
 import { hasDigits, validateRoute, type Route } from "./route.js";
 import type { Fillomino } from "./fillomino.js";
 import { valueCount } from "./values.js";
@@ -240,6 +241,7 @@ export interface Houses {
   regions: boolean;
 }
 export interface Puzzle {
+  exterior?: Exterior;
   field?: Field;
   chaos?: Chaos;
   route?: Route;
@@ -497,6 +499,7 @@ export function validate(p: Puzzle): Puzzle {
     validateBoundaries(n, p.fill);
   }
   if (p.route !== undefined) validateRoute(p, p.route);
+  if (p.exterior !== undefined) validateExterior(p, p.exterior);
   if (p.chaos !== undefined) {
     validateChaos(n, p.chaos);
     if (p.field?.digits === false) throw Error("Chaos Construction needs a digit grid.");

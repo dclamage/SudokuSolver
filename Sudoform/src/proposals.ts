@@ -1,4 +1,5 @@
-import { type Puzzle, type ElementSpec, nameOf, rc } from "./model.js";
+import { squareName } from "./exterior.js";
+import { type Puzzle, type ElementSpec, nameOf } from "./model.js";
 import { fieldName } from "./fields.js";
 import { setRegionEdge, type Edge } from "./chaos.js";
 import { hasDigits, markRoute } from "./route.js";
@@ -56,7 +57,7 @@ export function describeProposal(p: Puzzle, s: Proposal) {
   }
 }
 export function location(p: Puzzle, cells: number[]) {
-  return cells.map((i) => rc(i, p.n)).join(" → ");
+  return cells.map((i) => squareName(p.n, i)).join(" → ");
 }
 export function propose(p: Puzzle, s: Proposal): Puzzle {
   const { family, value, cells } = s;

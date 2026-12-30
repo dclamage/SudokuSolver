@@ -83,6 +83,7 @@ export function define(rows, scope, oracle, setup, witnesses = []) {
     let puzzle;
     if (mode !== "reference") {
       puzzle = blank(n, boxHeight);
+      if (setup.exterior) puzzle.exterior = setup.exterior;
       puzzle.title = `${meta.name} · row ${id}`;
       puzzle.rules = scope;
       puzzle.elements = elements.map((e, i) => ({
@@ -100,7 +101,11 @@ export function define(rows, scope, oracle, setup, witnesses = []) {
         puzzle.givenMarks = { center, corner: Array(n * n).fill(0) };
       }
       puzzle = validate(JSON.parse(JSON.stringify(puzzle)));
-      assert.ok(distinct(cells) && cells.length && cells.every((i) => i >= 0 && i < n * n));
+      assert.ok(
+        distinct(cells) &&
+          cells.length &&
+          cells.every((i) => i >= 0 && i < n * n + (puzzle.exterior?.cells.length ?? 0)),
+      );
     } else assert.ok(reason && witnesses.length >= 2, `Row ${id} needs a gap and witnesses`);
     cases.set(id, {
       ...meta,

@@ -14,6 +14,8 @@ import {
 } from "./model.js";
 import { bit, digits, digit, size, type Board, type Rule, compile } from "./rules.js";
 
+import { squareName, perimeter } from "./exterior.js";
+import { exteriorMoves } from "./exterior-logic.js";
 import { visibleCells } from "./scene.js";
 import { searchBypass, type BypassOptions } from "./bypass.js";
 import { splitAt } from "./segments.js";
@@ -69,6 +71,18 @@ export function startLogic(
   const masks = values.map(
     (v, i) => (v ? bit(v) : (1 << p.n) - 1) & (!visible || visible.has(i) ? initialMask(p, i) : -1),
   );
+  // Logical moves carry stable document IDs. Inactive perimeter slots
+  // never participate in candidate loops or completion checks.
+  if (p.exterior) {
+    for (const id of perimeter(p.n)) {
+      values[id] = -1;
+      masks[id] = 1;
+    }
+    for (const c of p.exterior.cells) {
+      values[c.id] = c.value || entries[c.id] || 0;
+      masks[c.id] = values[c.id] ? bit(values[c.id]) : (1 << p.n) - 1;
+    }
+  }
   const s: Position = { values, masks };
   if (visible) s.visible = [...visible].sort((a, b) => a - b);
   propagateKnown(p, s);
@@ -78,7 +92,7 @@ export function startLogic(
 // Only a player entry or a deduced placement can lift fog. A newly
 // revealed given does not itself fire another trigger.
 export function revealedBy(p: Puzzle, s: Position, move?: Move) {
-  if (!s.visible || !move?.place) return [];
+  if (!s.visible || !move?.place || move.place[0] >= p.n * p.n) return [];
   const [i, d] = move.place,
     placed: number[] = [];
   placed[i] = d;
@@ -154,15 +168,15 @@ export function applyMove(p: Puzzle, s: Position, move: Move): Position {
 }
 
 export function describe(m: Move, n: number) {
-  if (m.place) return `${rc(m.place[0], n)} = ${m.place[1]}`;
-  return m.remove.map(([i, mask]) => `${rc(i, n)} −${digits(mask).join(",")}`).join(" · ");
+  if (m.place) return `${squareName(n, m.place[0])} = ${m.place[1]}`;
+  return m.remove.map(([i, mask]) => `${squareName(n, i)} −${digits(mask).join(",")}`).join(" · ");
 }
 
 function classic(p: Puzzle, s: Position, moves: Move[]) {
   const { values, masks } = s,
     { n } = p,
     { houses, names } = peers(p);
-  const at = (i: number) => rc(i, n);
+  const at = (i: number) => squareName(n, i);
   for (let i = 0; i < values.length; i++)
     if (!values[i] && size[masks[i]] === 1) {
       moves.push({
@@ -515,6 +529,7 @@ function basicMoves(p: Puzzle, s: Position, rules: Rule[], required: RequiredDig
   const moves: Move[] = [];
   classic(p, s, moves);
   variants(p, s, moves, rules, required);
+  if (p.exterior) exteriorMoves(p, s, moves);
   return moves;
 }
 

@@ -1,3 +1,4 @@
+import { locationOf, exteriorDescription, arrows } from "./exterior.js";
 import {
   routeDescription,
   routeEdges,
@@ -631,6 +632,10 @@ export function rulesText(p: Puzzle) {
         : "Each cell with starting center marks must contain one of those digits.",
     );
   if (p.route) rules.add(routeDescription(p.route));
+  if (p.exterior) {
+    rules.add(exteriorDescription(p.exterior, p.n));
+    for (const e of p.exterior.paths) rules.add(`${nameOf(e)} — ${ruleFor(e, p)}`);
+  }
   if (p.givenMarks?.corner.some(Boolean)) rules.add("Starting corner marks are optional hints.");
   for (const e of p.elements) if (physical(e.kind)) rules.add(`${nameOf(e)} — ${ruleFor(e, p)}`);
   if (p.elements.some((e) => e.kind === "reveal"))
@@ -639,6 +644,63 @@ export function rulesText(p: Puzzle) {
     rules.add("Correct digits reveal their surrounding cells.");
   if (p.rules) rules.add(p.rules);
   return [...rules].join("\n");
+}
+
+// Build crossing paths using the ordinary line renderers on a temporary
+// padded coordinate system, then translate them into grid coordinates.
+export function exteriorArt(s: Scene, p: Puzzle) {
+  const x = p.exterior;
+  if (!x) return;
+  const n = p.n;
+  const translate = ([r, c]: Point): Point => [r - 1, c - 1];
+  const paths = scene(
+    n + 2,
+    x.paths.map((e) => ({
+      ...e,
+      cells: e.cells.map((i) => {
+        const [r, c] = locationOf(n, i);
+        return (r + 1) * (n + 2) + c + 1;
+      }),
+    })),
+  );
+  for (const cell of x.cells) {
+    const [r, c] = locationOf(n, cell.id);
+    const color = "#4c398c";
+    s.underlays.push({
+      center: [r + 0.5, c + 0.5],
+      width: 0.92,
+      height: 0.92,
+      rounded: false,
+      borderColor: color,
+      backgroundColor: "#f4f2ff",
+    });
+    if (cell.kind !== "free") {
+      const mark = { room: "R", running: "A", sky: "S", sandwich: "B", little: "Σ", xsum: "X" }[cell.kind];
+      s.overlays.push({
+        center: [r + 0.19, c + 0.27],
+        width: 0.38,
+        height: 0.21,
+        rounded: false,
+        text: mark + arrows[cell.direction],
+        fontSize: 12,
+        color,
+      });
+    }
+    if (cell.value)
+      s.overlays.push({
+        center: [r + 0.55, c + 0.5],
+        width: 0.72,
+        height: 0.72,
+        rounded: false,
+        text: symbol(cell.value),
+        color: "#181524",
+        fontSize: 38,
+      });
+  }
+  for (const k of ["underlays", "overlays"] as const)
+    for (const shape of paths[k]) s[k].push({ ...shape, center: translate(shape.center) });
+  for (const k of ["lines", "arrows"] as const)
+    for (const line of paths[k]) s[k].push({ ...line, wayPoints: line.wayPoints.map(translate) });
 }
 
 export function visibleCells(p: Puzzle, values: number[], solution: number[]) {
@@ -670,6 +732,7 @@ export function scl(p: Puzzle, solution?: number[]) {
   if (lights && solution?.length !== n * n)
     throw Error("Fog needs a unique solution. Run the live check first.");
   const sceneData = scene(n, p.elements);
+  exteriorArt(sceneData, p);
   if (p.field) layoutArt(sceneData, n, p.field);
   routeArt(sceneData, p);
   // Keep area boundaries visible without exporting them as uniqueness houses.

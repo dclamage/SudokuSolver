@@ -3784,3 +3784,25 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
   main:has(#right.short.open) #viewport {grid-row:1;grid-column:1}
   main:has(#right.short.open) :is(#below,#toolbar,#hint) {display:none}
 }
+
+#ex-grid {touch-action:none;user-select:none;cursor:crosshair}
+#exterior-editor .lab-board {gap:.55rem}
+#exterior-editor .brushes {display:flex;flex-wrap:wrap}
+#exterior-editor .brushes .btn {padding:.5em .75em;flex:auto}
+#exterior-editor :is(#ex-draft,#ex-cell,#ex-drawing,#ex-gap-label)[hidden],#intent-exterior[hidden] {display:none}
+#exterior-editor button[aria-pressed=true],#intent-exterior button[aria-pressed=true] {color:#4e2bc5;background:var(--lavender);border-color:var(--accent)}
+#exterior-editor #ex-drawing,#ex-cell,#ex-paths {display:grid;gap:.55rem;overflow-wrap:anywhere}
+#exterior-editor label {flex:auto;min-width:0}
+#exterior-editor select {width:100%}
+#exterior-editor .lab-line {flex-wrap:wrap}
+.ex-counts {display:flex;flex-wrap:wrap;gap:.4rem}
+.ex-counts span {padding:.24rem .55rem;border-radius:.4rem;background:var(--lavender);font-size:.9rem}
+@media(max-width:720px){
+  #exterior-editor .brushes .btn {font-size:.82rem;padding:.5rem .25rem}
+  #exterior-editor .lab-foot span {flex:1 1 45%}
+  #exterior-editor .lab-foot button {padding-inline:.6rem}
+  #exterior-editor .lab-foot {font-size:.85rem}
+}
+#ex-survey[hidden] {display:none}
+#ex-survey {align-items:end}
+#ex-survey .btn {min-height:2.6rem}

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { exteriorRules } from "../../dist/exterior.js";
 import { Engine } from "../../dist/engine.js";
 import { compileElement } from "../../dist/rules.js";
 
@@ -6,6 +7,8 @@ import { compileElement } from "../../dist/rules.js";
 // real masks, scheduling and propagation even on non-Sudoku test strings.
 export function isolated(puzzle, cells) {
   const rules = puzzle.elements.flatMap((e) => compileElement(puzzle, e));
+  if (puzzle.exterior)
+    rules.push(...exteriorRules({ ...puzzle, houses: { rows: false, columns: false, regions: false } }));
   const engine = new Engine(puzzle, rules);
   const touched = new Set(cells);
   for (const rule of rules) for (const i of rule.cells) assert.ok(touched.has(i), `Unassigned cell ${i}`);

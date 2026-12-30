@@ -1,7 +1,9 @@
+import { locationOf, variable, squareName } from "./exterior.js";
 import { valueCount, valueText } from "./values.js";
-import { afterRoute, hasDigits, type RouteNotes } from "./route.js";
+import { afterExterior, hasDigits, type RouteNotes } from "./route.js";
 import { type Marks, type Puzzle, type ElementSpec, symbol, range, rc } from "./model.js";
 import {
+  exteriorArt,
   layoutArt,
   litsArt,
   regionArt,
@@ -149,17 +151,77 @@ export interface View {
   blue?: boolean;
   fogEdit?: boolean;
   starts?: number[];
+  logical?: boolean;
+}
+
+function exteriorInk(p: Puzzle, v: View) {
+  if (!p.exterior) return "";
+  const n = p.n;
+  let contents = "";
+  for (const { id, value } of p.exterior.cells) {
+    const [r, c] = locationOf(n, id),
+      idx = v.logical ? id : variable(p, id);
+    const choice = v.selected.includes(id) || !!v.focus?.includes(id),
+      active = v.highlight?.includes(id);
+    const d = value || v.values?.[id] || v.solution?.[idx];
+    if (!value && d)
+      contents += label(c + 0.5, r + 0.55, symbol(d), 0.6, v.blue ? "#1258ce" : "#5736cb", 600);
+    if (!d) {
+      const mask = v.mask?.[idx];
+      const cols = Math.ceil(Math.sqrt(n));
+      const rows = Math.ceil(n / cols);
+      if (mask)
+        for (const digit of digits(mask)) {
+          const count = v.frequency?.[idx * 16 + digit - 1];
+          const removed = (v.eliminate?.find(([i]) => i === id)?.[1] ?? 0) & bit(digit);
+          contents += label(
+            c + 0.09 + ((((digit - 1) % cols) + 0.5) * 0.82) / cols,
+            r + 0.29 + ((Math.floor((digit - 1) / cols) + 0.5) * 0.62) / rows,
+            symbol(digit),
+            0.58 / cols,
+            removed ? "#d21a48" : count === 1 ? "#086739" : "#38335d",
+            600,
+          );
+        }
+      else {
+        const center = digits(v.notes?.center[id] ?? 0),
+          corner = digits(v.notes?.corner[id] ?? 0);
+        if (center.length)
+          contents += label(
+            c + 0.5,
+            r + 0.55,
+            center.map(symbol).join(""),
+            Math.min(0.27, 1.27 / center.length),
+            "#165cb6",
+            600,
+          );
+        if (corner.length)
+          contents += label(
+            c + 0.5,
+            r + 0.816,
+            corner.map(symbol).join(""),
+            Math.min(0.19, 1.27 / corner.length),
+            "#165cb6",
+            600,
+          );
+      }
+    }
+    contents += `<rect x="${c + 0.025}" y="${r + 0.025}" width=".95" height=".95" fill="${active ? "#ffc3383b" : "transparent"}" stroke="${choice ? "#6743ea" : "none"}" stroke-width=".065" data-cell="${id}" aria-label="${squareName(n, id)}"/>`;
+  }
+  return contents;
 }
 
 export function board(p: Puzzle, v: View) {
   const n = p.n,
     all = range(n * n);
   const fill = (i: number, color: string, opacity = 1) =>
-    `<rect x="${i % n}" y="${Math.floor(i / n)}" width="1" height="1" fill="${color}" opacity="${opacity}"/>`;
+    i >= n * n
+      ? ""
+      : `<rect x="${i % n}" y="${Math.floor(i / n)}" width="1" height="1" fill="${color}" opacity="${opacity}"/>`;
   const labels = p.fill
     ? (v.solution ?? p.givens.map((d, i) => d || v.values?.[i] || 0))
     : p.chaos
-      ? v.solution?.slice(afterRoute(p))
+      ? v.solution?.slice(afterExterior(p))
       : p.regions;
   const boundary = (i: number, j: number) =>
     p.fill ? labels?.[i] && labels[j] && labels[i] !== labels[j] : labels?.[i] !== labels?.[j];
@@ -185,6 +247,7 @@ export function board(p: Puzzle, v: View) {
   }
   const elements = p.elements.filter((e) => v.play || !v.hidden.has(toolKey(e.kind, e)));
   const s = scene(n, elements);
+  exteriorArt(s, p);
   if (p.chaos || p.fill) regionArt(s, n, (p.chaos ?? p.fill)!);
   if (v.boundaries) regionArt(s, n, v.boundaries, true);
   if (p.field) layoutArt(s, n, p.field, v.solution, v.layoutEntries, v.mask);
@@ -361,9 +424,10 @@ export function board(p: Puzzle, v: View) {
   });
   if (v.visible) contents += `<path d="${thick}" stroke="#12111b" stroke-width=".053" fill="none"/>`;
   for (const i of v.selected)
-    contents += `<rect x="${(i % n) + 0.015}" y="${Math.floor(i / n) + 0.015}" width=".97" height=".97" fill="none" stroke="#6743ea" stroke-width=".037"/>`;
+    if (i < n * n)
+      contents += `<rect x="${(i % n) + 0.015}" y="${Math.floor(i / n) + 0.015}" width=".97" height=".97" fill="none" stroke="#6743ea" stroke-width=".037"/>`;
   contents += `<rect width="${n}" height="${n}" fill="none" stroke="#11101a" stroke-width=".059"/>`;
   for (const i of all)
     contents += `<rect x="${i % n}" y="${Math.floor(i / n)}" width="1" height="1" fill="transparent" data-cell="${i}" aria-label="${rc(i, n)}"/>`;
-  return contents;
+  return contents + exteriorInk(p, v);
 }

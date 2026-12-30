@@ -1,5 +1,6 @@
 import { routeOffset, stepVariables } from "./route.js";
 import { followsRegions } from "./chaos.js";
+import { variable } from "./exterior.js";
 import { normalizeRegions, regionOffset, unplaced } from "./region-plan.js";
 import { type Puzzle, groups, range, type ElementSpec } from "./model.js";
 import { type Rule, bit, size, compileElement } from "./rules.js";
@@ -86,7 +87,9 @@ export function intentionRule(p: Puzzle, t: Intention, negate = false): Rule {
         ? t.cells.map((i) => i + routeOffset(p))
         : t.layer === "layout" && p.field?.digits
           ? t.cells.map((i) => i + p.n * p.n)
-          : t.cells;
+          : t.layer === "digits" && p.exterior
+            ? t.cells.map((id) => variable(p, id))
+            : t.cells;
   const [lo, hi] = bounds(t);
   // A subset of a full house cannot contain more matches than the
   // number of matching digits, or miss more than its complement.

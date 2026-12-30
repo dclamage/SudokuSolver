@@ -27,7 +27,9 @@ export function enterValue(
   play?: { entries: number[]; notes: Marks },
   given = false,
 ) {
-  const targets = cells.filter((i) => !play || !p.givens[i]);
+  const targets = cells.filter((i) =>
+    i < p.n * p.n ? !play || !p.givens[i] : !!play && !!p.exterior?.cells.some((c) => c.id === i && !c.value),
+  );
   const values = play?.entries ?? p.givens;
   const mode = given && !play ? "givenMarks" : "notes";
   const current = play?.notes ?? p[mode];

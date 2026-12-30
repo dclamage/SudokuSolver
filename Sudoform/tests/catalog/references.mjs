@@ -1,5 +1,6 @@
 // Independent specifications with labeled examples. Only cases backed
 // by a Sudoform project earn solver credit.
+import { exteriorCell, spot } from "../../dist/exterior.js";
 import { define, built, missing, seq, sum, distinct } from "./fixtures.mjs";
 function gap(id, scope, reason, predicate, ...samples) {
   define(id, scope, predicate, missing(reason), samples);
@@ -8,7 +9,6 @@ const layout = "Board topology or digit alphabet";
 const links = "Shared variables across clues";
 const windows = "Selectors and comparisons across groups";
 const changes = "Conditional digit values";
-const external = "Playable outside cells";
 const geometry = "Connectivity or occupancy";
 const fog = "Export clipping";
 const slots = (a, k) => seq(a.length / k).map((i) => a.slice(i * k, i * k + k));
@@ -149,15 +149,20 @@ gap(
 for (const [index, n] of [4, 6, 9].entries()) {
   const a = seq(n).map((i) => i + 1);
   [a[0], a[1]] = [2, 1];
-  const ray = (id, scope, read, answer) =>
-    gap(
+  const ray = (id, scope, read, answer) => {
+    const kind = id === 107 + index ? "room" : id === 138 + index ? "running" : "sky";
+    const exterior = { cells: [exteriorCell(n, spot(n, 0, -1), kind)], paths: [] };
+    define(
       id,
-      scope + " Final entry is the outside cell.",
-      external,
+      scope + " Final entry is the playable outside cell.",
       (x) => read(x.slice(0, -1)) === x.at(-1),
-      [...a, answer],
-      [...a, answer + 1],
+      { ...built([...seq(n), n * n]), n, exterior },
+      [
+        [...a, answer],
+        [...a, answer + 1],
+      ],
     );
+  };
   ray(107 + index, "First digit indexes the visible value.", (v) => v[v[0] - 1], 1);
   ray(
     138 + index,

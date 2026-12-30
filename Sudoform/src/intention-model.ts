@@ -28,9 +28,14 @@ export function validIntentions(p: Puzzle, list: Intention[]) {
       Array.isArray(t.cells) &&
       (t.cells.length > 0 || t.layer === "constraint") &&
       (t.layer === "constraint" || t.constraint === undefined) &&
-      t.cells.length <= p.n * p.n &&
+      t.cells.length <= p.n * p.n + (p.exterior?.cells.length ?? 0) &&
       new Set(t.cells).size === t.cells.length &&
-      t.cells.every((i) => Number.isInteger(i) && i >= 0 && i < p.n * p.n) &&
+      t.cells.every(
+        (i) =>
+          Number.isInteger(i) &&
+          i >= 0 &&
+          (i < p.n * p.n || (t.layer === "digits" && p.exterior?.cells.some((c) => c.id === i))),
+      ) &&
       Number.isInteger(t.mask) &&
       t.mask > 0 &&
       (t.layer === "constraint"

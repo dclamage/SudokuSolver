@@ -1,3 +1,4 @@
+import { squareName } from "./exterior.js";
 import type { BypassOptions } from "./bypass.js";
 import { hasDigits } from "./route.js";
 import { fieldTitles } from "./fields.js";
@@ -57,6 +58,7 @@ export const defaults: Record<string, [string, string]> = {
   review: ["Review clues", ""],
   suggest: ["Find clues", ""],
   fill: ["Fillomino", ""],
+  escape: ["Escape the Grid", ""],
   chaos: ["Chaos Construction", ""],
   route: ["Paths & loops", ""],
   lits: [fieldTitles.lits, ""],
@@ -119,15 +121,17 @@ function toggleRule(p: Puzzle, k: Kind) {
 
 function fieldTools(query = "") {
   const match = query.trim().toLowerCase().replace(/[- ]/g, "");
-  return ["chaos", "fill", "route", ...Object.keys(fieldTitles)].filter((k) =>
+  return ["chaos", "escape", "fill", "route", ...Object.keys(fieldTitles)].filter((k) =>
     (
       defaults[k][0] +
       " layout" +
       (k === "chaos"
         ? " unknown regions borders jigsaw construction"
-        : k === "route"
-          ? " flow rat run maze route"
-          : " ")
+        : k === "escape"
+          ? " numbered rooms outside playable cells exterior renban"
+          : k === "route"
+            ? " flow rat run maze route"
+            : " ")
     )
       .toLowerCase()
       .replace(/[- ]/g, "")
@@ -163,7 +167,18 @@ export function toolList(p: Puzzle, active: string, query = "") {
     rows(markerKeys, "marker-tools") +
     `<hr><div class="category spread">Global rules${enabled ? " (" + enabled + ")" : ""}${button("tool:global", "All rules " + icon("right"), "", "link")}</div>` +
     `<div class="tool-group">${mainGlobals.map((k) => toggleRule(p, k)).join("")}</div><hr>` +
-    rows(["recipe", "group", "machine", "library", "shading", "intentions", "cosmetics", "fog", "grid"]) +
+    rows([
+      "recipe",
+      "group",
+      "machine",
+      "library",
+      "escape",
+      "shading",
+      "intentions",
+      "cosmetics",
+      "fog",
+      "grid",
+    ]) +
     '<hr><div class="category">Puzzle layouts</div>' +
     rows(fieldTools())
   );
@@ -683,7 +698,7 @@ export function logicalPanel(
     ${
       allMoves.length
         ? `<div class="move-filters"><select id="move-mode" aria-label="Filter by technique"><option value="">All techniques (${allMoves.length})</option>${[...types].map(([t, count]) => `<option value="${esc(t)}" ${mode === t ? "selected" : ""}>${esc(t)} (${count})</option>`).join("")}</select>
-    ${cell < 0 ? "<small>Tap a cell to see what changes it.</small>" : button("clear-filter", rc(cell, p.n) + " ×", "", "link")}</div>`
+    ${cell < 0 ? "<small>Tap a cell to see what changes it.</small>" : button("clear-filter", squareName(p.n, cell) + " ×", "", "link")}</div>`
         : ""
     }
     ${fogStatus(p, s, m)}

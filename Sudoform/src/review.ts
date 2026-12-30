@@ -1,6 +1,6 @@
 import { type Puzzle, leaves, coversNegative } from "./model.js";
 import { Engine } from "./engine.js";
-import { afterRoute, routeOffset, stepVariables } from "./route.js";
+import { afterExterior, routeOffset, stepVariables } from "./route.js";
 import { normalizeRegions } from "./region-plan.js";
 import { regionRule } from "./region-analysis.js";
 import { intentionRule } from "./intentions.js";
@@ -21,7 +21,7 @@ export interface Audit {
 
 function key(p: Puzzle, a: number[]) {
   if (!p.chaos) return a.join();
-  const off = afterRoute(p);
+  const off = afterExterior(p);
   return a
     .slice(0, off)
     .concat(normalizeRegions(a.slice(off)))

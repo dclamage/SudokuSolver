@@ -172,7 +172,7 @@ export function equation(positive: number[], negative: number[], total: number, 
 // Prefix dynamic programming for outside clues. Prefixes with the same
 // used digits, running statistic and first digit have identical futures.
 // Cache their feasibility and record every digit on a successful path.
-function lineClue(e: ElementSpec, unique: boolean): Rule {
+export function lineClue(e: ElementSpec, unique: boolean): Rule {
   const { cells, kind, value: target } = e;
   const n = cells.length,
     both = bit(n) | 1;

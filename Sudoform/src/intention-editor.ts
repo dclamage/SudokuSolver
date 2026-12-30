@@ -1,4 +1,5 @@
-import { afterRoute, hasDigits } from "./route.js";
+import { squareName, variable } from "./exterior.js";
+import { afterExterior, hasDigits } from "./route.js";
 import { valueCount, valueText } from "./values.js";
 import { escapeHtml as esc } from "./icons.js";
 import { type Puzzle, type ElementSpec, range, rc, physical, nameOf, validate } from "./model.js";
@@ -57,6 +58,7 @@ export function intentionEditor(
     <section class="lab-board">
       <div class="spread"><b id="intent-area"></b><button class="link" id="intent-all">All cells</button><button class="link" id="intent-clear">Clear area</button></div>
       <div id="intent-grid" class="paint-grid"></div>
+      <div id="intent-exterior" class="lab-actions"></div>
       <small id="intent-note">Select an area on the grid. Drag to add or remove cells.</small>
       <div class="preview-box">
         <div class="spread"><b id="intent-status" role="status"></b><button class="link" id="intent-stop">Stop</button></div>
@@ -225,11 +227,30 @@ export function intentionEditor(
         mask = layer === "digits" ? mask ^ v : v;
         paint();
       };
+    const outer = get("intent-exterior");
+    outer.hidden = layer !== "digits" || !p.exterior;
+    if (!outer.hidden) {
+      outer.innerHTML = p
+        .exterior!.cells.map((c) => {
+          const value = c.value || answer?.[variable(p, c.id)];
+          return `<button class="btn" data-outer="${c.id}" aria-pressed="${cells.has(c.id)}">${squareName(p.n, c.id)}${value ? " · " + symbol(value) : ""}</button>`;
+        })
+        .join("");
+      outer.onclick = (ev) => {
+        const b = (ev.target as Element).closest<HTMLButtonElement>("[data-outer]");
+        if (!b) return;
+        const id = Number(b.dataset.outer);
+        dirty = true;
+        if (cells.has(id)) cells.delete(id);
+        else cells.add(id);
+        paint();
+      };
+    }
     grid.forEach((b, i) => {
       const value = pure ? "" : symbol(answer?.[i] || p.givens[i]);
       const state = p.field ? p.field.clues[i] || answer?.[i + (pure ? 0 : p.n * p.n)] || 0 : 0;
       if (p.chaos || p.fill) {
-        const k = i + (p.fill ? 0 : afterRoute(p));
+        const k = i + (p.fill ? 0 : afterExterior(p));
         b.style.borderTop = answer && i >= p.n && answer[k] !== answer[k - p.n] ? "2px solid var(--ink)" : "";
         b.style.borderLeft = answer && i % p.n && answer[k] !== answer[k - 1] ? "2px solid var(--ink)" : "";
         b.style.boxShadow = layer === "region" && i === anchor ? "inset 0 0 0 3px #057568" : "";
@@ -276,7 +297,7 @@ export function intentionEditor(
       list
         .map((t, i) => {
           const test = check?.tests[i];
-          const area = t.cells.map((c) => rc(c, p.n)).join(", ");
+          const area = t.cells.map((c) => squareName(p.n, c)).join(", ");
           return `<div class="intent-row"><button class="choice ${editing === i ? "active" : ""}" data-intent="${i}" title="${area}">${label(t)}<small>${area || "Global"}</small></button>
         <button class="link danger" data-drop="${i}" aria-label="Remove intention ${i + 1}">Remove</button>
         ${test ? `<div class="spread"><b class="${test.verdict === "forced" ? "lab-ok" : test.verdict === "impossible" ? "danger" : ""}">${{ open: "Still open", forced: "Forced", impossible: "Impossible" }[test.verdict]}</b>${test.verdict === "open" && check?.possible.length ? `<button class="link" data-find="${i}">Save & find clues</button>` : ""}${test.counterexample.length ? `<button class="link" data-counter="${i}">Counterexample</button>` : ""}</div>` : ""}</div>`;
@@ -394,6 +415,7 @@ export function intentionEditor(
     for (const k of layers)
       button("want-" + k).onclick = () => {
         if (layer === k) return;
+        if (k !== "digits") for (const id of cells) if (id >= p.n * p.n) cells.delete(id);
         choosing = false;
         if (k === "steps" && editing < 0) cells.clear();
         layer = k;

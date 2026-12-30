@@ -1,5 +1,5 @@
 import { type Puzzle, range } from "./model.js";
-import { afterRoute, edgeOffset, routeEdges, hasDigits } from "./route.js";
+import { afterExterior, afterRoute, edgeOffset, routeEdges, hasDigits } from "./route.js";
 import { unplaced } from "./region-plan.js";
 import { Engine } from "./engine.js";
 import { type Board, type Rule, bit } from "./rules.js";
@@ -7,7 +7,8 @@ import { type Board, type Rule, bit } from "./rules.js";
 // Block a projection of one answer. A different assignment in the other
 // half cannot satisfy the block, even if there are millions of them.
 export function alternatives(p: Puzzle) {
-  if (!p.field?.digits && !p.chaos && !p.route) throw Error("Select a puzzle with more than one layer.");
+  if (!p.exterior && !p.field?.digits && !p.chaos && !p.route)
+    throw Error("Select a puzzle with more than one layer.");
   const engine = new Engine(p),
     n = p.n * p.n;
   const first = engine.firstAnswer();
@@ -35,7 +36,7 @@ export function alternatives(p: Puzzle) {
   }
   function otherRegions() {
     if (!p.chaos) return [];
-    const cells = range(n).map((i) => i + afterRoute(p));
+    const cells = range(n).map((i) => i + afterExterior(p));
     const previous = cells.map((i) => cells.find((j) => first[j] === first[i])!);
     // An alternative must split at least one old region. Internal labels
     // depend on the order in which shapes were found and can change freely.
@@ -55,6 +56,7 @@ export function alternatives(p: Puzzle) {
     digits: hasDigits(p) ? alternative(0) : [],
     layout: p.field ? alternative(p.field.digits ? n : 0) : [],
     regions: otherRegions(),
+    ...(p.exterior ? { exterior: alternative(afterRoute(p), p.exterior.cells.length) } : {}),
     route: p.route ? alternative(edgeOffset(p), routeEdges(p.n, p.route).length) : [],
   };
 }

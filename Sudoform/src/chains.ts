@@ -29,7 +29,9 @@ export function chains(p: Puzzle, s: Position, rules: Rule[], required: Required
     for (let i = 0; i < ids.length; i++) for (let j = 0; j < i; j++) pair(ids[i], ids[j], via);
     if (required && ids.length === 2) pair(ids[0] ^ 1, ids[1] ^ 1, via);
   }
-  const candidates = s.masks.map((mask, i) => (s.values[i] || size[mask] < 2 ? [] : digits(mask)));
+  const candidates = s.masks
+    .slice(0, n * n)
+    .map((mask, i) => (s.values[i] || size[mask] < 2 ? [] : digits(mask)));
   candidates.forEach((ds, i) =>
     group(
       ds.map((d) => node(i, d)),

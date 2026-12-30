@@ -17,7 +17,6 @@ import {
   outside,
   range,
   ray,
-  rc,
   singles,
   validate,
   type ElementSpec,
@@ -34,13 +33,15 @@ import { routeEditor, standaloneRoute } from "./route-editor.js";
 import {
   routeNames,
   hasDigits,
-  afterRoute,
+  afterExterior,
   routeEdges,
   edgeOffset,
   routeEntries,
   routeComplete,
   type RouteNotes,
 } from "./route.js";
+import { exteriorEditor } from "./exterior-editor.js";
+import { spot, locationOf, squareName, variable } from "./exterior.js";
 import { fillEditor, newFill } from "./fill-editor.js";
 import { valueCount, valueText } from "./values.js";
 import { edgeNotes } from "./edge-notes.js";
@@ -282,12 +283,16 @@ const playBoard = (): Puzzle => ({
       }
     : undefined,
   route: routeEntries(p.route, routeNotes),
+  exterior: p.exterior && {
+    ...p.exterior,
+    cells: p.exterior.cells.map((c) => ({ ...c, value: c.value || entries[c.id] || 0 })),
+  },
   givens: p.givens.map((d, i) => d || entries[i]),
   field: p.field ? { ...p.field, clues: p.field.clues.map((v, i) => v || layoutEntries[i]) } : undefined,
 });
 const activeSolution = () =>
   result?.count === 1 && !pure() ? result.solution.slice(0, p.n * p.n) : undefined;
-const at = (i: number) => rc(i, p.n);
+const at = (i: number) => squareName(p.n, i);
 const isPhone = () => matchMedia("(max-width:950px)").matches;
 
 function notify(text: string) {
@@ -563,10 +568,11 @@ function placed(e: ElementSpec, cells: number[]): ElementSpec {
     : { ...e, cells };
 }
 function extent() {
-  const padding =
-    outsideTool() ||
-    leaves(p.elements).some((e) => outside.includes(e.kind) || outsideRecipe(e.recipe)) ||
-    (preview && (outside.includes(preview.kind) || outsideRecipe(preview.recipe)))
+  const padding = p.exterior
+    ? 1.04
+    : outsideTool() ||
+        leaves(p.elements).some((e) => outside.includes(e.kind) || outsideRecipe(e.recipe)) ||
+        (preview && (outside.includes(preview.kind) || outsideRecipe(preview.recipe)))
       ? 0.8
       : 0;
   return { padding, scale: p.n + padding * 2 };
@@ -608,7 +614,7 @@ function renderBoard() {
     if (sampleIndex > 0 && v.solution) {
       const total = p.n * p.n,
         all = range(total),
-        off = afterRoute(p),
+        off = afterExterior(p),
         first = samples[0],
         next = v.solution;
       const steps = p.route
@@ -624,6 +630,10 @@ function renderBoard() {
           (p.chaos &&
             all.some((j) => (first[off + i] === first[off + j]) !== (next[off + i] === next[off + j]))),
       );
+      for (const { id } of p.exterior?.cells ?? []) {
+        const j = variable(p, id);
+        if (first[j] !== next[j]) v.highlight.push(id);
+      }
     }
   }
   if (panel === "unique") {
@@ -637,6 +647,7 @@ function renderBoard() {
   if ((panel === "logic" || panel === "path") && logic) {
     const s = framePosition();
     v.visible = s.visible ? new Set(s.visible) : null;
+    v.logical = true;
     v.hidden = new Set();
     v.selected = panel === "logic" && moveCell >= 0 ? [moveCell] : [];
     const move = panel === "path" ? path?.steps[pathIndex] : moves[moveIndex];
@@ -740,6 +751,9 @@ function renderRight(reset = false) {
               ? `<small id="live-intentions" role="status">${esc(intentionStatus)}</small>`
               : "") +
             (showSolution && intended ? "<small>This solution satisfies all intentions.</small>" : "")) +
+        (p.exterior
+          ? `<div class="stack field-card">${play ? "" : button("tool:escape", "Edit outside digits", "escape")}${!p.chaos && !p.route && !p.field ? button("compare", "Compare inside and outside", "analyze") : ""}<small>Counts include interior and exterior digits.</small></div>`
+          : "") +
         (p.fill
           ? play
             ? button("region-notes", "Draw borders", "fill")
@@ -812,10 +826,10 @@ function renderRight(reset = false) {
       right.innerHTML =
         heading("Frequencies", "analyze") +
         `<p class="help">${details}</p><h3>${at(i)}</h3>` +
-        digits(candidateData!.masks[i])
+        digits(candidateData!.masks[variable(p, i)])
           .map(
             (d) =>
-              `<div class="stat">${pure() ? (p.field ? fieldName(p.field, d) : d === 1 ? "Visit" : "Skip") : valueText(p, d)}<span>${cellCount(i, d)}</span></div>`,
+              `<div class="stat">${pure() ? (p.field ? fieldName(p.field, d) : d === 1 ? "Visit" : "Skip") : valueText(p, d)}<span>${cellCount(variable(p, i), d)}</span></div>`,
           )
           .join("");
       break;
@@ -1178,7 +1192,24 @@ function addElement(e: ElementSpec, index = -1) {
   modal.close();
   drawer();
 }
+function openExterior(id = -1) {
+  if (play || pure() || p.fill) {
+    notify("Use Escape the Grid in Set on a digit puzzle.");
+    return;
+  }
+  dialog('<div class="lab" id="exterior-editor"></div>');
+  closeEditor = exteriorEditor(get("exterior-editor"), p, id, candidateCap, (x) => {
+    selected = [];
+    tool = "given";
+    commit((q) => {
+      q.exterior = x;
+    });
+    modal.close();
+    drawer();
+  });
+}
 function selectTool(k: string) {
+  if (k === "escape") return openExterior();
   if (k === "library") return openLibrary();
   if (k === "suggest") return findClues();
   if (k === "review") return findClues(undefined, true);
@@ -1427,6 +1458,16 @@ function finish(cells = selected) {
 
 function enter(d: number, mode: Ink = ink) {
   if (fogPreview) return;
+  if (selected.some((i) => i >= p.n * p.n) && !play) {
+    if (mode === "digit" && selected.length === 1 && panel === "home") {
+      const i = selected[0];
+      commit((q) => {
+        const cell = q.exterior?.cells.find((c) => c.id === i);
+        if (cell) cell.value = cell.value === d ? 0 : d;
+      });
+    }
+    return;
+  }
   if (painting()) {
     if (selected.length && (d === 0 || d <= 2 || (!play && p.field?.kind === "snake" && d === 3)))
       paintCells(selected, d);
@@ -1673,6 +1714,7 @@ function exportDialog() {
   try {
     const url = padUrl(p, activeSolution());
     pad = `<p class="help">${activeSolution() ? "Includes the verified unique solution." : "No verified unique solution. The link includes the current clues only."} Visible artwork and rules are included. ${!enabled(p).rows || !enabled(p).columns ? "SudokuPad may still check rows or columns. Use Sudoform for the custom grid rules." : "SudokuPad may not enforce every variant."}</p>
+      ${p.exterior ? '<p class="help">Outside digits export as artwork and rules. Use Sudoform to enter and check exterior values.</p>' : ""}
       ${p.chaos ? '<p class="help">The link includes region clues and rules. The hidden partition stays in Sudoform.</p>' : ""}
       ${p.field ? '<p class="help">The link carries layout clues and rules. Layout answers and their validation stay in Sudoform.</p>' : ""}
       <label>SudokuPad link<input readonly id="url" value="${esc(url)}"></label>
@@ -1757,14 +1799,14 @@ function renderCounts() {
     i === undefined
       ? "<small>Select a cell for counts.</small>"
       : `<small>${at(i)} · Solutions by ${pure() ? "layout" : "digit"}</small><div>${
-          digits(candidateData.masks[i])
+          digits(candidateData.masks[variable(p, i)])
             .map(
               (d) =>
-                `<span><b>${pure() ? (p.field ? fieldName(p.field, d) : d === 1 ? "Visit" : "Skip") : valueText(p, d)}</b> ${cellCount(i, d)}</span>`,
+                `<span><b>${pure() ? (p.field ? fieldName(p.field, d) : d === 1 ? "Visit" : "Skip") : valueText(p, d)}</b> ${cellCount(variable(p, i), d)}</span>`,
             )
             .join("") || "No solution"
         }</div>`;
-  if (p.field?.digits && i !== undefined)
+  if (p.field?.digits && i !== undefined && i < p.n * p.n)
     el.innerHTML += `<div>${[1, 2].map((d) => `<span><b>${fieldName(p.field!, d)}</b> ${cellCount(i + p.n * p.n, d)}</span>`).join("")}</div>`;
 }
 get("right").addEventListener("submit", (event) => {
@@ -2098,7 +2140,9 @@ function act(action: string) {
           notify(
             !data.count
               ? "These entries admit no solution."
-              : (!pure() && trial.givens.includes(0)) || !layoutComplete(trial)
+              : (!pure() && trial.givens.includes(0)) ||
+                  trial.exterior?.cells.some((c) => !c.value) ||
+                  !layoutComplete(trial)
                 ? "The entries still allow a solution."
                 : !boundariesComplete(trial, data.solution)
                   ? "Digits fit. Finish drawing the regions."
@@ -2430,7 +2474,7 @@ function act(action: string) {
       clearAnalysis();
       command<ReturnType<typeof alternatives>>(
         { op: "alternatives" },
-        ({ first, digits, layout, regions, route }) => {
+        ({ first, digits, layout, regions, route, exterior }) => {
           panel = "count";
           samples = [first];
           sampleIndex = 0;
@@ -2438,6 +2482,10 @@ function act(action: string) {
           if (digits.length) {
             samples.push(digits);
             sampleLabels.push("Different digits");
+          }
+          if (exterior?.length) {
+            samples.push(exterior);
+            sampleLabels.push("Different outside digits");
           }
           if (layout.length) {
             samples.push(layout);
@@ -2455,6 +2503,7 @@ function act(action: string) {
             `<div class="stat">${title}<span>${other.length ? "Multiple" : "Unique"}</span></div>`;
           details =
             (!pure() ? part("Digits", digits) : "") +
+            (exterior ? part("Outside digits", exterior) : "") +
             (p.route ? part("Route", route) : "") +
             (p.field ? part("Layout", layout) : "") +
             (p.chaos ? part("Regions", regions) : "") +
@@ -2700,6 +2749,26 @@ svg.addEventListener("pointerdown", (e) => {
   }
   if (e.button !== 0) return;
   const { x, y, i } = gridPoint(e);
+  if (i < 0 && p.exterior && !outsideTool()) {
+    const id = spot(p.n, Math.floor(y), Math.floor(x));
+    if (!p.exterior.cells.some((c) => c.id === id)) return;
+    e.preventDefault();
+    if (panel === "logic") {
+      showMoves(moveMode, moveCell === id ? -1 : id);
+      return;
+    }
+    if (play || showCandidates || panel === "frequency") {
+      if (painting()) {
+        layoutInk = false;
+        toolbar();
+      }
+      selected = [id];
+      svg.focus({ preventScroll: true });
+      renderBoard();
+      if (panel === "frequency") renderRight();
+    } else if (panel === "home") openExterior(id);
+    return;
+  }
   if (i < 0 && outsideTool() && !diagonalTool()) {
     const n = p.n,
       c = Math.floor(x),
@@ -2912,6 +2981,19 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     const i = selected.at(-1) ?? 0,
       n = p.n;
+    if (play && p.exterior && !painting()) {
+      const [r, c] = locationOf(n, i);
+      const id = spot(
+        n,
+        r + Number(key === "arrowdown") - Number(key === "arrowup"),
+        c + Number(key === "arrowright") - Number(key === "arrowleft"),
+      );
+      if (i >= n * n || p.exterior.cells.some((cell) => cell.id === id)) {
+        if (id >= 0 && (id < n * n || p.exterior.cells.some((cell) => cell.id === id))) selected = [id];
+        renderBoard();
+        return;
+      }
+    }
     const next =
       key === "arrowup"
         ? (i + n * n - n) % (n * n)
@@ -2955,6 +3037,7 @@ function openLayout() {
       kind === "review" ||
       kind === "ambiguous" ||
       kind === "library" ||
+      kind === "escape" ||
       kind === "chaos" ||
       kind === "fill" ||
       kind === "route" ||
