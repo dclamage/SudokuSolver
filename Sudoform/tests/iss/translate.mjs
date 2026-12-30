@@ -1,6 +1,6 @@
 // Developer-only adapter. Every output is an ordinary Sudoform puzzle.
 // Unknown constructs stop translation of the entire puzzle.
-import { blank, validate, range, symbol } from "../../dist/model.js";
+import { ruleGroup, blank, validate, range, symbol } from "../../dist/model.js";
 import { preset } from "../../dist/recipe-presets.js";
 import { generateMachine } from "../../dist/formula.js";
 
@@ -71,8 +71,10 @@ export function translate(parsed, api) {
     p.elements.push({ kind, cells, value, ...extra });
   }
   if (boxes.length) for (const cells of jigsaw) add("unique", cells);
+  let conditional = 0;
   function fix(i, values) {
     if (!values.length || values.some((d) => d < 1 || d > n)) gap("Digit domain");
+    if (conditional) return add("values", [i], undefined, { numbers: values });
     p.givenMarks ??= { center: Array(n * n).fill(0), corner: Array(n * n).fill(0) };
     const prev = p.givenMarks.center[i] || (1 << n) - 1;
     const mask = prev & values.reduce((m, d) => m | (1 << (d - 1)), 0);
@@ -104,6 +106,21 @@ export function translate(parsed, api) {
   }
   function convert(t) {
     const type = t.type;
+    if (type === "Or") {
+      if (!t.constraints.length || ++conditional > 16) gap("Empty or deeply nested choice");
+      const children = t.constraints.map((child) => {
+        const start = p.elements.length;
+        convert(child);
+        const rules = p.elements.splice(start);
+        if (!rules.length) gap("Empty branch");
+        return rules.length === 1 ? rules[0] : ruleGroup("all", rules);
+      });
+      conditional--;
+      p.elements.push(ruleGroup("any", children));
+      return;
+    }
+    if (conditional && ["Shape", "NoBoxes", "Jigsaw", "StrictKropki", "StrictXV"].includes(type))
+      gap("Conditional geometry or negative");
     if (type === "And") {
       t.constraints.forEach(convert);
       return;

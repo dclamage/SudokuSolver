@@ -181,10 +181,117 @@
         grid-column: 1/-1;
       }
     }
+    #speed {
+      background: white;
+      border: 1px solid #dfdaef;
+      padding: clamp(10px, 2vw, 20px);
+      border-radius: 14px;
+      margin: 22px 0;
+    }
+    #speed h2 {
+      margin: 0;
+      letter-spacing: -0.03em;
+    }
+    #speed select {
+      max-width: 100%;
+    }
+    #speed table {
+      border-collapse: collapse;
+      width: 100%;
+      margin: 0.6em 0;
+      font-variant-numeric: tabular-nums;
+    }
+    #speed td,
+    #speed th {
+      padding: 0.45em 0.3em;
+      text-align: right;
+      border-bottom: 1px solid #ece9f4;
+    }
+    #speed td:first-child,
+    #speed th:first-child {
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
+    #speed-scroll {
+      max-height: 45vh;
+      overflow: auto;
+    }
+    #speed-scroll small {
+      display: block;
+    }
+    #speed .speed-stats td:nth-child(2) {
+      color: #5037ae;
+      font-weight: 600;
+    }
+    #speed #timings {
+      font-size: 0.86em;
+      table-layout: fixed;
+    }
+    #timings th:first-child {
+      width: 48%;
+    }
+    @media (max-width: 540px) {
+      #speed {
+        font-size: 14px;
+      }
+      #speed #timings {
+        font-size: 12px;
+      }
+    }
   </style>
   <header><b>Sudoform</b><a href="compatibility.html">Sudoku Maker comparisons</a></header>
   <h1>ISS solution comparisons</h1>
   <p id="summary"></p>
+  <section hidden id="speed">
+    <h2>Speed to prove uniqueness</h2>
+    <p id="method"></p>
+    <select id="speed-tag" aria-label="Timing sample by tag"></select>
+    <table class="speed-stats">
+      <thead>
+        <tr>
+          <th>Metric</th>
+          <th>Sudoform</th>
+          <th>ISS</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <p id="speed-summary"></p>
+    <details>
+      <summary>Individual trials and timeouts</summary>
+      <p>
+        Each time is the median in milliseconds. The slowest Sudoform cases appear first. Select a puzzle ID
+        to read its ISS encoding.
+      </p>
+      <div id="speed-scroll">
+        <table id="timings">
+          <thead>
+            <tr>
+              <th>Puzzle</th>
+              <th>Sudoform</th>
+              <th>ISS</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </details>
+    <details>
+      <summary>Timing method</summary>
+      <p>
+        Take a deterministic sample of completed unique puzzles before translation, ranked by a fixed hash of
+        each ID. Use one Node worker and alternate which engine goes first. Rebuild each solver on a freshly
+        parsed native puzzle for every trial. Include construction, first solution and proof of uniqueness.
+        Exclude parsing, translation, startup and rendering. A timed-out worker is replaced.
+      </p>
+      <p>
+        Timings use only pairs with the same unique solution in every run. Each puzzle contributes its median
+        measured time. The 90th and 95th percentiles use nearest ranks. Timeout counts include any trial that
+        exceeded the independent wall-clock limit. Tags can overlap. Small samples and submillisecond
+        differences are sensitive to system load.
+      </p>
+    </details>
+  </section>
   <div class="grid"></div>
   <details>
     <summary>What’s in the constraint trees?</summary>
@@ -225,7 +332,7 @@
   </script>
   <script>
     const $ = (selector) => document.querySelector(selector);
-    const { generated_at, limit, stats, results } = JSON.parse($("#results").textContent);
+    const { generated_at, limit, stats, results, speed } = JSON.parse($("#results").textContent);
     const number = (n) => n.toLocaleString("en-US");
     const names = {
       all: "All puzzles",
@@ -275,6 +382,62 @@
       " of " +
       number(stats.machines) +
       " distinct machine encodings fit Sudoform’s 128-state limit. Other constraints, transitions and repeated cells can still prevent import.";
+    if (speed) {
+      $("#speed").hidden = false;
+      const picker = $("#speed-tag");
+      const rows = speed.results;
+      $("#method").textContent =
+        `Sample of ${rows.length} from ${number(speed.population)} unique puzzles · ${speed.cpu} · Node ${speed.node} · 1 warm-up and ${speed.repeats} timed runs per solver · ${number(speed.budget)} ms limit per run.`;
+      options(
+        picker,
+        "All timing cases",
+        rows.flatMap((r) => r.types),
+      );
+      const sorted = (a) => a.toSorted((x, y) => x - y);
+      const median = (a) => (a[Math.floor(a.length / 2)] + a[Math.floor((a.length - 1) / 2)]) / 2;
+      const time = (r, k) => (r[k] ? median(sorted(r[k])) : Infinity);
+      function times() {
+        const sample = rows.filter((r) => !picker.value || r.types.includes(picker.value));
+        const matches = sample.filter((r) => r.status === "matched");
+        const eligible = sample.filter((r) => r.status === "matched" || r.status === "timeout");
+        const n = matches.length;
+        const body = $("#speed tbody");
+        body.replaceChildren();
+        function metric(label, fn) {
+          const row = add(body, "tr");
+          add(row, "td", label);
+          for (const k of ["Sudoform", "ISS"]) add(row, "td", fn(k, sorted(matches.map((r) => time(r, k)))));
+        }
+        metric("Median", (_, a) => (n ? median(a).toFixed(3) + " ms" : "—"));
+        for (const q of [90, 95])
+          metric(q + "th percentile", (_, a) =>
+            n ? a[Math.ceil((n * q) / 100) - 1].toFixed(2) + " ms" : "—",
+          );
+        metric(
+          "Faster in matched pairs",
+          (k) => matches.filter((r) => time(r, k) < time(r, k === "ISS" ? "Sudoform" : "ISS")).length,
+        );
+        metric("Timed out", (k) => eligible.filter((r) => !r[k]).length);
+        const unsupported = sample.filter((r) => r.status === "unsupported").length;
+        $("#speed-summary").textContent =
+          `${n} pairs matched, ${eligible.length - n} timed out, ${unsupported} were unsupported and ${sample.length - eligible.length - unsupported} had other failures. The broader audit below uses a separate, shared time limit.`;
+        const list = $("#timings tbody");
+        list.replaceChildren();
+        for (const r of eligible.sort((a, b) => time(b, "Sudoform") - time(a, "Sudoform"))) {
+          const tr = add(list, "tr"),
+            cell = add(tr, "td");
+          add(cell, "a", r.id).href =
+            "https://sigh.github.io/iss-sudoku-index/data/puzzles/" +
+            encodeURIComponent(r.id) +
+            "/puzzle.iss";
+          add(cell, "small", r.types.join(" · "));
+          for (const k of ["Sudoform", "ISS"]) add(tr, "td", r[k] ? time(r, k).toFixed(3) : "Timeout");
+        }
+        $("#speed-scroll").scrollTop = 0;
+      }
+      picker.onchange = times;
+      times();
+    }
     const tag = $("#tag"),
       reason = $("#reason"),
       search = $("input"),

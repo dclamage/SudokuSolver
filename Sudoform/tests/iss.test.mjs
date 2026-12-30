@@ -1,3 +1,4 @@
+import { blank } from "../dist/model.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Engine } from "../dist/engine.js";
@@ -107,4 +108,30 @@ test("ISS overlapping restrictions and multiplicity survive Sudoform validation"
   const accepted = engine.search(300, 300).samples;
   assert.ok(accepted.length > 0 && accepted.length < 288);
   assert.ok(accepted.every((x) => [x[0], x[6], x[9], x[15]].filter((d) => d === 2).length === 2));
+});
+
+test("OR keeps candidate restrictions local and preserves AND subtrees", () => {
+  const p = translate(
+    parsed({
+      type: "Or",
+      constraints: [
+        {
+          type: "And",
+          constraints: [
+            { type: "Given", cell: "c0", values: [1, 3] },
+            { type: "Thermo", cells: ["c5", "c2"] },
+          ],
+        },
+        { type: "Sum", cells: ["c0", "c4"], sum: 5 },
+      ],
+    }),
+  );
+  assert.ok(!p.givenMarks);
+  assert.ok(!p.givens.some(Boolean));
+  const all = new Engine(blank(4)).search(300, 300).samples;
+  const expected = all.filter((a) => (a[0] % 2 && a[5] < a[2]) || a[0] + a[4] === 5);
+  assert.deepEqual(
+    new Set(new Engine(p).search(300, 300).samples.map(String)),
+    new Set(expected.map(String)),
+  );
 });

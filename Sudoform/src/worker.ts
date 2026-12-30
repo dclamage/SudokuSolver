@@ -1,9 +1,11 @@
 import { type ElementSpec, type Puzzle, validate } from "./model.js";
+import { shadeRule } from "./shading.js";
 import { Engine } from "./engine.js";
 import { impact, makeUnique } from "./impact.js";
 import { movesFor, startLogic, trace, type Move, type Position } from "./logic.js";
 
 export type Job =
+  | { op: "sketch" }
   | { op: "check" | "estimate" | "unique" }
   | { op: "count" | "candidates"; cap: number }
   | { op: "partition"; cap: number; index: number; workers: number }
@@ -12,6 +14,19 @@ export type Job =
 
 function run(p: Puzzle, job: Job, id: number) {
   switch (job.op) {
+    case "sketch": {
+      const rule = shadeRule(p.n, p.shadeSketch!, false);
+      const engine = new Engine(p, [rule]);
+      engine.root.fill(3);
+      const masks = engine.root.slice();
+      const valid = engine.propagate(masks);
+      const result = engine.search(100, 100, masks);
+      if (valid && result.count && !result.capped) {
+        masks.fill(0);
+        for (const sample of result.samples) for (let i = 0; i < masks.length; i++) masks[i] |= sample[i];
+      }
+      return { ...result, masks };
+    }
     case "check":
       return new Engine(p).search(2);
     case "partition":

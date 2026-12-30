@@ -86,10 +86,10 @@ export const categories: [string, string[]][] = [
     ],
   ],
   ["Cages and regions", ["killer", "sum", "multi", "unique", "clone"]],
-  ["Cell markers", ["even", "odd", "min", "max", "rowIndex", "colIndex", "boxIndex"]],
+  ["Cell markers", ["values", "even", "odd", "min", "max", "rowIndex", "colIndex", "boxIndex"]],
   ["Outside clues", ["sandwich", "xsum", "little", "sky"]],
   ["Global constraints", globals],
-  ["Custom constraints", ["recipe", "machine", "custom", "pattern"]],
+  ["Custom constraints", ["shading", "group", "recipe", "machine", "custom", "pattern"]],
 ];
 const synonyms: Record<string, string> = {
   diag: "negative diagonal descending",
@@ -107,6 +107,8 @@ const synonyms: Record<string, string> = {
   unique: "different values",
   light: "fog lights",
   reveal: "custom fog clearing",
+  group: "logical or and xor count conditions branches alternatives exactly one",
+  shading: "yin yang dark light connected no monochrome 2x2",
   shade: "highlight color",
   grid: "new puzzle grid settings",
   region: "regions jigsaw irregular",

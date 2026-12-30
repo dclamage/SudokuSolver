@@ -9,6 +9,7 @@
     "bench": "npm run build && node tests/bench.mjs",
     "catalog": "npm run build && node --test tests/catalog.test.mjs && node tests/catalog/report.mjs",
     "iss": "npm run build && node tests/iss/audit.mjs",
+    "iss-bench": "npm run build && node tests/iss/benchmark.mjs",
     "iss-report": "node tests/iss/report.mjs"
   },
   "devDependencies": {

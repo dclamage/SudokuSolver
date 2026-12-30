@@ -15,10 +15,14 @@ const { SudokuBuilder } = await load("solver/sudoku_builder.js");
 const { NFASerializer, regexToNFA } = await load("nfa_builder.js");
 const { Base64Codec } = await load("util.js");
 const key = (values) => Array.from(values).join(",");
-function compare(id, expected) {
+function prepare(id) {
   const src = readFileSync(join(workerData.index, "data", "puzzles", id, "puzzle.iss"), "utf8");
   const parsed = SudokuParser.parseText(src);
   const p = translate(parsed, { NFASerializer, regexToNFA, Base64Codec });
+  return { parsed, p };
+}
+function compare(id, expected) {
+  const { parsed, p } = prepare(id);
   const iss = SudokuBuilder.build(parsed);
   const solutions = [];
   for (let i = 0; i <= expected; i++) {
@@ -40,8 +44,28 @@ function compare(id, expected) {
     return { status: "mismatch", found: r.count, capped: r.capped };
   return { status: "matched" };
 }
-parentPort.on("message", ({ id, expected }) => {
+// Each trial builds a fresh engine on an already parsed native document.
+let trial;
+function measure(engine) {
+  const start = performance.now();
+  if (engine === "ISS") {
+    const iss = SudokuBuilder.build(trial.parsed);
+    const first = iss.nthSolution(0),
+      second = iss.nthSolution(1);
+    return { ms: performance.now() - start, solution: first && !second ? key(first) : null };
+  }
+  const r = new Engine(trial.p).search(1, 1);
+  return { ms: performance.now() - start, solution: r.count === 1 && !r.capped ? key(r.solution) : null };
+}
+parentPort.on("message", ({ id, expected, engine }) => {
   try {
+    if (engine) {
+      if (id) {
+        trial = prepare(id);
+        parentPort.postMessage({ ready: true });
+      } else parentPort.postMessage(measure(engine));
+      return;
+    }
     parentPort.postMessage(compare(id, expected));
   } catch (e) {
     parentPort.postMessage({ status: e instanceof Unsupported ? "unsupported" : "error", reason: e.message });

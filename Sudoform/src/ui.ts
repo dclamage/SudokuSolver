@@ -70,7 +70,8 @@ export const switcher = (label: string, action: string, on: boolean, glyph = "",
   );
 export const constraints = kinds.filter(physical);
 export const scannable = constraints.filter(
-  (k) => k !== "recipe" && !globals.includes(k) && !isLineDefinition(k),
+  (k) =>
+    !["recipe", "group", "values", "shading"].includes(k) && !globals.includes(k) && !isLineDefinition(k),
 );
 export const toolButton = (k: string, active?: string, compact = false) => {
   const key = shortcut(k);
@@ -119,7 +120,7 @@ export function toolList(p: Puzzle, active: string, query = "") {
     rows(markerKeys, "marker-tools") +
     `<hr><div class="category spread">Global rules${enabled ? " (" + enabled + ")" : ""}${button("tool:global", "All rules " + icon("right"), "", "link")}</div>` +
     `<div class="tool-group">${mainGlobals.map((k) => toggleRule(p, k)).join("")}</div><hr>` +
-    rows(["recipe", "machine", "cosmetics", "fog", "grid"])
+    rows(["recipe", "group", "machine", "shading", "cosmetics", "fog", "grid"])
   );
 }
 
@@ -163,7 +164,7 @@ export function catalog(p: Puzzle, query: string) {
 
 export function library(type: string, p: Puzzle) {
   if (type === "more")
-    return `<div class="catalog-head">${heading("All constraints", "dismiss")}${button("visual", "Visual rule · Combine tests", "machine", "link")}<div class="search">${icon("search")}<input id="catalog-search" type="search" placeholder="Search constraints" aria-label="Search constraints"></div></div><div id="catalog">${catalog(p, "")}</div>`;
+    return `<div class="catalog-head">${heading("All constraints", "dismiss")}${button("tool:group", "Combine clues", "group", "link")}${button("visual", "Visual rule · Combine tests", "machine", "link")}<div class="search">${icon("search")}<input id="catalog-search" type="search" placeholder="Search constraints" aria-label="Search constraints"></div></div><div id="catalog">${catalog(p, "")}</div>`;
   if (type === "global")
     return (
       heading("Global rules", "dismiss") +
@@ -223,6 +224,8 @@ export function parameterFields(e: ElementSpec, n: number) {
     return `<label>Clue<input required id="value" type="number" min="${k === "sandwich" ? 0 : 1}" max="${n * n}" value="${e.value ?? ""}"></label>`;
   if (k === "killer" || k === "sum" || k === "whispers")
     return `<label>${k === "whispers" ? "Minimum difference" : "Sum"}<input required id="value" type="number" min="1" max="${k === "whispers" ? n - 1 : n * n * n}" value="${e.value ?? ""}"></label>`;
+  if (k === "values")
+    return `<label>Digits (comma-separated)<input id="numbers" required value="${e.numbers?.join(", ") ?? ""}" placeholder="1, 3, 5"></label>`;
   if (k === "quad" || k === "multi")
     return `<label>${k === "quad" ? "Required digits" : "Allowed totals"} (comma-separated)<input id="numbers" required maxlength="80" value="${e.numbers?.join(", ") ?? ""}" placeholder="${k === "quad" ? "1, 2, 3" : "6, 8"}"></label>`;
   if (k === "distance" || k === "ratio" || k === "difference")
@@ -263,6 +266,7 @@ export function editor(e: ElementSpec, n: number, index: number) {
         "ratio",
         "quad",
         "multi",
+        "values",
         "clone",
         "rowIndex",
         "colIndex",
@@ -343,7 +347,7 @@ export function layers(p: Puzzle, hidden: Set<string>, active: string) {
         if (k === "givenMarks")
           return `<div class="layer-row">${button("resume-marks", `<span>Given marks</span><small>${marked}</small>`, "center", "layer")}${ib("visibility:givenMarks", (off ? "Show" : "Hide") + " given marks", off ? "hide" : "eye", off ? "off" : "")}</div>`;
         const name = k === "given" ? "Given digits" : titleFor(k);
-        return `<div class="layer-row${active === k ? " current" : ""}">${button((global || kind === "recipe" ? "layer:" : "resume:") + k, `<span class="truncate">${name}</span><small>${global ? "On" : count}</small>`, global ? "global" : k, "layer", `title="${global ? "Manage" : "Use"} ${name}"`)}
+        return `<div class="layer-row${active === k ? " current" : ""}">${button((global || ["recipe", "group", "shading"].includes(kind) ? "layer:" : "resume:") + k, `<span class="truncate">${name}</span><small>${global ? "On" : count}</small>`, global ? "global" : k, "layer", `title="${global ? "Manage" : "Use"} ${name}"`)}
         ${k !== "given" && !global ? ib("layer:" + k, "Edit " + name, "details") : ""}
         ${!global || kind === "diag" || kind === "antiDiag" ? ib("visibility:" + k, (off ? "Show " : "Hide ") + name, off ? "hide" : "eye", off ? "off" : "") : ""}</div>`;
       })

@@ -80,9 +80,13 @@ export function branchCount(branch: Branch, a: number, b: number) {
 }
 export function matches(branch: Branch, a: number, b: number): boolean {
   const count = branchCount(branch, a, b);
+  return acceptsCount(branch, count, branch.tests.length);
+}
+export type Join = Pick<Branch, "join" | "operator" | "threshold">;
+export function acceptsCount(branch: Join, count: number, length: number) {
   switch (branch.join) {
     case "all":
-      return count === branch.tests.length;
+      return count === length;
     case "any":
       return count > 0;
     case "none":
@@ -93,7 +97,7 @@ export function matches(branch: Branch, a: number, b: number): boolean {
       return compare(count, branch.operator ?? "eq", branch.threshold ?? 1);
   }
 }
-export function branchLabel(branch: Branch) {
+export function branchLabel(branch: Join) {
   return branch.join === "count"
     ? `Count ${comparisons[branch.operator ?? "eq"]} ${branch.threshold ?? 1}`
     : joins[branch.join];

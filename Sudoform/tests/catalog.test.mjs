@@ -15,7 +15,6 @@ test("Every source row has exactly one contract, with no silent demotions", () =
   const gaps = [
     15, 29, 30, 31, 52, 53, 56, 62, 70, 72, 75, 76, 87, 88, 89, 90, 91, 92, 105, 107, 108, 109, 110, 129, 131,
     138, 139, 140, 141, 145, 146, 154, 155, 156, 157, 159, 160, 162, 163, 164, 166, 167, 175, 178, 187, 188,
-    189,
   ];
   assert.deepEqual(
     inventory.filter((r) => cases.get(r.id).mode === "reference").map((r) => r.id),

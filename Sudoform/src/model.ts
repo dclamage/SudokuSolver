@@ -10,7 +10,15 @@ import {
 import { validateCuts } from "./segments.js";
 import { compileMachine, type Machine } from "./machine.js";
 import { patternRule } from "./pattern.js";
+import { type Join, joins, comparisons, branchLabel } from "./blocks.js";
 export const tools = {
+  shading: ["Shading", "Paint Yin-Yang clues, test connectivity and link colors to digits.", "#29304a"],
+  group: [
+    "Rule group",
+    "Combine whole clues with AND, OR or a count. Each clue can use its own cells.",
+    "#5841b4",
+  ],
+  values: ["Allowed digits", "Each marked cell contains one of the listed digits.", "#5841b4"],
   thermo: ["Thermometer", "Digits strictly increase from the bulb.", "#b8b8c0", "T"],
   arrow: ["Arrow", "The circle is the sum of the digits on the arrow.", "#909099", "A"],
   killer: ["Killer cage", "Digits in each cage are distinct and add to the clue.", "#292931", "K"],
@@ -159,6 +167,7 @@ export const physical = (k: Kind) => !cosmetics.includes(k) && !fog.includes(k);
 export const outside: Kind[] = ["sandwich", "xsum", "sky", "little"];
 export const edges: Kind[] = ["dot", "xv", "less", "difference", "ratio"];
 export const singles: Kind[] = [
+  "values",
   "even",
   "odd",
   "min",
@@ -173,7 +182,7 @@ export const singles: Kind[] = [
 ];
 export const cages: Kind[] = ["killer", "unique", "sum", "multi"];
 export const minCells = (k: Kind) =>
-  globals.includes(k) || k === "recipe"
+  globals.includes(k) || k === "recipe" || k === "group" || k === "shading"
     ? 0
     : singles.includes(k) || cages.includes(k)
       ? 1
@@ -181,9 +190,18 @@ export const minCells = (k: Kind) =>
         ? 3
         : 2;
 
+// Bit 1 is dark and bit 2 is light. Zero represents an unmarked clue.
+export interface Shading {
+  clues: number[];
+  connected: number;
+  noSquare: number;
+  dark: number[];
+}
 export interface ElementSpec {
+  shading?: Shading;
   kind: Kind;
   cells: number[];
+  group?: Join & { children: ElementSpec[] };
   color?: string;
   width?: number;
   value?: number;
@@ -194,7 +212,7 @@ export interface ElementSpec {
   machine?: Machine;
   cuts?: number[];
   description?: string;
-  // Required digits for a quadruple or allowed totals for a multi-sum cage.
+  // Allowed digits, required quadruple digits, or totals for multi-sum and negative clues.
   numbers?: number[];
   // A directed binary relation. Row i is the bit mask allowed after i + 1.
   table?: number[];
@@ -209,6 +227,7 @@ export interface Marks {
   corner: number[];
 }
 export interface Puzzle {
+  shadeSketch?: Shading;
   givenMarks?: Marks;
   centerHints?: boolean;
   eitherDotColor?: boolean;
@@ -228,9 +247,60 @@ export const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 export const rc = (i: number, n: number) => `r${1 + Math.floor(i / n)}c${1 + (i % n)}`;
 export const symbol = (d: number) => (d ? d.toString(17).toUpperCase() : "");
 export const isKind = (key: string): key is Kind => typeof key === "string" && Object.hasOwn(tools, key);
+export function leaves(elements: ElementSpec[]): ElementSpec[] {
+  if (!elements.some((e) => e.group)) return elements;
+  return elements.flatMap((e) => (e.group ? leaves(e.group.children) : [e]));
+}
+export function groupCells(children: ElementSpec[]) {
+  return [...new Set(children.flatMap((e) => (e.marks ? e.marks.flat() : e.cells)))];
+}
+export function ruleGroup(join: Join["join"], children: ElementSpec[]): ElementSpec {
+  return { kind: "group", cells: groupCells(children), group: { join, children } };
+}
 export const nameOf = (e: ElementSpec) =>
-  (isLineDefinition(e.kind) || e.kind === "recipe") && e.label ? e.label : tools[e.kind][0];
-export function ruleFor(e: ElementSpec, p: Puzzle) {
+  (isLineDefinition(e.kind) || e.kind === "recipe" || e.kind === "group") && e.label
+    ? e.label
+    : tools[e.kind][0];
+export function ruleFor(e: ElementSpec, p: Puzzle): string {
+  if (e.shading) {
+    const s = e.shading;
+    const colors = ["", "dark", "light", "either"];
+    const linked =
+      "Shade cells containing " +
+      s.dark.map(symbol).join(", ") +
+      " dark and the others light. Filled and hollow circles give dark and light cells respectively.";
+    const connected =
+      s.connected === 3
+        ? "Each color forms one orthogonally connected area."
+        : s.connected
+          ? "The " + colors[s.connected] + " cells form one orthogonally connected area."
+          : "";
+    const square = s.noSquare
+      ? `No 2×2 block can be entirely ${s.noSquare === 3 ? "one color" : colors[s.noSquare]}.`
+      : "";
+    return [linked, connected, square].filter(Boolean).join(" ");
+  }
+  if (e.group) {
+    const clauses = e.group.children.map((child) => {
+      if (child.group) return ruleFor(child, p);
+      const at = child.cells.map((i) => rc(i, p.n)).join("–");
+      const param =
+        child.kind === "dot"
+          ? child.value === 2
+            ? "black"
+            : "white"
+          : child.kind === "xv"
+            ? child.value === 5
+              ? "V"
+              : "X"
+            : (child.value ?? child.numbers?.join(", "));
+      return [nameOf(child), param, at, ruleFor(child, p)]
+        .filter((x) => x !== undefined && x !== "")
+        .join(" ");
+    });
+    return e.description?.trim() || `${branchLabel(e.group)} of [${clauses.join(" | ")}]`;
+  }
+  if (e.kind === "values") return `Each marked cell contains one of ${e.numbers!.map(symbol).join(", ")}.`;
   if (e.kind === "recipe") return e.description?.trim() || describeRecipe(e);
   if (e.kind === "machine") {
     const mode = e.machine?.boundary;
@@ -348,89 +418,144 @@ export function validate(p: Puzzle): Puzzle {
       (!marks || !array(marks.center, n * n, 0, (1 << n) - 1) || !array(marks.corner, n * n, 0, (1 << n) - 1))
     )
       throw Error("Invalid pencilmarks.");
-  const marks = new Set<string>();
-  for (const e of p.elements) {
-    const k = e.kind,
-      len = e.cells.length;
+  function checkShading(s: Shading) {
     if (
-      !isKind(k) ||
-      !array(e.cells, len, 0, n * n - 1) ||
-      len > n * n ||
-      len < minCells(k) ||
-      new Set(e.cells).size !== len ||
-      (edges.includes(k) && len !== 2) ||
-      (e.color !== undefined && (typeof e.color !== "string" || !/^#[0-9a-f]{6}$/i.test(e.color))) ||
-      (e.value !== undefined && !integer(e.value, 0, n * n * n)) ||
-      (e.width !== undefined && !(typeof e.width === "number" && e.width >= 1 && e.width <= 48)) ||
-      (e.label !== undefined && typeof e.label !== "string") ||
-      (["sum", "killer"].includes(k) && !integer(e.value!, 1, n * n * n)) ||
-      (outside.includes(k) &&
-        (!integer(e.value!, k === "sandwich" ? 0 : 1, n * n) ||
-          ray(n, e.cells[0], e.cells[1], k === "little").join() !== e.cells.join())) ||
-      (edges.includes(k) &&
-        Math.abs((e.cells[0] % n) - (e.cells[1] % n)) +
-          Math.abs(Math.floor(e.cells[0] / n) - Math.floor(e.cells[1] / n)) !==
-          1) ||
-      (k === "quad" &&
-        (len !== 4 ||
-          block(n, e.cells[0]).join() !== e.cells.join() ||
-          !e.numbers?.length ||
-          e.numbers.length > 4 ||
-          !array(e.numbers, e.numbers.length, 1, n))) ||
-      (k === "multi" &&
-        (!e.numbers?.length ||
-          e.numbers.length > 16 ||
-          !array(e.numbers, e.numbers.length, 1, (n * (n + 1)) / 2))) ||
-      (k === "clone" &&
-        (typeof e.label !== "string" ||
-          !/^[A-Z0-9]{1,3}$/.test(e.label) ||
-          p.elements.some((other) => other !== e && other.kind === k && other.label === e.label))) ||
-      (k === "distance" && !integer(e.value!, 1, 2 * n - 2)) ||
-      (k === "difference" && !integer(e.value!, 1, n - 1)) ||
-      (k === "ratio" && !integer(e.value!, 2, n)) ||
-      (k === "whispers" && !integer(e.value!, 1, n - 1)) ||
-      (k === "pattern" && (typeof e.pattern !== "string" || typeof e.description !== "string")) ||
-      (k === "custom" && !array(e.table!, n, 0, (1 << n) - 1))
+      !s ||
+      !array(s.clues, n * n, 0, 2) ||
+      !integer(s.connected, 0, 3) ||
+      !integer(s.noSquare, 0, 3) ||
+      !s.dark?.length ||
+      !array(s.dark, s.dark.length, 1, n) ||
+      s.dark.length >= n ||
+      new Set(s.dark).size !== s.dark.length
     )
-      throw Error("Invalid element or parameter.");
-    if (negatives.includes(k) && e.numbers !== undefined) {
-      const lo = k === "negativeDifference" ? 1 : k === "negativeRatio" ? 2 : 3;
-      const hi = k === "negativeDifference" ? n - 1 : k === "negativeRatio" ? n : Math.max(10, 2 * n - 1);
-      if (
-        !e.numbers.length ||
-        !array(e.numbers, e.numbers.length, lo, hi) ||
-        new Set(e.numbers).size !== e.numbers.length
-      )
-        throw Error(`Use distinct numbers from ${lo} to ${hi}.`);
-    }
-    if (k === "recipe") {
-      validateRecipe(e, n);
-      if (isStamp(e.recipe)) {
-        if (marks.has(e.label!)) throw Error("Custom mark sets need different names.");
-        marks.add(e.label!);
-      }
-      if (
-        outsideRecipe(e.recipe) &&
-        ray(n, e.cells[0], e.cells[1], e.recipe?.type === "groups" && e.recipe.shape === "little").join() !==
-          e.cells.join()
-      )
-        throw Error("Start outside clues at the edge and draw inward.");
-      if (needsDots(e.recipe)) validateCuts(e.cuts!, len, true);
-    } else if (e.recipe !== undefined || e.marks !== undefined) throw Error("Unexpected custom rule.");
-    if (
-      e.cuts !== undefined &&
-      !needsDots(e.recipe) &&
-      k !== "segmentSum" &&
-      !(k === "machine" && e.machine?.boundary)
-    )
-      throw Error("This rule does not use segment dots.");
-    if (k === "segmentSum" || e.cuts !== undefined) validateCuts(e.cuts!, len, k === "segmentSum");
-    if (k === "machine") {
-      if (!e.label?.trim() || typeof e.description !== "string" || !e.description.trim())
-        throw Error("Name the state machine and give solvers a rule.");
-      compileMachine(e.machine!, n);
-    }
-    if (k === "pattern") patternRule(e.pattern!, n, e.cells);
+      throw Error("Choose at least one dark and one light digit and valid shading clues.");
   }
+  if (p.shadeSketch !== undefined) checkShading(p.shadeSketch);
+  let remaining = 10000;
+  function check(elements: ElementSpec[], depth: number) {
+    if (depth > 16 || (remaining -= elements.length) < 0)
+      throw Error("This rule group is too large or deeply nested.");
+    const marks = new Set<string>();
+    for (const e of elements) {
+      const k = e.kind,
+        len = e.cells.length;
+      if (
+        !isKind(k) ||
+        !array(e.cells, len, 0, n * n - 1) ||
+        len > n * n ||
+        len < minCells(k) ||
+        new Set(e.cells).size !== len ||
+        (edges.includes(k) && len !== 2) ||
+        (e.color !== undefined && (typeof e.color !== "string" || !/^#[0-9a-f]{6}$/i.test(e.color))) ||
+        (e.value !== undefined && !integer(e.value, 0, n * n * n)) ||
+        (e.width !== undefined && !(typeof e.width === "number" && e.width >= 1 && e.width <= 48)) ||
+        (e.label !== undefined && typeof e.label !== "string") ||
+        (["sum", "killer"].includes(k) && !integer(e.value!, 1, n * n * n)) ||
+        (outside.includes(k) &&
+          (!integer(e.value!, k === "sandwich" ? 0 : 1, n * n) ||
+            ray(n, e.cells[0], e.cells[1], k === "little").join() !== e.cells.join())) ||
+        (edges.includes(k) &&
+          Math.abs((e.cells[0] % n) - (e.cells[1] % n)) +
+            Math.abs(Math.floor(e.cells[0] / n) - Math.floor(e.cells[1] / n)) !==
+            1) ||
+        (k === "quad" &&
+          (len !== 4 ||
+            block(n, e.cells[0]).join() !== e.cells.join() ||
+            !e.numbers?.length ||
+            e.numbers.length > 4 ||
+            !array(e.numbers, e.numbers.length, 1, n))) ||
+        (k === "multi" &&
+          (!e.numbers?.length ||
+            e.numbers.length > 16 ||
+            !array(e.numbers, e.numbers.length, 1, (n * (n + 1)) / 2))) ||
+        (k === "clone" &&
+          (typeof e.label !== "string" ||
+            !/^[A-Z0-9]{1,3}$/.test(e.label) ||
+            elements.some((other) => other !== e && other.kind === k && other.label === e.label))) ||
+        (k === "distance" && !integer(e.value!, 1, 2 * n - 2)) ||
+        (k === "difference" && !integer(e.value!, 1, n - 1)) ||
+        (k === "ratio" && !integer(e.value!, 2, n)) ||
+        (k === "whispers" && !integer(e.value!, 1, n - 1)) ||
+        (k === "pattern" && (typeof e.pattern !== "string" || typeof e.description !== "string")) ||
+        (k === "custom" && !array(e.table!, n, 0, (1 << n) - 1))
+      )
+        throw Error("Invalid element or parameter.");
+      if (k === "shading") {
+        if (len) throw Error("Shading applies to the entire board.");
+        checkShading(e.shading!);
+      } else if (e.shading !== undefined) throw Error("Unexpected shading.");
+      if (depth && !physical(k)) throw Error("Each branch needs a solving rule.");
+      if (
+        k === "values" &&
+        (!e.numbers?.length ||
+          e.numbers.length > n ||
+          !array(e.numbers, e.numbers.length, 1, n) ||
+          new Set(e.numbers).size !== e.numbers.length)
+      )
+        throw Error("Choose at least one allowed digit.");
+      if (k === "group") {
+        const g = e.group;
+        if (
+          !g ||
+          typeof g.join !== "string" ||
+          !Object.hasOwn(joins, g.join) ||
+          !Array.isArray(g.children) ||
+          !g.children.length ||
+          (e.description !== undefined && typeof e.description !== "string") ||
+          (g.operator !== undefined &&
+            (typeof g.operator !== "string" || !Object.hasOwn(comparisons, g.operator))) ||
+          (g.threshold !== undefined && !integer(g.threshold, 0, 10000))
+        )
+          throw Error("Each group needs a comparison and at least one rule.");
+        check(g.children, depth + 1);
+        if (groupCells(g.children).join() !== e.cells.join())
+          throw Error("Check the cells in the rule group.");
+      } else if (e.group !== undefined) throw Error("Unexpected group.");
+      if (negatives.includes(k) && e.numbers !== undefined) {
+        const lo = k === "negativeDifference" ? 1 : k === "negativeRatio" ? 2 : 3;
+        const hi = k === "negativeDifference" ? n - 1 : k === "negativeRatio" ? n : Math.max(10, 2 * n - 1);
+        if (
+          !e.numbers.length ||
+          !array(e.numbers, e.numbers.length, lo, hi) ||
+          new Set(e.numbers).size !== e.numbers.length
+        )
+          throw Error(`Use distinct numbers from ${lo} to ${hi}.`);
+      }
+      if (k === "recipe") {
+        validateRecipe(e, n);
+        if (isStamp(e.recipe)) {
+          if (marks.has(e.label!)) throw Error("Custom mark sets need different names.");
+          marks.add(e.label!);
+        }
+        if (
+          outsideRecipe(e.recipe) &&
+          ray(
+            n,
+            e.cells[0],
+            e.cells[1],
+            e.recipe?.type === "groups" && e.recipe.shape === "little",
+          ).join() !== e.cells.join()
+        )
+          throw Error("Start outside clues at the edge and draw inward.");
+        if (needsDots(e.recipe)) validateCuts(e.cuts!, len, true);
+      } else if (e.recipe !== undefined || e.marks !== undefined) throw Error("Unexpected custom rule.");
+      if (
+        e.cuts !== undefined &&
+        !needsDots(e.recipe) &&
+        k !== "segmentSum" &&
+        !(k === "machine" && e.machine?.boundary)
+      )
+        throw Error("This rule does not use segment dots.");
+      if (k === "segmentSum" || e.cuts !== undefined) validateCuts(e.cuts!, len, k === "segmentSum");
+      if (k === "machine") {
+        if (!e.label?.trim() || typeof e.description !== "string" || !e.description.trim())
+          throw Error("Name the state machine and give solvers a rule.");
+        compileMachine(e.machine!, n);
+      }
+      if (k === "pattern") patternRule(e.pattern!, n, e.cells);
+    }
+  }
+  check(p.elements, 0);
   return p;
 }

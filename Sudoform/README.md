@@ -89,9 +89,33 @@ Open `dist/iss-coverage.html`. For a focused rerun append a comma-separated list
 - For validated entries with completed searches, no cap and 1–10 expected solutions, fresh ISS enumeration must reproduce the indexed count. Sudoform checks each returned grid with its own constraints, then independently searches from the original givens. A match requires an identical sorted set of completed grids and no additional solutions. Errors, disagreements or a changed reference fail the audit. Agreement measures the encoded puzzle and cannot establish that generated rules accurately reflect the setter’s intent.
 - Up to six Node workers run at once. The last numeric argument sets a wall-clock budget in milliseconds for each puzzle including translation, reference solving and Sudoform solving. A timed-out worker is terminated and replaced. Totals can vary with system load. Timeouts and unsupported puzzles earn no match credit. The profile separately counts Boolean tree depth, direct OR children and distinct encoded machine strings, including puzzles outside the comparison.
 
-The 2026-12-25 index snapshot had 6,345 entries, including 5,755 eligible puzzles. With a 1,000 ms budget on the Mac mini (Node 24.22.2 arm64), 3,320 solution sets matched, 1,919 translations were unsupported, and 516 timed out. There were no completed mismatches. For 498 timeouts, Sudoform had already accepted the ISS grids but had not finished searching independently. These are observations from one run.
+The 2026-12-25 index snapshot had 6,345 entries, including 5,755 eligible puzzles. With a 1,000 ms budget on the Mac mini (Node 24.22.2 arm64), 3,648 solution sets matched, 1,481 translations were unsupported, and 626 timed out. There were no completed mismatches. For 601 timeouts, Sudoform had already accepted the ISS grids and was still searching independently. These are observations from one run.
 
-The three most common first blockers were OR branches (526), board or alphabet differences (502) and auxiliary variables (488). Of 1,200 indexed puzzles with OR, 1,178 contained an OR referencing more than two cells. The local visual group editor currently combines conditions for the same digit or pair.
+The three most common first blockers were board or alphabet differences (502), auxiliary variables (488) and automata with too many states (96). Of 1,200 indexed puzzles tagged OR, 326 matched, 112 timed out, 527 were unsupported and 235 lacked completed references. The adapter keeps givens inside alternatives local and groups the filters for one clue into one branch.
+
+### Compare uniqueness speed
+
+```sh
+npm run iss-bench -- /path/to/iss-sudoku-index /path/to/Interactive-Sudoku-Solver /tmp/speed.json 400 1000
+npm run iss-report -- /tmp/iss-results.json /tmp/speed.json
+```
+
+Open `dist/iss-coverage.html#speed` for timings and filters by tag. The last two benchmark parameters control sample size and the independent wall-clock limit per solver trial. The sample takes the first IDs ordered by SHA-256 of `sudoform-1/` plus the ID across all validated, unique, completed references. It is selected before testing adapter support. Work runs serially on one Node worker, alternating solver order. Each trial uses a fresh native puzzle. Parsing, translation, worker startup and UI rendering are excluded. Timed work covers building the solver, obtaining one solution and proving there is no second solution. A timeout stops further trials for that solver on that puzzle. Completed runs must agree on the exact solution, including warm-up.
+
+On the Apple M6 Mac mini with Node 24.22.2, the December 25 snapshot gave 276 matching pairs out of 400. The adapter rejected 93 cases. Sudoform hit the one-second limit on 31 others, ISS on zero. Across matching pairs only, each puzzle contributed its median of three timed trials after one warm-up. Median times were 0.448 ms for Sudoform and 0.490 ms for ISS. Nearest-rank 90th percentiles were 108.49 ms and 1.90 ms respectively. Sudoform was faster on 141 matched pairs. The long tail and timeouts are the main areas for improvement. These figures measure uniqueness on the shared subset. They do not predict interactive latency, true candidates or logical solving speed.
+
+## Combine clues
+
+Open **Tools → Rule group** or `#groups`. Tap or drag cells in order for a sum, then choose **+ Rule** and draw a thermometer on its own path. **Any** permits both to hold. **Exactly one** excludes that case. Select **+ Group** to nest a set of conditions, then select its parent to add another sibling. **Count…** supports =, ≠, <, ≤, > and ≥. A nested group counts once. A grid counts once even if multiple branches hold. In a phone layout, **Cells** and **Rules** jump between views.
+
+Use **Move an existing clue** for authored state machines, custom patterns, outside clues, globals and other rules. The original clue becomes conditional only when you save. **Undo** restores the previous board. To edit a specialized clue in its own tool, open the saved group from Elements and choose **Rule text & name → Ungroup into separate constraints**. Conditional cage drawings retain their labels without unconditional SudokuPad cage flags. The exported rule text explains the alternatives. Set custom wording for complex overlaps. Sudoform checks the logic.
+
+## Sketch shading
+
+Open **Tools → Shading** or `#shading`. Paint dark or light clues, drag to extend a stroke, or tap the same color to erase. Use **Undo stroke** to back up. Choose connectivity and the 2×2 restriction independently for both colors, either color or neither.
+
+- **Shading only** treats the square grid as a two-color puzzle independent of Sudoku rows, givens and clues. **Forced** shows colors shared by all completions up to 100. When there are more, the preview shows only proven local deductions. **Example** previews one completion. **Save sketch** stores a single draft in the Sudoform project, separate from the Sudoku and its export.
+- **Link to digits** maps each digit to one color. Choose the dark digits and check the resulting Sudoku count. **Add rule** adds a real constraint with the painted clues. SudokuPad receives clue circles and rule text. Inferred shades stay private. Use **Elements → Shading** to edit a linked rule. A freely varying color variable per Sudoku cell, independent of its digit and shared between arbitrary rules, remains outside this mode.
 
 ## Try the visual rule preview
 
@@ -151,7 +175,7 @@ For a quadruple, tap the top left cell and enter the required digits separated b
 
 The current grid model covers one square board of order 4–16 with standard boxes, Latin rows and columns, or editable regions. Overlapping grids, arbitrary symbols, and general non-square topologies remain future work. SudokuPad export covers sizes 4–9. Sudoform and SudokuPad share scene data, but individual renderers can differ in typography, opacity and line caps. Custom constraints travel as visuals, rule text and optionally an embedded solution. SudokuPad does not run the TypeScript rule engine.
 
-The library includes 49 built-in constraint types plus the rule builder and custom binary, pattern and state-machine paths. The scanner covers three-cell arrows with every adjacent turn, straight paths, selected right-angle bends, single-cell markers, edges and outside clues. Longer arbitrary paths can be drawn directly. Custom rules and techniques are declarative. The engine does not execute user scripts.
+The library includes built-in constraints, rule groups, shading, the rule builder and custom binary, pattern and state-machine paths. The scanner covers three-cell arrows with every adjacent turn, straight paths, selected right-angle bends, single-cell markers, edges and outside clues. Longer arbitrary paths can be drawn directly. Custom rules and techniques are declarative. The engine does not execute user scripts.
 
 The solver has separate workers for live checks and analysis. For count limits of at least 100,000, devices reporting three or more logical processors split the search across up to four workers. Each searches disjoint subtrees and reports cumulative progress. Other jobs run on a single worker. The structured logic includes singles, subsets, locked candidates, X-Wings, XY-Wings, alternating inference chains, variant support, locked sum digits, innies and outies. It does not yet cover all C# constraint options, grouped inference chains, f-puzzles imports, or every human deduction. Logical analysis uses the entire puzzle, including clues behind fog.
 

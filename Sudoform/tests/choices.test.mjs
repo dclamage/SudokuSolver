@@ -1,0 +1,125 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Engine } from "../dist/engine.js";
+import { blank, validate, ruleGroup, range } from "../dist/model.js";
+import { scl } from "../dist/scene.js";
+import { shadeRule } from "../dist/shading.js";
+import { yinYang } from "./catalog/references.mjs";
+
+const possible = new Engine(blank(4)).search(300, 300).samples;
+const cage = { kind: "killer", cells: [0, 6], value: 5 };
+const rising = { kind: "thermo", cells: [6, 5, 4] };
+const parity = { kind: "odd", cells: [0, 4] };
+const first = { kind: "values", cells: [0], numbers: [1, 2] };
+const clauses = [cage, ruleGroup("all", [rising, first]), parity];
+const hits = (a) =>
+  [a[0] + a[6] === 5, a[6] < a[5] && a[5] < a[4] && a[0] <= 2, a[0] % 2 && a[4] % 2].filter(Boolean).length;
+function check(group, ok) {
+  const p = blank(4);
+  p.elements = [group];
+  const engine = new Engine(validate(JSON.parse(JSON.stringify(p))));
+  const actual = engine.search(300, 300);
+  const expected = possible.filter(ok);
+  assert.equal(actual.count, expected.length);
+  assert.deepEqual(new Set(actual.samples.map(String)), new Set(expected.map(String)));
+  assert.deepEqual(
+    engine.trueCandidates().masks,
+    range(16).map((i) => expected.reduce((m, a) => m | (1 << (a[i] - 1)), 0)),
+  );
+}
+test("each branch counts once even with shared cells and multiple compiled filters", () => {
+  for (const [join, ok] of Object.entries({
+    all: (n) => n === 3,
+    any: (n) => n > 0,
+    none: (n) => !n,
+    one: (n) => n === 1,
+  }))
+    check(ruleGroup(join, clauses), (a) => ok(hits(a)));
+  for (const [operator, ok] of Object.entries({
+    eq: (n) => n === 2,
+    ne: (n) => n !== 2,
+    lt: (n) => n < 2,
+    le: (n) => n <= 2,
+    gt: (n) => n > 2,
+    ge: (n) => n >= 2,
+  })) {
+    const group = ruleGroup("count", clauses);
+    Object.assign(group.group, { operator, threshold: 2 });
+    check(group, (a) => ok(hits(a)));
+  }
+});
+test("small nested choices, vacuous rules and full-board branches retain exact semantics", () => {
+  check(ruleGroup("none", [first]), (a) => a[0] > 2);
+  check(ruleGroup("one", [first, { kind: "even", cells: [0] }]), (a) => a[0] === 1 || a[0] === 4);
+  check(ruleGroup("none", [{ kind: "unique", cells: [0] }]), () => false);
+  check(
+    ruleGroup("any", [first, { kind: "diag", cells: [] }]),
+    (a) => a[0] <= 2 || new Set([a[0], a[5], a[10], a[15]]).size === 4,
+  );
+  check(ruleGroup("any", [first, first]), (a) => a[0] <= 2);
+  const g = ruleGroup("any", [ruleGroup("none", [cage]), rising]);
+  check(g, (a) => a[0] + a[6] !== 5 || (a[6] < a[5] && a[5] < a[4]));
+});
+test("conditional cages keep labels without unconditional sum or uniqueness in SudokuPad", () => {
+  const p = blank(4);
+  p.elements = [ruleGroup("any", clauses)];
+  const out = scl(validate(p));
+  assert.equal(out.cages[0].value, "5");
+  assert.equal(out.cages[0].sum, undefined);
+  assert.equal(out.cages[0].unique, false);
+  assert.match(out.metadata.rules, /Any · OR.*r1c1.*All · AND.*Thermometer/);
+  assert.equal(out.lines.length, 1);
+});
+test("document rejects malformed or over-deep trees and invalid shading", () => {
+  const p = blank(4);
+  const invalid = (e) => assert.throws(() => validate({ ...p, elements: [e] }));
+  invalid(ruleGroup("any", []));
+  invalid(ruleGroup("one", [{ kind: "shade", cells: [0] }]));
+  invalid(ruleGroup("bad", [first]));
+  invalid({ ...ruleGroup("all", clauses), cells: [0] });
+  invalid(ruleGroup("any", [{ ...first, numbers: [5] }]));
+  let g = first;
+  for (let i = 0; i < 17; i++) g = ruleGroup("all", [g]);
+  invalid(g);
+  invalid({ kind: "shading", cells: [], shading: { ...shading(), dark: [1, 2, 3, 4] } });
+  assert.throws(() => validate({ ...p, shadeSketch: { ...shading(), clues: [0] } }));
+});
+function shading() {
+  return { connected: 3, noSquare: 3, clues: Array(16).fill(0), dark: [1, 3] };
+}
+function sketch(s) {
+  const engine = new Engine(blank(4), [shadeRule(4, s, false)]);
+  engine.root.fill(3);
+  return engine;
+}
+test("standalone connectivity and square propagation agree with flood fill on every 4×4 coloring", () => {
+  assert.ok(yinYang(Array.from("000101111", Number), 3));
+  assert.ok(!yinYang(Array.from("010101010", Number), 3));
+  const all = sketch(shading()).search(65536, 65536);
+  const seen = new Set(all.samples.map((a) => a.map((d) => d - 1).join("")));
+  assert.equal(all.count, seen.size);
+  for (let m = 0; m < 65536; m++) {
+    const colors = range(16).map((i) => (m >> i) & 1);
+    assert.equal(seen.has(colors.join("")), yinYang(colors, 4));
+  }
+});
+test("mandatory bridges, disconnected clues and one-color restrictions", () => {
+  const s = shading();
+  s.connected = 1;
+  s.noSquare = 0;
+  s.clues[0] = s.clues[2] = 1;
+  s.clues[4] = 2;
+  const e = sketch(s);
+  assert.ok(e.propagate(e.root));
+  assert.equal(e.root[1], 1);
+  s.clues[1] = 2;
+  assert.equal(sketch(s).search().count, 0);
+  const p = blank(4);
+  p.shadeSketch = s;
+  assert.equal(new Engine(p).search(300).count, 288);
+  assert.equal(scl(p).overlays.length, 0);
+  p.elements = [{ kind: "shading", cells: [], shading: s }];
+  assert.equal(new Engine(validate(p)).search(300).count, 0);
+  assert.equal(scl(p).overlays.length, 4);
+  assert.match(scl(p).metadata.rules, /dark cells form one orthogonally connected area/);
+});

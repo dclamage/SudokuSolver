@@ -10,6 +10,7 @@ import {
   type Marks,
   isKind,
   minCells,
+  leaves,
   outside,
   range,
   ray,
@@ -22,6 +23,8 @@ import {
   type Puzzle,
   type Tool,
 } from "./model.js";
+import { shadeEditor } from "./shade-editor.js";
+import { choiceEditor } from "./choice-editor.js";
 import { recipeEditor, placeRecipe } from "./recipe-editor.js";
 import { preset, examples, type Example } from "./recipe-presets.js";
 import {
@@ -410,7 +413,7 @@ function placed(e: ElementSpec, cells: number[]): ElementSpec {
 function extent() {
   const padding =
     outsideTool() ||
-    p.elements.some((e) => outside.includes(e.kind) || outsideRecipe(e.recipe)) ||
+    leaves(p.elements).some((e) => outside.includes(e.kind) || outsideRecipe(e.recipe)) ||
     (preview && (outside.includes(preview.kind) || outsideRecipe(preview.recipe)))
       ? 0.8
       : 0;
@@ -776,9 +779,32 @@ function openVisual() {
     } else editElement(e);
   });
 }
-let closeMachine: (() => void) | undefined;
+let closeEditor: (() => void) | undefined;
 function editElement(e: ElementSpec, index = -1) {
   edit = e;
+  if (e.kind === "shading") {
+    dialog('<div id="shade-editor" class="lab"></div>');
+    closeEditor = shadeEditor(get("shade-editor"), p, index, (shading, linked) => {
+      if (linked) addElement({ kind: "shading", cells: [], shading }, index);
+      else {
+        commit((q) => (q.shadeSketch = shading));
+        modal.close();
+        drawer();
+      }
+    });
+    return;
+  }
+  if (e.kind === "group") {
+    dialog('<div id="choice-editor" class="lab"></div>');
+    closeEditor = choiceEditor(get("choice-editor"), p, e, index, selected, (elements) => {
+      hidden.delete("group");
+      selected = [];
+      commit((q) => (q.elements = elements));
+      modal.close();
+      drawer();
+    });
+    return;
+  }
   if (e.kind === "recipe") {
     dialog('<div id="recipe-editor"></div>');
     recipeEditor(get("recipe-editor"), p, e, index, (next) => {
@@ -804,7 +830,7 @@ function editElement(e: ElementSpec, index = -1) {
   }
   if (e.kind === "machine") {
     dialog('<div id="machine-editor"></div>');
-    closeMachine = machineEditor(get("machine-editor"), p, e, index, selected, (next) => {
+    closeEditor = machineEditor(get("machine-editor"), p, e, index, selected, (next) => {
       if (!next.cells.length) changeTool("machine", next);
       else {
         addElement(next, index);
@@ -832,6 +858,8 @@ function addElement(e: ElementSpec, index = -1) {
   drawer();
 }
 function selectTool(k: string) {
+  if (k === "shading") return editElement({ kind: k, cells: [] });
+  if (k === "group") return editElement({ kind: k, cells: [] });
   if (k === "recipe") {
     const query = (input("catalog-search")?.value || input("find")?.value || "").toLowerCase().trim();
     const key = (Object.keys(examples) as Example[]).find(
@@ -900,7 +928,7 @@ function cloneLabel() {
 function numbersFor(k: Kind, raw = value("numbers")) {
   const numbers = raw.split(",").map(Number);
   if (negatives.includes(k)) return numbers;
-  const max = k === "quad" ? p.n : (p.n * (p.n + 1)) / 2;
+  const max = k === "quad" || k === "values" ? p.n : (p.n * (p.n + 1)) / 2;
   const limit = k === "quad" ? 4 : 16;
   if (numbers.length > limit || !numbers.every((d) => Number.isInteger(d) && d >= 1 && d <= max))
     throw Error(`Enter up to ${limit} comma-separated numbers from 1 to ${max}.`);
@@ -971,7 +999,7 @@ function finish(cells = selected) {
     return;
   }
   if (
-    ["killer", "sum", "ratio", "difference", "multi", "quad", "segmentSum"].includes(tool) ||
+    ["killer", "sum", "ratio", "difference", "multi", "values", "quad", "segmentSum"].includes(tool) ||
     (tool === "machine" && e.machine?.boundary) ||
     outside.includes(tool)
   )
@@ -1823,8 +1851,8 @@ document.addEventListener("click", (event) => {
 });
 modal.addEventListener("close", () => {
   if (modal.open) return;
-  closeMachine?.();
-  closeMachine = undefined;
+  closeEditor?.();
+  closeEditor = undefined;
   modal.replaceChildren();
   if (edit?.cells.length && panel === "home") {
     selected = [];
@@ -2211,10 +2239,14 @@ document.addEventListener("keydown", (e) => {
 });
 window.addEventListener("hashchange", () => {
   renderLeft();
+  if (location.hash === "#shading" && !modal.open && !play) selectTool("shading");
+  if (location.hash === "#groups" && !modal.open && !play) selectTool("group");
   if (location.hash === "#visual") openVisual();
   if (location.hash === "#builder" && !modal.open && !play) selectTool("recipe");
 });
 render();
 check();
 if (location.hash === "#visual") openVisual();
+if (location.hash === "#shading") selectTool("shading");
+if (location.hash === "#groups") selectTool("group");
 if (location.hash === "#builder") selectTool("recipe");

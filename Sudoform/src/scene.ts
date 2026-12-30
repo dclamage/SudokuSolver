@@ -58,6 +58,17 @@ export const stroke = (e: ElementSpec) =>
 export function scene(n: number, elements: ElementSpec[]): Scene {
   const s: Scene = { underlays: [], overlays: [], lines: [], arrows: [], cages: [] };
   for (const e of elements) {
+    if (e.group) {
+      const nested = scene(n, e.group.children);
+      s.underlays.push(...nested.underlays);
+      s.overlays.push(...nested.overlays);
+      s.lines.push(...nested.lines);
+      s.arrows.push(...nested.arrows);
+      // A conditional cage is a drawing. Unconditional sum and uniqueness
+      // flags would cause SudokuPad to reject otherwise valid solutions.
+      for (const cage of nested.cages) s.cages.push({ ...cage, unique: false, sum: undefined });
+      continue;
+    }
     const { cells, kind: k, value: v } = e,
       color = e.color ?? tools[k][2],
       thickness = stroke(e);
@@ -73,6 +84,28 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
       backgroundColor: fill,
     });
     switch (k) {
+      case "shading":
+        e.shading!.clues.forEach((shade, i) => {
+          if (!shade) return;
+          const [r, c] = center(i, n);
+          s.overlays.push({
+            ...disk([r - 0.31, c - 0.31], 0.235, shade === 1 ? "#29304a" : "#ffffff"),
+            borderColor: "#29304a",
+          });
+        });
+        break;
+      case "values":
+        for (const [r, c] of path)
+          s.overlays.push({
+            center: [r - 0.34, c],
+            width: 0.94,
+            height: 0.22,
+            rounded: false,
+            text: e.numbers!.map(symbol).join(""),
+            fontSize: Math.min(13, 90 / e.numbers!.length),
+            color,
+          });
+        break;
       case "recipe": {
         const r = e.recipe!;
         if (r.type === "neighbors" || (r.type === "pair" && r.scope === "global")) break;

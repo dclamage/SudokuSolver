@@ -1,4 +1,14 @@
-import { type Puzzle, type ElementSpec, range, groups, coversNegative, negativeValues } from "./model.js";
+import { shadeRule } from "./shading.js";
+import { choiceRules } from "./choices.js";
+import {
+  leaves,
+  type Puzzle,
+  type ElementSpec,
+  range,
+  groups,
+  coversNegative,
+  negativeValues,
+} from "./model.js";
 
 import { compileRecipe } from "./recipe-rules.js";
 import { regionCuts, splitAt } from "./segments.js";
@@ -219,6 +229,17 @@ export function compileElement(p: Puzzle, e: ElementSpec): Rule[] {
   };
   const end = c.length - 1;
   switch (k) {
+    case "shading":
+      add(shadeRule(n, e.shading!));
+      break;
+    case "group":
+      for (const rule of choiceRules(p, e.group!)) add(rule);
+      break;
+    case "values": {
+      const mask = e.numbers!.reduce((m, d) => m | bit(d), 0);
+      for (const i of c) add({ cells: [i], filter: (b) => !!(b[i] &= mask) });
+      break;
+    }
     case "recipe":
       for (const rule of compileRecipe(p, e)) add(rule);
       break;
@@ -295,7 +316,7 @@ export function compileElement(p: Puzzle, e: ElementSpec): Rule[] {
       );
       const marks = new Set<number>();
       const key = (i: number, j: number) => Math.min(i, j) * n * n + Math.max(i, j);
-      for (const mark of p.elements) {
+      for (const mark of leaves(p.elements)) {
         if (coversNegative(p, k, mark)) marks.add(key(mark.cells[0], mark.cells[1]));
       }
       for (let i = 0; i < n * n; i++) {

@@ -79,6 +79,31 @@ const unmarked = (allowed) => (_, v) =>
   v.every((d, i) => (i % 4 === 3 || allowed(d, v[i + 1])) && (i >= 12 || allowed(d, v[i + 4])));
 const cases = [
   [
+    "shading",
+    [],
+    (_, ds) =>
+      ds[0] % 2 === 1 &&
+      [0, 1, 2, 4, 5, 6, 8, 9, 10].every((i) => [i, i + 1, i + 4, i + 5].some((j) => !(ds[j] % 2))),
+    undefined,
+    { shading: { clues: [1, ...Array(15).fill(0)], dark: [1, 3], connected: 0, noSquare: 1 } },
+  ],
+  ["values", [0, 5], (ds) => ds.every((d) => d === 1 || d === 3), undefined, { numbers: [1, 3] }],
+  [
+    "group",
+    [0, 1, 5],
+    ([a, b, c]) => a + b === 5 || b < c,
+    undefined,
+    {
+      group: {
+        join: "any",
+        children: [
+          { kind: "sum", cells: [0, 1], value: 5 },
+          { kind: "thermo", cells: [1, 5] },
+        ],
+      },
+    },
+  ],
+  [
     "recipe",
     [],
     (_, v) => v.every((d, i) => d !== 2 || v[i - 4] === 1 || v[i + 4] === 4),

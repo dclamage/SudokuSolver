@@ -2816,3 +2816,330 @@ dialog:has(#recipe-editor) {
   width: 4em;
   flex: none;
 }
+
+/* Constraint sketches share a touch grid and a live check. */
+dialog:has(.lab) {
+  width: min(94vw, 900px);
+  max-height: 94dvh;
+  padding-bottom: 0;
+}
+.lab + #form-error:empty {
+  display: none;
+}
+.lab-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  gap: 1.6rem;
+}
+.lab-controls,
+.lab-board {
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  gap: 0.7rem;
+  min-width: 0;
+}
+.lab-line,
+.lab-actions,
+.lab-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.lab-line {
+  align-items: end;
+}
+.lab-actions {
+  flex-wrap: wrap;
+}
+.lab-actions .btn {
+  flex: 1;
+}
+.lab label {
+  min-width: 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.lab label:first-child {
+  flex: 1.5;
+}
+.lab label:not(:first-child) {
+  flex: 1;
+}
+.lab select,
+.lab input:not([type="checkbox"]),
+.lab textarea {
+  width: 100%;
+  color: var(--ink);
+  margin-top: 0.3rem;
+  min-height: 40px;
+  font-size: 1rem;
+}
+.lab summary {
+  cursor: pointer;
+  color: var(--accent);
+  padding: 0.5rem 0;
+}
+.lab small {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.lab-foot {
+  border-top: 1px solid var(--line);
+  position: sticky;
+  bottom: 0;
+  background: white;
+  padding: 0.85rem 0;
+  margin-top: 1rem;
+  z-index: 2;
+}
+.lab-foot > :first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lab-ok {
+  color: var(--ok);
+  font-weight: 550;
+}
+#choice-tree {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  max-height: 29vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 3px;
+}
+.node-row {
+  width: 100%;
+  padding: 0.5rem 0.5rem 0.5rem calc(0.6rem + var(--depth) * 1rem);
+  justify-content: start;
+  text-align: left;
+  font-size: 0.91rem;
+}
+.node-row .token {
+  border: 2px solid var(--tone);
+  border-radius: 0.5rem;
+  font-size: 0.85em;
+  flex: 0 0 1.8rem;
+  line-height: 1.55rem;
+  text-align: center;
+  font-weight: 600;
+  background: white;
+}
+.node-row > span:last-child {
+  min-width: 0;
+}
+.node-row b,
+.node-row small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.node-row.chosen,
+.node-row.chosen:hover {
+  color: #4c2ebb;
+  background: var(--lavender);
+}
+.paint-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--n), minmax(0, 1fr));
+  align-self: center;
+  aspect-ratio: 1;
+  width: 100%;
+  border: 2px solid var(--ink);
+  padding-right: 1px;
+  padding-bottom: 1px;
+  touch-action: none;
+  user-select: none;
+  container-type: inline-size;
+}
+.paint-grid button {
+  position: relative;
+  background: white;
+  color: var(--ink);
+  border: solid var(--line);
+  border-width: 1px 0 0 1px;
+  border-radius: 0;
+  padding: 0;
+  font-size: calc(49cqw / var(--n));
+  opacity: 1;
+}
+.paint-grid button.other {
+  background: var(--lavender);
+}
+.paint-grid button.picked {
+  background: var(--accent);
+  color: white;
+}
+.paint-grid button.picked small {
+  color: white;
+  position: absolute;
+  top: 0;
+  left: 5%;
+  font-size: 0.6em;
+}
+.paint-grid button:focus-visible,
+.paint-grid button:not(:disabled):hover {
+  box-shadow: inset 0 0 0 2px #9681ec;
+}
+@media (max-width: 720px) {
+  dialog:has(.lab) {
+    padding: 0.85rem 0.85rem 0;
+  }
+  .lab .panel-heading {
+    margin-bottom: 0.55rem;
+  }
+  .lab-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.9rem;
+  }
+  .lab-controls,
+  .lab-board {
+    gap: 0.4rem;
+  }
+  #choice-tree {
+    max-height: 18dvh;
+  }
+  .lab .link,
+  .lab .btn {
+    padding: 0.45rem;
+  }
+  .lab-foot {
+    padding: 0.5rem 0;
+    margin-top: 0.6rem;
+  }
+  .lab input:not([type="checkbox"]),
+  .lab select {
+    font-size: 16px;
+  }
+}
+
+.brushes,
+.dark-digits {
+  display: flex;
+  gap: 0.3rem;
+}
+.brushes button,
+.dark-digits button {
+  flex: 1;
+  min-height: 40px;
+  padding: 0.3rem;
+  font-size: 0.92rem;
+}
+.lab button[aria-pressed="true"]:is(.brushes button, .preview-box button) {
+  color: #4c2ebb;
+  border-color: var(--accent);
+  background: var(--lavender);
+}
+.swatch {
+  display: inline-block;
+  border: 1.5px solid #242438;
+  width: 1em;
+  aspect-ratio: 1;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+.swatch.shade-0 {
+  border-radius: 3px;
+  border-style: dashed;
+}
+.swatch.shade-1 {
+  background: #242438;
+}
+.swatch.shade-2 {
+  background: white;
+}
+#shade-board button {
+  background: #d5d7e6;
+  border-color: #c6c6d7;
+}
+#shade-board button.shade-2 {
+  background: white;
+}
+#shade-board button.shade-1,
+.dark-digits button[aria-pressed="true"] {
+  background: #29293e;
+  color: white;
+}
+#shade-board .swatch {
+  border-width: 2px;
+  position: absolute;
+  width: 48%;
+}
+#shade-board .swatch.shade-1 {
+  border-color: white;
+}
+#shade-editor:has(.dark-digits) #shade-board .swatch {
+  width: 23%;
+  top: 5%;
+  left: 5%;
+  border-width: 1px;
+}
+.dark-digits {
+  flex-wrap: wrap;
+}
+.dark-digits button {
+  min-width: 1.75rem;
+  border: 1px solid var(--line);
+}
+.preview-box {
+  display: grid;
+  gap: 0.55rem;
+  background: #f7f6fc;
+  border-radius: 12px;
+  padding: 0.8rem;
+}
+.preview-box button {
+  padding: 0.4rem;
+  flex: 1;
+  border: 1px solid var(--line);
+}
+#shade-count {
+  font-weight: 600;
+}
+
+.lab-jump {
+  display: none;
+}
+#shade-board button.shade-1 .swatch {
+  background: white;
+  box-shadow: inset 0 0 0 0.12em #29293e;
+}
+@media (max-width: 720px) {
+  .lab-jump {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+  .lab-board .spread {
+    gap: 0.25rem;
+  }
+  .lab-board .spread .link {
+    flex-shrink: 0;
+    padding-inline: 0.18rem;
+  }
+  #shade-editor .shade-hint,
+  #shade-editor .shade-export {
+    order: 2;
+  }
+  #shade-editor .preview-box {
+    order: -1;
+    padding: 0.35rem 0.45rem;
+    gap: 0.2rem;
+  }
+  #shade-editor .preview-box small {
+    font-size: 0.8rem;
+  }
+  #shade-editor .lab-line label {
+    font-size: 0.81rem;
+  }
+  #shade-editor .lab-controls {
+    gap: 0.6rem;
+  }
+  .lab-board {
+    scroll-margin-top: 0.7rem;
+  }
+}

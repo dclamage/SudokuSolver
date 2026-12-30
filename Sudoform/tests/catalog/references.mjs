@@ -1,6 +1,6 @@
-// Contracts for gaps, each with explicit positive and negative examples.
-// These tests exercise only the independent specification, never earn solver credit.
-import { define, missing, seq, sum, distinct } from "./fixtures.mjs";
+// Independent specifications with labeled examples. Only cases backed
+// by a Sudoform project earn solver credit.
+import { define, built, missing, seq, sum, distinct } from "./fixtures.mjs";
 function gap(id, scope, reason, predicate, ...samples) {
   define(id, scope, predicate, missing(reason), samples);
 }
@@ -345,16 +345,34 @@ gap(
   "123456123",
   "123415623",
 );
-gap(
-  189,
-  "Both colors on 3×3 are orthogonally connected, with no solid 2×2.",
-  geometry,
-  (a) =>
+export function yinYang(a, n) {
+  return (
     [0, 1].every(
-      (v) => a.includes(v) && component(a, 3, a.indexOf(v)).size === a.filter((x) => x === v).length,
-    ) && [0, 1, 3, 4].every((i) => new Set([a[i], a[i + 1], a[i + 3], a[i + 4]]).size === 2),
-  "000101111",
-  "010101010",
+      (v) => a.includes(v) && component(a, n, a.indexOf(v)).size === a.filter((x) => x === v).length,
+    ) &&
+    a.every(
+      (x, i) =>
+        i % n === n - 1 || i + n >= a.length || x !== a[i + 1] || x !== a[i + n] || x !== a[i + n + 1],
+    )
+  );
+}
+define(
+  189,
+  "Odd digits are dark on 4×4. Both colors are orthogonally connected, with no solid 2×2.",
+  (a) =>
+    yinYang(
+      a.map((x) => x % 2),
+      4,
+    ),
+  {
+    ...built(seq(16), {
+      kind: "shading",
+      cells: [],
+      shading: { clues: Array(16).fill(0), dark: [1, 3], connected: 3, noSquare: 3 },
+    }),
+    n: 4,
+  },
+  ["1111212121212222", "1111222211112222"],
 );
 gap(
   188,
