@@ -1,5 +1,6 @@
 import { afterRoute, hasDigits } from "./route.js";
-import { type Puzzle, range, rc, symbol } from "./model.js";
+import { valueCount, valueText } from "./values.js";
+import { type Puzzle, range, rc } from "./model.js";
 import { type Intention, validIntentions } from "./intention-model.js";
 import type { IntentionCheck } from "./intentions.js";
 import { fieldName, fieldSymbol, fieldTitles } from "./fields.js";
@@ -29,7 +30,8 @@ export function intentionEditor(
   const get = (id: string) => host.querySelector<HTMLElement>("#" + id)!;
   const button = (id: string) => get(id) as HTMLButtonElement;
   const pure = !hasDigits(p);
-  const targets = range(p.n).map((i) => i + 1);
+  const symbol = (d: number) => valueText(p, d);
+  const targets = range(valueCount(p)).map((i) => i + 1);
   let cells = new Set(selected),
     mask = pure ? 1 : 0,
     layer: Intention["layer"] = pure ? (p.field ? "layout" : "route") : "digits";
@@ -39,7 +41,7 @@ export function intentionEditor(
     ...(pure ? [] : ["digits"]),
     ...(p.field ? ["layout"] : []),
     ...(p.route ? ["route", "steps"] : []),
-    ...(p.chaos ? ["region"] : []),
+    ...(p.chaos || p.fill ? ["region"] : []),
   ] as Intention["layer"][];
   let editing = -1,
     dirty = false,
@@ -192,8 +194,8 @@ export function intentionEditor(
     grid.forEach((b, i) => {
       const value = pure ? "" : symbol(answer?.[i] || p.givens[i]);
       const state = p.field ? p.field.clues[i] || answer?.[i + (pure ? 0 : p.n * p.n)] || 0 : 0;
-      if (p.chaos) {
-        const k = i + afterRoute(p);
+      if (p.chaos || p.fill) {
+        const k = i + (p.fill ? 0 : afterRoute(p));
         b.style.borderTop = answer && i >= p.n && answer[k] !== answer[k - p.n] ? "2px solid var(--ink)" : "";
         b.style.borderLeft = answer && i % p.n && answer[k] !== answer[k - 1] ? "2px solid var(--ink)" : "";
         b.style.boxShadow = layer === "region" && i === anchor ? "inset 0 0 0 3px #057568" : "";

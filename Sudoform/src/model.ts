@@ -1,5 +1,7 @@
 import { hasDigits, validateRoute, type Route } from "./route.js";
-import { validateChaos, type Chaos } from "./chaos.js";
+import type { Fillomino } from "./fillomino.js";
+import { valueCount } from "./values.js";
+import { validateBoundaries, validateChaos, type Chaos } from "./chaos.js";
 import { validIntentions, type Intention } from "./intention-model.js";
 import { type Field, validateField } from "./fields.js";
 import {
@@ -239,6 +241,7 @@ export interface Puzzle {
   field?: Field;
   chaos?: Chaos;
   route?: Route;
+  fill?: Fillomino;
   intentions?: Intention[];
   houses?: Houses;
   shadeSketch?: Shading;
@@ -373,7 +376,7 @@ export function blank(n = 9, boxHeight?: number): Puzzle {
 // A given center list is a domain restriction, even when a playtest
 // value has been entered over it. Corner lists are positional hints.
 export function initialMask(p: Puzzle, i: number) {
-  const full = (1 << p.n) - 1;
+  const full = (1 << valueCount(p)) - 1;
   return (
     (p.givens[i] ? 1 << (p.givens[i] - 1) : full) & (p.centerHints ? full : p.givenMarks?.center[i] || full)
   );
@@ -432,7 +435,7 @@ export function validate(p: Puzzle): Puzzle {
     (p.centerHints !== undefined && typeof p.centerHints !== "boolean") ||
     (p.eitherDotColor !== undefined && typeof p.eitherDotColor !== "boolean") ||
     !integer(n, 4, 16) ||
-    !array(p.givens, n * n, 0, n) ||
+    !array(p.givens, n * n, 0, valueCount(p)) ||
     !array(p.regions, n * n, 0, n - 1) ||
     !Array.isArray(p.elements) ||
     p.elements.length > 2000 ||
@@ -443,6 +446,18 @@ export function validate(p: Puzzle): Puzzle {
     )
   )
     throw Error("Invalid Sudoform puzzle.");
+  if (p.fill !== undefined) {
+    if (!p.fill || !integer(p.fill.max, 1, 16)) throw Error("Choose a maximum Fillomino size from 1 to 16.");
+    if (
+      p.field ||
+      p.chaos ||
+      p.route ||
+      Object.values(enabled(p)).some(Boolean) ||
+      p.elements.some((e) => !cosmetics.includes(e.kind))
+    )
+      throw Error("Use a standalone Fillomino grid for these size clues.");
+    validateBoundaries(n, p.fill);
+  }
   if (p.route !== undefined) validateRoute(p, p.route);
   if (p.chaos !== undefined) {
     validateChaos(n, p.chaos);
@@ -462,7 +477,9 @@ export function validate(p: Puzzle): Puzzle {
   for (const marks of [p.givenMarks, p.notes])
     if (
       marks !== undefined &&
-      (!marks || !array(marks.center, n * n, 0, (1 << n) - 1) || !array(marks.corner, n * n, 0, (1 << n) - 1))
+      (!marks ||
+        !array(marks.center, n * n, 0, (1 << valueCount(p)) - 1) ||
+        !array(marks.corner, n * n, 0, (1 << valueCount(p)) - 1))
     )
       throw Error("Invalid pencilmarks.");
   function checkShading(s: Shading) {

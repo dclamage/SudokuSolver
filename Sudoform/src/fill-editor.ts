@@ -1,0 +1,359 @@
+import { blank, range, rc, validate, type Puzzle } from "./model.js";
+import { edgesOf, setRegionEdge, type Edge, type Relation } from "./chaos.js";
+import { clueOverlay, regionOverlay } from "./board.js";
+import { edgeGesture } from "./edge-gesture.js";
+import { paintGrid } from "./paint-grid.js";
+import { Tasks } from "./session.js";
+import { heading, options } from "./ui.js";
+import type { RegionResult } from "./region-analysis.js";
+import type { Engine } from "./engine.js";
+import { fillDescription } from "./fillomino.js";
+
+export function newFill(n: number, max = 9) {
+  const p = blank(n);
+  p.houses = { rows: false, columns: false, regions: false };
+  p.regions.fill(0);
+  p.title = "Fillomino";
+  p.fill = { max, joins: [], borders: [] };
+  return p;
+}
+
+export function fillEditor(
+  host: HTMLElement,
+  p: Puzzle,
+  selected: number[],
+  save: (p: Puzzle, fresh: boolean) => void,
+) {
+  const tasks = new Tasks();
+  const get = (k: string) => host.querySelector<HTMLElement>("#fi-" + k)!;
+  const btn = (k: string) => get(k) as HTMLButtonElement;
+  const input = (k: string) => get(k) as HTMLInputElement;
+  let timer = 0;
+  function stop() {
+    tasks.cancel();
+    clearTimeout(timer);
+  }
+  function open(source: Puzzle, fresh: boolean) {
+    stop();
+    let draft = structuredClone(source);
+    const n = draft.n;
+    const history: Puzzle[] = [];
+    type Tool = Relation | "numbers" | "inspect";
+    let tool: Tool = "inspect",
+      anchor = fresh ? 0 : (selected[0] ?? 0),
+      pen = 1,
+      stroke = 0,
+      pending = -1;
+    let result: RegionResult | undefined;
+    let candidates: ReturnType<Engine["trueCandidates"]> | undefined;
+    let mode: "map" | "sample" | "impact" = "map",
+      sample = 0;
+    const tools: Record<Tool, string> = {
+      inspect: "Inspect",
+      numbers: "Size",
+      join: "Join",
+      border: "Border",
+      off: "Erase edge",
+    };
+    const edges = edgesOf(n);
+    host.innerHTML =
+      heading("Fillomino", "dismiss") +
+      `<div class="lab-body">
+    <section class="lab-board">
+      <div class="brushes">${Object.entries(tools)
+        .map(([k, s]) => `<button class="btn" data-fi-tool="${k}">${s}</button>`)
+        .join("")}</div>
+      <div id="fi-grid" class="paint-grid"></div>
+      <div class="spread"><b id="fi-reference"></b><button id="fi-undo" class="link">Undo stroke</button><button id="fi-clear" class="link">Clear edges</button></div>
+      <small id="fi-hint"></small>
+      <div id="fi-pen" class="dark-digits"></div>
+      <div class="preview-box">
+        <div class="spread"><b id="fi-status" role="status"></b><button class="link" id="fi-stop">Stop</button></div>
+        <div class="lab-actions"><button id="fi-map">Regions</button><button id="fi-sample">Example</button><button id="fi-next">Next</button><button id="fi-impact">Impact</button></div>
+        <small id="fi-info"></small>
+      </div>
+    </section>
+    <section class="lab-controls">
+      <div class="lab-line">
+        ${
+          fresh
+            ? `<label>Board size<select id="fi-size">${options(
+                range(13).map((i) => i + 4),
+                n,
+              )}</select></label>`
+            : ""
+        }
+        <label>Largest region<select id="fi-max">${options(
+          range(16).map((i) => i + 1),
+          draft.fill!.max,
+        )}</select></label>
+      </div>
+      <div class="lab-line"><label>Count up to<input id="fi-cap" type="number" min="1" max="10000" value="100"></label>
+      <label class="flex"><input id="fi-prove" type="checkbox">Prove remaining borders and membership after the cap</label></div>
+      <div class="cc-key"><span class="cc-must">Same</span><span class="cc-may">Either</span><span class="cc-never">Apart</span><span class="cc-unknown">Unknown</span></div>
+      <small>Inspect a cell to see where its region can go. Purple borders and green bars are forced. Dark borders and teal bars are public clues.</small>
+      <small>Choose a size, then Impact to count solutions per placement. All placement counts use the same cap.</small>
+      <small id="fi-rules"></small>
+    </section>
+    </div><div class="lab-foot"><small>${fresh ? "A new puzzle with no Sudoku houses." : "A region may have multiple clues or none."}</small>
+      <button id="fi-save" class="primary">${fresh ? "Create puzzle" : "Save changes"}</button></div>`;
+    const grid = get("grid");
+    const cells = paintGrid(grid, draft, () => {}, false);
+    grid.insertAdjacentHTML("beforeend", clueOverlay({ ...draft, fill: undefined }));
+    const snapshot = () => {
+      history.push(structuredClone(draft));
+      if (history.length > 100) history.shift();
+    };
+    const clearPending = edgeGesture(
+      grid,
+      n,
+      () => tool !== "inspect" && tool !== "numbers",
+      (i, start) => {
+        if (tool === "inspect") {
+          if (!start) return;
+          anchor = i;
+          mode = "map";
+          run();
+          return;
+        }
+        if (start) {
+          snapshot();
+          stroke = draft.givens[i] === pen ? 0 : pen;
+        }
+        draft.givens[i] = stroke;
+        run();
+      },
+      (pair, start) => {
+        if (start) snapshot();
+        setRegionEdge(draft.fill!, pair, tool as Relation);
+        run();
+      },
+      (i) => {
+        if (pending >= 0) cells[pending].classList.remove("cc-pending");
+        pending = i;
+        if (i >= 0) cells[i].classList.add("cc-pending");
+      },
+    );
+    function draw() {
+      const f = draft.fill!;
+      for (const b of host.querySelectorAll<HTMLElement>("[data-fi-tool]"))
+        b.setAttribute("aria-pressed", String(b.dataset.fiTool === tool));
+      const example = mode === "sample" ? result?.examples[sample] : undefined;
+      input("max").value = String(f.max);
+      btn("sample").disabled = !result?.count;
+      btn("next").disabled = (result?.examples.length ?? 0) < 2;
+      btn("undo").disabled = !history.length;
+      btn("clear").disabled = !(f.joins.length + f.borders.length);
+      btn("impact").disabled = !pen;
+      for (const k of ["map", "sample", "impact"]) btn(k).setAttribute("aria-pressed", String(mode === k));
+      get("pen").innerHTML = range(f.max + 1)
+        .map((i) => (i === f.max ? 0 : i + 1))
+        .map(
+          (d) =>
+            `<button data-fi-pen="${d}" aria-pressed="${d === pen && tool === "numbers"}">${d || "×"}</button>`,
+        )
+        .join("");
+      get("reference").textContent = mode === "impact" ? "Size " + pen : rc(anchor, n);
+      get("hint").textContent =
+        tool === "inspect"
+          ? "Select a reference or choose a number to place."
+          : tool === "numbers"
+            ? pen
+              ? "Drag to place " + pen + ". Tap a matching clue to erase."
+              : "Drag to erase numbers."
+            : "Tap two cells, tap an edge or drag across neighbors.";
+      get("rules").textContent = fillDescription(f);
+      const joins: Edge[] = [],
+        borders: Edge[] = [];
+      if (example?.regions)
+        for (const [a, b] of edges) {
+          if (example.regions[a] !== example.regions[b]) borders.push([a, b]);
+        }
+      else if (mode === "map") {
+        const fixed = result?.edges.every((e) => e.state === 1 || e.state === 2);
+        for (const { pair, state } of result?.edges ?? []) {
+          if (state === 1 && !fixed) joins.push(pair);
+          if (state === 2) borders.push(pair);
+        }
+      }
+      grid.querySelector(".region-edges")?.remove();
+      grid.insertAdjacentHTML("beforeend", regionOverlay(draft, joins, borders));
+      const cap = input("cap").valueAsNumber;
+      cells.forEach((b, i) => {
+        const d = draft.givens[i];
+        const state = example ? (example.area.includes(i) ? 1 : 2) : (result?.states[i] ?? 0);
+        b.className =
+          (result?.count && mode !== "impact" ? ["cc-unknown", "cc-must", "cc-never", "cc-may"][state] : "") +
+          (mode !== "impact" && i === anchor ? " cc-reference" : "") +
+          (pending === i ? " cc-pending" : "");
+        const count = candidates?.frequency[i * 16 + pen - 1];
+        const display =
+          mode === "impact" && count !== undefined && !d
+            ? count
+              ? String(count) + (count === cap ? "+" : "")
+              : "×"
+            : d || example?.digits?.[i] || "";
+        b.innerHTML = `<strong style="color:${d ? "#181623" : "#47329b"}">${display}</strong>`;
+        if (mode === "impact" && !d && count !== undefined) b.classList.add(count ? "cc-must" : "cc-never");
+        b.style.fontSize = `calc(${String(display).length > 3 ? 24 : String(display).length > 1 ? 36 : 51}cqw / var(--n))`;
+        b.title = rc(i, n) + " " + display;
+        b.setAttribute("aria-label", b.title);
+      });
+      const info = get("info");
+      info.textContent = example
+        ? `Example ${sample + 1} of ${result!.examples.length}`
+        : mode === "impact"
+          ? "Numbers count answers after placing the chosen size. × means impossible. A plus indicates the count reached the cap."
+          : !result
+            ? ""
+            : !result.count
+              ? "A region cannot be completed. Try undoing the last stroke."
+              : result.capped && !input("prove").checked
+                ? "The count is capped. Unknowns are unproved."
+                : "All region relationships to this cell and all neighboring pairs checked.";
+    }
+    function message(text: string, busy = false, error = false) {
+      get("status").textContent = text;
+      get("status").className = error ? "danger" : busy ? "" : "lab-ok";
+      btn("stop").hidden = !busy;
+    }
+    function run() {
+      stop();
+      result = undefined;
+      candidates = undefined;
+      if (mode !== "impact") mode = "map";
+      draw();
+      try {
+        validate(draft);
+        btn("save").disabled = false;
+      } catch (error) {
+        btn("save").disabled = true;
+        return message((error as Error).message, false, true);
+      }
+      const cap = input("cap").valueAsNumber;
+      if (!Number.isInteger(cap) || cap < 1 || cap > 10000)
+        return message("Choose a cap from 1 to 10,000.", false, true);
+      message("Checking…", true);
+      timer = window.setTimeout(() => {
+        if (mode === "impact") {
+          tasks.run<NonNullable<typeof candidates>>(
+            draft,
+            { op: "candidates", cap },
+            (s) => {
+              candidates = s;
+              message("Solutions per placement");
+              draw();
+            },
+            (err) => message(err, false, true),
+          );
+          return;
+        }
+        tasks.run<RegionResult>(
+          draft,
+          {
+            op: "regions",
+            request: {
+              anchor,
+              include: [],
+              exclude: [],
+              pockets: true,
+              cap,
+              level: "joint",
+              prove: input("prove").checked,
+            },
+          },
+          (s) => {
+            result = s;
+            message(
+              `${s.count}${s.capped ? "+" : ""} solution${s.count === 1 && !s.capped ? "" : "s"}`,
+              false,
+              !s.count,
+            );
+            draw();
+          },
+          (err) => message(err, false, true),
+        );
+      }, 90);
+    }
+    for (const b of host.querySelectorAll<HTMLElement>("[data-fi-tool]"))
+      b.onclick = () => {
+        tool = b.dataset.fiTool as Tool;
+        clearPending();
+        if (mode === "impact" && tool !== "numbers") {
+          mode = "map";
+          run();
+        } else {
+          if (mode === "sample") mode = "map";
+          draw();
+        }
+      };
+    get("pen").onclick = (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>("[data-fi-pen]");
+      if (!b) return;
+      pen = Number(b.dataset.fiPen);
+      tool = "numbers";
+      clearPending();
+      if (mode === "impact" && !pen) {
+        mode = "map";
+        run();
+      } else {
+        if (mode === "sample") mode = "map";
+        draw();
+      }
+    };
+    if (fresh) input("size").onchange = () => open(newFill(+input("size").value, draft.fill!.max), true);
+    input("max").onchange = () => {
+      snapshot();
+      draft.fill!.max = +input("max").value;
+      pen = Math.min(draft.fill!.max, pen);
+      if (draft.givens.some((d) => d > draft.fill!.max)) {
+        draft = history.pop()!;
+        draw();
+        return message("Clear larger clues first.", false, true);
+      }
+      run();
+    };
+    input("cap").oninput = input("prove").onchange = run;
+    btn("map").onclick = () => {
+      tool = "inspect";
+      mode = "map";
+      run();
+    };
+    btn("sample").onclick = () => {
+      mode = "sample";
+      sample = 0;
+      draw();
+    };
+    btn("next").onclick = () => {
+      mode = "sample";
+      sample = (sample + 1) % result!.examples.length;
+      draw();
+    };
+    btn("impact").onclick = () => {
+      mode = "impact";
+      tool = "numbers";
+      run();
+    };
+    btn("stop").onclick = () => {
+      stop();
+      message("Stopped");
+    };
+    btn("undo").onclick = () => {
+      draft = history.pop()!;
+      pen = Math.min(draft.fill!.max, pen);
+      clearPending();
+      run();
+    };
+    btn("clear").onclick = () => {
+      snapshot();
+      draft.fill!.joins = [];
+      draft.fill!.borders = [];
+      clearPending();
+      run();
+    };
+    btn("save").onclick = () => save(draft, fresh);
+    run();
+  }
+  open(p.fill ? p : newFill(5), !p.fill);
+  return stop;
+}

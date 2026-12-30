@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Engine } from "../dist/engine.js";
+import { range, validate } from "../dist/model.js";
+import { newFill } from "../dist/fill-editor.js";
+import { analyzeRegions } from "../dist/region-analysis.js";
+import { checkIntentions } from "../dist/intentions.js";
+import { scl } from "../dist/scene.js";
+// Independent exact cover by connected subsets. Store each region size as
+// one bit set of cells so a new region cannot touch one of equal size.
+const neighbors = range(16).map((i) =>
+  [i - 4, i - 1, i + 1, i + 4]
+    .filter((j) => j >= 0 && j < 16 && Math.abs((i % 4) - (j % 4)) <= 1)
+    .reduce((s, j) => s | (1 << j), 0),
+);
+const sets = range(16).map(() => []);
+const count = new Uint8Array(65536);
+for (let s = 1; s < 65536; s++) {
+  count[s] = 1 + count[s & (s - 1)];
+  let region = s & -s,
+    last = 0,
+    near = 0;
+  while (region !== last) {
+    last = region;
+    for (let b = region; b; b &= b - 1) near |= neighbors[31 - Math.clz32(b & -b)];
+    region |= s & near;
+  }
+  if (region === s) sets[31 - Math.clz32(s & -s)].push({ s, size: count[s], near: near & ~s });
+}
+
+const answers = [],
+  bySize = new Uint32Array(17),
+  board = new Uint16Array(17);
+function cover(open, limit) {
+  if (!open) {
+    bySize[limit]++;
+    if (limit <= 4) answers.push(range(16).map((i) => board.findIndex((s) => s & (1 << i))));
+    return;
+  }
+  const i = 31 - Math.clz32(open & -open);
+  for (const { s, size, near } of sets[i])
+    if ((s & open) === s && !(near & board[size])) {
+      board[size] |= s;
+      cover(open ^ s, Math.max(limit, size));
+      board[size] ^= s;
+    }
+}
+cover(65535, 0);
+
+test("Fillomino uses the region alphabet, permits repeated clues and matches exhaustive connected partitions", () => {
+  const p = validate(newFill(4, 4));
+  const e = new Engine(p);
+  assert.equal(answers.length, 10783);
+  assert.equal(
+    bySize.reduce((a, b) => a + b, 0),
+    259728,
+  );
+  const r = e.search(11000, 11000);
+  assert.deepEqual(r.samples.map((a) => a.join("")).sort(), answers.map((a) => a.join("")).sort());
+  p.givens[1] = p.givens[2] = 2;
+  p.fill.joins.push([4, 8]);
+  p.fill.borders.push([10, 11]);
+  const expect = answers.filter((a) => a[1] === 2 && a[2] === 2 && a[4] === a[8] && a[10] !== a[11]);
+  assert.ok(expect.length);
+  const trial = new Engine(validate(p));
+  const tc = trial.trueCandidates(10000);
+  assert.equal(trial.search(2000).count, expect.length);
+  for (let i = 0; i < 16; i++)
+    for (let d = 1; d <= 4; d++) {
+      assert.equal(tc.frequency[i * 16 + d - 1], expect.filter((a) => a[i] === d).length);
+    }
+  assert.equal(scl(p).lines.length, 2);
+  assert.deepEqual(scl(p).regions, []);
+  assert.match(scl(p).metadata.rules, /same|equal/);
+  assert.throws(() => validate({ ...p, fill: { ...p.fill, max: 1 } }));
+});
+test("Fillomino sizes beyond the board width and isolated components", () => {
+  const p = newFill(4, 16);
+  p.givens[0] = 16;
+  const r = new Engine(validate(p)).search();
+  assert.equal(r.count, 1);
+  assert.deepEqual(r.solution, Array(16).fill(16));
+  assert.throws(() => scl(p), /above 9/);
+  p.fill.borders = [[3, 7]];
+  assert.equal(new Engine(p).search().count, 0);
+  p.fill.borders = [];
+  p.givens[0] = 15;
+  assert.equal(new Engine(p).search(100).count, 15);
+  p.givens[0] = 2;
+  p.givens[1] = p.givens[4] = 1;
+  assert.equal(new Engine(p).search().count, 0);
+});
+test("Independent full answer proof for each edge and membership uses connected regions", () => {
+  const p = newFill(4, 4);
+  const q = { anchor: 0, include: [], exclude: [], level: "joint", prove: true, pockets: false, cap: 1 };
+  const areas = answers.map((a) => {
+    const path = new Set([0]);
+    for (const i of path)
+      for (let j = 0; j < 16; j++) if (a[j] === a[0] && neighbors[i] & (1 << j)) path.add(j);
+    return path;
+  });
+  const result = analyzeRegions(p, q);
+  for (const {
+    pair: [a, b],
+    state,
+  } of result.edges)
+    assert.equal(
+      state,
+      answers.reduce((s, g) => s | (g[a] === g[b] ? 1 : 2), 0),
+    );
+  for (const i of range(16))
+    assert.equal(
+      result.states[i],
+      areas.reduce((s, a) => s | (a.has(i) ? 1 : 2), 0),
+    );
+  const goal = { layer: "region", anchor: 0, cells: [5], mask: 1, mode: "every", count: 0 };
+  p.intentions = [goal, { ...goal, cells: [1, 4, 5], mode: "exactly", count: 3 }];
+  assert.ok(checkIntentions(validate(p)).possible.length);
+  p.givens[0] = p.givens[5] = 1;
+  const check = checkIntentions(p);
+  assert.ok(check.publicAnswer.length);
+  assert.equal(check.tests[0].verdict, "impossible");
+  assert.equal(check.tests[1].verdict, "impossible");
+});

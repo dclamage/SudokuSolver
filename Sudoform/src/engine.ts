@@ -1,3 +1,4 @@
+import { fillRules } from "./fillomino.js";
 import { hasDigits, routeLength } from "./route.js";
 import { routeRules, seedRoute, routePicker } from "./route-rules.js";
 import { RegionPlan, unplaced, type RegionProbe } from "./region-plan.js";
@@ -27,6 +28,7 @@ export class Engine {
   private readonly previous: Board;
   private readonly stack: Board[] = [];
   private readonly pickRoute?: (b: Board) => number;
+  private readonly prefer?: Rule["prefer"];
   visits = 0;
 
   constructor(p: Puzzle, rules?: Rule[]) {
@@ -49,12 +51,14 @@ export class Engine {
     }
     if (!rules) {
       rules = digits ? compile(p) : [];
+      if (p.fill) rules.push(...fillRules(p));
       if (f) rules.push(...fieldRules(p, f));
       if (p.route) rules.push(...routeRules(p));
     }
     if (this.plan)
       rules = [...rules.filter((r) => !r.regionCheck), { ...this.plan.rule(), regionCheck: this.plan }];
     this.rules = rules;
+    if (p.fill) this.prefer = rules.find((r) => r.prefer)?.prefer;
     if (this.plan) this.probe = rules.find((r) => r.regionProbe)?.regionProbe;
     // Permuting any two unused symbols preserves a puzzle of only equality
     // and inequality constraints. One witness then proves every unused symbol.
@@ -62,6 +66,7 @@ export class Engine {
     this.interchangeable =
       !f &&
       !p.chaos &&
+      !p.fill &&
       !p.route &&
       !p.givenMarks?.center.some(Boolean) &&
       rules.every(
@@ -208,16 +213,20 @@ export class Engine {
       }
       return found;
     }
-    const i = this.branch(b);
+    const choice = this.prefer?.(b);
+    const i = choice ? choice[0] : this.branch(b);
     if (i === -1) {
       visit?.(b);
       return 1;
     }
     const next = (this.stack[depth] ??= new Uint16Array(b.length));
     let found = 0;
-    for (let m = b[i]; m && found < remaining; m &= m - 1) {
+    let first = choice?.[1] ?? 0;
+    for (let m = b[i]; m && found < remaining;) {
       next.set(b);
-      next[i] = low(m);
+      next[i] = first || low(m);
+      first = 0;
+      m ^= next[i];
       if (this.propagate(next, i)) found += this.walk(next, depth + 1, remaining - found, visit);
     }
     return found;

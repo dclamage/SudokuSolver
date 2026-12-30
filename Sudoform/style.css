@@ -3497,17 +3497,17 @@ dialog:has(.lab) {
 }
 
 /* Region candidates use color, pattern and a textual cell description. */
-#cc-grid {
+:is(#cc-grid,#fi-grid) {
   position: relative;
   cursor: crosshair;
 }
-#cc-grid .region-edges { opacity: 1; }
-#cc-grid strong, #cc-grid em {
+:is(#cc-grid,#fi-grid) .region-edges { opacity: 1; }
+:is(#cc-grid,#fi-grid) strong, :is(#cc-grid,#fi-grid) em {
   position: relative;
   z-index: 1;
   pointer-events: none;
 }
-#cc-grid em {
+:is(#cc-grid,#fi-grid) em {
   position: absolute;
   top: 3%;
   left: 4%;
@@ -3517,14 +3517,14 @@ dialog:has(.lab) {
   font-style: normal;
   color: #5236ae;
 }
-#cc-grid .cc-reference { box-shadow: inset 0 0 0 3px #6b49de; }
-#cc-grid .cc-pending { box-shadow: inset 0 0 0 3px #d17617; }
-#cc-grid .cc-must, .cc-key .cc-must { background: #90ddc9; }
-#cc-grid .cc-may, .cc-key .cc-may { background: #eee9ff; }
-#cc-grid .cc-never, .cc-key .cc-never {
+:is(#cc-grid,#fi-grid) .cc-reference { box-shadow: inset 0 0 0 3px #6b49de; }
+:is(#cc-grid,#fi-grid) .cc-pending { box-shadow: inset 0 0 0 3px #d17617; }
+:is(#cc-grid,#fi-grid) .cc-must, .cc-key .cc-must { background: #90ddc9; }
+:is(#cc-grid,#fi-grid) .cc-may, .cc-key .cc-may { background: #eee9ff; }
+:is(#cc-grid,#fi-grid) .cc-never, .cc-key .cc-never {
   background: repeating-linear-gradient(135deg, #fff, #fff 5px, #edf0f4 5px, #edf0f4 6px);
 }
-#cc-grid .cc-unknown, .cc-key .cc-unknown { background: #fff1d8; }
+:is(#cc-grid,#fi-grid) .cc-unknown, .cc-key .cc-unknown { background: #fff1d8; }
 .cc-key, .cc-dots {
   display: flex;
   gap: .4rem;
@@ -3639,4 +3639,30 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
   }
   #route-editor .lab-foot small { font-size: .74rem; }
   #route-editor .lab-foot button { padding-inline: .4em; }
+}
+
+#fi-pen {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(2.45rem,1fr));
+}
+#fi-grid strong {font-weight:550}
+#fi-pen button {padding:0;min-height:38px}
+#fill-editor .lab-actions button, #fill-editor .brushes button {
+  flex:1;
+  min-width:0;
+  font-size:.85rem;
+  padding-inline:.18em;
+}
+#fill-editor .lab-line label {flex:1}
+#fill-editor .lab-line:has(#fi-cap) label:last-child {flex:2}
+#fill-editor .lab-foot button {padding-inline:.45em}
+@media(max-width:410px){
+  #fill-editor .lab-actions button, #fill-editor .brushes button {font-size:.78rem}
+  #fill-editor .lab-board .spread {font-size:.85rem}
+  #fill-editor .lab-foot small {font-size:.74rem}
+}
+
+#hint .quick-tools:has([data-do="tool:fill"]) button {
+  max-width: 12rem;
+  white-space: nowrap;
 }

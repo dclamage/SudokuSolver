@@ -1,3 +1,4 @@
+import { fillLabels, fillQuantity } from "./fillomino.js";
 import { edgesOf, type Edge } from "./chaos.js";
 import { Engine } from "./engine.js";
 import { range, type Puzzle } from "./model.js";
@@ -23,6 +24,7 @@ export interface RegionResult {
 }
 
 export function regionRule(p: Puzzle, probe: RegionProbe): Rule {
+  if (p.fill) return fillQuantity(p.n, probe.a, [probe.b], probe.same, 1, 1, false);
   const offset = regionOffset(p),
     a = offset + probe.a,
     b = offset + probe.b;
@@ -47,6 +49,7 @@ export function regionQuantity(
   hi: number,
   negate: boolean,
 ): Rule {
+  if (p.fill) return fillQuantity(p.n, anchor, cells, same, lo, hi, negate);
   const off = regionOffset(p),
     center = anchor + off;
   const vars = cells.map((i) => i + off);
@@ -109,7 +112,7 @@ function state(count: number, joined: number, capped: boolean) {
 }
 
 export function analyzeRegions(p: Puzzle, q: RegionRequest): RegionResult {
-  if (!p.chaos) throw Error("Enable unknown regions first.");
+  if (!p.chaos && !(p.fill && q.level === "joint")) throw Error("Enable unknown regions first.");
   const n = p.n,
     m = n * n,
     off = regionOffset(p),
@@ -158,7 +161,7 @@ export function analyzeRegions(p: Puzzle, q: RegionRequest): RegionResult {
     const domains = e.root.slice();
     if (e.propagate(domains)) masks.push(...domains.subarray(0, m));
     const s = e.search(q.cap, q.cap);
-    for (const sol of s.samples) record(sol.slice(off), sol);
+    for (const sol of s.samples) record(p.fill ? fillLabels(n, sol) : sol.slice(off), sol);
     capped = s.capped;
   }
   const cache = new Map<number, number>();
@@ -170,7 +173,8 @@ export function analyzeRegions(p: Puzzle, q: RegionRequest): RegionResult {
     const prior = cache.get(key);
     if (prior !== undefined) return prior;
     const probe = { a: i, b: j, same: !k };
-    const far = Math.abs((i % n) - (j % n)) + Math.abs(Math.floor(i / n) - Math.floor(j / n)) >= n;
+    const far =
+      Math.abs((i % n) - (j % n)) + Math.abs(Math.floor(i / n) - Math.floor(j / n)) >= (p.fill?.max ?? n);
     const exists =
       !(far && probe.same) &&
       (shapes

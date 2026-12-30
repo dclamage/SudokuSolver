@@ -6,6 +6,8 @@ import {
   hasDigits,
   type RouteNotes,
 } from "./route.js";
+import { fillDescription } from "./fillomino.js";
+import { valueCount } from "./values.js";
 import { chaosDescription, type Chaos } from "./chaos.js";
 import { fieldDescription, fieldSymbol, type Field } from "./fields.js";
 import { needsValue, outsideRecipe } from "./recipe.js";
@@ -606,7 +608,8 @@ export function rulesText(p: Puzzle) {
       ? `Place 1–${p.n} once in each ${list}.`
       : `Fill each cell with a digit from 1–${p.n}. Repeats are allowed unless a rule forbids them.`,
   ]);
-  if (!hasDigits(p)) rules.clear();
+  if (!hasDigits(p) || p.fill) rules.clear();
+  if (p.fill) rules.add(fillDescription(p.fill));
   if (p.chaos) rules.add(chaosDescription(p.chaos, p.n));
   if (p.field) {
     if (!p.field.digits) rules.clear();
@@ -652,6 +655,8 @@ export function scl(p: Puzzle, solution?: number[]) {
   const { n } = p;
   const lights = visibleCells(p, [], []);
   const links = p.elements.filter((e) => e.kind === "reveal");
+  if (p.fill && p.fill.max > 9)
+    throw Error("For Fillomino sizes above 9, export an SVG or an editable file.");
   if (n > 9) throw Error("SudokuPad export supports sizes 4–9 here. Save a Sudoform file for larger grids.");
   if (lights && solution?.length !== n * n)
     throw Error("Fog needs a unique solution. Run the live check first.");
@@ -659,7 +664,7 @@ export function scl(p: Puzzle, solution?: number[]) {
   if (p.field) layoutArt(sceneData, n, p.field);
   routeArt(sceneData, p);
   // Keep area boundaries visible without exporting them as uniqueness houses.
-  if (p.chaos) regionArt(sceneData, n, p.chaos);
+  if (p.chaos || p.fill) regionArt(sceneData, n, (p.chaos ?? p.fill)!);
   else if (!enabled(p).regions)
     p.regions.forEach((region, i) => {
       const [y, x] = coord(i, n);
@@ -673,7 +678,7 @@ export function scl(p: Puzzle, solution?: number[]) {
       const i = y * n + x;
       if (p.givens[i]) return { value: String(p.givens[i]) };
       const list = (mask: number) =>
-        range(n)
+        range(valueCount(p))
           .filter((d) => mask & (1 << d))
           .map((d) => String(d + 1));
       return {

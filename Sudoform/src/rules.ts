@@ -32,6 +32,7 @@ export const digits = (mask: number) => {
 };
 
 export interface Rule {
+  prefer?: (board: Board) => [number, number] | undefined;
   regionProbe?: import("./region-plan.js").RegionProbe;
   regionCheck?: import("./region-plan.js").RegionPlan;
   cells: number[];

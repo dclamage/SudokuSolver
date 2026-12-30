@@ -1,3 +1,4 @@
+import { valueCount, valueText } from "./values.js";
 import { afterRoute, hasDigits, type RouteNotes } from "./route.js";
 import { type Marks, type Puzzle, type ElementSpec, symbol, range, rc } from "./model.js";
 import {
@@ -103,10 +104,10 @@ function art(s: Scene) {
 // contains no givens, solution digits, or interactive cell targets.
 export function clueOverlay(p: Puzzle, answer?: number[], routeNotes?: RouteNotes) {
   const drawing = scene(p.n, p.elements);
-  if (p.chaos) regionArt(drawing, p.n, p.chaos);
+  if (p.chaos || p.fill) regionArt(drawing, p.n, (p.chaos ?? p.fill)!);
   if (p.field?.kind === "lits") litsArt(drawing, p.n, p.field.areas);
   if (p.route) routeArt(drawing, p, answer, undefined, routeNotes);
-  return p.field?.kind === "lits" || p.elements.length || p.chaos || p.route
+  return p.field?.kind === "lits" || p.elements.length || p.chaos || p.fill || p.route
     ? `<svg class="paint-context" viewBox="0 0 ${p.n} ${p.n}" aria-hidden="true">${art(drawing)}</svg>`
     : "";
 }
@@ -120,7 +121,7 @@ export function roomOverlay(n: number, areas: number[]) {
 export function regionOverlay(p: Puzzle, joins: [number, number][], borders: [number, number][]) {
   const drawing = scene(p.n, []);
   regionArt(drawing, p.n, { joins, borders }, true);
-  if (p.chaos) regionArt(drawing, p.n, p.chaos);
+  if (p.chaos || p.fill) regionArt(drawing, p.n, (p.chaos ?? p.fill)!);
   return `<svg class="paint-context region-edges" viewBox="0 0 ${p.n} ${p.n}" aria-hidden="true">${art(drawing)}</svg>`;
 }
 
@@ -155,7 +156,13 @@ export function board(p: Puzzle, v: View) {
     all = range(n * n);
   const fill = (i: number, color: string, opacity = 1) =>
     `<rect x="${i % n}" y="${Math.floor(i / n)}" width="1" height="1" fill="${color}" opacity="${opacity}"/>`;
-  const labels = p.chaos ? v.solution?.slice(afterRoute(p)) : p.regions;
+  const labels = p.fill
+    ? (v.solution ?? p.givens.map((d, i) => d || v.values?.[i] || 0))
+    : p.chaos
+      ? v.solution?.slice(afterRoute(p))
+      : p.regions;
+  const boundary = (i: number, j: number) =>
+    p.fill ? labels?.[i] && labels[j] && labels[i] !== labels[j] : labels?.[i] !== labels?.[j];
   const bg = v.regions ? all.map((i) => fill(i, `hsl(${p.regions[i] * 137.5} 75% 86%)`)).join("") : "";
   const colors =
     (v.focus ?? []).map((i) => fill(i, "#e2ebff")).join("") +
@@ -167,18 +174,18 @@ export function board(p: Puzzle, v: View) {
     const [y, x] = coord(i, n);
     if (y) {
       const line = `M${x} ${y}h1`;
-      if (labels?.[i] !== labels?.[i - n]) thick += line;
+      if (boundary(i, i - n)) thick += line;
       else thin += line;
     }
     if (x) {
       const line = `M${x} ${y}v1`;
-      if (labels?.[i] !== labels?.[i - 1]) thick += line;
+      if (boundary(i, i - 1)) thick += line;
       else thin += line;
     }
   }
   const elements = p.elements.filter((e) => v.play || !v.hidden.has(toolKey(e.kind, e)));
   const s = scene(n, elements);
-  if (p.chaos) regionArt(s, n, p.chaos);
+  if (p.chaos || p.fill) regionArt(s, n, (p.chaos ?? p.fill)!);
   if (v.boundaries) regionArt(s, n, v.boundaries, true);
   if (p.field) layoutArt(s, n, p.field, v.solution, v.layoutEntries, v.mask);
   routeArt(s, p, v.solution, v.mask, v.routeNotes);
@@ -217,14 +224,14 @@ export function board(p: Puzzle, v: View) {
       contents += label(
         x + 0.5,
         y + 0.5,
-        symbol(d),
-        0.705,
+        valueText(p, d),
+        p.fill && d > 9 ? 0.55 : 0.705,
         given ? "#08080e" : v.blue ? "#1258ce" : "#5736cb",
         given ? 600 : 500,
       );
     else if (v.mask?.[i]) {
-      const cols = Math.ceil(Math.sqrt(n)),
-        rows = Math.ceil(n / cols);
+      const cols = Math.ceil(Math.sqrt(valueCount(p))),
+        rows = Math.ceil(valueCount(p) / cols);
       const offset =
         p.field || s.cages.some((c) => c.value && c.cells.some(([r, j]) => r === y && j === x)) ? 0.25 : 0;
       const remove = v.eliminate?.find(([j]) => j === i)?.[1] ?? 0;
@@ -241,7 +248,13 @@ export function board(p: Puzzle, v: View) {
         const cx = x + 0.07 + ((((d - 1) % cols) + 0.5) * 0.86) / cols;
         const cy = y + 0.09 + offset + ((Math.floor((d - 1) / cols) + 0.5) * (0.82 - offset)) / rows;
         if (v.chain) nodes.set(i * n + d, [cy, cx]);
-        contents += label(cx, cy, symbol(d), (offset ? 0.56 : 0.73) / cols, color);
+        contents += label(
+          cx,
+          cy,
+          valueText(p, d),
+          (p.fill && d > 9 ? 0.51 : offset ? 0.56 : 0.73) / cols,
+          color,
+        );
       }
     }
     if (!d && !v.mask && !v.regions && !v.starts && (!covered || v.play)) {
@@ -256,8 +269,8 @@ export function board(p: Puzzle, v: View) {
           label(
             x + dx,
             y + dy,
-            symbol(d),
-            font,
+            valueText(p, d),
+            p.fill && d > 9 ? font * 0.7 : font,
             given & bit(d) ? "#161522" : "#165cb6",
             given & bit(d) ? 700 : 500,
           );

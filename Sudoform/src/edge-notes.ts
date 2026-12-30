@@ -19,7 +19,8 @@ export function edgeNotes(
   const history: Boundaries[] = [];
   let tool: Relation = "border";
   const modes: Relation[] = ["border", "join", "off"];
-  const clues = p.chaos!.borders.concat(p.chaos!.joins);
+  const c = (p.chaos ?? p.fill)!;
+  const clues = c.borders.concat(c.joins);
   host.innerHTML =
     heading("Draw regions", "dismiss") +
     `

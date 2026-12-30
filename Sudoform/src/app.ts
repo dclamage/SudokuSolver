@@ -17,7 +17,6 @@ import {
   ray,
   rc,
   singles,
-  symbol,
   validate,
   type ElementSpec,
   type Kind,
@@ -37,6 +36,8 @@ import {
   routeComplete,
   type RouteNotes,
 } from "./route.js";
+import { fillEditor, newFill } from "./fill-editor.js";
+import { valueCount, valueText } from "./values.js";
 import { edgeNotes } from "./edge-notes.js";
 import { emptyChaos, boundariesComplete, withBoundaries, type Boundaries } from "./chaos.js";
 import { regionEditor } from "./region-editor.js";
@@ -236,6 +237,13 @@ function activeScan() {
 const playBoard = (): Puzzle => ({
   ...p,
   chaos: withBoundaries(p, boundaries),
+  fill: p.fill
+    ? {
+        ...p.fill,
+        joins: p.fill.joins.concat(boundaries.joins),
+        borders: p.fill.borders.concat(boundaries.borders),
+      }
+    : undefined,
   route: routeEntries(p.route, routeNotes),
   givens: p.givens.map((d, i) => d || entries[i]),
   field: p.field ? { ...p.field, clues: p.field.clues.map((v, i) => v || layoutEntries[i]) } : undefined,
@@ -298,6 +306,13 @@ function renderToolList(query = "") {
   }
 }
 function renderLeft() {
+  if (p.fill && !play) {
+    get("left").innerHTML =
+      `<div class="spread"><h2>Fillomino</h2>${button("tool:grid", "New grid", "plus", "link")}${ib("close-drawer", "Close tools", "close", "mobile")}</div>
+    <div class="stack">${button("tool:given", "Sizes", "given")}${button("tool:fill", "Regions and size impact", "fill", "primary")}${button("tool:cosmetics", "Cosmetics", "cosmetics")}
+    ${button("tool:intentions", "Intentions", "intentions")}<h3>Rules</h3><p class="help">${esc(rulesText(p))}</p></div>`;
+    return;
+  }
   if (p.route && pure() && !p.field && !play) {
     get("left").innerHTML =
       `<div class="spread"><h2>${routeNames[p.route.kind]}</h2>${button("tool:grid", "New grid", "plus", "link")}${ib("close-drawer", "Close tools", "close", "mobile")}</div>
@@ -353,11 +368,15 @@ function toolbar() {
   renderStatus();
   const drawing = !play && tool !== "given" && !fogPreview;
   get("below").classList.toggle("drawing", drawing);
-  get("keypad").classList.toggle("many", p.n > 10);
-  get("keypad").style.setProperty("--keys", String(p.n > 10 ? Math.ceil((p.n + 1) / 2) : p.n + 1));
+  const symbols = valueCount(p);
+  get("keypad").classList.toggle("many", symbols > 10);
+  get("keypad").style.setProperty(
+    "--keys",
+    String(symbols > 10 ? Math.ceil((symbols + 1) / 2) : symbols + 1),
+  );
   get("keypad").innerHTML =
-    range(p.n)
-      .map((i) => button("digit:" + (i + 1), symbol(i + 1), "", ""))
+    range(symbols)
+      .map((i) => button("digit:" + (i + 1), valueText(p, i + 1), "", ""))
       .join("") + ib("zero", "Delete digit", "delete");
   if (p.route && pure() && !p.field && (play || tool === "given")) {
     get("below").classList.add("drawing");
@@ -392,7 +411,7 @@ function toolbar() {
           ? button("play-check", "Check") +
             (p.route
               ? button("route-notes", "Route")
-              : p.chaos
+              : p.chaos || p.fill
                 ? button("region-notes", "Regions")
                 : p.field
                   ? button("layout-ink", "Layout")
@@ -406,7 +425,9 @@ function toolbar() {
             )
       }
        ${ib("mark-settings", "Pencilmark settings", "help")}</div>` +
-      (play ? "" : `<div class="mobile quick-tools">${quickTools(activeKey())}</div>`);
+      (play
+        ? ""
+        : `<div class="mobile quick-tools">${p.fill ? button("tool:fill", "Edit regions", "fill") + button("tool:intentions", "Intentions", "intentions") : quickTools(activeKey())}</div>`);
   } else if (tool === "region")
     hint = `<label class="flex">Region <select id="region">${options(
       range(p.n).map((i) => i + 1),
@@ -664,6 +685,7 @@ function renderRight(reset = false) {
           colorCounts,
           candidateCap,
           pure(),
+          !!p.fill,
         ) +
         (play
           ? ""
@@ -677,6 +699,11 @@ function renderRight(reset = false) {
               ? `<small id="live-intentions" role="status">${esc(intentionStatus)}</small>`
               : "") +
             (showSolution && intended ? "<small>This solution satisfies all intentions.</small>" : "")) +
+        (p.fill
+          ? play
+            ? button("region-notes", "Draw borders", "fill")
+            : button("tool:fill", "Region candidates", "fill")
+          : "") +
         (p.route
           ? `<div class="stack field-card">${play ? button("route-notes", "Draw route", "route") : button("tool:route", "Route candidates", "route")}${!p.chaos && (p.field || !pure()) ? button("compare", "Compare layers", "analyze") : ""}<small>${pure() ? "Counts include the full route." : "Counts include digits and routes."} Faint steps allow both options.</small></div>`
           : "") +
@@ -755,7 +782,7 @@ function renderRight(reset = false) {
         digits(candidateData!.masks[i])
           .map(
             (d) =>
-              `<div class="stat">${pure() ? (p.field ? fieldName(p.field, d) : d === 1 ? "Visit" : "Skip") : symbol(d)}<span>${cellCount(i, d)}</span></div>`,
+              `<div class="stat">${pure() ? (p.field ? fieldName(p.field, d) : d === 1 ? "Visit" : "Skip") : valueText(p, d)}<span>${cellCount(i, d)}</span></div>`,
           )
           .join("");
       break;
@@ -1057,6 +1084,23 @@ function addElement(e: ElementSpec, index = -1) {
   drawer();
 }
 function selectTool(k: string) {
+  if (k === "fill") {
+    dialog('<div id="fill-editor" class="lab"></div>');
+    closeEditor = fillEditor(get("fill-editor"), p, selected, (next, fresh) => {
+      if (fresh) return create(next);
+      selected = [];
+      tool = "given";
+      commit((q) => {
+        q.fill = next.fill;
+        q.givens = next.givens;
+      });
+      modal.close();
+      drawer();
+    });
+    return;
+  }
+  if (p.fill && !["intentions", "grid", "given", "cosmetics", "select", "erase", ...cosmetics].includes(k))
+    return;
   if (k === "route") {
     dialog('<div class="lab" id="route-editor"></div>');
     closeEditor = routeEditor(get("route-editor"), p, (next, fresh) => {
@@ -1611,7 +1655,7 @@ function renderCounts() {
           digits(candidateData.masks[i])
             .map(
               (d) =>
-                `<span><b>${pure() ? (p.field ? fieldName(p.field, d) : d === 1 ? "Visit" : "Skip") : symbol(d)}</b> ${cellCount(i, d)}</span>`,
+                `<span><b>${pure() ? (p.field ? fieldName(p.field, d) : d === 1 ? "Visit" : "Skip") : valueText(p, d)}</b> ${cellCount(i, d)}</span>`,
             )
             .join("") || "No solution"
         }</div>`;
@@ -1758,6 +1802,17 @@ function act(action: string) {
         if (value("givens").trim())
           throw Error("For a hybrid, start with a digit grid and add a layout from Tools.");
         create(standalone(layout as Genre, n));
+        break;
+      }
+      if (layout === "fill") {
+        const q = newFill(n);
+        const data = value("givens").replace(/\s/g, "");
+        if (data) {
+          if (data.length !== n * n || !/^[.0-9]+$/.test(data))
+            throw Error("Provide one digit or blank per cell.");
+          q.givens = Array.from(data, (d) => Number(d) || 0);
+        }
+        create(q);
         break;
       }
       if (layout === "loop") {
@@ -2227,7 +2282,7 @@ function act(action: string) {
         panel = "unique";
         const positions = range(p.n * p.n).filter((j) => digits[j] && !p.givens[j]);
         details = positions.length
-          ? `<div class="stack"><h3>${positions.length} additional given${positions.length === 1 ? "" : "s"}</h3><p class="help">Each proposed digit is needed for uniqueness in this set. Other sets may be smaller.</p><p>${positions.map((j) => at(j) + " = " + symbol(digits[j])).join(" · ")}</p>
+          ? `<div class="stack"><h3>${positions.length} additional given${positions.length === 1 ? "" : "s"}</h3><p class="help">Each proposed digit is needed for uniqueness in this set. Other sets may be smaller.</p><p>${positions.map((j) => at(j) + " = " + valueText(p, digits[j])).join(" · ")}</p>
           ${button("use-givens", "Apply givens", "plus", "primary")}</div>`
           : "This puzzle is already unique.";
       });
@@ -2645,7 +2700,7 @@ document.addEventListener("keydown", (e) => {
     if ((mod || e.shiftKey) && (numeric !== undefined || key === "delete" || key === "backspace")) {
       e.preventDefault();
       const d = Number(numeric ?? 0);
-      if (d <= p.n) enter(d, mod ? "center" : "corner");
+      if (d <= valueCount(p)) enter(d, mod ? "center" : "corner");
       return;
     }
     if (mod && key === "a") {
@@ -2735,7 +2790,7 @@ document.addEventListener("keydown", (e) => {
     enter(0);
     return;
   }
-  if (/^[1-9a-g]$/.test(key) && parseInt(key, 17) <= p.n) {
+  if (/^[1-9a-g]$/.test(key) && parseInt(key, 17) <= valueCount(p)) {
     enter(parseInt(key, 17));
     return;
   }
@@ -2749,7 +2804,11 @@ document.addEventListener("keydown", (e) => {
 function openLayout() {
   const kind = location.hash.slice(1);
   if (
-    (kind === "intentions" || kind === "chaos" || kind === "route" || Object.hasOwn(fieldTitles, kind)) &&
+    (kind === "intentions" ||
+      kind === "chaos" ||
+      kind === "fill" ||
+      kind === "route" ||
+      Object.hasOwn(fieldTitles, kind)) &&
     !modal.open &&
     !play
   )

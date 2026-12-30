@@ -1,3 +1,4 @@
+import { valueCount } from "./values.js";
 import { hasDigits, stepVariables } from "./route.js";
 import type { Puzzle } from "./model.js";
 export interface Intention {
@@ -29,14 +30,14 @@ export function validIntentions(p: Puzzle, list: Intention[]) {
             t.count < t.cells.length &&
             stepVariables(p, t.cells).every((i) => i >= 0)
           : t.layer === "region"
-            ? !!p.chaos &&
+            ? !!(p.chaos || p.fill) &&
               Number.isInteger(t.anchor) &&
               t.anchor! >= 0 &&
               t.anchor! < p.n * p.n &&
               t.mask <= 2
             : t.layer === "layout"
               ? !!p.field && t.mask <= 2
-              : t.layer === "digits" && hasDigits(p) && t.mask < 1 << p.n) &&
+              : t.layer === "digits" && hasDigits(p) && t.mask < 1 << valueCount(p)) &&
       ["every", "some", "none", "exactly", "least", "most"].includes(t.mode) &&
       Number.isInteger(t.count) &&
       t.count >= 0 &&

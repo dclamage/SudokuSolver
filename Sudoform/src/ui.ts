@@ -51,6 +51,7 @@ export const selectKind = (list: Kind[], chosen?: Kind) =>
   list.map((k) => `<option value="${k}" ${k === chosen ? "selected" : ""}>${tools[k][0]}</option>`).join("");
 export const defaults: Record<string, [string, string]> = {
   intentions: ["Intentions", ""],
+  fill: ["Fillomino", ""],
   chaos: ["Chaos Construction", ""],
   route: ["Paths & loops", ""],
   lits: [fieldTitles.lits, ""],
@@ -113,7 +114,7 @@ function toggleRule(p: Puzzle, k: Kind) {
 
 function fieldTools(query = "") {
   const match = query.trim().toLowerCase().replace(/[- ]/g, "");
-  return ["chaos", "route", ...Object.keys(fieldTitles)].filter((k) =>
+  return ["chaos", "fill", "route", ...Object.keys(fieldTitles)].filter((k) =>
     (
       defaults[k][0] +
       " layout" +
@@ -245,13 +246,15 @@ export function settings(p: Puzzle) {
       range(13).map((i) => i + 4),
       p.n,
     )}</select></label>
-    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="yin">Yin-Yang</option></select></label></div>
+    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="fill">Fillomino</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="yin">Yin-Yang</option></select></label></div>
     <label>Given string (optional)<textarea id="givens" placeholder="Use . or 0 for empty cells"></textarea></label>
     ${button("new", "Create new puzzle", "plus", "primary")}
     <hr>${
-      !hasDigits(p)
-        ? `<h3>Current grid</h3>${p.field ? button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind) : ""}${button("tool:route", p.route ? "Edit route" : "Add route", "route")}`
-        : `<h3>Current grid · use each digit once</h3>
+      p.fill
+        ? button("tool:fill", "Fillomino settings", "fill")
+        : !hasDigits(p)
+          ? `<h3>Current grid</h3>${p.field ? button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind) : ""}${button("tool:route", p.route ? "Edit route" : "Add route", "route")}`
+          : `<h3>Current grid · use each digit once</h3>
     <div class="flex">${(["rows", "columns", "regions"] as const)
       .filter((key) => key !== "regions" || !p.chaos)
       .map(
@@ -262,7 +265,7 @@ export function settings(p: Puzzle) {
     <p class="help">${p.chaos ? "The solver builds connected regions. Each contains every digit once." : `Uncheck all three to allow repeats. Drawn regions stay available to clues. Region uniqueness requires ${p.n} cells per region.`}</p>
     ${button("apply-houses", "Apply grid rules", "check")}`
     }
-    ${p.chaos ? "" : button("tool:region", "Edit regions", "grid")}${!hasDigits(p) ? "" : button("tool:chaos", p.chaos ? "Edit unknown regions" : "Chaos Construction", "chaos")}${button("clear", p.field && !p.field.digits ? "Clear clues and artwork" : "Clear digits and elements", "erase", "btn danger")}
+    ${p.chaos || p.fill ? "" : button("tool:region", "Edit regions", "grid")}${!hasDigits(p) || p.fill ? "" : button("tool:chaos", p.chaos ? "Edit unknown regions" : "Chaos Construction", "chaos")}${button("clear", p.field && !p.field.digits ? "Clear clues and artwork" : "Clear digits and elements", "erase", "btn danger")}
     </div>`
   );
 }
@@ -388,7 +391,7 @@ export function layers(p: Puzzle, hidden: Set<string>, active: string) {
   const marked = p.givenMarks?.center.filter((mask, i) => mask || p.givenMarks!.corner[i]).length ?? 0;
   const kindsUsed = [...new Set(p.elements.map((e) => toolKey(e.kind, e)))];
   return (
-    `<div class="spread"><h2>Elements <span class="badge">${p.elements.length + given + marked}</span></h2>${button(pure ? "tool:cosmetics" : "tool:more", "Add", "plus", "link")}</div><div class="layer-list">` +
+    `<div class="spread"><h2>Elements <span class="badge">${p.elements.length + given + marked}</span></h2>${button(pure || p.fill ? "tool:cosmetics" : "tool:more", "Add", "plus", "link")}</div><div class="layer-list">` +
     [...(pure ? [] : ["given"]), ...(marked ? ["givenMarks"] : []), ...kindsUsed]
       .map((k) => {
         const matches = p.elements.filter((e) => toolKey(e.kind, e) === k);
@@ -448,6 +451,7 @@ export function solverCard(
   colorCounts: boolean,
   candidateCap: number,
   pure = false,
+  fill = false,
 ) {
   const status = statusText(pending, result, error);
   const good = result?.count === 1;
@@ -459,7 +463,7 @@ export function solverCard(
     ${switcher(pure ? "Forced cells" : "True candidates", "candidates", candidates, "candidates")}
     ${candidates ? `<div class="count-option">${switcher("Color by solution count", "color-counts", colorCounts)}${colorCounts ? `<form id="candidate-settings" class="cap-row"><label for="candidate-cap">Count cap</label><input type="number" required min="2" max="10000" id="candidate-cap" value="${candidateCap}"><button class="btn">Apply</button></form><small>Green means one solution. Blue darkens up to ${candidateCap}+.</small><div id="cell-counts" class="precise"></div>` : ""}</div>` : ""}
     ${button("solution", reveal ? "Hide solution" : "Show solution", reveal ? "hide" : "eye", "control")}
-    <div id="solver-actions">${pure ? "" : button("logic", "Logical steps", "logic", "outline") + button("path", "Solve path", "path", "outline")}${button("count", "Count", "count", "outline")}${button("analyze", "Analyze", "analyze", "outline")}</div>`;
+    <div id="solver-actions">${pure || fill ? "" : button("logic", "Logical steps", "logic", "outline") + button("path", "Solve path", "path", "outline")}${button("count", "Count", "count", "outline")}${button("analyze", "Analyze", "analyze", "outline")}</div>`;
 }
 
 export function statusText(pending: boolean, result: Search | undefined, error: string) {
@@ -489,11 +493,16 @@ export function analysisPanel(
     heading("Analyze") +
     `<div class="stack">
     ${
-      !hasDigits(p)
-        ? "<p class='help'>Count layouts and check the two possibilities in each cell.</p>"
-        : play
-          ? `<p class="help">Using your playtest entries. Switch to Set to survey placements.</p>`
-          : `<div class="stack">
+      p.fill
+        ? play
+          ? ""
+          : button("tool:fill", "Region candidates", "fill") +
+            button("unique", "Suggest clues for uniqueness", "plus")
+        : !hasDigits(p)
+          ? "<p class='help'>Count layouts and check the two possibilities in each cell.</p>"
+          : play
+            ? `<p class="help">Using your playtest entries. Switch to Set to survey placements.</p>`
+            : `<div class="stack">
     <h3>Constraint placements</h3>
     <label>Constraint<select id="scan-kind">${selectKind(
       scannable.filter((k) => k !== "entropy" || p.n === 9),

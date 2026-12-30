@@ -55,6 +55,9 @@ export function validateChaos(n: number, c: Chaos) {
     ![c.white, c.black].every((v) => ["off", "join", "border"].includes(v))
   )
     throw Error("Invalid region rules.");
+  validateBoundaries(n, c);
+}
+export function validateBoundaries(n: number, c: Boundaries) {
   const seen = new Set<number>();
   for (const list of [c.joins, c.borders]) {
     if (!Array.isArray(list) || list.length > 2 * n * (n - 1)) throw Error("Invalid region edges.");

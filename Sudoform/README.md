@@ -73,6 +73,14 @@ Open **Paths & loops** in Tools or at `#route`. Choose **New puzzle** for a stan
 - **Intentions** can test visits in an area or use of steps along a private ordered chain. **Playtest → Draw route** records a separate attempt with undo and solution checking.
 - In digit hybrids, constrain each step by prime sums, consecutive digits, a difference of at least five, same parity or divisibility. Prime totals per visited fixed region are also available. The [Rat Run 1](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?chlang=en&id=000IFI) test checks that combination. Teleports, directed doors and interchangeable endpoints are still open. SudokuPad receives public marks and rules. It does not solve or validate the route.
 
+### Fillomino
+
+Choose **Fillomino** from the puzzle layouts or open `#fill`. Set the board size and largest allowed region independently. Sizes range from 1 to 16. A size can appear in several disconnected regions. Each connected group of equal numbers must have exactly that many cells.
+
+- Paint size clues or place joins and borders. **Impact** counts solutions for each possible placement of the selected number. **Regions** checks which cells share the reference region and which edges must join or separate. Counts are capped. Select the proof option to resolve unconfirmed relationships independently.
+- On the main grid, **True candidates** checks the possible sizes, and **Intentions** supports size sets or region relationships. In Playtest, fill in the sizes and optionally mark joins or borders. Entering all sizes determines the regions.
+- Fillomino is standalone. The TypeScript solver verifies size and boundary rules. For sizes above 9 use SVG or an editable file. SudokuPad can display small clues and rules but cannot validate Fillomino.
+
 ### Repeated edits
 
 - **White dot**, **Black dot**, **X** and **V** are separate tools. Tap the middle of a border, drag across it or tap the two cells. Repeat the same marker to remove it. A different dot replaces the old dot, and X and V replace each other. Numbered dots have their own **Ratio** and **Difference** tools. Enable negative rules explicitly under **Global rules → All rules**.

@@ -3,6 +3,7 @@ import { isKind, tools } from "./model.js";
 const paths: Record<string, string> = {
   intentions:'<g stroke="#7557c8"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill="#7557c8"/></g>',
   route:'<path d="M4 5h12a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h12" stroke="#087970" stroke-width="2.5"/><circle cx="4" cy="5" r="3" fill="#5741bb"/><circle cx="20" cy="19" r="3" fill="#5741bb"/>',
+  fill:'<path d="M2 2h20v20H2zM10 2v9h12M2 16h8v6" stroke="#5b42c2"/><path d="M14 5h4l-4 3h4M14 14h4v3h-3h3v3h-4" stroke="#087970" stroke-width="1.55"/>',
   chaos:'<path d="M2 2h20v20H2zM9 2v6h6v7h7M2 15h7v7M9 15v-4" stroke="#5441b1"/><path d="M5 9h7M17 19v-7" stroke="#008979" stroke-width="3"/>',
   lits:'<path d="M3 3h18v6h-6v12H9V9H3Z" stroke="#315b92" fill="#bad9ff"/><path d="M9 3v6h6V3M9 15h6" stroke="#315b92"/>',
   snake:'<g stroke="#137d75"><path d="M5 19h12a3.5 3.5 0 0 0 0-7H7a3.5 3.5 0 0 1 0-7h10" stroke-width="3"/><circle cx="18" cy="5" r="3" fill="#137d75"/></g>',
