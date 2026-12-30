@@ -124,7 +124,7 @@ export function analyzeGrid(request: GridRequest): GridResult {
   }
   if (request.trial) {
     for (const clue of lineTrials(p, g, request.trial)) {
-      const rules = gridRule(clue, g, p.n);
+      const rules = gridRule(clue, g, g.symbols);
       const probe = gridEngine(p, g, false, rules).boundedSearch(cap, 0, 50000);
       const trial: Trial = { clue, count: probe?.count, capped: probe?.capped };
       if (privateEngine) {

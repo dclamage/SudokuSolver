@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { checkGrid } from "../../dist/custom-grid.js";
 import { blank, validate } from "../../dist/model.js";
 import { generateMachine } from "../../dist/formula.js";
 import { preset } from "../../dist/recipe-presets.js";
@@ -81,7 +82,15 @@ export function define(rows, scope, oracle, setup, witnesses = []) {
     assert.ok(meta && !cases.has(id), `Missing or repeated row ${id}`);
     const { mode, cells, elements, n = 9, allowed, reason, boxHeight } = setup;
     let puzzle;
-    if (mode !== "reference") {
+    if(setup.layout){
+      puzzle=validate(JSON.parse(JSON.stringify(setup.layout)));
+      puzzle.title=meta.name+" · row "+id;
+    }else if (setup.grid) {
+      puzzle = JSON.parse(JSON.stringify(setup.grid));
+      puzzle.title = meta.name + " · row " + id;
+      const geom = checkGrid(puzzle);
+      assert.ok(cells.length && cells.every((i) => geom.index.has(i)));
+    } else if (mode !== "reference") {
       puzzle = blank(n, boxHeight);
       if (setup.exterior) puzzle.exterior = setup.exterior;
       puzzle.title = `${meta.name} · row ${id}`;

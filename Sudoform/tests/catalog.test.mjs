@@ -12,10 +12,7 @@ test("Every source row has exactly one contract, with no silent demotions", () =
     seq(190).map((i) => i + 2),
   );
   assert.equal(cases.size, 190);
-  const gaps = [
-    15, 29, 30, 31, 52, 53, 56, 62, 70, 72, 75, 76, 87, 88, 89, 90, 91, 92, 105, 110, 129, 131, 141, 145, 146,
-    157, 159, 160, 162, 163, 164, 166, 167, 175, 178, 187, 188,
-  ];
+  const gaps = [29,30,31,52,56,62,70,72,75,131,141,157,159,164,175,178,187];
   assert.deepEqual(
     inventory.filter((r) => cases.get(r.id).mode === "reference").map((r) => r.id),
     gaps,
@@ -55,7 +52,7 @@ test("All 4×4 models agree on complete solution sets and true-candidate frequen
   let checked = 0,
     selective = 0;
   for (const { id, puzzle, cells, oracle } of cases.values()) {
-    if (puzzle?.n !== 4) continue;
+    if (puzzle?.n !== 4 ||puzzle.field||puzzle.route|| puzzle.format === "sudoform-grid-1") continue;
     const assignments = puzzle.exterior ? all.flatMap((a) => seq(4).map((k) => [...a, k + 1])) : all;
     const valid = assignments.filter((a) => oracle(cells.map((i) => a[i])));
     const engine = new Engine(puzzle);

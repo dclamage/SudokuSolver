@@ -358,6 +358,17 @@ export function routeRules(p: Puzzle) {
     lists[a].push(k);
     lists[c].push(k);
     const j = start + k;
+    if(r.induced&&k<2*n*(n-1)){
+      const x=off+a,y=off+c;
+      rules.push({cells:[x,y,j],filter(b){
+        if(b[x]===1&&b[y]===1)return !!(b[j]&=1);
+        if(b[j]===2){
+          if(b[x]===1)b[y]&=2;
+          if(b[y]===1)b[x]&=2;
+        }
+        return !!b[x]&&!!b[y];
+      }});
+    }
     if (allowed)
       rules.push({
         cells: [j, a, c],

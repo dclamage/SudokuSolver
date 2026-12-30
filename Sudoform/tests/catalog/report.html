@@ -323,15 +323,18 @@
           add(
             body,
             "p",
-            row.puzzle.n +
-              "×" +
-              row.puzzle.n +
-              " · " +
-              (row.cells.length === row.puzzle.n ** 2
-                ? "Read the board in row order"
-                : row.cells
-                    .map((i) => "r" + (1 + Math.floor(i / row.puzzle.n)) + "c" + (1 + (i % row.puzzle.n)))
-                    .join(" → ")),
+            row.puzzle.format === "sudoform-grid-1"
+              ? "Custom grid · " +
+                  row.cells.map((i) => "r" + (1 + Math.floor(i / 64)) + "c" + ((i % 64) + 1)).join(" → ")
+              : row.puzzle.n +
+                  "×" +
+                  row.puzzle.n +
+                  " · " +
+                  (row.cells.length === row.puzzle.n ** 2
+                    ? "Read the board in row order"
+                    : row.cells
+                        .map((i) => "r" + (1 + Math.floor(i / row.puzzle.n)) + "c" + (1 + (i % row.puzzle.n)))
+                        .join(" → ")),
           );
         for (const [what, v] of [
           ["Pass", row.yes],
@@ -341,10 +344,19 @@
           add(line, "b", what + "  ");
           add(line, "code", v.join(" "));
         }
-        if (row.puzzle) {
+        if (row.puzzle?.format === "sudoform-grid-1") {
+          add(
+            body,
+            "p",
+            "Open the example with Custom grids → Open file. The scoped test digits are separate from the saved project.",
+          );
+        } else if (row.puzzle) {
           const tools = new Set(
             row.puzzle.elements.map((x) => (x.kind === "recipe" ? x.recipe.type : x.kind)),
           );
+          if (row.puzzle.field) tools.add(row.puzzle.field.kind);
+          if (row.puzzle.fill) tools.add("Fillomino");
+          if (row.puzzle.route) tools.add("loop with mandatory contact");
           if (row.puzzle.givenMarks) tools.add("given center marks");
           add(
             body,
@@ -359,7 +371,10 @@
         if (row.puzzle)
           add(links, "button", "Download example").onclick = () => {
             const link = document.createElement("a");
-            link.download = "maker-" + row.id + ".sudoform.json";
+            link.download =
+              "maker-" +
+              row.id +
+              (row.puzzle.format === "sudoform-grid-1" ? ".sudoform-grid.json" : ".sudoform.json");
             link.href = URL.createObjectURL(
               new Blob([JSON.stringify(row.puzzle, null, 2)], { type: "application/json" }),
             );

@@ -54,21 +54,30 @@ function clueArt(p: CustomGrid, g: GridGeometry, e: GridClue) {
       );
     case "killer":
     case "sum":
+    case "room":
+    case "quota":
+    case "variety":
     case "unique": {
       const cells = new Set(e.cells),
-        ink = e.kind === "unique" ? "#19708f" : "#343145";
+        ink = e.kind === "unique" || e.kind === "room" ? "#19708f" : "#343145";
       const [x, y] = g.point(Math.min(...cells));
       return (
         e.cells
           .map((i) =>
             sides(p, g, i, 0.86, (other, edge) =>
-              cells.has(other) ? "" : line(edge, ink, 0.034, e.kind !== "unique"),
+              cells.has(other) ? "" : line(edge, ink, 0.034, e.kind !== "unique" && e.kind !== "room"),
             ),
           )
           .join("") +
-        (e.kind === "unique"
+        (e.kind === "unique" || e.kind === "room"
           ? ""
-          : label([x - (p.hex ? 0.1 : 0.2), y - 0.27], String(e.value), ink, 0.23, true))
+          : label(
+              [x - (p.hex ? 0.1 : 0.2), y - 0.29],
+              (e.kind === "quota" ? "=" : e.kind === "variety" ? "#" : "") + String(e.value),
+              ink,
+              0.23,
+              true,
+            ))
       );
     }
     case "thermo":
@@ -121,7 +130,9 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
     targets = "";
   const cells = v.showHoles ? g.all : g.active;
   const sums = new Set(
-    p.clues.filter((e) => e.kind === "killer" || e.kind === "sum").map((e) => Math.min(...e.cells)),
+    p.clues
+      .filter((e) => ["killer", "sum", "quota", "variety"].includes(e.kind))
+      .map((e) => Math.min(...e.cells)),
   );
   for (const id of cells) {
     const point = g.point(id),
@@ -171,12 +182,12 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
       marks += label(
         [x, y + (sums.has(id) ? 0.062 : 0)],
         empty ? "×" : symbol(value),
-        empty ? "#88859a" : given && given <= p.n ? "#151527" : v.entries?.[id] ? "#1855ae" : "#593bc5",
+        empty ? "#88859a" : given && given <= g.symbols ? "#151527" : v.entries?.[id] ? "#1855ae" : "#593bc5",
         sums.has(id) ? 0.54 : 0.64,
         p.clues.length > 0,
       );
     else if (candidates) {
-      const symbols = p.n + Number(!!g.packing),
+      const symbols = g.symbols + Number(!!g.packing),
         count = Math.ceil(Math.sqrt(symbols)),
         height = Math.ceil(symbols / count);
       const top = sums.has(id) ? 0.24 : 0;
@@ -187,7 +198,7 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
           w = y + top / 2 + b * ((Math.floor((d - 1) / count) + 0.5) / height - 0.5);
         marks += label(
           [u, w],
-          d === p.n + 1 ? "×" : symbol(d),
+          g.packing && d === p.n + 1 ? "×" : symbol(d),
           d === v.inspect ? "#123dbb" : "#34314e",
           Math.min(a / count, b / height) * 0.88,
           true,

@@ -166,3 +166,53 @@ test("Geometry changes cannot silently discard clues, intentions, or givens", ()
   assert.throws(() => checkGrid(p));
   assert.throws(() => newGrid("hex", 6));
 });
+
+test("Board and local multiplicities respect independent alphabets, support and distinct counts", () => {
+  const p = newGrid("square", 3);
+  p.symbols = 4;
+  p.regions = false;
+  p.boardTypes = 3;
+  const latins = [];
+  for (let m = 0; m < 4 ** 9; m++) {
+    const a = range(9).map((i) => 1 + ((m >> (i * 2)) & 3));
+    if (new Set(a).size !== 3) continue;
+    if (
+      range(3).every(
+        (r) =>
+          new Set(a.slice(r * 3, r * 3 + 3)).size === 3 && new Set([a[r], a[r + 3], a[r + 6]]).size === 3,
+      )
+    )
+      latins.push(a);
+  }
+  assert.equal(latins.length, 48);
+  const e = gridEngine(p),
+    s = e.search(100, 100);
+  assert.deepEqual(s.samples.map((x) => x.join("")).sort(), latins.map((x) => x.join("")).sort());
+  const c = e.trueCandidates(100);
+  for (let i = 0; i < 9; i++) assert.deepEqual(c.frequency.slice(i * 16, i * 16 + 4), [12, 12, 12, 12]);
+  p.clues = [{ kind: "variety", cells: [0, 65, 130], value: 1 }];
+  const q = latins.filter((a) => a[0] === a[4] && a[4] === a[8]);
+  assert.equal(gridEngine(p).search(100).count, q.length);
+  assert.throws(() => checkGrid({ ...p, boardTypes: 2 }));
+  assert.throws(() => checkGrid({ ...p, symbols: 17 }));
+});
+test("Suguru rooms and aligned boards use the chosen symbol range", () => {
+  const p = newGrid("square", 3);
+  Object.assign(p, {
+    rows: false,
+    columns: false,
+    antiKing: true,
+    symbols: 6,
+    clues: [
+      { kind: "room", cells: [0, 1, 2] },
+      { kind: "room", cells: [64, 65, 66, 128, 129, 130] },
+    ],
+  });
+  const s = gridEngine(p).search(1000, 1000);
+  assert.ok(s.count > 0 && !s.capped);
+  assert.ok(s.samples.every((a) => a.slice(0, 3).every((v) => v <= 3)));
+  p.boards.push(at(4, 0));
+  p.paired = true;
+  p.givens = { 0: 2, [at(4, 0)]: 2 };
+  assert.equal(gridEngine(p).search().count, 0);
+});

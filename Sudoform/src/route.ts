@@ -25,6 +25,7 @@ export interface Route {
   digits: boolean;
   cover: "all" | "some" | "dark";
   diagonal: boolean;
+  induced?:boolean;
   rule: RouteRule;
   primeRegions: boolean;
   marks: number[]; // Ordered checkpoints, or matching Flow terminals
@@ -127,7 +128,7 @@ export function validateRoute(p: Puzzle, r: Route) {
   if (r.marks.some((v, i) => v && r.cells[i]))
     throw Error("Choose a checkpoint or a visit clue in each cell.");
   if (
-    [r.flexible, r.splitParity, r.matchPortals, r.smallerDoors].some(
+    [r.induced,r.flexible, r.splitParity, r.matchPortals, r.smallerDoors].some(
       (v) => v !== undefined && typeof v !== "boolean",
     )
   )
@@ -226,6 +227,7 @@ export function routeDescription(r: Route) {
     "Travel through cell centers without revisiting, sharing or crossing. " +
       (r.diagonal ? "A diagonal requires a 2×2 area free of internal walls." : "Move orthogonally."),
   );
+  if(r.induced)lines.push("Any two orthogonally adjacent visited cells must be connected directly.");
   if (r.portals?.length)
     lines.push(
       "Entering a teleport immediately takes you to its matching ring. Resume from there." +

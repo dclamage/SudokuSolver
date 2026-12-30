@@ -243,6 +243,10 @@ export function optionalClue(e: GridClue, cells: number[], n: number): Rule[] {
     full = empty - 1,
     k = e.kind;
   switch (k) {
+    case "quota":
+    case "variety":
+    case "room":
+      throw Error("Choose a group with mandatory digits.");
     case "unique":
       return [optionalHouse(cells, empty)];
     case "sum":

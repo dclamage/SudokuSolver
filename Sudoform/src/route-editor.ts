@@ -148,6 +148,7 @@ export function routeEditor(
       <div class="stack" id="rt-symbols"><b id="rt-tip"></b><small id="rt-labels"></small>
       <div id="rt-palette" class="dark-digits"></div></div>
       <label class="flex"><input type="checkbox" id="rt-diag">Allow diagonals in open 2×2 areas</label>
+      <label class="flex"><input type="checkbox" id="rt-induced">Connect all orthogonally adjacent visited cells</label>
       ${
         r.digits
           ? `<label class="flex" id="rt-paritybox"><input type="checkbox" id="rt-parity">One even path and one odd path</label>
@@ -302,6 +303,7 @@ export function routeEditor(
           : "Counts include all layers.";
       input("cover").value = r.cover;
       input("diag").checked = r.diagonal;
+      input("induced").checked=!!r.induced;
       get("flexbox").hidden = !flow();
       input("flex").checked = !!r.flexible;
       if (get("step")) {
@@ -603,6 +605,7 @@ export function routeEditor(
       r.cover = input("cover").value as Route["cover"];
       run();
     };
+    input("induced").onchange=()=>{push();r.induced=input("induced").checked;run();};
     input("diag").onchange = () => {
       push();
       r.diagonal = input("diag").checked;

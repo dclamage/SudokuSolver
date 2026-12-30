@@ -1,6 +1,7 @@
+import { multiplicity } from "./multiplicity.js";
 import { boxProblem, optionalClue, packing, type Deconstruction } from "./deconstruction.js";
 import { blank, range, type ElementSpec } from "./model.js";
-import { bit, compileElement, distinct, type Rule } from "./rules.js";
+import { binary, bit, compileElement, distinct, type Rule } from "./rules.js";
 import { Engine } from "./engine.js";
 
 export const presets = {
@@ -22,6 +23,9 @@ export const strokes = {
   ratio: "Black dot",
   unique: "Unique",
   sum: "Sum",
+  quota: "Equal counts",
+  variety: "Distinct digit count",
+  room: "Suguru room",
 };
 export type Stroke = keyof typeof strokes;
 export interface GridClue {
@@ -34,6 +38,10 @@ export interface CustomGrid {
   title: string;
   n: number;
   hex: boolean;
+  symbols?: number;
+  boardTypes?: number;
+  paired?: boolean;
+  antiKing?: boolean;
   deconstruction?: Deconstruction;
   boards: number[];
   holes: number[];
@@ -57,8 +65,8 @@ export function box(n: number) {
   return [h, n / h];
 }
 export function newGrid(preset: Preset = "samurai", n = preset === "hex" ? 7 : 9): CustomGrid {
-  if (!Number.isInteger(n) || n < 4 || n > 16 || (preset === "hex" && n % 2 !== 1))
-    throw Error("Choose an odd size for hexagons and an order from 4 to 16.");
+  if (!Number.isInteger(n) || n < 3 || n > 16 || (preset === "hex" && n % 2 !== 1))
+    throw Error("Choose an odd size for hexagons and an order from 3 to 16.");
   const [h, w] = box(n);
   if (preset === "deconstruction" && ![4, 6, 9].includes(n))
     throw Error("Use order 4, 6 or 9 for deconstruction.");
@@ -149,6 +157,7 @@ export function gridGeometry(p: CustomGrid) {
   const directions = hex ? [1, 64, 63, -1, -64, -63] : [1, 64, -1, -64];
   const neighbors = (id: number) => directions.map((d) => id + d).filter((i) => index.has(i));
   return {
+    symbols: p.symbols ?? p.n,
     sets,
     walls,
     all,
@@ -182,22 +191,38 @@ export function checkClue(p: CustomGrid, g: GridGeometry, e: GridClue) {
     !e ||
     typeof e.kind !== "string" ||
     !Object.hasOwn(strokes, e.kind) ||
-    !ids(e.cells, 32) ||
+    !ids(e.cells, e.kind === "quota" || e.kind === "variety" ? 256 : 32) ||
     e.cells.some((i) => !g.index.has(i))
   )
     throw Error("Choose active cells without repeats.");
   const { kind, cells } = e;
+  if (["quota", "variety", "room"].includes(kind)) {
+    if (g.packing) throw Error("This group needs cells with mandatory digits.");
+    if (!cells.length) throw Error("Select cells for the group.");
+    if (kind === "room") {
+      if (cells.length > g.symbols) throw Error("Use a smaller room or increase the digit range.");
+    } else if (
+      !integer(e.value!, 1, Math.min(g.symbols, cells.length)) ||
+      (kind === "quota" && cells.length % e.value! !== 0)
+    )
+      throw Error("Choose a possible number of different digits. Equal counts must divide the group size.");
+    return;
+  }
   if (cells.length < 2) throw Error("Select at least two cells.");
   if (
     (kind === "dot" || kind === "ratio") &&
     (cells.length !== 2 || !g.neighbors(cells[0]).includes(cells[1]))
   )
     throw Error("Choose two neighbors for a dot.");
-  if (!p.deconstruction && ["unique", "renban", "thermo", "killer"].includes(kind) && cells.length > p.n)
+  if (
+    !p.deconstruction &&
+    ["unique", "renban", "thermo", "killer"].includes(kind) &&
+    cells.length > g.symbols
+  )
     throw Error("This clue is longer than the digit range.");
-  if ((kind === "killer" || kind === "sum") && !integer(e.value!, 1, p.n * cells.length))
+  if ((kind === "killer" || kind === "sum") && !integer(e.value!, 1, g.symbols * cells.length))
     throw Error("Enter a positive sum within the digit range.");
-  if (kind === "whispers" && !integer(e.value!, 1, p.n - 1))
+  if (kind === "whispers" && !integer(e.value!, 1, g.symbols - 1))
     throw Error("Choose a positive difference smaller than the grid order.");
   if (e.value !== undefined && !integer(e.value, 1, 512)) throw Error("Invalid clue parameter.");
 }
@@ -207,7 +232,11 @@ export function checkGrid(p: CustomGrid) {
     p.format !== "sudoform-grid-1" ||
     typeof p.title !== "string" ||
     p.title.length > 100 ||
-    !integer(p.n, 4, 16) ||
+    !integer(p.n, 3, 16) ||
+    (p.symbols !== undefined && !integer(p.symbols, 2, 16)) ||
+    (p.boardTypes !== undefined && !integer(p.boardTypes, 1, p.symbols ?? p.n)) ||
+    [p.paired, p.antiKing].some((v) => v !== undefined && typeof v !== "boolean") ||
+    (p.hex && (p.paired || p.antiKing)) ||
     ![p.rows, p.columns, p.regions, p.hex].every((x) => typeof x === "boolean") ||
     !ids(p.boards, 9) ||
     !p.boards.length ||
@@ -220,6 +249,10 @@ export function checkGrid(p: CustomGrid) {
   if (
     d !== undefined &&
     (!d ||
+      p.symbols !== undefined ||
+      p.boardTypes !== undefined ||
+      p.paired ||
+      p.antiKing ||
       ![4, 6, 9].includes(p.n) ||
       p.hex ||
       p.boards.length !== 1 ||
@@ -237,6 +270,14 @@ export function checkGrid(p: CustomGrid) {
       d.fixed.some((i) => d.excluded.includes(i)))
   )
     throw Error("Choose an available box position.");
+  if (
+    p.boardTypes &&
+    p.boards.some((_, k) => {
+      const count = g.active.filter((i) => g.sets.get(i)!.includes(k)).length;
+      return !count || count % p.boardTypes! !== 0;
+    })
+  )
+    throw Error("The selected digit count must divide each board’s active cell count.");
   if (!g.active.length || g.active.length > 1200 || p.holes.some((i) => !g.sets.has(i)))
     throw Error("Keep between 1 and 1,200 active cells.");
   for (const map of [p.givens, p.intentions]) {
@@ -252,8 +293,8 @@ export function checkGrid(p: CustomGrid) {
             d,
             1,
             map === p.givens
-              ? p.n + (p.deconstruction ? 2 : 0)
-              : (1 << (p.n + Number(!!p.deconstruction))) - 1,
+              ? g.symbols + (p.deconstruction ? 2 : 0)
+              : (1 << (g.symbols + Number(!!p.deconstruction))) - 1,
           ),
       )
     )
@@ -265,9 +306,23 @@ export function checkGrid(p: CustomGrid) {
 }
 
 export function gridRule(e: GridClue, g: GridGeometry, n: number) {
+  const cells = e.cells.map((i) => g.index.get(i)!);
+  if (e.kind === "quota" || e.kind === "variety")
+    return [multiplicity(cells, n, e.value!, e.kind === "quota")];
+  if (e.kind === "room")
+    return [
+      {
+        cells,
+        filter(b: Uint16Array) {
+          for (const i of cells) if (!(b[i] &= (1 << cells.length) - 1)) return false;
+          return true;
+        },
+      },
+      distinct(cells, cells.length),
+    ];
   const data: ElementSpec = {
     kind: e.kind === "ratio" ? "dot" : e.kind,
-    cells: e.cells.map((i) => g.index.get(i)!),
+    cells,
     value: e.kind === "ratio" ? 2 : e.kind === "dot" ? 1 : e.value,
   };
   if (g.packing) return optionalClue(e, data.cells, n);
@@ -281,7 +336,7 @@ export function gridEngine(p: CustomGrid, g = checkGrid(p), honor = false, extra
     for (const e of p.clues) problem.filters.push(...gridRule(e, g, p.n));
     return new Engine({ ...problem, filters: [...extra, ...problem.filters], symbols: p.n + 1 });
   }
-  const full = (1 << p.n) - 1;
+  const full = (1 << g.symbols) - 1;
   let free = full;
   const domains = Uint16Array.from(g.active, (i) => {
     const d = p.givens[i];
@@ -291,17 +346,38 @@ export function gridEngine(p: CustomGrid, g = checkGrid(p), honor = false, extra
   const filters: Rule[] = g.houses.map((h) =>
     distinct(
       h.map((i) => g.index.get(i)!),
-      p.n,
+      g.symbols,
     ),
   );
+  if (p.boardTypes)
+    p.boards.forEach((_, k) => {
+      const cells = g.active.flatMap((id, i) => (g.sets.get(id)!.includes(k) ? [i] : []));
+      filters.push(multiplicity(cells, g.symbols, p.boardTypes!, true));
+    });
+  if (p.paired)
+    for (let r = 0; r < p.n; r++)
+      for (let c = 0; c < p.n; c++) {
+        const cells = p.boards
+          .map((i) => g.index.get(i + coordKey(r, c)))
+          .filter((i): i is number => i !== undefined);
+        if (cells.length > 1) filters.push(distinct(cells, g.symbols));
+      }
+  if (p.antiKing) {
+    const apart = binary(g.symbols, (x, y) => x !== y);
+    for (const [id, i] of g.index)
+      for (const delta of [1, 63, 64, 65]) {
+        const j = g.index.get(id + delta);
+        if (j !== undefined) filters.push(apart(i, j));
+      }
+  }
   for (const e of p.clues) {
-    filters.push(...gridRule(e, g, p.n));
+    filters.push(...gridRule(e, g, g.symbols));
     if (e.kind !== "unique" && e.kind !== "palindrome") free = 0;
   }
   return new Engine({
     domains,
     filters: [...extra, ...filters],
-    symbols: p.n,
+    symbols: g.symbols,
     interchangeable: honor || extra.length ? 0 : free,
   });
 }
@@ -322,6 +398,10 @@ export function publicGrid(p: CustomGrid): CustomGrid {
     regions,
     givens,
     intentions: {},
+    symbols: p.symbols,
+    boardTypes: p.boardTypes,
+    paired: p.paired,
+    antiKing: p.antiKing,
     ...(p.deconstruction
       ? {
           deconstruction: {

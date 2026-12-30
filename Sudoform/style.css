@@ -3879,3 +3879,10 @@ dialog:has(#custom-grid) { width:min(96vw,1140px); }
  #cg-occupancy {gap:.4rem}
  #cg-occupancy button:nth-child(2) {flex:1.6}
 }
+
+@media(max-width:510px){
+ #custom-grid #cg-clue:has(#cg-parameter:not([hidden])) {display:grid;grid-template-columns:minmax(0,1fr) 3.35rem auto auto;gap:.26rem;}
+ #custom-grid #cg-clue .btn {padding:.48rem .3rem;font-size:.8rem;}
+ #custom-grid #cg-kind, #custom-grid #cg-value {padding-inline:.24rem}
+ #custom-grid #cg-clue:has(#cg-parameter:not([hidden])) #cg-parameter {max-width:none}
+}

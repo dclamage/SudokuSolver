@@ -1,9 +1,10 @@
 // Independent specifications with labeled examples. Only cases backed
 // by a Sudoform project earn solver credit.
+import { gridCase } from "./grid-cases.mjs";
 import { exteriorCell, spot } from "../../dist/exterior.js";
 import { define, built, missing, seq, sum, distinct } from "./fixtures.mjs";
-function gap(id, scope, reason, predicate, ...samples) {
-  define(id, scope, predicate, missing(reason), samples);
+function contract(id, scope, reason, predicate, ...samples) {
+  define(id, scope, predicate, gridCase(id) ?? missing(reason), samples);
 }
 const layout = "Board topology or digit alphabet";
 const links = "Shared variables across clues";
@@ -31,7 +32,7 @@ export function candyDots(a) {
     ),
   );
 }
-gap(
+contract(
   30,
   "Five dominoes in order red, red, green, blue, yellow. One unknown bijection to consecutive, double, V and X.",
   links,
@@ -41,7 +42,7 @@ gap(
   "1224231437",
   "2345561437",
 );
-gap(
+contract(
   29,
   "A digit d needs a consecutive partner d positions forward or back.",
   windows,
@@ -49,7 +50,7 @@ gap(
   "1221",
   "1231",
 );
-gap(
+contract(
   [31, 131],
   "Modified sum 12 at r1c1, r1c2 and r1c4. Substitute row for 7, column for 8 and box for 9.",
   changes,
@@ -59,7 +60,7 @@ gap(
   "684",
   "685",
 );
-gap(
+contract(
   52,
   "One 3×3 sliding puzzle with 9 as blank. Inversion parity decides reachability.",
   windows,
@@ -70,7 +71,7 @@ gap(
   "123456798",
   "213456798",
 );
-gap(
+contract(
   62,
   "Three rays of length 3. The first ranks second by increasing decimal value.",
   windows,
@@ -81,7 +82,7 @@ gap(
   "321123456",
   "123321456",
 );
-gap(
+contract(
   70,
   "First two cells are the two cage totals in either order, each used once.",
   links,
@@ -89,7 +90,7 @@ gap(
   "752334",
   "752335",
 );
-gap(
+contract(
   75,
   "The first digits are target row and column. Translate a horizontal domino on a 3×3 board.",
   windows,
@@ -97,7 +98,7 @@ gap(
   "22123412567",
   "23123412567",
 );
-gap(
+contract(
   141,
   "Rule 2 activates an increasing line when either triangle contains 2.",
   links,
@@ -107,7 +108,7 @@ gap(
   "13543",
   "21543",
 );
-gap(
+contract(
   159,
   "Each reflection orbit admits one common shade. Low digits force dark and high digits force light.",
   links,
@@ -117,7 +118,7 @@ gap(
   "4568",
   "1469",
 );
-gap(
+contract(
   175,
   "Two coordinate triples (row, column, distance) share one unknown treasure in 4×4.",
   links,
@@ -128,7 +129,7 @@ gap(
   "111133",
   "111441",
 );
-gap(
+contract(
   178,
   "Each arrow indexes one of nine cells by two coordinates. First requires their sum, second their gap. Targets differ.",
   links,
@@ -137,7 +138,7 @@ gap(
   "1113222345678",
   "1113231345678",
 );
-gap(
+contract(
   187,
   "First two digits index positions. Values strictly between them total 6.",
   windows,
@@ -193,7 +194,7 @@ const smallBoard = (n) =>
     (i) => [1, 3, 6, 9, 7, 5][((i % n) + Math.floor(i / n) * 2 + Math.floor(i / ((n * n) / 2))) % n],
   );
 const six = smallBoard(6);
-gap(
+contract(
   15,
   "Two complete 6×6 boards disagree at every corresponding cell.",
   layout,
@@ -209,7 +210,7 @@ for (const [id, n] of [
   [91, 6],
 ]) {
   const b = smallBoard(n);
-  gap(
+  contract(
     id,
     `${id >= 89 ? "One component of the overlapping layout. " : ""}Choose ${n} digits from 1–9, ${n} occurrences each, respecting rows and columns.`,
     layout,
@@ -218,7 +219,7 @@ for (const [id, n] of [
     b.with(0, 2),
   );
 }
-gap(
+contract(
   92,
   "Four 4×4 quadrants each using four digits four times. No repeats in the full 8×8 rows or columns.",
   layout,
@@ -235,13 +236,14 @@ gap(
     seq(64).map((i) => {
       const r = Math.floor(i / 8),
         c = i % 8;
-      return ((r + c) % 4) + (Math.floor(r / 4) === Math.floor(c / 4) || f ? 0 : 4);
+      // Translate the original zero-based symbols to the same equality classes on 1–8.
+      return 1+((r + c) % 4) + (Math.floor(r / 4) === Math.floor(c / 4) || f ? 0 : 4);
     }),
   ),
 );
 for (const id of [105, 110]) {
   const good = "1234567834127856";
-  gap(
+  contract(
     id,
     "Eight different symbols, two occurrences each in a 4×4.",
     layout,
@@ -255,7 +257,7 @@ const sixBySix = seq(36).map((i) => {
     c = i % 6;
   return ((r * 3 + Math.floor(r / 3) + c) % 9) + 1;
 });
-gap(
+contract(
   129,
   "6×6 with four complete 3×3 boxes using 1–9.",
   layout,
@@ -271,7 +273,7 @@ for (const [id, k] of [
   [76, 4],
 ]) {
   const x = seq(k).map((i) => i + 1);
-  gap(
+  contract(
     id,
     `${id === 76 ? "At a ring seam" : "At an overlap"} two independently unique units of length ${k} agree on their shared cell. Left last equals right first.`,
     layout,
@@ -280,7 +282,7 @@ for (const [id, k] of [
     [...x, ...x],
   );
 }
-gap(
+contract(
   160,
   "In a 3×3, row i and column i each have i distinct digits.",
   layout,
@@ -293,7 +295,7 @@ gap(
   "111122123",
   "111122122",
 );
-gap(
+contract(
   166,
   "Center 3×3 has three different digits appearing three times each.",
   layout,
@@ -312,15 +314,15 @@ function component(a, n, i) {
   for (const j of group) for (const k of neighbors(j, n, a.length)) if (a[k] === a[i]) group.add(k);
   return group;
 }
-gap(
+contract(
   53,
-  "Every orthogonally connected equal-digit component on 3×3 has the stated size.",
+  "Every orthogonally connected equal-digit component on 3×3 has the stated size. A fixed region of sixteen surrounds the test patch.",
   geometry,
   (a) => a.every((v, i) => component(a, 3, i).size === v),
   "333122333",
   "333222333",
 );
-gap(
+contract(
   163,
   "One star per row and column and no king contact, 4×4 with row regions.",
   geometry,
@@ -331,7 +333,7 @@ gap(
   "0100000110000010",
   "1000010000100001",
 );
-gap(
+contract(
   167,
   "Suguru on 3×3. First row and the six remaining cells. Kings cannot repeat.",
   layout,
@@ -379,7 +381,7 @@ define(
   },
   ["1111212121212222", "1111222211112222"],
 );
-gap(
+contract(
   188,
   "Yajilin loop occupancy in a 3×3 patch. One connected cycle and exactly two neighbors per loop cell.",
   geometry,
@@ -390,7 +392,7 @@ gap(
   "111101111",
   "111111111",
 );
-gap(
+contract(
   157,
   "Straight horizontal slides. Two moving squares on a four-cell strip cover all cells without crossing.",
   geometry,
@@ -404,7 +406,7 @@ gap(
   "0132",
   "0231",
 );
-gap(
+contract(
   164,
   "Four solid, independent horizontal stones in a 4×4 must fill exactly the lower half after falling.",
   geometry,
@@ -414,7 +416,7 @@ gap(
   "1100001111000011",
   "1100001111001100",
 );
-gap(
+contract(
   56,
   "Visibility of an outer ring around a lit 2×2 interior, encoded as a 4×4 bitmap.",
   fog,
@@ -422,7 +424,7 @@ gap(
   "0000011001100000",
   "1000011001100000",
 );
-gap(
+contract(
   72,
   "A hidden corner must not show a diagonal stroke. Input is visibility, original stroke and exported stroke.",
   fog,

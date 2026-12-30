@@ -94,6 +94,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
    <button class="btn" id="cg-cancel">Clear</button>
    <button class="btn" id="cg-apply">Apply</button>
  </div>
+ <div class="lab-actions" id="cg-group"><button class="btn" id="cg-row-group">Row</button><button class="btn" id="cg-col-group">Column</button><button class="btn" id="cg-rect">Rectangle</button></div>
  <div class="spread cg-strip"><strong id="cg-cell"></strong><label><select id="cg-view" aria-label="Zoom"></select></label>
  <button id="cg-undo" class="link">Undo</button><button id="cg-redo" class="link">Redo</button></div>
  <div id="cg-scroll"><svg id="cg-grid" tabindex="0" role="group" aria-label="Puzzle grid. Use arrow keys to select and type a digit."></svg></div>
@@ -118,6 +119,12 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
  <div class="stack">
  <label>Title<input id="cg-name" maxlength="100"></label>
  <div class="lab-actions">${["rows", "columns", "regions"].map((k) => `<label class="flex"><input type="checkbox" id="cg-${k}"><span></span></label>`).join("")}</div>
+ <div id="cg-range" class="stack">
+ <div class="lab-line"><label>Highest digit<select id="cg-symbols"></select></label><label>Equal counts per board<select id="cg-quota"></select></label></div>
+ <small id="cg-quotanote"></small>
+ <label class="flex"><input type="checkbox" id="cg-king">Anti-king</label>
+ <label class="flex"><input type="checkbox" id="cg-paired">Different digits at corresponding cells on each board</label>
+ </div>
  <small id="cg-rules"></small>
  <div id="cg-overlap"><div id="cg-positions"></div>
  <div class="lab-line"><label>Top row<input id="cg-row" type="number" value="1" min="1"></label>
@@ -148,8 +155,8 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       return;
     }
     input("size").innerHTML = options(
-      range(13)
-        .map((i) => i + 4)
+      range(14)
+        .map((i) => i + 3)
         .filter((n) => !hex || n % 2 === 1),
       hex ? (p.n % 2 ? p.n : 7) : p.n,
     );
@@ -168,11 +175,40 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     const shared = g.active.filter((i) => g.sets.get(i)!.length > 1).length;
     get("info").textContent = g.packing
       ? `${g.width}×${g.height} · place ${p.n} boxes of ${g.packing.height}×${g.packing.width} · 1–${p.n}`
-      : `${p.hex ? "Hexagon" : p.boards.length === 1 ? "Square" : p.boards.length + " boards"} · ${g.active.length} cells${shared ? " · " + shared + " shared" : ""} · 1–${symbol(p.n)}`;
+      : `${p.hex ? "Hexagon" : p.boards.length === 1 ? "Square" : p.boards.length + " boards"} · ${g.active.length} cells${shared ? " · " + shared + " shared" : ""} · 1–${symbol(g.symbols)}`;
     for (const k of ["rows", "columns", "regions"] as const) input(k).checked = p[k];
     const axis = p.hex ? ["Horizontal", "↘ lines", "↙ lines"] : ["Rows", "Columns", "Boxes"];
     ["rows", "columns", "regions"].forEach((k, i) => (input(k).nextElementSibling!.textContent = axis[i]));
     host.querySelector<HTMLElement>('[data-mode="hole"]')!.textContent = g.packing ? "Boxes" : "Cutout";
+    get("range").hidden = !!g.packing;
+    input("king").checked = !!p.antiKing;
+    input("king").parentElement!.hidden = p.hex;
+    input("paired").checked = !!p.paired;
+    input("paired").parentElement!.hidden = p.hex || p.boards.length < 2;
+    get("symbols").innerHTML = options(
+      range(15).map((i) => i + 2),
+      g.symbols,
+    );
+    const amounts = p.boards.map((_, k) => g.active.filter((id) => g.sets.get(id)!.includes(k)).length);
+    get("quota").innerHTML =
+      '<option value="0">Off</option>' +
+      range(g.symbols)
+        .map((i) => i + 1)
+        .filter((d) => amounts.every((c) => c % d === 0))
+        .map(
+          (d) =>
+            `<option value="${d}" ${d === p.boardTypes ? "selected" : ""}>${d} different digits</option>`,
+        )
+        .join("");
+    get("quotanote").textContent = p.boardTypes
+      ? `Use ${p.boardTypes} of the ${g.symbols} digits, ${amounts.map((c) => c / p.boardTypes!).join(" / ")} times each.`
+      : "Use equal counts to choose a smaller set of digits independently for each board.";
+    for (const k of ["quota", "variety", "room"])
+      host.querySelector<HTMLOptionElement>(`#cg-kind option[value="${k}"]`)!.hidden = !!g.packing;
+    if (g.packing && ["quota", "variety", "room"].includes(kind)) {
+      kind = "thermo";
+      input("kind").value = kind;
+    }
     input("regions").disabled = !!g.packing;
     get("rules").textContent = g.packing
       ? "Each box contains every digit. Other cells stay empty. Lines skip empty cells. Empty cells count as zero on arrows and in cages. Dots require two digits. Box clues mark upper left corners."
@@ -193,14 +229,14 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
         : "");
     if (zoom > p.boards.length || (zoom === 1 && p.boards.length === 1)) zoom = 0;
     input("view").value = String(zoom);
-    get("pad").innerHTML = range(p.n + 1)
+    get("pad").innerHTML = range(g.symbols + 1)
       .map(
         (i) =>
-          `<button data-grid-digit="${(i + 1) % (p.n + 1)}" aria-label="${i === p.n ? "Clear" : symbol(i + 1)}">${i === p.n ? "⌫" : symbol(i + 1)}</button>`,
+          `<button data-grid-digit="${(i + 1) % (g.symbols + 1)}" aria-label="${i === g.symbols ? "Clear" : symbol(i + 1)}">${i === g.symbols ? "⌫" : symbol(i + 1)}</button>`,
       )
       .join("");
     get("pad").style.gridTemplateColumns =
-      `repeat(${p.n < 10 ? p.n + 1 : Math.ceil((p.n + 1) / 2)},minmax(0,1fr))`;
+      `repeat(${g.symbols < 10 ? g.symbols + 1 : Math.ceil((g.symbols + 1) / 2)},minmax(0,1fr))`;
     get("placed").innerHTML = p.clues.length
       ? `<h3>Clues · ${p.clues.length}</h3>` +
         p.clues
@@ -297,7 +333,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
           : (active() ? entries : p.givens)[selected] === d);
       b.setAttribute("aria-pressed", String(state));
     }
-    button("apply").disabled = path.length < 2;
+    button("apply").disabled = path.length < (["room", "quota", "variety"].includes(kind) ? 1 : 2);
     button("cancel").disabled = !path.length && !preview;
     button("undo").disabled = active() ? !attempts.length : !workspace.canUndo;
     button("redo").hidden = active();
@@ -306,8 +342,28 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     get("play").hidden = !active();
     get("clue").hidden = get("trial").hidden = mode !== "clue";
     get("pad").hidden = mode === "clue" || mode === "hole";
-    get("parameter").hidden = !["killer", "sum", "whispers"].includes(kind);
-    get("parameter").querySelector("span")!.textContent = kind === "whispers" ? "Difference" : "Sum";
+    const group = ["quota", "variety", "room", "unique", "killer", "sum"].includes(kind);
+    get("group").hidden = mode !== "clue" || !group || p.hex;
+    if (mode === "clue" && group) {
+      const label =
+        kind === "quota"
+          ? "Use this many digits equally often."
+          : kind === "variety"
+            ? "Use this many different digits."
+            : kind === "room"
+              ? "Use 1 through the room size once each."
+              : "";
+      get("help").textContent = [
+        label,
+        path.length + " cells selected.",
+        p.hex ? "Drag or tap, then Apply." : "Drag to place, or tap opposite corners, Rectangle and Apply.",
+      ]
+        .filter(Boolean)
+        .join(" ");
+    }
+    get("parameter").hidden = !["killer", "sum", "whispers", "quota", "variety"].includes(kind);
+    get("parameter").querySelector("span")!.textContent =
+      kind === "whispers" ? "Difference" : kind === "quota" || kind === "variety" ? "Types" : "Sum";
     input("length").disabled = kind === "dot" || kind === "ratio";
     button("next").disabled = (result?.examples.length ?? 0) < 2;
     button("example").disabled = !result?.count;
@@ -322,7 +378,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
         ? `<small>${gridName(selected)} · solutions per digit</small><div class="lab-actions">${digits(m)
             .map((d) => {
               const n = result!.frequency![i * 16 + d - 1];
-              return `<button data-probe="${d}" aria-pressed="${inspect === d}">${d === p.n + 1 ? "×" : symbol(d)} · ${n >= cap ? "≥" : ""}${n}</button>`;
+              return `<button data-probe="${d}" aria-pressed="${inspect === d}">${g.packing && d === p.n + 1 ? "×" : symbol(d)} · ${n >= cap ? "≥" : ""}${n}</button>`;
             })
             .join("")}</div>`
         : sample >= 0 && answer
@@ -354,7 +410,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
                   ? ""
                   : " ∈ " +
                     digits(p.intentions[t.id])
-                      .map((d) => (d === p.n + 1 ? "×" : symbol(d)))
+                      .map((d) => (g.packing && d === p.n + 1 ? "×" : symbol(d)))
                       .join("")
               }</button><span>${t.status}</span>${t.witness ? `<button class="link" data-other="${k}">Show why</button>` : ""}</div>`,
           )
@@ -469,10 +525,16 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     } else draw();
   }
   function enter(d: number) {
-    if (d > p.n + (g.packing ? 2 : 0) || !g.index.has(selected) || mode === "clue" || mode === "hole") return;
+    if (d > g.symbols + (g.packing ? 2 : 0) || !g.index.has(selected) || mode === "clue" || mode === "hole")
+      return;
     if (active()) {
-      if ((p.givens[selected] && p.givens[selected] !== p.n + 2) || d === p.n + 2) return;
-      if (p.givens[selected] === p.n + 2 && d === p.n + 1) throw Error("This cell must have a digit.");
+      if (
+        (p.givens[selected] && (!g.packing || p.givens[selected] !== p.n + 2)) ||
+        (g.packing && d === p.n + 2)
+      )
+        return;
+      if (g.packing && p.givens[selected] === p.n + 2 && d === p.n + 1)
+        throw Error("This cell must have a digit.");
       attempts.push({ ...entries });
       if (!d || entries[selected] === d) delete entries[selected];
       else entries[selected] = d;
@@ -481,7 +543,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       edit((q) => {
         if (mode === "intention") {
           const mask =
-            d === p.n + 2
+            g.packing && d === p.n + 2
               ? q.intentions[selected] === bit(p.n + 1) - 1
                 ? 0
                 : bit(p.n + 1) - 1
@@ -495,7 +557,9 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       });
   }
   const parameter = () =>
-    ["killer", "sum", "whispers"].includes(kind) ? input("value").valueAsNumber : undefined;
+    ["killer", "sum", "whispers", "quota", "variety"].includes(kind)
+      ? input("value").valueAsNumber
+      : undefined;
   function place(e: GridClue = { kind, cells: path, value: parameter() }) {
     checkClue(p, g, e);
     const exists = p.clues.findIndex(
@@ -737,9 +801,24 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       if (a.addClue) place(result!.trials[+a.addClue].clue);
     });
   };
+  for (const id of ["symbols", "quota", "king", "paired"])
+    input(id).onchange = () =>
+      guard(() => {
+        try {
+          edit((q) => {
+            if (id === "symbols") q.symbols = Number(input(id).value);
+            if (id === "quota") q.boardTypes = Number(input(id).value) || undefined;
+            if (id === "king") q.antiKing = input(id).checked;
+            if (id === "paired") q.paired = input(id).checked;
+          });
+        } finally {
+          lists();
+        }
+      });
   input("kind").onchange = () => {
     kind = input("kind").value as Stroke;
-    if (kind === "whispers") input("value").value = String(Math.min(5, p.n - 1));
+    if (kind === "quota" || kind === "variety") input("value").value = String(Math.min(3, g.symbols));
+    else if (kind === "whispers") input("value").value = String(Math.min(5, g.symbols - 1));
     else if (kind === "killer" || kind === "sum") input("value").value = "10";
     if (kind === "dot" || kind === "ratio") input("length").value = "2";
     preview = undefined;
@@ -781,6 +860,22 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     if (p.boards.includes(start)) throw Error("A board already starts here.");
     edit((q) => q.boards.push(start));
   });
+  for (const id of ["row-group", "col-group", "rect"])
+    on(id, () => {
+      const a = path[0] ?? selected,
+        z = path.at(-1) ?? selected;
+      if (id === "rect" && path.length < 2) throw Error("Tap opposite corners first.");
+      const board = zoom > 0 ? zoom - 1 : g.sets.get(a)![0];
+      const between = (i: number, x: number, y: number) => i >= Math.min(x, y) && i <= Math.max(x, y);
+      path = g.active.filter((i) =>
+        id === "rect"
+          ? between(rowOf(i), rowOf(a), rowOf(z)) && between(colOf(i), colOf(a), colOf(z))
+          : g.sets.get(i)!.includes(board) &&
+            (id === "row-group" ? rowOf(i) === rowOf(a) : colOf(i) === colOf(a)),
+      );
+      preview = undefined;
+      draw();
+    });
   on("empty", () => enter(p.n + 1));
   on("filled", () => enter(p.n + 2));
   on("other-boxes", () => show(result?.otherPacking));
