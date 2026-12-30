@@ -61,6 +61,7 @@ export function fieldEditor(
       !existing &&
       !editing &&
       key === "digits" &&
+      !p.chaos &&
       draft.field.kind === "stars" &&
       new Set(draft.regions).size !== p.n
     )

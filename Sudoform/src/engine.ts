@@ -1,3 +1,5 @@
+import { hasDigits, routeLength } from "./route.js";
+import { routeRules, seedRoute, routePicker } from "./route-rules.js";
 import { RegionPlan, unplaced, type RegionProbe } from "./region-plan.js";
 import { fieldRules } from "./field-rules.js";
 import { initialMask, type Puzzle } from "./model.js";
@@ -24,15 +26,16 @@ export class Engine {
   private readonly queue: Uint32Array;
   private readonly previous: Board;
   private readonly stack: Board[] = [];
+  private readonly pickRoute?: (b: Board) => number;
   visits = 0;
 
   constructor(p: Puzzle, rules?: Rule[]) {
     const f = p.field;
-    const digits = !f || f.digits;
+    const digits = hasDigits(p);
     const offset = digits ? p.givens.length : 0;
     // A standalone layout has no digit variables. A hybrid stores the
     // layout immediately after its digits, sharing one propagation queue.
-    this.answerLength = offset + (f ? p.givens.length : 0);
+    this.answerLength = offset + (f ? p.givens.length : 0) + (p.route ? routeLength(p.n, p.route) : 0);
     this.root = new Uint16Array(this.answerLength + (p.chaos ? p.n * p.n : 0));
     if (p.chaos) {
       this.plan = rules?.find((r) => r.regionCheck)?.regionCheck ?? new RegionPlan(p);
@@ -40,7 +43,15 @@ export class Engine {
     }
     for (let i = 0; i < offset; i++) this.root[i] = initialMask(p, i);
     if (f) f.clues.forEach((v, i) => (this.root[i + offset] = !v ? 3 : v === 1 || v === 3 ? 1 : 2));
-    rules ??= f ? [...(digits ? compile(p) : []), ...fieldRules(p, f)] : compile(p);
+    if (p.route) {
+      seedRoute(p, this.root);
+      this.pickRoute = routePicker(p);
+    }
+    if (!rules) {
+      rules = digits ? compile(p) : [];
+      if (f) rules.push(...fieldRules(p, f));
+      if (p.route) rules.push(...routeRules(p));
+    }
     if (this.plan)
       rules = [...rules.filter((r) => !r.regionCheck), { ...this.plan.rule(), regionCheck: this.plan }];
     this.rules = rules;
@@ -51,6 +62,7 @@ export class Engine {
     this.interchangeable =
       !f &&
       !p.chaos &&
+      !p.route &&
       !p.givenMarks?.center.some(Boolean) &&
       rules.every(
         (r) =>
@@ -109,6 +121,10 @@ export class Engine {
   }
 
   private branch(b: Board) {
+    if (this.pickRoute) {
+      const edge = this.pickRoute(b);
+      if (edge >= 0) return edge;
+    }
     let best = -1,
       min = 17,
       degree = -1;
@@ -257,7 +273,7 @@ export class Engine {
         }
         return { masks: Array.from(result), frequency: Array.from(frequency) };
       }
-      if (cap > 1 || this.plan) {
+      if (cap > 1 || this.plan || this.pickRoute) {
         // On a nearly finished puzzle, a single traversal often proves all
         // per-digit counts. Fall back to bounded searches for larger spaces.
         const budget = Math.max(this.plan ? 8 : 128, cap);

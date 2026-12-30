@@ -1,7 +1,9 @@
+import { afterRoute, hasDigits, type RouteNotes } from "./route.js";
 import { type Marks, type Puzzle, type ElementSpec, symbol, range, rc } from "./model.js";
 import {
   layoutArt,
   regionArt,
+  routeArt,
   scene,
   type Point,
   type Shape,
@@ -98,10 +100,11 @@ function art(s: Scene) {
 
 // Keep variant artwork in view while a setter paints an area. This layer
 // contains no givens, solution digits, or interactive cell targets.
-export function clueOverlay(p: Puzzle) {
+export function clueOverlay(p: Puzzle, answer?: number[], routeNotes?: RouteNotes) {
   const drawing = scene(p.n, p.elements);
   if (p.chaos) regionArt(drawing, p.n, p.chaos);
-  return p.elements.length || p.chaos
+  if (p.route) routeArt(drawing, p, answer, undefined, routeNotes);
+  return p.elements.length || p.chaos || p.route
     ? `<svg class="paint-context" viewBox="0 0 ${p.n} ${p.n}" aria-hidden="true">${art(drawing)}</svg>`
     : "";
 }
@@ -123,6 +126,7 @@ export interface View {
   compact?: boolean;
   solution?: number[];
   layoutEntries?: number[];
+  routeNotes?: RouteNotes;
   values?: number[];
   visible?: Set<number> | null;
   preview?: ElementSpec;
@@ -143,7 +147,7 @@ export function board(p: Puzzle, v: View) {
     all = range(n * n);
   const fill = (i: number, color: string, opacity = 1) =>
     `<rect x="${i % n}" y="${Math.floor(i / n)}" width="1" height="1" fill="${color}" opacity="${opacity}"/>`;
-  const labels = p.chaos ? v.solution?.slice(all.length * (p.field ? 2 : 1)) : p.regions;
+  const labels = p.chaos ? v.solution?.slice(afterRoute(p)) : p.regions;
   const bg = v.regions ? all.map((i) => fill(i, `hsl(${p.regions[i] * 137.5} 75% 86%)`)).join("") : "";
   const colors =
     (v.focus ?? []).map((i) => fill(i, "#e2ebff")).join("") +
@@ -169,6 +173,7 @@ export function board(p: Puzzle, v: View) {
   if (p.chaos) regionArt(s, n, p.chaos);
   if (v.boundaries) regionArt(s, n, v.boundaries, true);
   if (p.field) layoutArt(s, n, p.field, v.solution, v.layoutEntries, v.mask);
+  routeArt(s, p, v.solution, v.mask, v.routeNotes);
   let contents = `<rect width="${n}" height="${n}" fill="white"/>${bg}${s.underlays.map(drawShape).join("")}${colors}
     <path d="${thin}" stroke="#9595a5" stroke-width=".014"/>
     <path d="${thick}" stroke="#12111b" stroke-linecap="square" stroke-width=".053"/>
@@ -197,7 +202,7 @@ export function board(p: Puzzle, v: View) {
       contents +=
         fill(i, "#b3b3c8") +
         `<rect x="${x}" y="${y}" width="1" height="1" stroke="#9695ae" stroke-width=".016" fill="none"/>`;
-    if (p.field && !p.field.digits) continue;
+    if (!hasDigits(p)) continue;
     const given = !covered && (v.play || !v.hidden.has("given")) && p.givens[i];
     const d = given || v.values?.[i] || v.solution?.[i];
     if (d)

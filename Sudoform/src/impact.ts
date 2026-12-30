@@ -223,9 +223,11 @@ export function makeUnique(p: Puzzle) {
     const index = score.indexOf(Math.max(...score));
     if (!score[index])
       throw Error(
-        p.chaos
-          ? "Several solutions share the same digits. Add a region or layout clue first."
-          : "Several layouts share the same digit grid. Add a layout clue first.",
+        p.route
+          ? "Several routes share the same digits. Add a path clue first."
+          : p.chaos
+            ? "Several solutions share the same digits. Add a region or layout clue first."
+            : "Several layouts share the same digit grid. Add a layout clue first.",
       );
     board[index] = bit(result.solution[index]);
     additions.push(index);

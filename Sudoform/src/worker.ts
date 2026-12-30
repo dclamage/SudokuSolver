@@ -1,3 +1,5 @@
+import { analyzeRoute } from "./route-analysis.js";
+import { hasDigits } from "./route.js";
 import { type ElementSpec, type Puzzle, validate } from "./model.js";
 import { shadeRule } from "./shading.js";
 import { survey, alternatives } from "./layout-analysis.js";
@@ -8,6 +10,7 @@ import { impact, makeUnique } from "./impact.js";
 import { movesFor, startLogic, trace, type Move, type Position } from "./logic.js";
 
 export type Job =
+  | { op: "route"; cap: number; prove: boolean }
   | { op: "regions"; request: RegionRequest }
   | { op: "survey"; brush: number; cap: number }
   | { op: "intentions" | "intended" }
@@ -21,9 +24,11 @@ export type Job =
   | { op: "impact"; template: ElementSpec; length: number; bend: boolean; anchor?: number };
 
 function run(p: Puzzle, job: Job, id: number) {
-  if (p.field && !p.field.digits && ["moves", "path", "impact", "unique"].includes(job.op))
+  if (!hasDigits(p) && ["moves", "path", "impact", "unique"].includes(job.op))
     throw Error("This analysis requires a digit grid.");
   switch (job.op) {
+    case "route":
+      return analyzeRoute(p, job.cap, job.prove);
     case "regions":
       return analyzeRegions(p, job.request);
     case "intentions":
@@ -36,7 +41,7 @@ function run(p: Puzzle, job: Job, id: number) {
       return alternatives(p);
     case "sketch": {
       const rule = shadeRule(p.n, p.shadeSketch!, false);
-      const engine = new Engine({ ...p, field: undefined, chaos: undefined }, [rule]);
+      const engine = new Engine({ ...p, field: undefined, chaos: undefined, route: undefined }, [rule]);
       engine.root.fill(3);
       const masks = engine.root.slice();
       const valid = engine.propagate(masks);

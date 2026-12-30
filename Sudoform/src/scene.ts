@@ -1,3 +1,11 @@
+import {
+  routeDescription,
+  routeEdges,
+  edgeOffset,
+  routeOffset,
+  hasDigits,
+  type RouteNotes,
+} from "./route.js";
 import { chaosDescription, type Chaos } from "./chaos.js";
 import { fieldDescription, fieldSymbol, type Field } from "./fields.js";
 import { needsValue, outsideRecipe } from "./recipe.js";
@@ -457,6 +465,128 @@ export function regionArt(s: Scene, n: number, chaos: Pick<Chaos, "joins" | "bor
   }
 }
 
+export const routeColors = [
+  "#5840bc",
+  "#097d71",
+  "#bd4a2c",
+  "#325eb9",
+  "#b2366d",
+  "#7b6a10",
+  "#874988",
+  "#166d86",
+];
+export function routeArt(s: Scene, p: Puzzle, answer?: number[], masks?: number[], notes?: RouteNotes) {
+  const r = p.route;
+  if (!r) return;
+  const n = p.n,
+    edges = routeEdges(n, r),
+    off = edgeOffset(p),
+    cells = routeOffset(p);
+  const line = (a: number, b: number, color: string, width: number) =>
+    s.lines.push({ wayPoints: [center(a, n), center(b, n)], color, thickness: width });
+  const cross = (pos: Point) =>
+    s.overlays.push({
+      center: pos,
+      width: 0.25,
+      height: 0.25,
+      rounded: true,
+      text: "×",
+      color: "#a33047",
+      fontSize: 24,
+      backgroundColor: "#fffdfa",
+    });
+  const hybrid = r.digits || p.field;
+  if (masks || answer) {
+    const groups = new Map<number, string>(),
+      colors = routeColors;
+    if (answer && r.kind === "flow") {
+      const neighbors = r.marks.map(() => [] as number[]);
+      edges.forEach(([i, j], k) => {
+        if (answer[k + off] === 1) {
+          neighbors[i].push(j);
+          neighbors[j].push(i);
+        }
+      });
+      r.marks.forEach((mark, cell) => {
+        if (mark && !groups.has(cell)) {
+          const q = new Set([cell]);
+          for (const i of q) {
+            groups.set(i, colors[(mark - 1) % colors.length]);
+            for (const j of neighbors[i]) q.add(j);
+          }
+        }
+      });
+    }
+    edges.forEach(([i, j], k) => {
+      const state = answer?.[off + k] ?? masks?.[off + k];
+      if (state === 3) line(i, j, "#cac5e8", 4);
+      if (state === 1) line(i, j, groups.get(i) ?? (r.digits ? "#63c3ae" : "#137e75"), hybrid ? 10 : 14);
+    });
+    if (masks && !answer)
+      for (let i = 0; i < n * n; i++) {
+        const state = masks[cells + i];
+        if (state === 1 || state === 2)
+          s.underlays.push({
+            center: center(i, n),
+            width: 1,
+            height: 1,
+            rounded: false,
+            backgroundColor: state === 1 ? "#d7f3e9" : "#f7e8e7",
+          });
+      }
+  }
+  for (const [a, b] of r.links) line(a, b, "#08796f", hybrid ? 8 : 12);
+  for (const [a, b] of notes?.links ?? []) line(a, b, "#7152c8", hybrid ? 9 : 13);
+  for (const [a, b] of r.walls) {
+    const [y, x] = mid(center(a, n), center(b, n));
+    s.lines.push({
+      wayPoints:
+        b - a === 1
+          ? [
+              [y - 0.5, x],
+              [y + 0.5, x],
+            ]
+          : [
+              [y, x - 0.5],
+              [y, x + 0.5],
+            ],
+      color: "#482174",
+      thickness: 8,
+    });
+  }
+  for (const [a, b] of [...r.blocked, ...(notes?.blocked ?? [])]) cross(mid(center(a, n), center(b, n)));
+  for (let i = 0; i < n * n; i++) {
+    const mark = r.marks[i],
+      v = r.cells[i];
+    const [y, x] = center(i, n),
+      pos: Point = hybrid ? [y - 0.27, x - 0.27] : [y, x];
+    if (v === 2) cross(pos);
+    if (v === 1 && !mark)
+      s.overlays.push({
+        center: pos,
+        width: 0.2,
+        height: 0.2,
+        rounded: true,
+        backgroundColor: "#007565",
+        borderColor: "white",
+      });
+    if (!mark) continue;
+    const size = hybrid ? 0.39 : 0.65;
+    const color = r.kind === "flow" ? routeColors[(mark - 1) % routeColors.length] : "#5241af";
+    s.overlays.push({
+      center: pos,
+      width: size,
+      height: size,
+      rounded: true,
+      backgroundColor: color,
+      borderColor: "#ffffff",
+      color: "white",
+      text: r.kind === "flow" ? String.fromCharCode(64 + mark) : String(mark),
+      fontSize: (hybrid ? 17 : 26) * (mark > 9 && r.kind !== "flow" ? 0.78 : 1),
+    });
+  }
+}
+
 export function rulesText(p: Puzzle) {
   const h = enabled(p);
   const labels = [h.rows && "row", h.columns && "column", h.regions && "outlined region"].filter(Boolean);
@@ -466,6 +596,7 @@ export function rulesText(p: Puzzle) {
       ? `Place 1–${p.n} once in each ${list}.`
       : `Fill each cell with a digit from 1–${p.n}. Repeats are allowed unless a rule forbids them.`,
   ]);
+  if (!hasDigits(p)) rules.clear();
   if (p.chaos) rules.add(chaosDescription(p.chaos, p.n));
   if (p.field) {
     if (!p.field.digits) rules.clear();
@@ -477,6 +608,7 @@ export function rulesText(p: Puzzle) {
         ? "Starting center marks are optional hints."
         : "Each cell with starting center marks must contain one of those digits.",
     );
+  if (p.route) rules.add(routeDescription(p.route));
   if (p.givenMarks?.corner.some(Boolean)) rules.add("Starting corner marks are optional hints.");
   for (const e of p.elements) if (physical(e.kind)) rules.add(`${nameOf(e)} — ${ruleFor(e, p)}`);
   if (p.elements.some((e) => e.kind === "reveal"))
@@ -515,6 +647,7 @@ export function scl(p: Puzzle, solution?: number[]) {
     throw Error("Fog needs a unique solution. Run the live check first.");
   const sceneData = scene(n, p.elements);
   if (p.field) layoutArt(sceneData, n, p.field);
+  routeArt(sceneData, p);
   // Keep area boundaries visible without exporting them as uniqueness houses.
   if (p.chaos) regionArt(sceneData, n, p.chaos);
   else if (!enabled(p).regions)
@@ -544,13 +677,12 @@ export function scl(p: Puzzle, solution?: number[]) {
       title: p.title,
       author: p.author,
       rules: rulesText(p),
-      solution:
-        p.field && !p.field.digits
-          ? undefined
-          : solution
-              ?.slice(0, n * n)
-              .map(symbol)
-              .join(""),
+      solution: !hasDigits(p)
+        ? undefined
+        : solution
+            ?.slice(0, n * n)
+            .map(symbol)
+            .join(""),
     },
     cells: grid,
     regions: enabled(p).regions

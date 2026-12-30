@@ -61,6 +61,17 @@ Choose **Chaos Construction** under **Puzzle layouts**, in Grid settings, or at 
 
 Dot, entropy and zipper extensions apply to direct clues. A region sum line or a region-aware rule inside a group uses each actual candidate partition. Logical moves currently analyze the digit rules they can evaluate before choosing a partition.
 
+### Paths and loops
+
+Open **Paths & loops** in Tools or at `#route`. Choose **New puzzle** for a standalone route or **Current** to attach it to a digit grid or a layout. The solver counts sets of steps. A reversed loop counts once. Two paths visiting the same cells by different steps are distinct.
+
+- **Loop** connects all numbered checkpoints in order in one closed circuit. **Path** goes from the smallest checkpoint to the largest, through the others in order. **Flow** connects matching pairs of letters with separate paths. Tap successive cells to advance the label automatically.
+- Choose **All cells**, **Partial** or **Match layout**. The last option visits exactly the occupied cells of the second layer. Self-contact is allowed. Sharing, repeating or crossing is forbidden. Diagonals require an open 2×2.
+- **Visit** and **Avoid** constrain cells. **Line** requires a step, **No step** excludes one and **Wall** also prevents diagonals around its ends. Tap edges, tap two neighboring cells, drag, or draw with arrow keys.
+- **Candidates** shows required green and optional faint steps. Inspect a cell or step for counts with and without it. After a cap, choose independent counting to resolve unknowns. **Example** cycles through up to ten complete answers. The example route stays out of the clues.
+- **Intentions** can test visits in an area or use of steps along a private ordered chain. **Playtest → Draw route** records a separate attempt with undo and solution checking.
+- In digit hybrids, constrain each step by prime sums, consecutive digits, a difference of at least five, same parity or divisibility. Prime totals per visited fixed region are also available. The [Rat Run 1](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?chlang=en&id=000IFI) test checks that combination. Teleports, directed doors and interchangeable endpoints are still open. SudokuPad receives public marks and rules. It does not solve or validate the route.
+
 ### Repeated edits
 
 - **White dot**, **Black dot**, **X** and **V** are separate tools. Tap the middle of a border, drag across it or tap the two cells. Repeat the same marker to remove it. A different dot replaces the old dot, and X and V replace each other. Numbered dots have their own **Ratio** and **Difference** tools. Enable negative rules explicitly under **Global rules → All rules**.
@@ -211,7 +222,7 @@ For a quadruple, tap the top left cell and enter the required digits separated b
 
 ## Scope
 
-The current grid model covers one square board of order 4–16 with independent digit houses, editable regions and up to one binary answer layer. Unknown regions can also be combined with digit puzzles of order 4–9. Overlapping grids, arbitrary symbols, and general non-square topologies remain future work. SudokuPad export covers sizes 4–9. Sudoform and SudokuPad share scene data, but individual renderers can differ in typography, opacity and line caps. Custom constraints travel as visuals, rule text and optionally an embedded solution. SudokuPad does not run the TypeScript rule engine.
+The current grid model covers one square board of order 4–16 with independent digit houses, editable regions and up to one binary answer layer plus a route. Unknown regions can also be combined with digit puzzles of order 4–9. Overlapping grids, arbitrary symbols, and general non-square topologies remain future work. SudokuPad export covers sizes 4–9. Sudoform and SudokuPad share scene data, but individual renderers can differ in typography, opacity and line caps. Custom constraints travel as visuals, rule text and optionally an embedded solution. SudokuPad does not run the TypeScript rule engine.
 
 The library includes built-in constraints, rule groups, shading, the rule builder and custom binary, pattern and state-machine paths. The scanner covers three-cell arrows with every adjacent turn, straight paths, selected right-angle bends, single-cell markers, edges and outside clues. Longer arbitrary paths can be drawn directly. Custom rules and techniques are declarative. The engine does not execute user scripts.
 

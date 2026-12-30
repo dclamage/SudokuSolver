@@ -9,6 +9,7 @@ export function edgeGesture(
   cell: (i: number, start: boolean) => void,
   edge: (pair: Edge, start: boolean) => void,
   select: (i: number) => void,
+  diagonal = () => false,
 ) {
   let pointer = -1,
     prev = -1,
@@ -16,7 +17,16 @@ export function edgeGesture(
     moved = false;
   const touched = new Set<number>();
   function link(a: number, b: number) {
-    if (a < 0 || !orthogonal(n, a).includes(b)) return false;
+    if (
+      a < 0 ||
+      (!orthogonal(n, a).includes(b) &&
+        !(
+          diagonal() &&
+          Math.abs((a % n) - (b % n)) === 1 &&
+          Math.abs(Math.floor(a / n) - Math.floor(b / n)) === 1
+        ))
+    )
+      return false;
     const pair: Edge = a < b ? [a, b] : [b, a];
     const key = pair[0] * n * n + pair[1];
     if (!touched.has(key)) {
@@ -70,6 +80,13 @@ export function edgeGesture(
             ? Math.sign(delta)
             : 0;
       if (step) for (let j = prev; j !== i; j += step) link(j, j + step);
+      else if (diagonal()) {
+        const dr = Math.floor(i / n) - Math.floor(prev / n),
+          dc = (i % n) - (prev % n);
+        if (Math.abs(dr) === Math.abs(dc))
+          for (let j = prev; j !== i; j += n * Math.sign(dr) + Math.sign(dc))
+            link(j, j + n * Math.sign(dr) + Math.sign(dc));
+      }
     } else if (!touched.has(i)) {
       cell(i, false);
       touched.add(i);

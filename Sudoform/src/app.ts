@@ -26,6 +26,17 @@ import {
 } from "./model.js";
 import type { IntentionCheck } from "./intentions.js";
 import { intentionEditor } from "./intention-editor.js";
+import { routeEditor, standaloneRoute } from "./route-editor.js";
+import {
+  routeNames,
+  hasDigits,
+  afterRoute,
+  routeEdges,
+  edgeOffset,
+  routeEntries,
+  routeComplete,
+  type RouteNotes,
+} from "./route.js";
 import { edgeNotes } from "./edge-notes.js";
 import { emptyChaos, boundariesComplete, withBoundaries, type Boundaries } from "./chaos.js";
 import { regionEditor } from "./region-editor.js";
@@ -122,10 +133,17 @@ let notes = initialNotes(p);
 let layoutEntries = p.givens.map(() => 0),
   brush = 1,
   layoutInk = false;
-const pure = () => p.field?.digits === false;
+const pure = () => !hasDigits(p);
 const painting = () => p.field && (play ? pure() || layoutInk : pure() && tool === "given");
 let boundaries: Boundaries = { joins: [], borders: [] };
-type Attempt = { entries: number[]; notes: Marks; layoutEntries: number[]; boundaries: Boundaries };
+let routeNotes: RouteNotes = { links: [], blocked: [] };
+type Attempt = {
+  entries: number[];
+  notes: Marks;
+  layoutEntries: number[];
+  boundaries: Boundaries;
+  routeNotes: RouteNotes;
+};
 let past: Attempt[] = [],
   future: Attempt[] = [];
 let edit: ElementSpec | undefined, template: ElementSpec | undefined;
@@ -218,6 +236,7 @@ function activeScan() {
 const playBoard = (): Puzzle => ({
   ...p,
   chaos: withBoundaries(p, boundaries),
+  route: routeEntries(p.route, routeNotes),
   givens: p.givens.map((d, i) => d || entries[i]),
   field: p.field ? { ...p.field, clues: p.field.clues.map((v, i) => v || layoutEntries[i]) } : undefined,
 });
@@ -279,11 +298,19 @@ function renderToolList(query = "") {
   }
 }
 function renderLeft() {
+  if (p.route && pure() && !p.field && !play) {
+    get("left").innerHTML =
+      `<div class="spread"><h2>${routeNames[p.route.kind]}</h2>${button("tool:grid", "New grid", "plus", "link")}${ib("close-drawer", "Close tools", "close", "mobile")}</div>
+    <div class="stack">${button("tool:route", "Edit clues and route", "route", "primary")}${button("tool:cosmetics", "Cosmetics", "cosmetics")}
+    ${button("tool:intentions", "Intentions", "intentions")}<h3>Rules</h3><p class="help">${esc(rulesText(p))}</p></div>`;
+    return;
+  }
   if (p.field && pure() && !play) {
     get("left").innerHTML =
       `<div class="spread"><h2>${fieldTitles[p.field.kind]}</h2>${button("tool:grid", "New grid", "plus", "link")}${ib("close-drawer", "Close tools", "close", "mobile")}</div>
     <div class="stack">${button("tool:" + p.field.kind, "Edit clues and rules", p.field.kind, "primary")}
     ${p.field.kind === "stars" ? button("tool:region", "Edit regions", "grid") : ""}
+    ${button("tool:route", p.route ? "Edit route" : "Add a path or loop", "route")}
     ${button("tool:cosmetics", "Cosmetics", "cosmetics")}
     <h3>Rules</h3><p class="help">${esc(rulesText(p))}</p>
     <h3>New layout</h3>${(Object.keys(fieldTitles) as Genre[])
@@ -332,6 +359,13 @@ function toolbar() {
     range(p.n)
       .map((i) => button("digit:" + (i + 1), symbol(i + 1), "", ""))
       .join("") + ib("zero", "Delete digit", "delete");
+  if (p.route && pure() && !p.field && (play || tool === "given")) {
+    get("below").classList.add("drawing");
+    get("keypad").innerHTML =
+      `<div class="context-actions">${play ? button("route-notes", "Draw route", "route", "primary") + button("play-check", "Check", "check") + button("restart", "Reset") : button("tool:route", "Edit route", "route", "primary") + button("tool:intentions", "Intentions", "intentions")}</div>`;
+    get("hint").innerHTML = "";
+    return;
+  }
   if (p.field && painting()) {
     const f = p.field;
     const toggle = (v: number, label: string) =>
@@ -342,7 +376,7 @@ function toolbar() {
     get("hint").innerHTML = play
       ? (f.digits ? button("layout-ink", "Digits", "given") : "") +
         button("play-check", "Check") +
-        button("restart", "Reset")
+        (p.route ? button("route-notes", "Route") : button("restart", "Reset"))
       : button("tool:" + f.kind, "Clues & rules", f.kind) +
         (f.kind === "stars" ? button("tool:region", "Regions", "grid") : "");
     return;
@@ -356,11 +390,13 @@ function toolbar() {
       `<div class="ink-bar">${mode("digit", "Digit", "given")}${mode("corner", "Corner", "corner")}${mode("center", "Center", "center")}${
         play
           ? button("play-check", "Check") +
-            (p.chaos
-              ? button("region-notes", "Regions")
-              : p.field
-                ? button("layout-ink", "Layout")
-                : button("restart", "Reset"))
+            (p.route
+              ? button("route-notes", "Route")
+              : p.chaos
+                ? button("region-notes", "Regions")
+                : p.field
+                  ? button("layout-ink", "Layout")
+                  : button("restart", "Reset"))
           : button(
               "given-ink",
               "Given marks",
@@ -495,6 +531,7 @@ function renderBoard() {
     v.values = entries;
     v.layoutEntries = layoutEntries;
     v.boundaries = boundaries;
+    v.routeNotes = routeNotes;
   }
   if (play || fogPreview) v.visible = visibleCells(p, play ? entries : [], activeSolution() ?? []);
   if (showSolution) v.solution = intended ?? result?.solution;
@@ -512,12 +549,18 @@ function renderBoard() {
     if (sampleIndex > 0 && v.solution) {
       const total = p.n * p.n,
         all = range(total),
-        off = total * (p.field ? 2 : 1),
+        off = afterRoute(p),
         first = samples[0],
         next = v.solution;
+      const steps = p.route
+        ? routeEdges(p.n, p.route)
+            .filter((_, k) => first[k + edgeOffset(p)] !== next[k + edgeOffset(p)])
+            .flat()
+        : [];
       v.highlight = all.filter(
         (i) =>
           first[i] !== next[i] ||
+          steps.includes(i) ||
           (p.field?.digits && first[total + i] !== next[total + i]) ||
           (p.chaos &&
             all.some((j) => (first[off + i] === first[off + j]) !== (next[off + i] === next[off + j]))),
@@ -634,11 +677,14 @@ function renderRight(reset = false) {
               ? `<small id="live-intentions" role="status">${esc(intentionStatus)}</small>`
               : "") +
             (showSolution && intended ? "<small>This solution satisfies all intentions.</small>" : "")) +
+        (p.route
+          ? `<div class="stack field-card">${play ? button("route-notes", "Draw route", "route") : button("tool:route", "Route candidates", "route")}${!p.chaos && (p.field || !pure()) ? button("compare", "Compare layers", "analyze") : ""}<small>${pure() ? "Counts include the full route." : "Counts include digits and routes."} Faint steps allow both options.</small></div>`
+          : "") +
         (p.chaos
           ? `<div class="stack field-card">${play ? button("region-notes", "Draw regions", "chaos") : button("tool:chaos", "Region candidates", "chaos")}${button("compare", "Compare digits and regions", "analyze")}<small>Solutions include region boundaries. Logical moves cover digits.</small></div>`
           : "") +
         (p.field
-          ? `<div class="stack field-card">${play ? "" : button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind)}${p.field.digits && !p.chaos ? button("compare", "Check digits and layout", "analyze") : ""}<small>${p.field.digits ? "Counts include digits and layouts. Logical steps cover digits only." : "Each solution is one layout."}${showCandidates ? " Forced states are marked. Blank cells allow both." : ""}</small></div>`
+          ? `<div class="stack field-card">${play ? "" : button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind)}${p.field.digits && !p.chaos && !p.route ? button("compare", "Check digits and layout", "analyze") : ""}<small>${p.field.digits ? "Counts include digits and layouts. Logical steps cover digits only." : "Each solution is one layout."}${showCandidates ? " Forced states are marked. Blank cells allow both." : ""}</small></div>`
           : "") +
         (tasks.pending ? cancel : "") +
         '<hr style="margin-bottom:1.2rem">' +
@@ -709,7 +755,7 @@ function renderRight(reset = false) {
         digits(candidateData!.masks[i])
           .map(
             (d) =>
-              `<div class="stat">${p.field && pure() ? fieldName(p.field, d) : symbol(d)}<span>${cellCount(i, d)}</span></div>`,
+              `<div class="stat">${pure() ? (p.field ? fieldName(p.field, d) : d === 1 ? "Visit" : "Skip") : symbol(d)}<span>${cellCount(i, d)}</span></div>`,
           )
           .join("");
       break;
@@ -828,6 +874,7 @@ function changed(reset = false) {
   error = "";
   entries = p.givens.map(() => 0);
   layoutEntries = entries.slice();
+  routeNotes = { links: [], blocked: [] };
   boundaries = { joins: [], borders: [] };
   if (reset) brush = 1;
   layoutInk = false;
@@ -1010,6 +1057,22 @@ function addElement(e: ElementSpec, index = -1) {
   drawer();
 }
 function selectTool(k: string) {
+  if (k === "route") {
+    dialog('<div class="lab" id="route-editor"></div>');
+    closeEditor = routeEditor(get("route-editor"), p, (next, fresh) => {
+      if (fresh) return create(next);
+      if (!next.route && p.intentions?.some((t) => t.layer === "steps" || t.layer === "route")) {
+        warn("Remove the route intentions before removing this layer.");
+        return;
+      }
+      selected = [];
+      tool = "given";
+      commit((q) => (q.route = next.route));
+      modal.close();
+      drawer();
+    });
+    return;
+  }
   if (k === "chaos" || (p.chaos && k === "region")) {
     dialog('<div id="region-editor" class="lab"></div>');
     closeEditor = regionEditor(get("region-editor"), p, selected, (next, fresh) => {
@@ -1045,6 +1108,10 @@ function selectTool(k: string) {
     closeEditor = fieldEditor(get("field-editor"), p, k as Genre, (next, fresh) => {
       if (fresh) create(next);
       else {
+        if (!next.field && p.route?.cover === "dark") {
+          warn("Change the route coverage before removing this layout.");
+          return;
+        }
         if (!next.field && p.intentions?.some((t) => t.layer === "layout")) {
           warn("Remove layout intentions before removing this layout.");
           return;
@@ -1226,7 +1293,7 @@ function enter(d: number, mode: Ink = ink) {
   if (play) {
     const next = structuredClone({ entries, notes });
     if (!enterValue(p, selected, mode, d, preferences, next)) return;
-    past.push({ entries, notes, layoutEntries, boundaries });
+    past.push({ entries, notes, layoutEntries, boundaries, routeNotes });
     future = [];
     ({ entries, notes } = next);
     if (mode !== "digit" && showCandidates) stickyCandidates = false;
@@ -1263,8 +1330,8 @@ function history(redo: boolean) {
   if (play) {
     const previous = (redo ? future : past).pop();
     if (!previous) return;
-    (redo ? past : future).push({ entries, notes, layoutEntries, boundaries });
-    ({ entries, notes, layoutEntries, boundaries } = previous);
+    (redo ? past : future).push({ entries, notes, layoutEntries, boundaries, routeNotes });
+    ({ entries, notes, layoutEntries, boundaries, routeNotes } = previous);
     clearAnalysis();
     if (stickyCandidates) candidates();
     render();
@@ -1308,7 +1375,7 @@ function paintCells(cells: number[], value: number) {
   if (!editable.some((i) => next[i] !== prior[i])) return;
   selected = [];
   if (play) {
-    past.push({ entries, notes, layoutEntries, boundaries });
+    past.push({ entries, notes, layoutEntries, boundaries, routeNotes });
     future = [];
     layoutEntries = next;
     clearAnalysis();
@@ -1541,7 +1608,7 @@ function renderCounts() {
           digits(candidateData.masks[i])
             .map(
               (d) =>
-                `<span><b>${p.field && pure() ? fieldName(p.field, d) : symbol(d)}</b> ${cellCount(i, d)}</span>`,
+                `<span><b>${pure() ? (p.field ? fieldName(p.field, d) : d === 1 ? "Visit" : "Skip") : symbol(d)}</b> ${cellCount(i, d)}</span>`,
             )
             .join("") || "No solution"
         }</div>`;
@@ -1690,6 +1757,11 @@ function act(action: string) {
         create(standalone(layout as Genre, n));
         break;
       }
+      if (layout === "loop") {
+        if (value("givens").trim()) throw Error("Add a route to a digit grid to use givens.");
+        create(standaloneRoute(n));
+        break;
+      }
       if (layout === "chaos") q.chaos = emptyChaos();
       else if (layout !== "Standard boxes") {
         const latin = layout === "Latin square";
@@ -1786,6 +1858,33 @@ function act(action: string) {
         ${button("dismiss", "Done", "", "primary")}</div>`,
       );
       break;
+    case "route-notes": {
+      dialog('<div class="lab rt-play" id="route-editor"></div>');
+      closeEditor = routeEditor(get("route-editor"), p, () => {}, {
+        view: {
+          selected: [],
+          hidden: new Set(),
+          play: true,
+          values: entries,
+          notes,
+          layoutEntries,
+          boundaries,
+          visible: visibleCells(p, entries, activeSolution() ?? []),
+        },
+        prior: routeNotes,
+        save: (next) => {
+          past.push({ entries, notes, layoutEntries, boundaries, routeNotes });
+          future = [];
+          routeNotes = next;
+          modal.close();
+          drawer();
+          clearAnalysis();
+          if (stickyCandidates) candidates();
+          render();
+        },
+      });
+      break;
+    }
     case "region-notes": {
       dialog('<div class="lab" id="edge-notes"></div>');
       edgeNotes(
@@ -1798,11 +1897,12 @@ function act(action: string) {
           values: entries,
           notes,
           layoutEntries,
+          routeNotes,
           visible: visibleCells(p, entries, activeSolution() ?? []),
         },
         boundaries,
         (next) => {
-          past.push({ entries, notes, layoutEntries, boundaries });
+          past.push({ entries, notes, layoutEntries, boundaries, routeNotes });
           future = [];
           boundaries = next;
           modal.close();
@@ -1816,8 +1916,9 @@ function act(action: string) {
     }
     case "restart":
       clearAnalysis();
-      past.push({ entries, notes, layoutEntries, boundaries });
+      past.push({ entries, notes, layoutEntries, boundaries, routeNotes });
       layoutEntries = layoutEntries.map(() => 0);
+      routeNotes = { links: [], blocked: [] };
       boundaries = { joins: [], borders: [] };
       future = [];
       entries = entries.map(() => 0);
@@ -1836,7 +1937,9 @@ function act(action: string) {
                 ? "The entries still allow a solution."
                 : !boundariesComplete(trial, data.solution)
                   ? "Digits fit. Finish drawing the regions."
-                  : "Puzzle solved!",
+                  : !routeComplete(trial, data.solution)
+                    ? "Entries fit. Finish drawing the route."
+                    : "Puzzle solved!",
           ),
         true,
         trial,
@@ -2138,7 +2241,7 @@ function act(action: string) {
       clearAnalysis();
       command<ReturnType<typeof alternatives>>(
         { op: "alternatives" },
-        ({ first, digits, layout, regions }) => {
+        ({ first, digits, layout, regions, route }) => {
           panel = "count";
           samples = [first];
           sampleIndex = 0;
@@ -2155,10 +2258,15 @@ function act(action: string) {
             samples.push(regions);
             sampleLabels.push("Different regions");
           }
+          if (route.length) {
+            samples.push(route);
+            sampleLabels.push("Different route");
+          }
           const part = (title: string, other: number[]) =>
             `<div class="stat">${title}<span>${other.length ? "Multiple" : "Unique"}</span></div>`;
           details =
-            part("Digits", digits) +
+            (!pure() ? part("Digits", digits) : "") +
+            (p.route ? part("Route", route) : "") +
             (p.field ? part("Layout", layout) : "") +
             (p.chaos ? part("Regions", regions) : "") +
             `<p class="help">${samples.length > 1 ? "Choose an alternative to highlight changes from the first solution." : "All parts are forced."}</p>`;
@@ -2637,7 +2745,11 @@ document.addEventListener("keydown", (e) => {
 });
 function openLayout() {
   const kind = location.hash.slice(1);
-  if ((kind === "intentions" || kind === "chaos" || Object.hasOwn(fieldTitles, kind)) && !modal.open && !play)
+  if (
+    (kind === "intentions" || kind === "chaos" || kind === "route" || Object.hasOwn(fieldTitles, kind)) &&
+    !modal.open &&
+    !play
+  )
     selectTool(kind);
 }
 window.addEventListener("hashchange", () => {

@@ -157,7 +157,7 @@ export function withBoundaries(p: Puzzle, marks: Boundaries) {
 export function boundariesComplete(p: Puzzle, solution: number[]) {
   if (!p.chaos) return true;
   const n = p.n,
-    off = n * n * (p.field ? 2 : 1);
+    off = solution.length - n * n;
   const { joins, apart } = regionClues(p);
   const same = rangeOfCells(n),
     groups = rangeOfCells(n);

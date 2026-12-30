@@ -1,3 +1,4 @@
+import { afterRoute } from "./route.js";
 import { quota } from "./field-rules.js";
 import { matching } from "./matching.js";
 import { zipperSupport } from "./zipper-support.js";
@@ -15,7 +16,7 @@ export interface RegionProbe {
   same: boolean;
 }
 export function regionOffset(p: Puzzle) {
-  return p.n * p.n * (p.field ? 2 : 1);
+  return afterRoute(p);
 }
 
 export function normalizeRegions(labels: ArrayLike<number>) {

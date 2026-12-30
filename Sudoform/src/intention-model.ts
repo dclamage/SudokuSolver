@@ -1,7 +1,8 @@
+import { hasDigits, stepVariables } from "./route.js";
 import type { Puzzle } from "./model.js";
 export interface Intention {
   cells: number[];
-  layer: "digits" | "layout" | "region";
+  layer: "digits" | "layout" | "region" | "route" | "steps";
   anchor?: number;
   mask: number;
   mode: "every" | "some" | "none" | "exactly" | "least" | "most";
@@ -19,11 +20,23 @@ export function validIntentions(p: Puzzle, list: Intention[]) {
       t.cells.every((i) => Number.isInteger(i) && i >= 0 && i < p.n * p.n) &&
       Number.isInteger(t.mask) &&
       t.mask > 0 &&
-      (t.layer === "region"
-        ? !!p.chaos && Number.isInteger(t.anchor) && t.anchor! >= 0 && t.anchor! < p.n * p.n && t.mask <= 2
-        : t.layer === "layout"
-          ? !!p.field && t.mask <= 2
-          : t.layer === "digits" && p.field?.digits !== false && t.mask < 1 << p.n) &&
+      (t.layer === "route"
+        ? !!p.route && t.mask <= 2
+        : t.layer === "steps"
+          ? !!p.route &&
+            t.mask <= 2 &&
+            t.cells.length >= 2 &&
+            t.count < t.cells.length &&
+            stepVariables(p, t.cells).every((i) => i >= 0)
+          : t.layer === "region"
+            ? !!p.chaos &&
+              Number.isInteger(t.anchor) &&
+              t.anchor! >= 0 &&
+              t.anchor! < p.n * p.n &&
+              t.mask <= 2
+            : t.layer === "layout"
+              ? !!p.field && t.mask <= 2
+              : t.layer === "digits" && hasDigits(p) && t.mask < 1 << p.n) &&
       ["every", "some", "none", "exactly", "least", "most"].includes(t.mode) &&
       Number.isInteger(t.count) &&
       t.count >= 0 &&

@@ -1,3 +1,4 @@
+import { afterRoute, hasDigits } from "./route.js";
 import { type Puzzle, range, rc, symbol } from "./model.js";
 import { type Intention, validIntentions } from "./intention-model.js";
 import type { IntentionCheck } from "./intentions.js";
@@ -27,16 +28,17 @@ export function intentionEditor(
     list = structuredClone(p.intentions ?? []);
   const get = (id: string) => host.querySelector<HTMLElement>("#" + id)!;
   const button = (id: string) => get(id) as HTMLButtonElement;
-  const pure = p.field?.digits === false;
+  const pure = !hasDigits(p);
   const targets = range(p.n).map((i) => i + 1);
   let cells = new Set(selected),
     mask = pure ? 1 : 0,
-    layer: Intention["layer"] = pure ? "layout" : "digits";
+    layer: Intention["layer"] = pure ? (p.field ? "layout" : "route") : "digits";
   let anchor = selected[0] ?? 0,
     choosing = false;
   const layers = [
-    "digits",
-    ...(p.field?.digits ? ["layout"] : []),
+    ...(pure ? [] : ["digits"]),
+    ...(p.field ? ["layout"] : []),
+    ...(p.route ? ["route", "steps"] : []),
     ...(p.chaos ? ["region"] : []),
   ] as Intention["layer"][];
   let editing = -1,
@@ -57,7 +59,7 @@ export function intentionEditor(
       </div>
     </section>
     <section class="lab-controls">
-      ${layers.length > 1 ? `<div class="brushes">${layers.map((k) => `<button class="btn" id="want-${k}">${k === "layout" ? fieldTitles[p.field!.kind] : k === "region" ? "Regions" : "Digits"}</button>`).join("")}</div>` : ""}
+      ${layers.length > 1 ? `<div class="brushes">${layers.map((k) => `<button class="btn" id="want-${k}">${k === "layout" ? fieldTitles[p.field!.kind] : k === "region" ? "Regions" : k === "route" ? "Visits" : k === "steps" ? "Steps" : "Digits"}</button>`).join("")}</div>` : ""}
       <button class="btn" id="intent-anchor" hidden></button>
       <b id="intent-want"></b><div id="intent-values" class="dark-digits"></div>
       <div class="lab-line"><label>Matches in this area<select id="intent-mode">${Object.entries(modes)
@@ -96,6 +98,23 @@ export function intentionEditor(
       count: numeric(how) ? qty.valueAsNumber : 0,
     };
   }
+  function stateLabel(layer: Intention["layer"], d: number) {
+    return layer === "steps"
+      ? d === 1
+        ? "Use steps"
+        : "Avoid steps"
+      : layer === "route"
+        ? d === 1
+          ? "Visit"
+          : "Skip"
+        : layer === "region"
+          ? d === 1
+            ? "Same region"
+            : "Different region"
+          : layer === "layout"
+            ? fieldName(p.field!, d)
+            : symbol(d);
+  }
   function label(t: Intention) {
     const values =
       t.layer === "digits"
@@ -105,13 +124,29 @@ export function intentionEditor(
             .join(", ")
         : t.layer === "region"
           ? (t.mask === 1 ? "Same region as " : "Different region from ") + rc(t.anchor!, p.n)
-          : fieldName(p.field!, t.mask);
+          : stateLabel(t.layer, t.mask);
     return modes[t.mode] + (numeric(t.mode) ? " " + t.count : "") + " · " + values;
   }
   function paint() {
     const t = target();
-    get("intent-area").textContent = `${cells.size} cell${cells.size === 1 ? "" : "s"} selected`;
+    get("intent-area").textContent =
+      layer === "steps"
+        ? `${Math.max(0, cells.size - 1)} steps`
+        : `${cells.size} cell${cells.size === 1 ? "" : "s"} selected`;
+    if (layer === "steps" && !answer)
+      get("intent-note").textContent =
+        cells.size > 1 && !validIntentions(p, [t])
+          ? "Check that each pair is adjacent and the count fits the path."
+          : "Drag through neighboring cells in order. Select at least two.";
     get("intent-amount").hidden = !numeric(t.mode);
+    button("intent-all").hidden = layer === "steps";
+    if (p.route) {
+      const g = get("intent-grid");
+      g.querySelector(".paint-context")?.remove();
+      const links =
+        layer === "steps" ? t.cells.slice(1).map((i, k) => [t.cells[k], i] as [number, number]) : [];
+      g.insertAdjacentHTML("beforeend", clueOverlay(p, answer, { links, blocked: [] }));
+    }
     button("intent-add").disabled = !validIntentions(p, [t]) || (editing === -1 && list.length >= 256);
     button("intent-add").textContent = editing < 0 ? "Add intention" : "Update intention";
     const pending = dirty && cells.size > 0;
@@ -128,9 +163,13 @@ export function intentionEditor(
     get("intent-want").textContent =
       layer === "region"
         ? "Relative to " + rc(anchor, p.n)
-        : layer === "layout"
-          ? "Desired state"
-          : "Match any selected digit";
+        : layer === "steps"
+          ? "Trace neighboring cells in order"
+          : layer === "route"
+            ? "Route through the selected cells"
+            : layer === "layout"
+              ? "Desired state"
+              : "Match any selected digit";
     button("intent-solution").disabled = !check?.possible.length;
     button("intent-clues").setAttribute("aria-pressed", String(!answer));
     button("intent-solution").setAttribute("aria-pressed", String(!!answer && answer === check?.possible));
@@ -140,7 +179,7 @@ export function intentionEditor(
     get("intent-values").innerHTML = values
       .map(
         (d) =>
-          `<button data-ival="${d}" aria-pressed="${!!(mask & (1 << (d - 1)))}">${layer === "region" ? (d === 1 ? "Same region" : "Different region") : layer === "layout" ? fieldName(p.field!, d) : symbol(d)}</button>`,
+          `<button data-ival="${d}" aria-pressed="${!!(mask & (1 << (d - 1)))}">${stateLabel(layer, d)}</button>`,
       )
       .join("");
     for (const b of host.querySelectorAll<HTMLButtonElement>("[data-ival]"))
@@ -154,7 +193,7 @@ export function intentionEditor(
       const value = pure ? "" : symbol(answer?.[i] || p.givens[i]);
       const state = p.field ? p.field.clues[i] || answer?.[i + (pure ? 0 : p.n * p.n)] || 0 : 0;
       if (p.chaos) {
-        const k = i + p.n * p.n * (p.field ? 2 : 1);
+        const k = i + afterRoute(p);
         b.style.borderTop = answer && i >= p.n && answer[k] !== answer[k - p.n] ? "2px solid var(--ink)" : "";
         b.style.borderLeft = answer && i % p.n && answer[k] !== answer[k - 1] ? "2px solid var(--ink)" : "";
         b.style.boxShadow = layer === "region" && i === anchor ? "inset 0 0 0 3px #057568" : "";
@@ -263,6 +302,7 @@ export function intentionEditor(
       button("want-" + k).onclick = () => {
         if (layer === k) return;
         choosing = false;
+        if (k === "steps" && editing < 0) cells.clear();
         layer = k;
         dirty = true;
         mask = k === "digits" ? 0 : 1;

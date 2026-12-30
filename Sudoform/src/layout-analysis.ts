@@ -1,4 +1,5 @@
 import { type Puzzle, range } from "./model.js";
+import { afterRoute, edgeOffset, routeEdges, hasDigits } from "./route.js";
 import { unplaced } from "./region-plan.js";
 import { Engine } from "./engine.js";
 import { type Board, type Rule, bit } from "./rules.js";
@@ -6,13 +7,13 @@ import { type Board, type Rule, bit } from "./rules.js";
 // Block a projection of one answer. A different assignment in the other
 // half cannot satisfy the block, even if there are millions of them.
 export function alternatives(p: Puzzle) {
-  if (!p.field?.digits && !p.chaos) throw Error("Select a puzzle with more than one layer.");
+  if (!p.field?.digits && !p.chaos && !p.route) throw Error("Select a puzzle with more than one layer.");
   const engine = new Engine(p),
     n = p.n * p.n;
   const first = engine.firstAnswer();
   if (!first.length) throw Error("There is no solution to compare.");
-  function alternative(offset: number) {
-    const cells = range(n).map((i) => i + offset);
+  function alternative(offset: number, length = n) {
+    const cells = range(length).map((i) => i + offset);
     const block: Rule = {
       cells,
       filter(b) {
@@ -34,7 +35,7 @@ export function alternatives(p: Puzzle) {
   }
   function otherRegions() {
     if (!p.chaos) return [];
-    const cells = range(n).map((i) => i + n * (p.field ? 2 : 1));
+    const cells = range(n).map((i) => i + afterRoute(p));
     const previous = cells.map((i) => cells.find((j) => first[j] === first[i])!);
     // An alternative must split at least one old region. Internal labels
     // depend on the order in which shapes were found and can change freely.
@@ -49,7 +50,13 @@ export function alternatives(p: Puzzle) {
     };
     return new Engine(p, [block, ...engine.rules]).firstAnswer();
   }
-  return { first, digits: alternative(0), layout: p.field ? alternative(n) : [], regions: otherRegions() };
+  return {
+    first,
+    digits: hasDigits(p) ? alternative(0) : [],
+    layout: p.field ? alternative(p.field.digits ? n : 0) : [],
+    regions: otherRegions(),
+    route: p.route ? alternative(edgeOffset(p), routeEdges(p.n, p.route).length) : [],
+  };
 }
 
 export interface Survey {

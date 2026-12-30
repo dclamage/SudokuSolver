@@ -1,3 +1,4 @@
+import { routeOffset, stepVariables } from "./route.js";
 import { type Puzzle, groups } from "./model.js";
 import { type Rule, bit, size } from "./rules.js";
 import { regionQuantity } from "./region-analysis.js";
@@ -12,7 +13,7 @@ export interface IntentionCheck {
 }
 
 function bounds(t: Intention) {
-  const n = t.cells.length;
+  const n = t.cells.length - (t.layer === "steps" ? 1 : 0);
   switch (t.mode) {
     case "every":
       return [n, n];
@@ -36,7 +37,14 @@ export function intentionRule(p: Puzzle, t: Intention, negate = false): Rule {
     const [lo, hi] = bounds(t);
     return regionQuantity(p, t.anchor!, t.cells, t.mask === 1, lo, hi, negate);
   }
-  const cells = t.layer === "layout" && p.field?.digits ? t.cells.map((i) => i + p.n * p.n) : t.cells;
+  const cells =
+    t.layer === "steps"
+      ? stepVariables(p, t.cells)
+      : t.layer === "route"
+        ? t.cells.map((i) => i + routeOffset(p))
+        : t.layer === "layout" && p.field?.digits
+          ? t.cells.map((i) => i + p.n * p.n)
+          : t.cells;
   const [lo, hi] = bounds(t);
   // A subset of a full house cannot contain more matches than the
   // number of matching digits, or miss more than its complement.

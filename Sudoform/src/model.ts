@@ -1,3 +1,4 @@
+import { hasDigits, validateRoute, type Route } from "./route.js";
 import { validateChaos, type Chaos } from "./chaos.js";
 import { validIntentions, type Intention } from "./intention-model.js";
 import { type Field, validateField } from "./fields.js";
@@ -237,6 +238,7 @@ export interface Houses {
 export interface Puzzle {
   field?: Field;
   chaos?: Chaos;
+  route?: Route;
   intentions?: Intention[];
   houses?: Houses;
   shadeSketch?: Shading;
@@ -441,23 +443,22 @@ export function validate(p: Puzzle): Puzzle {
     )
   )
     throw Error("Invalid Sudoform puzzle.");
+  if (p.route !== undefined) validateRoute(p, p.route);
   if (p.chaos !== undefined) {
     validateChaos(n, p.chaos);
     if (p.field?.digits === false) throw Error("Chaos Construction needs a digit grid.");
   }
   if (p.intentions !== undefined && !validIntentions(p, p.intentions)) throw Error("Invalid intentions.");
-  if (p.field !== undefined) {
-    validateField(p, p.field);
-    if (
-      !p.field.digits &&
-      (p.givens.some(Boolean) ||
-        p.givenMarks ||
-        p.notes ||
-        p.elements.some((e) => !cosmetics.includes(e.kind)) ||
-        Object.values(enabled(p)).some(Boolean))
-    )
-      throw Error("Digit rules, givens and notes require a digit grid.");
-  }
+  if (p.field !== undefined) validateField(p, p.field);
+  if (
+    !hasDigits(p) &&
+    (p.givens.some(Boolean) ||
+      p.givenMarks ||
+      p.notes ||
+      p.elements.some((e) => !cosmetics.includes(e.kind)) ||
+      Object.values(enabled(p)).some(Boolean))
+  )
+    throw Error("Digit rules, givens and notes require a digit grid.");
   for (const marks of [p.givenMarks, p.notes])
     if (
       marks !== undefined &&

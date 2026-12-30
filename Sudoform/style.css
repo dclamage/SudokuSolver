@@ -3577,3 +3577,40 @@ dialog:has(#edge-notes) {
     flex-basis: 30px;
   }
 }
+
+#rt-grid {
+  position: relative;
+  cursor: crosshair;
+}
+#rt-grid .paint-context { opacity: 1; }
+#rt-grid button:is(.pending,:focus-visible) {
+  background: #eae1ff75;
+  box-shadow: inset 0 0 0 3px #7141df;
+  z-index: 1;
+}
+#route-editor .brushes button, #route-editor .lab-actions button {
+  padding-inline: .2em;
+  min-width: 0;
+  font-size: .88rem;
+}
+#route-editor .lab-actions button { flex: 1; }
+#route-editor .lab-line label, #route-editor .lab-controls > label { flex: auto; }
+#route-editor .lab-line:has(#rt-cap) label:first-child { flex: 1; }
+#route-editor .lab-line:has(#rt-cap) label:last-child { flex: 2; }
+#rt-symbols { gap: .25rem; }
+#rt-palette { gap: .2rem; }
+#rt-palette.flow button { color: var(--pair); border-color: var(--pair); }
+#rt-palette.flow button[aria-pressed=true] { background: var(--pair); color: white; }
+#rt-palette button { min-width: 0; padding-inline: 0; }
+dialog:has(.rt-play) { width: min(94vw,620px); }
+.rt-play #rt-grid { margin: .75rem 0; }
+#intentions .brushes:has(#want-steps) { flex-wrap: wrap; }
+#intentions .brushes:has(#want-steps) button { flex-basis: 4.5em; }
+@media (max-width: 480px) {
+  #route-editor .brushes button, #route-editor .lab-actions button {
+    padding-inline: .1em;
+    font-size: .8rem;
+  }
+  #route-editor .lab-foot small { font-size: .74rem; }
+  #route-editor .lab-foot button { padding-inline: .4em; }
+}
