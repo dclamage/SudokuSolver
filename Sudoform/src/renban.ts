@@ -1,4 +1,4 @@
-import { digit, low, size, type Rule } from "./rules.js";
+import { digit, low, size, type Board, type Rule } from "./rules.js";
 
 const tables = new Map<number, ReturnType<typeof build>>();
 
@@ -24,7 +24,12 @@ function build(n: number, length: number) {
   return { hit, any, must };
 }
 
-export function renban(n: number, cells: number[], forceSingles = false): Rule {
+export function renban(
+  n: number,
+  cells: number[],
+  forceSingles = false,
+  lock?: (board: Board, required: number) => boolean,
+): Rule {
   if (cells.length > n || !cells.length) return { cells, filter: () => false };
   const key = (n << 5) | cells.length;
   if (!tables.has(key)) tables.set(key, build(n, cells.length));
@@ -52,7 +57,10 @@ export function renban(n: number, cells: number[], forceSingles = false): Rule {
           only = b[i] & unique;
         if (size[only] > 1 || !(b[i] = only || b[i] & keep)) return false;
       }
-      return true;
+      // A run can become mandatory even if none of this digit's positions
+      // changed. Recheck every required digit that had multiple homes.
+      const shared = must[runs] & twice;
+      return !shared || !lock || lock(b, shared);
     },
   };
 }

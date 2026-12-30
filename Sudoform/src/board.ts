@@ -140,6 +140,7 @@ export interface View {
   selected: number[];
   hidden: Set<string>;
   mask?: number[];
+  pending?: number[];
   frequency?: number[];
   cap?: number;
   notes?: Marks;
@@ -323,6 +324,7 @@ export function board(p: Puzzle, v: View) {
           : 0;
       const remove = v.eliminate?.find(([j]) => j === i)?.[1] ?? 0;
       for (const d of digits(v.mask[i])) {
+        const pending = (v.pending?.[i] ?? 0) & bit(d);
         const count = v.frequency?.[i * 16 + d - 1],
           color =
             remove & bit(d)
@@ -344,7 +346,8 @@ export function board(p: Puzzle, v: View) {
           cy,
           valueText(p, d),
           (p.fill && d > 9 ? 0.51 : offset ? 0.56 : 0.73) / cols,
-          color,
+          pending ? "#9293a5" : color,
+          pending ? 400 : 600,
         );
       }
     }

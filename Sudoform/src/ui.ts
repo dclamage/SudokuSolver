@@ -492,6 +492,21 @@ export function layerDetails(p: Puzzle, k: string) {
   );
 }
 
+export function solverStats(
+  live: boolean,
+  pending: boolean,
+  result: Search | undefined,
+  ms: number,
+  error: string,
+) {
+  const status = statusText(pending, result, error);
+  const good = result?.count === 1;
+  return `<div id="stats" class="precise"><div class="stat">Solutions <span class="flex ${good ? "good" : error || result?.count === 0 ? "danger" : ""}">${good ? icon("check") : ""}${status}</span></div>
+    <div class="stat">Solve time <span>${result ? (ms < 1 ? "&lt; 1" : Math.round(ms)) + " ms" : "—"}</span></div>
+    ${error ? `<p class="help danger">${esc(error)}</p>` : ""}
+    ${!live ? button("check", "Check now", "", "btn full") : ""}</div>`;
+}
+
 export function solverCard(
   live: boolean,
   pending: boolean,
@@ -505,15 +520,10 @@ export function solverCard(
   pure = false,
   fill = false,
 ) {
-  const status = statusText(pending, result, error);
-  const good = result?.count === 1;
   return `<div class="spread"><h2>Solver</h2>${switcher("Live", "live", live, "", "live")}</div>
-    <div id="stats" class="precise"><div class="stat">Solutions <span class="flex ${good ? "good" : error || result?.count === 0 ? "danger" : ""}">${good ? icon("check") : ""}${status}</span></div>
-    <div class="stat">Solve time <span>${result ? (ms < 1 ? "&lt; 1" : Math.round(ms)) + " ms" : "—"}</span></div>
-    ${error ? `<p class="help danger">${esc(error)}</p>` : ""}
-    ${!live ? button("check", "Check now", "", "btn full") : ""}</div><hr>
+    ${solverStats(live, pending, result, ms, error)}<hr>
     ${switcher(pure ? "Forced cells" : "True candidates", "candidates", candidates, "candidates")}
-    ${candidates ? `<div class="count-option">${switcher("Color by solution count", "color-counts", colorCounts)}${colorCounts ? `<form id="candidate-settings" class="cap-row"><label for="candidate-cap">Count cap</label><input type="number" required min="2" max="10000" id="candidate-cap" value="${candidateCap}"><button class="btn">Apply</button></form><small>Green means one solution. Blue darkens up to ${candidateCap}+.</small><div id="cell-counts" class="precise"></div>` : ""}</div>` : ""}
+    ${candidates ? `<div class="count-option"><small class="pending-key" role="status" hidden></small>${switcher("Color by solution count", "color-counts", colorCounts)}${colorCounts ? `<form id="candidate-settings" class="cap-row"><label for="candidate-cap">Count cap</label><input type="number" required min="2" max="10000" id="candidate-cap" value="${candidateCap}"><button class="btn">Apply</button></form><small>Green means one solution. Blue darkens up to ${candidateCap}+.</small><div id="cell-counts" class="precise"></div>` : ""}</div>` : ""}
     ${button("solution", reveal ? "Hide solution" : "Show solution", reveal ? "hide" : "eye", "control")}
     <div id="solver-actions">${pure || fill ? "" : button("logic", "Logical steps", "logic", "outline") + button("path", "Solve path", "path", "outline")}${button("count", "Count", "count", "outline")}${button("analyze", "Analyze", "analyze", "outline")}</div>`;
 }

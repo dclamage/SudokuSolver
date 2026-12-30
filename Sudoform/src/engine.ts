@@ -19,6 +19,12 @@ export interface Search {
   workers?: number;
 }
 
+// Synchronous observers borrow the masks only for the duration of a call.
+interface CandidateObservers {
+  preview?: (possible: Board, confirmed: Board) => void;
+  checked?: (result: Search) => void;
+}
+
 // Geometry-specific compilers can supply their own compact domain vector
 // and watchers without creating an n by n Sudoku or synthetic cells.
 export interface DomainProblem {
@@ -295,7 +301,13 @@ export class Engine {
   }
 
   // Each recursion depth owns one reusable board, independent of the number of nodes.
-  private walk(b: Board, depth: number, remaining: number, visit?: (b: Board) => void): number {
+  private walk(
+    b: Board,
+    depth: number,
+    remaining: number,
+    visit?: (b: Board) => void,
+    covered?: Board,
+  ): number {
     if (++this.visits > this.maxVisits) throw exhausted;
     const region = this.plan?.choices(b, this.probe);
     if (region) {
@@ -304,7 +316,7 @@ export class Engine {
       for (const shape of region.options) {
         next.set(b);
         this.plan!.place(next, region.label, shape);
-        if (this.propagate(next)) found += this.walk(next, depth + 1, remaining - found, visit);
+        if (this.propagate(next)) found += this.walk(next, depth + 1, remaining - found, visit, covered);
         if (found >= remaining) break;
       }
       return found;
@@ -320,14 +332,16 @@ export class Engine {
     const next = (this.stack[depth] ??= new Uint16Array(b.length));
     let found = 0;
     const split = digits?.split ?? 0;
-    let first = choice?.[1] ?? split;
+    // A targeted candidate probe can cover other untested digits for free.
+    // Preserve explicit branch choices and both sides of a two-home split.
+    let first = choice?.[1] ?? (split || (covered ? low(b[i] & ~covered[i]) : 0));
     for (let m = b[i]; m && found < remaining;) {
       next.set(b);
       next[i] = first || low(m);
       m ^= next[i];
       first = split ? m : 0;
       if (digits ? digits.queue.propagate(next, i, b[i] ^ next[i]) : this.propagate(next, i))
-        found += this.walk(next, depth + 1, remaining - found, visit);
+        found += this.walk(next, depth + 1, remaining - found, visit, covered);
       else digits?.failed(i);
     }
     return found;
@@ -379,9 +393,10 @@ export class Engine {
   }
 
   // Each witness certifies one candidate in every cell. Only query still-unseen values.
-  trueCandidates(cap = 1, firstCell = 0) {
+  trueCandidates(cap = 1, firstCell = 0, observers?: CandidateObservers) {
     if (!Number.isInteger(cap) || cap < 1 || cap > 10000)
       throw Error("Choose a per-candidate limit from 1 to 10,000.");
+    this.visits = 0;
     this.digits?.reset();
     const b = this.expand(this.root),
       result = new Uint16Array(this.answerLength);
@@ -399,20 +414,42 @@ export class Engine {
         }
         return { masks: Array.from(result), frequency: Array.from(frequency) };
       }
-      if (cap > 1 || this.plan || this.pickRoute || this.sums) {
-        // On a nearly finished puzzle, a single traversal often proves all
-        // per-digit counts. Fall back to bounded searches for larger spaces.
-        const budget = Math.max(this.plan ? 8 : 128, cap);
+      const preview = observers?.preview;
+      const possible = preview ? b.slice(0, this.answerLength) : undefined;
+      if (cap > 1 || this.plan || this.pickRoute || this.sums || (!firstCell && !this.fullSymmetry)) {
+        // One short enumeration can settle the entire grid, including
+        // impossible candidates. On an open grid, switch to targeted
+        // searches before the first subtree keeps repeating the same digits.
+        const budget = Math.max(this.plan ? 8 : cap === 1 ? 16 : 128, cap);
+        let first: number[] | undefined;
         const found = this.walk(b, 0, budget + 1, (sol) => {
+          if (observers?.checked && !first) first = this.sample(sol);
           for (let j = 0; j < this.answerLength; j++) {
             result[j] |= sol[j];
             const idx = j * 16 + digit(sol[j]) - 1;
             if (frequency[idx] < cap) frequency[idx]++;
           }
+          if (possible) preview!(possible, result);
+        });
+        observers?.checked?.({
+          count: Math.min(2, found),
+          capped: found > 2,
+          visits: this.visits,
+          solution: first ?? [],
+          samples: first ? [first] : [],
         });
         if (found <= budget) return { masks: Array.from(result), frequency: Array.from(frequency) };
       }
       // A layout preview does not need a witness for every digit.
+      const test = b.slice();
+      const common = new Uint16Array(this.answerLength);
+      const intersect = (sol: Board) => {
+        for (let j = 0; j < common.length; j++) common[j] &= sol[j];
+      };
+      const witness = (sol: Board) => {
+        for (let j = 0; j < this.answerLength; j++)
+          result[j] |= sol[j] & this.interchangeable ? this.interchangeable : sol[j];
+      };
       for (let i = firstCell; i < this.answerLength; i++) {
         for (let m = b[i]; m; m &= m - 1) {
           const d = low(m);
@@ -429,28 +466,43 @@ export class Engine {
             m &= ~equivalent | d;
             let count = frequency[i * 16 + digit(d) - 1];
             if (count < cap) {
-              const test = b.slice();
+              test.set(b);
               test[i] = d;
-              count = this.propagate(test, i) ? this.walk(test, 0, cap) : 0;
+              common.fill(65535);
+              count = this.propagate(test, i) ? this.walk(test, 0, cap, intersect, result) : 0;
+              // The witnesses in one probe are distinct. A digit shared
+              // by every witness also reaches the cap. Never sum counts
+              // across probes, which can rediscover the same solutions.
+              if (count === cap)
+                for (let j = i + 1; j < common.length; j++) {
+                  const value = common[j];
+                  if (!value) continue;
+                  result[j] |= value;
+                  frequency[j * 16 + digit(value) - 1] = cap;
+                }
             }
             if (count) {
               result[i] |= equivalent;
               for (let bits = equivalent; bits; bits &= bits - 1)
                 frequency[i * 16 + digit(low(bits)) - 1] = count;
             }
+            if (possible) {
+              if (!count) possible[i] &= ~equivalent;
+              preview!(possible, result);
+            }
             continue;
           }
-          const test = b.slice();
+          test.set(b);
           test[i] = d;
-          if (this.propagate(test, i)) {
-            frequency[i * 16 + digit(d) - 1] = this.walk(test, 0, cap, (sol) => {
-              for (let j = 0; j < this.answerLength; j++)
-                result[j] |= sol[j] & this.interchangeable ? this.interchangeable : sol[j];
-            });
+          if (this.propagate(test, i))
+            frequency[i * 16 + digit(d) - 1] = this.walk(test, 0, cap, witness, result);
+          if (possible) {
+            if (!(result[i] & d)) possible[i] &= ~d;
+            preview!(possible, result);
           }
         }
       }
-    }
+    } else observers?.checked?.({ count: 0, capped: false, visits: 0, solution: [], samples: [] });
     return { masks: Array.from(result), frequency: Array.from(frequency) };
   }
 

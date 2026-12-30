@@ -8,6 +8,11 @@ interface Unit {
   locks?: (number[] | undefined)[];
 }
 
+interface Edge {
+  cell: number;
+  support: Uint16Array;
+}
+
 // Compile shared exclusions once. A singleton then updates its peers
 // directly, before any expensive sum, disjunction or automaton runs.
 export class DigitQueue {
@@ -17,12 +22,16 @@ export class DigitQueue {
   private readonly units: Unit[] = [];
   private readonly previous: Board;
   private readonly singles: Uint16Array;
+  private readonly edges: (Edge[] | undefined)[];
+  private readonly sources: Uint16Array;
+  private readonly pending: Uint8Array;
   private readonly fast: Uint32Array;
   private readonly slow: Uint32Array;
   private readonly queued: Uint16Array;
   private readonly pairs = new Uint32Array(512);
   private epoch = 0;
   private ns = 0;
+  private ne = 0;
   private nf = 0;
   private nr = 0;
 
@@ -31,10 +40,13 @@ export class DigitQueue {
     this.watch = Array.from({ length }, () => []);
     this.previous = new Uint16Array(length);
     this.singles = new Uint16Array(length);
+    this.edges = new Array(length);
+    this.sources = new Uint16Array(length);
+    this.pending = new Uint8Array(length);
     this.fast = new Uint32Array(rules.length);
     this.slow = new Uint32Array(rules.length);
     this.queued = new Uint16Array(rules.length);
-    const tables = new Map<string, PairTable>();
+    const relations: Rule[] = [];
     const full = (1 << n) - 1;
     for (const r of rules) {
       if (r.distinct) {
@@ -60,40 +72,62 @@ export class DigitQueue {
           if (exact) continue;
         }
         if (a !== b && r.allowed.length === n + 1) {
-          this.filters.push(pairLookup(r.cells, r.allowed, n, tables));
+          relations.push(r);
           continue;
         }
       }
-      // The walkthrough explains mandatory Renban digits as a separate
-      // step. In search, apply them immediately.
-      const filter = r.source?.kind === "renban" ? renban(n, r.cells, true) : searchSum(r);
+      const filter = searchSum(r);
       // Multiple mentions in a rule must enqueue a newly fixed cell once.
       const unique = new Set(filter.cells);
       this.filters.push(unique.size === filter.cells.length ? filter : { ...filter, cells: [...unique] });
     }
     this.peers = seen.map((s) => [...s]);
+    // Collect exclusions first. Even if a pair rule allows equality, a
+    // common house or another constraint may rule it out on this edge.
+    const tables = new Map<string, PairTable>();
+    for (const r of relations) {
+      const [a, b] = r.cells;
+      const { left, right } = pairLookup(r.allowed!, n, seen[a].has(b), tables);
+      (this.edges[a] ??= []).push({ cell: b, support: right });
+      (this.edges[b] ??= []).push({ cell: a, support: left });
+    }
     const masks = new Uint16Array(length);
     for (let id = 0; id < this.units.length; id++) {
       const { cells, locks } = this.units[id];
-      masks.fill(0);
-      for (let j = 0; j < cells.length; j++) {
-        const i = cells[j];
-        this.watch[i].push(id);
-        if (locks) for (const peer of this.peers[i]) masks[peer] |= 1 << j;
-      }
-      if (!locks) continue;
-      for (let i = 0; i < length; i++) {
-        const mask = masks[i];
-        if (size[mask] < 2 || cells.includes(i)) continue;
-        for (let m = mask; m; m = (m - 1) & mask) if (m & (m - 1)) (locks[m] ??= []).push(i);
-      }
+      for (const i of cells) this.watch[i].push(id);
+      if (locks) this.buildLocks(cells, locks, masks);
     }
-    for (let j = 0; j < this.filters.length; j++)
-      for (const i of this.filters[j].cells) this.watch[i].push(j + this.units.length);
+    for (let j = 0; j < this.filters.length; j++) {
+      const { cells, source } = this.filters[j];
+      if (source?.kind === "renban" && cells.length <= n) {
+        // Only line cells trigger the rule. The queue records eliminations
+        // outside the line directly, without adding extra watchers.
+        const locks = new Array<number[] | undefined>(1 << cells.length);
+        this.buildLocks(cells, locks, masks);
+        this.filters[j] = renban(n, cells, true, (b, required) => this.lock(b, cells, locks, required));
+      }
+      for (const i of cells) this.watch[i].push(j + this.units.length);
+    }
+  }
+
+  private buildLocks(cells: number[], locks: (number[] | undefined)[], masks: Uint16Array) {
+    masks.fill(0);
+    for (let j = 0; j < cells.length; j++) for (const peer of this.peers[cells[j]]) masks[peer] |= 1 << j;
+    for (let i = 0; i < masks.length; i++) {
+      const mask = masks[i];
+      if (size[mask] < 2 || cells.includes(i)) continue;
+      for (let m = mask; m; m = (m - 1) & mask) if (m & (m - 1)) (locks[m] ??= []).push(i);
+    }
   }
 
   private changed(i: number, mask: number, lost: number) {
     if (size[mask] === 1) this.singles[this.ns++] = i;
+    // All outgoing relations share one queue entry. A changed neighbor
+    // schedules the reverse lookup only if it actually lost a candidate.
+    if (this.edges[i] && !this.pending[i]) {
+      this.sources[this.ne++] = i;
+      this.pending[i] = 1;
+    }
     const ids = this.watch[i];
     for (let j = 0; j < ids.length; j++) {
       const id = ids[j];
@@ -146,9 +180,12 @@ export class DigitQueue {
         if (m !== keep) this.changed(i, (b[i] = keep), m ^ keep);
       }
     }
-    if (!locks) return true;
-    // Only a digit which lost a position can form a new lock.
-    for (let m = twice & lost; m; m &= m - 1) {
+    // In a full house a new lock requires a lost position.
+    return !locks || this.lock(b, cells, locks, twice & lost);
+  }
+
+  private lock(b: Board, cells: number[], locks: (number[] | undefined)[], required: number) {
+    for (let m = required; m; m &= m - 1) {
       const d = low(m);
       let positions = 0;
       for (let j = 0; j < cells.length; j++) if (b[cells[j]] & d) positions |= 1 << j;
@@ -167,10 +204,11 @@ export class DigitQueue {
 
   // The parent is already at a fixed point. Only one cell changed.
   propagate(b: Board, cell: number, lost: number) {
-    this.ns = this.nf = this.nr = 0;
+    this.ns = this.ne = this.nf = this.nr = 0;
     this.queued.fill(0);
+    this.pending.fill(0);
     this.changed(cell, b[cell], lost);
-    while (this.ns || this.nf || this.nr) {
+    while (this.ns || this.ne || this.nf || this.nr) {
       if (this.ns) {
         const i = this.singles[--this.ns],
           d = b[i],
@@ -181,6 +219,20 @@ export class DigitQueue {
             if (!(b[p] &= ~d)) return false;
             this.changed(p, b[p], d);
           }
+        }
+      } else if (this.ne) {
+        const i = this.sources[--this.ne],
+          edges = this.edges[i]!,
+          mask = b[i];
+        this.pending[i] = 0;
+        for (let j = 0; j < edges.length; j++) {
+          const edge = edges[j],
+            p = edge.cell,
+            prior = b[p],
+            keep = prior & edge.support[mask];
+          if (keep === prior) continue;
+          if (!keep) return false;
+          this.changed(p, (b[p] = keep), prior ^ keep);
         }
       } else if (this.nf) {
         const id = this.fast[--this.nf],
@@ -214,15 +266,15 @@ interface PairTable {
 
 // For a relation on a small alphabet, close the digit rows under union
 // once. At propagation time both directions cost one indexed read.
-function pairLookup(cells: number[], rows: Uint16Array, n: number, tables: Map<string, PairTable>): Rule {
-  const [i, j] = cells;
-  const key = rows.join();
+function pairLookup(rows: Uint16Array, n: number, unequal: boolean, tables: Map<string, PairTable>) {
+  const key = Number(unequal) + ":" + rows.join();
   if (!tables.has(key)) {
     const right = new Uint16Array(1 << n),
       left = right.slice();
     for (let a = 1; a <= n; a++) {
-      right[bit(a)] = rows[a];
-      for (let m = rows[a]; m; m &= m - 1) left[low(m)] |= bit(a);
+      const allowed = unequal ? rows[a] & ~bit(a) : rows[a];
+      right[bit(a)] = allowed;
+      for (let m = allowed; m; m &= m - 1) left[low(m)] |= bit(a);
     }
     for (let m = 1; m < right.length; m++) {
       const prior = m & (m - 1);
@@ -231,14 +283,5 @@ function pairLookup(cells: number[], rows: Uint16Array, n: number, tables: Map<s
     }
     tables.set(key, { left, right });
   }
-  const { left, right } = tables.get(key)!;
-  return {
-    cells,
-    filter(b) {
-      const a = b[i];
-      b[i] &= left[b[j]];
-      b[j] &= right[a];
-      return !!b[i];
-    },
-  };
+  return tables.get(key)!;
 }

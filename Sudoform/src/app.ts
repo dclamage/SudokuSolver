@@ -104,6 +104,7 @@ import {
   layers,
   layerDetails,
   solverCard,
+  solverStats,
   analysisPanel,
   scanFields,
   impactResults,
@@ -121,7 +122,7 @@ import { startLogic, applyMove, type Move, type Position, type trace } from "./l
 import type { alternatives } from "./layout-analysis.js";
 import type { Engine, Search } from "./engine.js";
 import { type Impact, type Placement, movedClue } from "./impact.js";
-import type { Job } from "./worker.js";
+import type { CandidateUpdate, Job } from "./worker.js";
 import { enterValue, initialNotes, type Ink } from "./marks.js";
 import { digits } from "./rules.js";
 
@@ -172,7 +173,7 @@ let result: Search | undefined,
   error = "",
   timer = 0,
   toastTimer = 0;
-let candidateData: ReturnType<Engine["trueCandidates"]> | undefined;
+let candidateData: CandidateUpdate | undefined;
 let panel = "home",
   details = "",
   preview: ElementSpec | undefined,
@@ -403,6 +404,7 @@ function renderStatus() {
     (play
       ? button("play-check", "Check", "check", "")
       : button("drawer:right", statusText(waiting, result, error), "", state)) +
+    '<small class="pending-key" role="status" hidden></small>' +
     button(
       "candidates",
       pure() ? "Forced" : "Candidates",
@@ -614,7 +616,8 @@ function renderBoard() {
   if (showSolution && !fogPreview) v.solution = intended ?? result?.solution;
   if (showCandidates && candidateData && !fogPreview) {
     v.mask = candidateData.masks;
-    v.frequency = panel === "frequency" || colorCounts ? candidateData.frequency : undefined;
+    v.pending = candidateData.pending;
+    if (!v.pending && (panel === "frequency" || colorCounts)) v.frequency = candidateData.frequency;
   }
   if (panel === "placements" && scanAnchor === undefined) {
     const starts = p.givens.map(() => 0);
@@ -915,6 +918,22 @@ function checkPrivateGoals() {
     status,
   );
 }
+function checked(data: Search, time: number) {
+  result = data;
+  ms = time;
+  waiting = false;
+  checkPrivateGoals();
+  if (modal.open && get("export-wait")) exportDialog();
+  if (panel === "home") {
+    // A concurrent live check must not replace the cap field mid-edit.
+    const stats = get("stats");
+    if (!stats) renderRight();
+    else {
+      stats.outerHTML = solverStats(live, waiting, result, ms, error);
+      renderStatus();
+    }
+  }
+}
 function check(delay = 0) {
   intentionStatus = "";
   clearTimeout(timer);
@@ -928,12 +947,7 @@ function check(delay = 0) {
       p,
       { op: "check" },
       (data, time) => {
-        result = data;
-        ms = time;
-        waiting = false;
-        checkPrivateGoals();
-        if (modal.open && get("export-wait")) exportDialog();
-        if (panel === "home") renderRight();
+        checked(data, time);
         renderBoard();
       },
       (message) => {
@@ -1000,7 +1014,13 @@ function create(q: Puzzle) {
   drawer();
   changed(true);
 }
-function command<T>(job: Job, success: (data: T, time: number) => void, inline = false, override?: Puzzle) {
+function command<T>(
+  job: Job,
+  success: (data: T, time: number) => void,
+  inline = false,
+  override?: Puzzle,
+  progress?: (data: T) => void,
+) {
   if (!inline) {
     panel = "busy";
     drawer("right");
@@ -1028,6 +1048,7 @@ function command<T>(job: Job, success: (data: T, time: number) => void, inline =
       renderRight();
       renderBoard();
     },
+    progress,
   );
   renderRight(true);
 }
@@ -1851,9 +1872,16 @@ function cellCount(i: number, d: number) {
   return count === candidateCap ? count + "+" : String(count);
 }
 function renderCounts() {
+  const pending = showCandidates && candidateData?.pending;
+  svg.setAttribute("aria-busy", String(showCandidates && tasks.pending));
+  const key = pending ? (pending.some(Boolean) ? "Gray = pending" : "Counting…") : "";
+  for (const label of document.querySelectorAll<HTMLElement>(".pending-key")) {
+    if (label.textContent !== key) label.textContent = key;
+    label.hidden = !key;
+  }
   const el = get("cell-counts"),
     i = selected[0];
-  if (!el || !candidateData || !colorCounts) return;
+  if (!el || !candidateData || !colorCounts || pending) return;
   el.innerHTML =
     i === undefined
       ? "<small>Select a cell for counts.</small>"
@@ -1880,18 +1908,36 @@ function candidates(cap = 1) {
   const freq = cap > 1;
   clearAnalysis();
   showCandidates = true;
-  command<ReturnType<Engine["trueCandidates"]>>(
-    { op: "candidates", cap: !freq && colorCounts ? candidateCap : cap },
+  function receive(data: CandidateUpdate) {
+    candidateData = data;
+    if (data.check && waiting && live && !play) {
+      clearTimeout(timer);
+      checker.cancel();
+      checked(data.check.result, data.check.ms);
+    }
+  }
+  command<CandidateUpdate>(
+    {
+      op: "candidates",
+      cap: !freq && colorCounts ? candidateCap : cap,
+      preview: !freq,
+      check: waiting && live && !play,
+    },
     (data) => {
-      candidateData = data;
+      receive(data);
       if (freq) {
         panel = "frequency";
         details = `Solutions per ${pure() ? "layout state" : "digit"} in the selected cell, capped at ${cap}. Green means exactly one.`;
-      } else if (!data.masks.some(Boolean)) {
+      } else if ((play || !live) && !data.masks.some(Boolean)) {
         notify("No solution.");
       }
     },
     !freq,
+    undefined,
+    (data) => {
+      receive(data);
+      renderBoard();
+    },
   );
 }
 function logical(keepMove = false) {

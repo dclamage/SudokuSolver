@@ -15,9 +15,14 @@ import { shadeRule } from "./shading.js";
 import { survey, alternatives } from "./layout-analysis.js";
 import { checkIntentions, intendedAnswer } from "./intentions.js";
 import { analyzeRegions, type RegionRequest } from "./region-analysis.js";
-import { Engine } from "./engine.js";
+import { Engine, type Search } from "./engine.js";
 import { impact, makeUnique, type ScanOptions } from "./impact.js";
 import { movesFor, startLogic, trace, type Move, type Position } from "./logic.js";
+
+export type CandidateUpdate = ReturnType<Engine["trueCandidates"]> & {
+  pending?: number[];
+  check?: { result: Search; ms: number };
+};
 
 export type Job =
   | { op: "test-link"; index: number; sample: string }
@@ -35,7 +40,14 @@ export type Job =
   | { op: "sketch" }
   | { op: "check" | "estimate" | "unique" }
   | { op: "count"; cap: number }
-  | { op: "candidates"; cap: number; layoutOnly?: boolean; exteriorOnly?: boolean }
+  | {
+      op: "candidates";
+      cap: number;
+      layoutOnly?: boolean;
+      exteriorOnly?: boolean;
+      preview?: boolean;
+      check?: boolean;
+    }
   | { op: "partition"; cap: number; index: number; workers: number }
   | { op: "moves" | "path"; position?: Position; skip?: Move; options?: BypassOptions }
   | {
@@ -103,11 +115,38 @@ function run(p: Puzzle, job: Job, id: number) {
       return makeUnique(p);
     case "estimate":
       return new Engine(p).estimate();
-    case "candidates":
-      return new Engine(p).trueCandidates(
-        job.cap,
-        job.exteriorOnly ? afterRoute(p) : job.layoutOnly && p.field?.digits ? p.n * p.n : 0,
-      );
+    case "candidates": {
+      const start = performance.now();
+      const engine = new Engine(p);
+      const first = job.exteriorOnly ? afterRoute(p) : job.layoutOnly && p.field?.digits ? p.n * p.n : 0;
+      // Binary layouts and paths have their own forced-state visuals.
+      // Only digit grids can display a separate pending mark per value.
+      if (!job.preview || p.field || p.route || p.chaos || p.fill || p.exterior)
+        return engine.trueCandidates(job.cap, first);
+      let check: CandidateUpdate["check"];
+      let next = start + 60;
+      const answer = engine.trueCandidates(job.cap, first, {
+        checked: job.check
+          ? (result) => {
+              check = { result, ms: performance.now() - start };
+            }
+          : undefined,
+        preview(possible, confirmed) {
+          const now = performance.now();
+          if (now < next) return;
+          next = now + 100;
+          // A partial count of one must never display as a proven unique digit.
+          const result: CandidateUpdate = {
+            masks: Array.from(possible),
+            pending: Array.from(possible, (m, i) => m & ~confirmed[i]),
+            frequency: [],
+            check,
+          };
+          self.postMessage({ id, result, progress: true });
+        },
+      });
+      return { ...answer, check };
+    }
     case "moves":
     case "path": {
       const position = job.position ?? startLogic(p);

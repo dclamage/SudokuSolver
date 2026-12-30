@@ -1,8 +1,48 @@
 # Variant search performance
 
+## Live setting with True Candidates
+
+For the December 30 follow-up, use the setting benchmark first. It builds the ten Ripple Effect clues one at a time on an empty grid, then adds givens until two solutions remain. It checks that each of those 25 states has multiple answers. Five more states have zero answers, including four contradictions that require search. This is a reproducible edit sequence on one variant plus classic contradictions. It does not represent the distribution of all setter workloads.
+
+```sh
+npm run build
+node tests/bench-setting.mjs --details
+node tests/bench-setting.mjs --hard
+```
+
+### Observations on the Mac mini
+
+These are milliseconds for one complete True Candidates request on Node 24.22.2, including engine construction. Each state contributes the median after two warm-ups and seven timed passes. The reported p90 is the nearest rank across states. Times exclude worker messaging and rendering. All 60 combinations of state and cap returned identical masks and per-digit frequencies before and after.
+
+| Setting state | Mode | Median at 1008e35 | New median | Prior p90 | New p90 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Multiple solutions | Existence | 6.463 | 4.530 | 12.668 | 9.552 |
+| Multiple solutions | Counts to 8 | 41.740 | 9.222 | 66.075 | 23.925 |
+| No solutions | Existence | 6.640 | 0.106 | 12.311 | 0.181 |
+| No solutions | Counts to 8 | 0.106 | 0.105 | 0.183 | 0.181 |
+
+Individual edits can regress when the next guess changes. For example, checking existence with all ten clues and no givens took about 10 ms after the change, up from about 7 ms. Count coloring of that same position dropped from about 80 to 9 ms.
+
+The opt-in hard cases come from the [C# setting corpus](https://github.com/dclamage/SudokuSolver/blob/f53df884e6bd73140e125c78bdb7043232b557ce/benchmarks/corpus.json). In a separate serial before/after run the blank nonconsecutive board took 51.98 s and then 1.53 s. The three-given board took 23.83 s and then 2.18 s. Both builds agreed on every mask and frequency, with 729 and 598 candidates respectively. These single-run observations are still well outside one frame. A slow digit request can show partial progress, with unresolved digits in gray and count colors withheld until completion. New edits cancel the previous worker request.
+
+### What carried over from C#
+
+- [True Candidates coverage](https://github.com/dclamage/SudokuSolver/commit/3c3709a99a0296d1f97bb05dac2a39cef4b39a17) showed how DFS can get stuck covering the same digits in one subtree. Start with a bounded traversal. A contradiction settles every digit at once. For large solution spaces, target unresolved candidates and prefer unseen digits elsewhere. At cap 8, any digit shared by all eight witnesses of a single probe is saturated. Separate probes may rediscover a board, so their counts never add together.
+- [Pair propagation](https://github.com/dclamage/SudokuSolver/commit/9031dd24a91b9e6f54b1640bbed6246a7cefdf43) and [grouped weak links](https://github.com/dclamage/SudokuSolver/commit/a19b32b3b24c23fdedbe3f65bcb073e62a6cf89f) motivated scheduling changed cells once and looking up all outgoing supports from their masks. Combine a relation with inequality only when the cells are known peers.
+- [Required Renban digits](https://github.com/dclamage/SudokuSolver/commit/11a1d5a9ebe5fb9d28f9fb4a32893b9f413e9be5) extend to pointing eliminations against the common peers of all remaining homes. A newly required digit can trigger a lock even when its own positions did not change. With [fixed guess order](https://github.com/dclamage/SudokuSolver/commit/4363442ac709e7944ac04f4c559a9bf3ec987f9a), a prototype finished `oVWlOoPyGVI` in 1,282 visits while the baseline exceeded 7,000.
+- The [C# two-home branching experiment](https://github.com/dclamage/SudokuSolver/commit/3bc9b93a083b69c84d3d5d9f67a6ff67026ce3bf) and [corpus correction](https://github.com/dclamage/SudokuSolver/commit/f53df884e6bd73140e125c78bdb7043232b557ce) prompted separate checks on easy and hard inputs. Always picking a cell lowered visits on the 307-puzzle sample but lost matches under the time limit in the wider audit. Keep the two-home option.
+
+### Uniqueness regression check
+
+The same 400 IDs still produced 307 matching unique solutions, 93 unsupported translations and zero timeouts. Sudoform median and p90 moved from 0.563 and 19.67 ms on a fresh 1008e35 baseline to 0.437 and 15.54 ms. ISS measured 0.384 and 3.66 ms in the final run. The Renban and equal-sum case `oVWlOoPyGVI` dropped from 441.87 to 65.69 ms. Replaying the original 17 proofs showed zero intermediate collections and 485,304 reported bytes.
+
+The full audit matched 4,160 exact solution sets and timed out on 114 of the 5,755 eligible entries, with 1,481 unsupported translations and zero completed mismatches. Of the timeouts, 88 were in Sudoform search and 26 in reference solving or translation. Twelve new matches and one previous match timing out before Sudoform search gave a net gain of 11. The latter, `iUL6Q1Eu7x4`, matched with a separate six-second budget. It remains a timeout in the one-second report.
+
+## Earlier optimization pass
+
 On December 30, 2026, all 17 previous timeouts finished within the original one-second limit. The [pinned ISS comparison](README.md#comparing-with-interactive-sudoku-solver) covered the same 400 IDs, including 93 unsupported translations. The other 307 agreed on the unique solution. No benchmark limits, reference puzzles or translation rules changed.
 
-## How much faster?
+### How much faster?
 
 The test measures building a solver and proving uniqueness on an Apple M6 Mac mini running Node 24.22.2 arm64. Each puzzle contributes its median of three timed trials following one warm-up. Percentiles use nearest rank. Keep the population fixed within each comparison.
 
@@ -17,7 +57,7 @@ The original run had 17 Sudoform timeouts. A fresh run of db51916 reproduced 16,
 
 The separate full-index audit uses a shared one-second budget for translation, reference solving, checks and independent search, with up to six workers. Of 5,755 eligible inputs, exact solution sets increased from 3,806 to 4,149. All earlier matches held. There were 1,481 unsupported translations and 125 timeouts, down from 468. Of those 125, 101 reached Sudoform's independent search. No completed solution sets disagreed. Another 590 entries lacked an eligible reference.
 
-## What mattered
+### What mattered
 
 ISS uses [conflict history and alternate branching choices](https://github.com/sigh/Interactive-Sudoku-Solver/blob/57ab5f92f9bdf4c4e68580cd5f3b207149262ee3/js/solver/candidate_selector.js), [reusable search state](https://github.com/sigh/Interactive-Sudoku-Solver/blob/57ab5f92f9bdf4c4e68580cd5f3b207149262ee3/js/solver/engine.js) and [precomputed constraint tables](https://github.com/sigh/Interactive-Sudoku-Solver/blob/57ab5f92f9bdf4c4e68580cd5f3b207149262ee3/js/solver/handlers.js). Profiling Sudoform exposed both costly individual propagations and expensive search trees.
 
@@ -26,7 +66,7 @@ ISS uses [conflict history and alternate branching choices](https://github.com/s
 - Long ordinary fixed sums and Little Killers use minimum and maximum candidate sums during search. With two or three unresolved cells they use exact support to remove gaps. The public deduction filter retains exact support. Arrows and Killer cages keep their specialized filters.
 - On a distinct house, sandwich propagation checks bread positions and possible filling digit sets. Some machines can be reduced to sets, sandwiches or a family of counting rules. Each rewrite checks the actual machine semantics and required distinctness first. Other machines keep their sequential filter.
 
-## Filter experiments
+### Filter experiments
 
 An exploratory arithmetic stress set contained 17 puzzles, overlapping the timeout list. These are sums of per-puzzle mean times from two calls on a reused engine, including first-use setup. Each run had a 50,000-visit ceiling. All three policies below finished the set. Killer filtering and the per-cell Renban lookup were held fixed.
 
@@ -47,7 +87,7 @@ vm-_mZ-66CI 8ag9zLUIiJo 3ive_crmxOQ _BaioSscgww W4eQK6Qwbn8 oVWlOoPyGVI 8zMOLRb5
 
 ```
 
-## Allocation replay
+### Allocation replay
 
 After building, use the same external snapshots as the speed comparison.
 
@@ -59,7 +99,7 @@ The replay warms each compiled engine and measures a second bounded uniqueness s
 
 At db51916, a 1,500-visit budget stopped all 17 and recorded 54 intermediate collections. The sandwich case `WsRkjYQdhyc` alone reported about 1.46 GB allocated before stopping. It now finishes in 27 visits with 5,624 bytes reported. At 100,000 visits per puzzle the updated solver completed all 17 with zero intermediate collections and 501,976 bytes reported across the measured calls. Setup is excluded. Zero collections does not establish zero allocation.
 
-## Original timeouts
+### Original timeouts
 
 Times below are fresh medians from the serial benchmark in milliseconds. Tags show up to four encoded constraint types per puzzle.
 
