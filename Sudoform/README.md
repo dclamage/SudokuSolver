@@ -64,6 +64,16 @@ Select **Snake Egg**, **Star Battle**, **LITS** or **Yin-Yang** under **Puzzle l
 
 **Count** reports layouts for a standalone puzzle and joint answers for hybrids. **Check digits and layout** tests uniqueness of each part separately and can show an alternative with changed cells highlighted. In **Playtest**, switch between **Layout** and **Digits**. The human logical steps currently cover digit rules only. SudokuPad receives clue graphics and rules, plus a verified digit solution when available. Use Sudoform for layout validation or custom house settings.
 
+### Custom grids
+
+Open **Tools → Custom grids** (`#grids`) or choose **Samurai**, **Two boards**, **Hexagon** or **Cutout** in Grid settings. These projects have their own local list. The ordinary digit puzzle stays open underneath.
+
+- **Samurai** (`#samurai`) shares each overlap across five boards. Pale teal cells belong to multiple boards. Choose a board in **Fit grid** to work on it at phone size. Use **Title, rules and board positions** to add or remove square boards. Positions use the row and column of the upper left cell on a 48×48 canvas. The editor supports up to nine boards and 1,200 active cells of the same order.
+- **Hexagon** (`#hex`) supports odd orders 5–15. Each of the three axes can independently forbid repeated digits. **Cutout** removes or restores individual cells on either geometry. Shortened lines require distinct digits only.
+- **Draw** a thermometer, arrow, killer cage, sum, Renban, Whispers, palindrome, unique group or Kropki dot. Drag to place, or tap cells in order and choose **Apply**. Dots also take one edge tap. Lines may cross boards. Choose a start, length and **Test from here** to compare straight placements, preview a direction and place it. A timed-out trial remains unknown.
+- Use **Intention** to mark allowed digits privately. Look for **Show why** to see counterexamples or **Intended answer** to preview a solution satisfying all intentions. **Candidates** computes per-digit counts under the public rules. Select a cell and tap a count to highlight that digit throughout the puzzle. **Playtest** has its own entries.
+- **Editable file** includes intentions. **Public puzzle** and **Artwork** omit them. Reopen either JSON file with **Open file** in Custom grids. These boards currently have a smaller clue palette, with no logical walkthrough, hybrid answer layers or SudokuPad export.
+
 ### Chaos Construction
 
 Choose **Chaos Construction** under **Puzzle layouts**, in Grid settings, or at `#chaos`. A 4×4 through 9×9 digit grid can have unknown connected regions. Each region contains every digit once. Existing fixed regions are set aside until you remove Chaos Construction. Select **Try gdc is chaos** to work on a new copy of [Rangsk’s puzzle](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?chlang=en&id=000LAV). **Use gdc rules** applies just its region extensions to your own clues.
@@ -274,7 +284,7 @@ For a quadruple, tap the top left cell and enter the required digits separated b
 
 ## Scope
 
-The current grid model covers one square board of order 4–16 with independent digit houses, editable regions and up to one binary answer layer plus a route. Unknown regions can also be combined with digit puzzles of order 4–9. Overlapping grids, arbitrary symbols, and general non-square topologies remain future work. SudokuPad export covers sizes 4–9. Sudoform and SudokuPad share scene data, but individual renderers can differ in typography, opacity and line caps. Custom constraints travel as visuals, rule text and optionally an embedded solution. SudokuPad does not run the TypeScript rule engine.
+The main editor covers one square board of order 4–16 with independent digit houses, editable regions and up to one binary answer layer plus a route. Unknown regions can also be combined with digit puzzles of order 4–9. [Custom grids](#custom-grids) adds overlapping square boards, hexagons and cutouts with a separate document type. Arbitrary symbols and other topologies remain future work. SudokuPad export covers sizes 4–9. Sudoform and SudokuPad share scene data, but individual renderers can differ in typography, opacity and line caps. Custom constraints travel as visuals, rule text and optionally an embedded solution. SudokuPad does not run the TypeScript rule engine.
 
 The library includes built-in constraints, rule groups, shading, the rule builder and custom binary, pattern and state-machine paths. The scanner covers three-cell arrows with every adjacent turn, straight paths, selected right-angle bends, single-cell markers, edges and outside clues. Longer arbitrary paths can be drawn directly. Custom rules and techniques are declarative. The engine does not execute user scripts.
 

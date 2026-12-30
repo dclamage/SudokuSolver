@@ -1,0 +1,210 @@
+import { type CustomGrid, type GridClue, type GridGeometry, gridName } from "./custom-grid.js";
+import { symbol } from "./model.js";
+import { digits, bit } from "./rules.js";
+import { type GridResult } from "./grid-analysis.js";
+
+type Point = [number, number];
+const frac = (n: number) => +n.toFixed(4);
+const coord = ([x, y]: Point) => frac(x) + "," + frac(y);
+function line(points: Point[], color: string, width: number, dash = false) {
+  return `<polyline points="${points.map(coord).join(" ")}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round"${dash ? ' stroke-dasharray=".09 .08"' : ""}/>`;
+}
+const label = ([x, y]: Point, text: string, color: string, size: number, halo = false) =>
+  `<text x="${frac(x)}" y="${frac(y)}" dy=".35em" font-size="${size}" font-weight="600" fill="${color}" text-anchor="middle" ${halo ? 'stroke="white" stroke-width=".065" paint-order="stroke"' : ""}>${text}</text>`;
+const circle = ([x, y]: Point, r: number, color: string, border = "none", thick = 0.04) =>
+  `<circle cx="${frac(x)}" cy="${frac(y)}" r="${r}" stroke="${border}" fill="${color}" stroke-width="${thick}"/>`;
+function shape(center: Point, hex: boolean, scale = 1): Point[] {
+  const [x, y] = center,
+    d = scale / 2;
+  if (!hex)
+    return [
+      [x - d, y - d],
+      [x + d, y - d],
+      [x + d, y + d],
+      [x - d, y + d],
+    ];
+  return Array.from({ length: 6 }, (_, k) => [
+    x + (scale * Math.sin((k * Math.PI) / 3)) / Math.sqrt(3),
+    y - (scale * Math.cos((k * Math.PI) / 3)) / Math.sqrt(3),
+  ]);
+}
+function sides(
+  p: CustomGrid,
+  g: GridGeometry,
+  id: number,
+  scale: number,
+  draw: (next: number, edge: Point[], side: number) => string,
+) {
+  const v = shape(g.point(id), p.hex, scale);
+  const around = p.hex ? [-63, 1, 64, 63, -1, -64] : [-64, 1, 64, -1];
+  return around.map((d, k) => draw(id + d, [v[k], v[(k + 1) % v.length]], k)).join("");
+}
+function clueArt(p: CustomGrid, g: GridGeometry, e: GridClue) {
+  const points = e.cells.map(g.point),
+    a = points[0],
+    z = points[points.length - 1];
+  switch (e.kind) {
+    case "dot":
+    case "ratio":
+      return circle(
+        [(a[0] + z[0]) / 2, (a[1] + z[1]) / 2],
+        0.155,
+        e.kind === "ratio" ? "#191829" : "#ffffff",
+        "#191829",
+      );
+    case "killer":
+    case "sum":
+    case "unique": {
+      const cells = new Set(e.cells),
+        ink = e.kind === "unique" ? "#19708f" : "#343145";
+      const [x, y] = g.point(Math.min(...cells));
+      return (
+        e.cells
+          .map((i) =>
+            sides(p, g, i, 0.86, (other, edge) =>
+              cells.has(other) ? "" : line(edge, ink, 0.034, e.kind !== "unique"),
+            ),
+          )
+          .join("") +
+        (e.kind === "unique"
+          ? ""
+          : label([x - (p.hex ? 0.1 : 0.2), y - 0.27], String(e.value), ink, 0.23, true))
+      );
+    }
+    case "thermo":
+      return line(points, "#b0afbc", 0.24) + circle(a, 0.36, "#b0afbc");
+    case "arrow": {
+      const [px, py] = points[points.length - 2];
+      const v = Math.atan2(z[1] - py, z[0] - px);
+      const wing = (theta: number): Point => [z[0] - 0.24 * Math.cos(theta), z[1] - 0.24 * Math.sin(theta)];
+      const ink = "#79728f";
+      return (
+        line(points, ink, 0.07) +
+        circle(a, 0.37, "#fff", ink, 0.066) +
+        line([wing(v - 0.65), z, wing(v + 0.65)], ink, 0.067)
+      );
+    }
+    case "palindrome":
+      return line(points, "#9399af", 0.16);
+    case "renban":
+      return line(points, "#d282d6", 0.18);
+    case "whispers":
+      return line(points, "#76bd79", 0.18);
+  }
+}
+export interface GridView {
+  selected?: number;
+  preview?: GridClue;
+  path?: number[];
+  showHoles?: boolean;
+  analysis?: GridResult;
+  answer?: number[];
+  candidates?: boolean;
+  inspect?: number;
+  entries?: Record<number, number>;
+  private?: boolean;
+}
+export function gridBox(g: GridGeometry) {
+  return `-.07 -.07 ${frac(g.width + 0.14)} ${frac(g.height + 0.14)}`;
+}
+export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
+  const peers = new Set(
+    v.selected === undefined ? [] : g.houses.filter((h) => h.includes(v.selected!)).flat(),
+  );
+  const highlight = new Set(v.path ?? []);
+  const goals = new Map(v.analysis?.goals.map((c) => [c.id, c.status]));
+  let back = "",
+    thin = "",
+    heavy = "",
+    marks = "",
+    targets = "";
+  const cells = v.showHoles ? g.all : g.active;
+  const sums = new Set(
+    p.clues.filter((e) => e.kind === "killer" || e.kind === "sum").map((e) => Math.min(...e.cells)),
+  );
+  for (const id of cells) {
+    const point = g.point(id),
+      [x, y] = point;
+    const polygon = shape(point, p.hex).map(coord).join(" ");
+    const shared = g.sets.get(id)!.length > 1;
+    const hole = g.holes.has(id);
+    const pos = g.index.get(id)!;
+    const selected = id === v.selected;
+    const candidates = v.candidates ? v.analysis?.masks?.[pos] : 0;
+    const shade =
+      v.inspect && candidates
+        ? candidates & bit(v.inspect)
+          ? candidates === bit(v.inspect)
+            ? "#90dfbf"
+            : "#d6f7eb"
+          : "#f5e7ea"
+        : undefined;
+    const color = hole
+      ? "#f1f0f6"
+      : selected
+        ? "#c9c0ff"
+        : highlight.has(id)
+          ? "#dcd6ff"
+          : (shade ?? (peers.has(id) ? "#ede9ff" : v.private && shared ? "#e6f5f5" : "#fff"));
+    back += `<polygon points="${polygon}" fill="${color}"/>`;
+    if (v.private || v.entries)
+      targets += `<polygon points="${polygon}" fill="transparent" data-grid-cell="${id}" aria-label="${gridName(id)}${shared ? ", shared" : ""}${hole ? ", cut out" : ""}"/>`;
+    if (hole) {
+      marks += label(point, "+", "#908ca0", 0.4);
+      continue;
+    }
+    sides(p, g, id, 1, (other, edge, k) => {
+      const segment = "M" + coord(edge[0]) + "L" + coord(edge[1]);
+      if (!g.index.has(other) || (g.walls.get(id) ?? 0) & (1 << k)) heavy += segment;
+      else if (id < other) thin += segment;
+      return "";
+    });
+    const value = p.givens[id] || v.entries?.[id] || v.answer?.[pos];
+    const want = v.private ? p.intentions[id] : 0;
+    if (value)
+      marks += label(
+        [x, y + (sums.has(id) ? 0.062 : 0)],
+        symbol(value),
+        p.givens[id] ? "#151527" : v.entries?.[id] ? "#1855ae" : "#593bc5",
+        sums.has(id) ? 0.54 : 0.64,
+        p.clues.length > 0,
+      );
+    else if (candidates) {
+      const count = Math.ceil(Math.sqrt(p.n)),
+        height = Math.ceil(p.n / count);
+      const top = sums.has(id) ? 0.24 : 0;
+      const a = p.hex ? 0.69 : 0.85,
+        b = a - top;
+      for (const d of digits(candidates)) {
+        const u = x + a * ((((d - 1) % count) + 0.5) / count - 0.5),
+          w = y + top / 2 + b * ((Math.floor((d - 1) / count) + 0.5) / height - 0.5);
+        marks += label(
+          [u, w],
+          symbol(d),
+          d === v.inspect ? "#123dbb" : "#34314e",
+          Math.min(a / count, b / height) * 0.88,
+          true,
+        );
+      }
+    }
+    if (want) {
+      const status = goals.get(id);
+      const ink = status === "forced" ? "#007660" : status === "impossible" ? "#bd2847" : "#995608";
+      const [u, w] = [x + (p.hex ? 0.245 : 0.29), y + (p.hex ? 0.255 : 0.29)];
+      marks +=
+        circle([u, w], 0.16, ink, "#fff", 0.025) +
+        label([u, w], digits(want).length === 1 ? symbol(digits(want)[0]) : "•", "#fff", 0.211);
+    }
+    if (selected)
+      marks += `<polygon points="${shape(point, p.hex, 0.906).map(coord).join(" ")}" stroke="#533ac0" stroke-width=".059" fill="none"/>`;
+  }
+  return (
+    back +
+    `<path d="${thin}" fill="none" stroke="#9996aa" stroke-width=".019"/><path d="${heavy}" stroke-linecap="round" fill="none" stroke="#1d1930" stroke-width=".061"/>` +
+    p.clues.map((e) => clueArt(p, g, e)).join("") +
+    (v.preview ? `<g opacity=".72">${clueArt(p, g, v.preview)}</g>` : "") +
+    (v.path?.length && v.path.length > 1 ? line(v.path.map(g.point), "#6045cb", 0.09, true) : "") +
+    marks +
+    targets
+  );
+}

@@ -1,0 +1,763 @@
+import {
+  checkClue,
+  checkGrid,
+  coordKey,
+  rowOf,
+  colOf,
+  gridName,
+  newGrid,
+  presets,
+  publicGrid,
+  strokes,
+  type CustomGrid,
+  type GridClue,
+  type Preset,
+  type Stroke,
+} from "./custom-grid.js";
+import { gridBox, gridSVG } from "./grid-svg.js";
+import { GridWorkspace } from "./grid-workspace.js";
+import type { GridResult, GridRequest } from "./grid-analysis.js";
+import { range, symbol } from "./model.js";
+import { bit, digits } from "./rules.js";
+import { Tasks } from "./session.js";
+import { escapeHtml as esc } from "./icons.js";
+import { heading, options } from "./ui.js";
+
+const modes = { given: "Digit", intention: "Intention", clue: "Draw", hole: "Cutout", play: "Playtest" };
+type Mode = keyof typeof modes;
+function select(values: Record<string, string>, chosen: string) {
+  return Object.entries(values)
+    .map(([k, v]) => `<option value="${k}" ${chosen === k ? "selected" : ""}>${v}</option>`)
+    .join("");
+}
+const buttons = (values: Record<string, string>) =>
+  Object.entries(values)
+    .map(([k, v]) => `<button class="btn" data-mode="${k}">${v}</button>`)
+    .join("");
+function file(p: CustomGrid, data: string, ext: string, mime = "application/json") {
+  const url = URL.createObjectURL(new Blob([data], { type: mime }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = (p.title.replace(/[^a-zA-Z0-9 _-]/g, "").trim() || "Grid") + ext;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+export function customGridEditor(host: HTMLElement, preset?: Preset, size?: number) {
+  const workspace = new GridWorkspace(preset, size),
+    tasks = new Tasks();
+  let p = workspace.puzzle,
+    g = checkGrid(p);
+  let timer = 0,
+    selected = g.active[0],
+    mode: Mode = "given",
+    kind: Stroke = "thermo";
+  let path: number[] = [],
+    entries: Record<number, number> = {},
+    attempts: Record<number, number>[] = [];
+  let result: GridResult | undefined, answer: number[] | undefined, preview: GridClue | undefined;
+  let sample = -1,
+    cap = 100,
+    inspect = 0,
+    zoom = 0,
+    candidates = false;
+  const get = (id: string) => host.querySelector<HTMLElement>("#cg-" + id)!;
+  const input = (id: string) => get(id) as HTMLInputElement;
+  const button = (id: string) => get(id) as HTMLButtonElement;
+  const on = (id: string, f: () => void) => (get(id).onclick = () => guard(f));
+  const pressed = (id: string, value: boolean) => get(id).setAttribute("aria-pressed", String(value));
+  const active = () => mode === "play";
+  const say = (s = "") => {
+    get("warning").textContent = s;
+  };
+  function guard(f: () => void) {
+    try {
+      say();
+      f();
+    } catch (e) {
+      say((e as Error).message);
+    }
+  }
+  function cancel() {
+    clearTimeout(timer);
+    tasks.cancel();
+  }
+  host.innerHTML =
+    heading("Custom grids", "dismiss") +
+    `
+ <div class="lab-body"><section class="lab-board">
+ <div id="cg-tools" class="brushes">${buttons(modes)}</div>
+ <div id="cg-clue" class="lab-line">
+   <label>Draw<select id="cg-kind">${select(strokes, kind)}</select></label>
+   <label id="cg-parameter"><span>Sum</span><input type="number" id="cg-value" min="1" max="512" value="10"></label>
+   <button class="btn" id="cg-cancel">Clear</button>
+   <button class="btn" id="cg-apply">Apply</button>
+ </div>
+ <div class="spread cg-strip"><strong id="cg-cell"></strong><label><select id="cg-view" aria-label="Zoom"></select></label>
+ <button id="cg-undo" class="link">Undo</button><button id="cg-redo" class="link">Redo</button></div>
+ <div id="cg-scroll"><svg id="cg-grid" tabindex="0" role="group" aria-label="Puzzle grid. Use arrow keys to select and type a digit."></svg></div>
+ <div id="cg-pad" class="dark-digits"></div>
+ <small id="cg-help"></small><small role="alert" class="danger" id="cg-warning"></small>
+ <div class="preview-box">
+ <div class="spread"><strong id="cg-status" role="status"></strong><button class="link" id="cg-stop">Stop</button></div>
+ <div class="lab-actions" id="cg-views"><button id="cg-public">Clues</button><button id="cg-candidates">Candidates</button><button id="cg-example">Example</button><button id="cg-next">Next</button></div>
+ <div id="cg-frequency"></div>
+ </div>
+ </section><section class="lab-controls">
+ <div class="spread"><strong id="cg-title"></strong><small id="cg-saved"></small></div>
+ <div id="cg-info"></div>
+ <div id="cg-setup" class="stack">
+ <div class="lab-line">
+ <label>Saved grids<select id="cg-docs"></select></label>
+ <button class="btn" id="cg-copy">Duplicate</button>
+ </div>
+ <div class="lab-line"><label>New grid<select id="cg-shape">${select(presets, preset ?? (p.hex ? "hex" : "samurai"))}</select></label><label>Order<select id="cg-size"></select></label><button class="primary" id="cg-create">Create</button></div>
+ <details id="cg-details"><summary>Title, rules and board positions</summary>
+ <div class="stack">
+ <label>Title<input id="cg-name" maxlength="100"></label>
+ <div class="lab-actions">${["rows", "columns", "regions"].map((k) => `<label class="flex"><input type="checkbox" id="cg-${k}"><span></span></label>`).join("")}</div>
+ <small id="cg-rules"></small>
+ <div id="cg-overlap"><div id="cg-positions"></div>
+ <div class="lab-line"><label>Top row<input id="cg-row" type="number" value="1" min="1"></label>
+ <label>Left column<input id="cg-col" type="number" value="1" min="1"></label>
+ <button id="cg-add" class="btn">Add board</button></div></div></div>
+ </details>
+ </div>
+ <div class="lab-line" id="cg-limit"><label>Count up to<input type="number" id="cg-cap" min="1" max="10000" value="100"></label>
+ <small>Applies to total solutions, each candidate and line trials.</small></div>
+ <div id="cg-trial"><div class="lab-line"><label>Length<input id="cg-length" type="number" min="2" max="32" value="3"></label>
+ <button class="btn" id="cg-find">Test from here</button></div><div id="cg-options"></div></div>
+ <div id="cg-goal"></div>
+ <div id="cg-placed"></div>
+ <div id="cg-files" class="stack">
+ <h3>Save and share</h3>
+ <div class="lab-actions"><button class="btn" id="cg-private">Editable file</button><button class="btn" id="cg-import">Open file</button><input type="file" hidden id="cg-file" accept=".json"></div>
+ <div class="lab-actions"><button id="cg-share" class="btn">Public puzzle</button><button class="btn" id="cg-svg">Artwork (SVG)</button></div>
+ <small>Only editable files include intentions. Open custom grid files here. SudokuPad export is unavailable for these layouts.</small>
+ </div>
+ <div id="cg-play" class="stack"><button class="primary" id="cg-check">Check entries</button><button class="btn" id="cg-clear">Reset playtest</button><small>Entries are separate from givens. Leave Playtest to edit the puzzle.</small></div>
+ </section></div>`;
+  const svg = host.querySelector<SVGSVGElement>("#cg-grid")!,
+    scroll = get("scroll");
+  const selectSizes = () => {
+    const hex = input("shape").value === "hex";
+    input("size").innerHTML = options(
+      range(13)
+        .map((i) => i + 4)
+        .filter((n) => !hex || n % 2 === 1),
+      hex ? (p.n % 2 ? p.n : 7) : p.n,
+    );
+  };
+  input("shape").onchange = selectSizes;
+  selectSizes();
+  function lists() {
+    get("docs").innerHTML = workspace.documents
+      .map(
+        (q, i) => `<option value="${i}" ${i === workspace.index ? "selected" : ""}>${esc(q.title)}</option>`,
+      )
+      .join("");
+    input("name").value = p.title;
+    get("title").textContent = p.title;
+    get("saved").textContent = workspace.status;
+    const shared = g.active.filter((i) => g.sets.get(i)!.length > 1).length;
+    get("info").textContent =
+      `${p.hex ? "Hexagon" : p.boards.length === 1 ? "Square" : p.boards.length + " boards"} · ${g.active.length} cells${shared ? " · " + shared + " shared" : ""} · 1–${symbol(p.n)}`;
+    for (const k of ["rows", "columns", "regions"] as const) input(k).checked = p[k];
+    const axis = p.hex ? ["Horizontal", "↘ lines", "↙ lines"] : ["Rows", "Columns", "Boxes"];
+    ["rows", "columns", "regions"].forEach((k, i) => (input(k).nextElementSibling!.textContent = axis[i]));
+    get("rules").textContent = p.hex
+      ? "Checked axes cannot repeat a digit, even along short lines."
+      : "Each checked group must have distinct digits on each board. Teal cells belong to multiple boards.";
+    get("overlap").hidden = p.hex;
+    get("positions").innerHTML = p.boards
+      .map(
+        (i, k) =>
+          `<div class="spread"><span>Board ${k + 1} · ${gridName(i)}</span>${p.boards.length > 1 ? `<button class="link" data-del-board="${k}">Remove</button>` : ""}</div>`,
+      )
+      .join("");
+    get("view").innerHTML =
+      `<option value="0">Fit grid</option><option value="-1">Zoom 2×</option><option value="-2">Zoom 3×</option>` +
+      (p.boards.length > 1
+        ? p.boards.map((_, i) => `<option value="${i + 1}">Board ${i + 1}</option>`).join("")
+        : "");
+    if (zoom > p.boards.length || (zoom === 1 && p.boards.length === 1)) zoom = 0;
+    input("view").value = String(zoom);
+    get("pad").innerHTML = range(p.n + 1)
+      .map(
+        (i) =>
+          `<button data-grid-digit="${(i + 1) % (p.n + 1)}" aria-label="${i === p.n ? "Clear" : symbol(i + 1)}">${i === p.n ? "⌫" : symbol(i + 1)}</button>`,
+      )
+      .join("");
+    get("pad").style.gridTemplateColumns =
+      `repeat(${p.n < 10 ? p.n + 1 : Math.ceil((p.n + 1) / 2)},minmax(0,1fr))`;
+    get("placed").innerHTML = p.clues.length
+      ? `<h3>Clues · ${p.clues.length}</h3>` +
+        p.clues
+          .map(
+            (e, k) =>
+              `<div class="spread"><button class="link" data-focus-clue="${k}">${strokes[e.kind]}${e.value ? " " + e.value : ""} · ${gridName(e.cells[0])}</button><button class="link" data-remove-clue="${k}">Remove</button></div>`,
+          )
+          .join("")
+      : "";
+  }
+  function view() {
+    let box = gridBox(g);
+    if (zoom > 0) {
+      const [x, y] = g.point(p.boards[zoom - 1]);
+      box = [x - 0.57, y - 0.57, p.n + 0.14, p.n + 0.14].join(" ");
+    }
+    svg.setAttribute("viewBox", box);
+    svg.style.width = (zoom < 0 ? 100 * (1 - zoom) : 100) + "%";
+    svg.style.aspectRatio = zoom > 0 ? "1" : g.width + 0.14 + "/" + (g.height + 0.14);
+    scroll.classList.toggle("zoom", zoom < 0);
+    scroll.style.setProperty("--cg-ratio", String(zoom > 0 ? 1 : (g.width + 0.14) / (g.height + 0.14)));
+  }
+
+  function status(message: string, error = false, busy = false) {
+    get("status").textContent = message;
+    get("status").className = error ? "danger" : busy ? "" : "lab-ok";
+    get("stop").hidden = !busy;
+  }
+  function draw() {
+    view();
+    svg.style.touchAction = mode === "clue" ? "none" : "pan-x pan-y";
+    svg.innerHTML = gridSVG(p, g, {
+      selected,
+      path,
+      preview,
+      analysis: result,
+      answer,
+      entries: active() ? entries : undefined,
+      candidates,
+      inspect,
+      showHoles: mode === "hole",
+      private: !active(),
+    });
+    const where = g.sets.get(selected) ?? [];
+    get("cell").textContent =
+      gridName(selected) + (where.length > 1 ? " · " + where.map((i) => i + 1).join("+") : "");
+    get("help").textContent = active()
+      ? "Enter digits. Use Check to test whether your entries can still work."
+      : mode === "clue"
+        ? kind === "dot" || kind === "ratio"
+          ? "Tap the border between two cells or tap both centers. Repeat to remove."
+          : `${path.length ? path.length + " selected. " : ""}Drag to place a clue, or tap cells in order and Apply. Test from here checks straight lines.`
+        : mode === "intention"
+          ? "Tap digits to allow one or more privately. Gold is still open, green is forced, red is impossible."
+          : mode === "hole"
+            ? "Tap to remove or restore a cell. Clear its givens, goals and clues before cutting it out."
+            : candidates
+              ? "Select a cell for its counts. Choose a number below to see where it can go."
+              : "Select a cell and type or tap a digit. Use arrow keys to move. Repeating a digit clears it.";
+    for (const b of host.querySelectorAll<HTMLElement>("[data-mode]"))
+      b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
+    for (const b of host.querySelectorAll<HTMLElement>("[data-grid-digit]")) {
+      const d = Number(b.dataset.gridDigit);
+      const state =
+        !!d &&
+        (mode === "intention"
+          ? !!(p.intentions[selected] & bit(d))
+          : (active() ? entries : p.givens)[selected] === d);
+      b.setAttribute("aria-pressed", String(state));
+    }
+    button("apply").disabled = path.length < 2;
+    button("cancel").disabled = !path.length && !preview;
+    button("undo").disabled = active() ? !attempts.length : !workspace.canUndo;
+    button("redo").hidden = active();
+    button("redo").disabled = !workspace.canRedo;
+    for (const k of ["setup", "limit", "files", "placed", "views", "goal"]) get(k).hidden = active();
+    get("play").hidden = !active();
+    get("clue").hidden = get("trial").hidden = mode !== "clue";
+    get("pad").hidden = mode === "clue" || mode === "hole";
+    get("parameter").hidden = !["killer", "sum", "whispers"].includes(kind);
+    get("parameter").querySelector("span")!.textContent = kind === "whispers" ? "Difference" : "Sum";
+    input("length").disabled = kind === "dot" || kind === "ratio";
+    button("next").disabled = (result?.examples.length ?? 0) < 2;
+    button("example").disabled = !result?.count;
+    pressed("public", !answer && !candidates);
+    pressed("candidates", candidates);
+    pressed("example", !!answer);
+    const i = g.index.get(selected),
+      m = i === undefined ? 0 : result?.masks?.[i];
+    get("frequency").innerHTML = active()
+      ? ""
+      : candidates && m && i !== undefined
+        ? `<small>${gridName(selected)} · solutions per digit</small><div class="lab-actions">${digits(m)
+            .map((d) => {
+              const n = result!.frequency![i * 16 + d - 1];
+              return `<button data-probe="${d}" aria-pressed="${inspect === d}">${symbol(d)} · ${n >= cap ? "≥" : ""}${n}</button>`;
+            })
+            .join("")}</div>`
+        : sample >= 0 && answer
+          ? `<small>Example ${sample + 1} of ${result?.examples.length}</small>`
+          : "";
+  }
+  function findings() {
+    get("goal").innerHTML = "";
+    get("options").innerHTML = "";
+    if (active() || !result) return;
+    const goals = result.goals;
+    if (goals.length) {
+      get("goal").innerHTML =
+        `<div class="spread"><strong>Intentions · ${goals.filter((t) => t.status === "forced").length}/${goals.length} forced</strong>${result.privateAnswer?.length ? '<button id="cg-want" class="link">Intended answer</button>' : '<span class="danger">No joint answer</span>'}</div>` +
+        goals
+          .map(
+            (t, k) =>
+              `<div class="spread"><button class="link" data-goal="${k}">${gridName(t.id)} ∈ ${digits(p.intentions[t.id]).map(symbol).join("")}</button><span>${t.status}</span>${t.witness ? `<button class="link" data-other="${k}">Show why</button>` : ""}</div>`,
+          )
+          .join("");
+      if (get("want")) on("want", () => show(result!.privateAnswer));
+    }
+    if (result.trials.length) {
+      get("options").innerHTML =
+        `<small>Solutions with this clue. Preview any direction before placing it.</small>` +
+        result.trials
+          .map(
+            (t, k) =>
+              `<div class="spread"><button class="link" data-preview="${k}">To ${gridName(t.clue.cells.at(-1)!)}</button><span>${t.count ?? "Unknown"}${t.capped ? "+" : ""}${goals.length ? (t.intended === true ? " · fits" : t.intended === false ? " · conflicts" : " · untested") : ""}</span><button class="link" data-add-clue="${k}" ${!t.count ? "disabled" : ""}>Place</button></div>`,
+          )
+          .join("");
+    }
+  }
+  function show(a?: number[], index = -1) {
+    answer = a;
+    sample = index;
+    inspect = 0;
+    candidates = false;
+    preview = undefined;
+    path = [];
+    draw();
+  }
+  function run(trial?: GridRequest["trial"], checking = false) {
+    cancel();
+    answer = undefined;
+    sample = -1;
+    result = undefined;
+    preview = undefined;
+    draw();
+    findings();
+    if (active() && !checking) {
+      status("Playtest");
+      return;
+    }
+    cap = input("cap").valueAsNumber;
+    if (!Number.isInteger(cap) || cap < 1 || cap > 10000) return status("Use a cap from 1 to 10,000.", true);
+    const grid = active() ? { ...p, givens: { ...p.givens, ...entries }, intentions: {} } : p;
+    const request = { grid, cap: checking ? 1 : cap, candidates, trial };
+    status("Checking…", false, true);
+    timer = window.setTimeout(
+      () =>
+        tasks.run<GridResult>(
+          undefined,
+          { op: "custom-grid", request },
+          (data, ms) => {
+            result = data;
+            const { count: n, capped } = result;
+            if (checking) {
+              const done = g.active.every((i) => grid.givens[i]);
+              status(!n ? "These entries conflict." : done ? "Solved" : "Still possible", !n);
+            } else {
+              status(
+                `${n}${capped ? "+" : ""} solution${n === 1 && !capped ? "" : "s"} · ${Math.round(ms)} ms`,
+                !n,
+              );
+              if (trial && !result.trials.length) say("No straight lines of this length fit here.");
+            }
+            findings();
+            draw();
+          },
+          (message) => status(message, true),
+        ),
+      65,
+    );
+  }
+  function edited(reset = false) {
+    p = workspace.puzzle;
+    g = checkGrid(p);
+    path = [];
+    preview = undefined;
+    inspect = 0;
+    entries = {};
+    attempts = [];
+    if (reset) {
+      mode = "given";
+      zoom = 0;
+      selected = g.active[0];
+      candidates = false;
+      selectSizes();
+    }
+    if (!g.sets.has(selected) || (mode !== "hole" && g.holes.has(selected))) selected = g.active[0];
+    lists();
+    run();
+  }
+  function edit(fn: (q: CustomGrid) => void) {
+    workspace.edit(fn);
+    edited();
+  }
+  function choose(next: Mode) {
+    const changed = active() !== (next === "play");
+    mode = next;
+    path = [];
+    preview = undefined;
+    if (mode !== "hole" && g.holes.has(selected)) selected = g.active[0];
+    if (changed) {
+      candidates = false;
+      inspect = 0;
+      run();
+    } else draw();
+  }
+  function enter(d: number) {
+    if (d > p.n || !g.index.has(selected) || mode === "clue" || mode === "hole") return;
+    if (active()) {
+      if (p.givens[selected]) return;
+      attempts.push({ ...entries });
+      if (!d || entries[selected] === d) delete entries[selected];
+      else entries[selected] = d;
+      run();
+    } else
+      edit((q) => {
+        if (mode === "intention") {
+          const mask = d ? (q.intentions[selected] ?? 0) ^ bit(d) : 0;
+          if (mask) q.intentions[selected] = mask;
+          else delete q.intentions[selected];
+        } else if (!d || q.givens[selected] === d) delete q.givens[selected];
+        else q.givens[selected] = d;
+      });
+  }
+  const parameter = () =>
+    ["killer", "sum", "whispers"].includes(kind) ? input("value").valueAsNumber : undefined;
+  function place(e: GridClue = { kind, cells: path, value: parameter() }) {
+    checkClue(p, g, e);
+    const exists = p.clues.findIndex(
+      (c) =>
+        c.kind === e.kind &&
+        c.value === e.value &&
+        c.cells.length === e.cells.length &&
+        (c.cells.every((i, k) => i === e.cells[k]) ||
+          (!["thermo", "arrow"].includes(c.kind) &&
+            c.cells.every((i, k) => i === e.cells[e.cells.length - 1 - k]))),
+    );
+    edit((q) => {
+      if (exists < 0) q.clues.push(e);
+      else q.clues.splice(exists, 1);
+    });
+  }
+  function undo(redo = false) {
+    if (active()) {
+      if (attempts.length && !redo) {
+        entries = attempts.pop()!;
+        run();
+      }
+    } else {
+      workspace.undo(redo);
+      edited();
+    }
+  }
+  function focus(id: number) {
+    selected = id;
+    if (zoom > 0 && !g.sets.get(id)?.includes(zoom - 1)) {
+      zoom = 0;
+      input("view").value = "0";
+    }
+    draw();
+    if (zoom < 0)
+      svg.querySelector(`[data-grid-cell="${id}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  function selectCell(i: number) {
+    selected = i;
+    if (mode === "hole") {
+      try {
+        edit((q) => {
+          q.holes = q.holes.includes(i) ? q.holes.filter((x) => x !== i) : [...q.holes, i];
+        });
+      } catch {
+        say("Keep at least one cell. Remove any clues, digits and intentions here first.");
+        draw();
+      }
+      return;
+    }
+    if (mode === "clue") {
+      preview = undefined;
+      path =
+        path.at(-1) === i
+          ? path.slice(0, -1)
+          : path.includes(i)
+            ? path.slice(0, path.indexOf(i) + 1)
+            : [...path, i];
+      if (path.length === 2 && (kind === "dot" || kind === "ratio")) {
+        draw();
+        place();
+        return;
+      }
+    }
+    draw();
+  }
+  let pointer = -1,
+    moved = false,
+    first = -1;
+  const hit = (e: PointerEvent) => {
+    const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-grid-cell]");
+    return cell && svg.contains(cell) ? Number(cell.getAttribute("data-grid-cell")) : -1;
+  };
+  svg.onpointerdown = (e) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    const i = hit(e);
+    if (i < 0) return;
+    say();
+    pointer = e.pointerId;
+    moved = false;
+    first = i;
+    svg.setPointerCapture(pointer);
+    svg.focus({ preventScroll: true });
+  };
+  svg.onpointermove = (e) => {
+    if (e.pointerId !== pointer || mode !== "clue") return;
+    const i = hit(e);
+    if (i < 0 || i === (moved ? path.at(-1) : first)) return;
+    if (!moved) {
+      path = [first];
+      selected = first;
+      moved = true;
+      preview = undefined;
+    }
+    const last = path.at(-1)!;
+    if (i === path.at(-2)) path.pop();
+    else if (!path.includes(i)) {
+      const steps = Math.max(Math.abs(rowOf(i) - rowOf(last)), Math.abs(colOf(i) - colOf(last)));
+      const delta = (i - last) / steps;
+      if (steps > 1 && (p.hex ? g.directions : [1, -1, 64, -64, 63, -63, 65, -65]).includes(delta)) {
+        for (let k = 1; k < steps; k++) {
+          const mid = last + k * delta;
+          if (g.index.has(mid) && !path.includes(mid)) path.push(mid);
+        }
+      }
+      path.push(i);
+    }
+    draw();
+  };
+  svg.onpointerup = (e) => {
+    if (e.pointerId !== pointer) return;
+    pointer = -1;
+    guard(() => {
+      if (moved) {
+        if (path.length > 1) place();
+      } else if (hit(e) === first) {
+        if (mode === "clue" && !path.length && (kind === "dot" || kind === "ratio")) {
+          const point = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
+          const [x, y] = g.point(first);
+          for (const other of g.neighbors(first)) {
+            const [u, v] = g.point(other);
+            if (Math.hypot((x + u) / 2 - point.x, (y + v) / 2 - point.y) < 0.23) {
+              selected = first;
+              place({ kind, cells: [first, other] });
+              return;
+            }
+          }
+        }
+        selectCell(first);
+      }
+    });
+  };
+  svg.onlostpointercapture = svg.onpointercancel = () => {
+    pointer = -1;
+  };
+
+  host.onkeydown = (e) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    const k = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && k === "z") {
+      e.preventDefault();
+      e.stopPropagation();
+      undo(e.shiftKey);
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (k === "escape" && (path.length || preview)) {
+      e.preventDefault();
+      e.stopPropagation();
+      path = [];
+      preview = undefined;
+      draw();
+      return;
+    }
+    const d = ({ arrowleft: -1, arrowright: 1, arrowup: -64, arrowdown: 64 } as Record<string, number>)[k];
+    if (d) {
+      e.preventDefault();
+      e.stopPropagation();
+      for (let i = selected + d; i >= 0 && i < 64 * 48; i += d) {
+        if (Math.abs(d) === 1 && Math.floor(i / 64) !== Math.floor(selected / 64)) break;
+        if (g.index.has(i) || (mode === "hole" && g.holes.has(i))) {
+          focus(i);
+          break;
+        }
+      }
+    } else if (k === "enter" && mode === "clue" && path.length > 1) {
+      e.preventDefault();
+      guard(() => place());
+    } else if (k === " " && e.target === svg) {
+      e.preventDefault();
+      guard(() => selectCell(selected));
+    } else if (/^[0-9a-g]$/.test(k) || k === "delete" || k === "backspace") {
+      e.preventDefault();
+      e.stopPropagation();
+      guard(() => enter(k.length === 1 ? parseInt(k, 17) : 0));
+    }
+  };
+  host.onclick = (e) => {
+    const b = (e.target as Element).closest("button");
+    if (!b || b.disabled || !Object.keys(b.dataset).some((k) => k !== "do")) return;
+    const a = b.dataset;
+    guard(() => {
+      if (a.mode) choose(a.mode as Mode);
+      if (a.gridDigit) enter(+a.gridDigit);
+      if (a.probe) {
+        inspect = inspect === +a.probe ? 0 : +a.probe;
+        draw();
+      }
+      if (a.goal) {
+        choose("intention");
+        focus(result!.goals[+a.goal].id);
+      }
+      if (a.other) {
+        const t = result!.goals[+a.other];
+        focus(t.id);
+        show(t.witness);
+      }
+      if (a.delBoard) {
+        const id = +a.delBoard;
+        edit((q) => {
+          q.boards.splice(id, 1);
+          const remaining = checkGrid({ ...q, holes: [] });
+          q.holes = q.holes.filter((i) => remaining.sets.has(i));
+        });
+      }
+      if (a.removeClue) edit((q) => q.clues.splice(+a.removeClue!, 1));
+      if (a.focusClue) {
+        const c = p.clues[+a.focusClue];
+        focus(c.cells[0]);
+        path = [...c.cells];
+        draw();
+      }
+      if (a.preview) {
+        const c = result!.trials[+a.preview].clue;
+        path = [];
+        focus(c.cells[0]);
+        preview = c;
+        draw();
+      }
+      if (a.addClue) place(result!.trials[+a.addClue].clue);
+    });
+  };
+  input("kind").onchange = () => {
+    kind = input("kind").value as Stroke;
+    if (kind === "whispers") input("value").value = String(Math.min(5, p.n - 1));
+    else if (kind === "killer" || kind === "sum") input("value").value = "10";
+    if (kind === "dot" || kind === "ratio") input("length").value = "2";
+    preview = undefined;
+    path = [];
+    run();
+  };
+  input("value").oninput = input("length").oninput = () => {
+    preview = undefined;
+    get("options").innerHTML = "";
+  };
+  input("view").onchange = () => {
+    zoom = +input("view").value;
+    if (zoom > 0 && !g.sets.get(selected)?.includes(zoom - 1))
+      selected = g.active.find((i) => g.sets.get(i)?.includes(zoom - 1)) ?? selected;
+    focus(selected);
+  };
+  input("docs").onchange = () => {
+    workspace.open(+input("docs").value);
+    edited(true);
+  };
+  input("name").onchange = () =>
+    guard(() => edit((q) => (q.title = input("name").value.trim() || "Untitled grid")));
+  for (const k of ["rows", "columns", "regions"] as const)
+    input(k).onchange = () => guard(() => edit((q) => (q[k] = input(k).checked)));
+  input("cap").oninput = () => run();
+  on("create", () => {
+    workspace.add(newGrid(input("shape").value as Preset, +input("size").value));
+    edited(true);
+  });
+  on("copy", () => {
+    workspace.add({ ...structuredClone(p), title: p.title.slice(0, 93) + " copy" });
+    edited(true);
+  });
+  on("add", () => {
+    const [r, c] = [input("row").valueAsNumber, input("col").valueAsNumber];
+    if (![r, c].every((x) => Number.isInteger(x) && x > 0 && x + p.n <= 49))
+      throw Error("Choose a top left corner within the 48×48 canvas.");
+    const start = coordKey(r - 1, c - 1);
+    if (p.boards.includes(start)) throw Error("A board already starts here.");
+    edit((q) => q.boards.push(start));
+  });
+  on("stop", () => {
+    cancel();
+    status("Stopped");
+  });
+  on("undo", () => undo());
+  on("redo", () => undo(true));
+  on("public", () => {
+    if (tasks.pending && candidates) {
+      candidates = false;
+      run();
+    } else show();
+  });
+  on("candidates", () => {
+    candidates = true;
+    inspect = 0;
+    run();
+  });
+  on("example", () => show(result?.examples[0], 0));
+  on("next", () => {
+    const i = (sample + 1) % result!.examples.length;
+    show(result!.examples[i], i);
+  });
+  on("apply", () => place());
+  on("cancel", () => {
+    path = [];
+    preview = undefined;
+    draw();
+  });
+  on("find", () => {
+    const start = path[0] ?? selected;
+    path = [];
+    selected = start;
+    run({ kind, start, length: input("length").valueAsNumber, value: parameter() });
+  });
+  on("clear", () => {
+    attempts.push({ ...entries });
+    entries = {};
+    run();
+  });
+  on("check", () => run(undefined, true));
+  on("private", () => file(p, JSON.stringify(p), ".sudoform-grid.json"));
+  on("share", () => file(p, JSON.stringify(publicGrid(p)), ".public.sudoform-grid.json"));
+  on("svg", () =>
+    file(
+      p,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="${Math.round((1400 * (g.height + 0.14)) / (g.width + 0.14))}" viewBox="${gridBox(g)}" font-family="Arial,sans-serif">${gridSVG(publicGrid(p), g)}</svg>`,
+      ".svg",
+      "image/svg+xml",
+    ),
+  );
+  on("import", () => input("file").click());
+  input("file").onchange = async () => {
+    const source = input("file").files?.[0];
+    input("file").value = "";
+    if (!source) return;
+    try {
+      if (source.size > 2000000) throw Error("Use a grid file smaller than 2 MB.");
+      const doc = JSON.parse(await source.text());
+      if (!host.isConnected) return;
+      workspace.add(doc);
+      edited(true);
+    } catch (e) {
+      say((e as Error).message);
+    }
+  };
+  lists();
+  run();
+  return cancel;
+}

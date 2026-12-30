@@ -29,6 +29,8 @@ import { libraryEditor } from "./library-editor.js";
 import { reviewEditor } from "./review-editor.js";
 import { suggestionEditor } from "./suggestion-editor.js";
 import { intentionEditor } from "./intention-editor.js";
+import { customGridEditor } from "./grid-editor.js";
+import { presets, type Preset } from "./custom-grid.js";
 import { routeEditor, standaloneRoute } from "./route-editor.js";
 import {
   routeNames,
@@ -1208,7 +1210,13 @@ function openExterior(id = -1) {
     drawer();
   });
 }
+function openCustomGrid(preset?: Preset, size?: number) {
+  dialog('<div id="custom-grid" class="lab"></div>');
+  closeEditor = customGridEditor(get("custom-grid"), preset, size);
+}
 function selectTool(k: string) {
+  if (k === "grids" || k === "samurai" || k === "hex" || k === "overlap")
+    return openCustomGrid(k === "grids" ? undefined : k);
   if (k === "escape") return openExterior();
   if (k === "library") return openLibrary();
   if (k === "suggest") return findClues();
@@ -1947,6 +1955,12 @@ function act(action: string) {
       const n = Number(value("size")),
         layout = value("layout"),
         q = blank(n);
+      if (Object.hasOwn(presets, layout)) {
+        if (value("givens").trim()) throw Error("Add givens directly to the custom grid.");
+        if (layout === "hex" && n % 2 === 0) throw Error("Choose an odd order for a hexagon.");
+        openCustomGrid(layout as Preset, n);
+        break;
+      }
       if (Object.hasOwn(fieldTitles, layout)) {
         if (value("givens").trim())
           throw Error("For a hybrid, start with a digit grid and add a layout from Tools.");
@@ -3037,6 +3051,7 @@ function openLayout() {
       kind === "review" ||
       kind === "ambiguous" ||
       kind === "library" ||
+      ["grids", "samurai", "hex", "overlap"].includes(kind) ||
       kind === "escape" ||
       kind === "chaos" ||
       kind === "fill" ||

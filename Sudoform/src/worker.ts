@@ -1,3 +1,4 @@
+import { analyzeGrid, type GridRequest } from "./grid-analysis.js";
 import type { BypassOptions } from "./bypass.js";
 import type { ExteriorKind } from "./exterior.js";
 import { outsideSurvey } from "./exterior-survey.js";
@@ -18,6 +19,7 @@ import { impact, makeUnique } from "./impact.js";
 import { movesFor, startLogic, trace, type Move, type Position } from "./logic.js";
 
 export type Job =
+  | { op: "custom-grid"; request: GridRequest }
   | { op: "outside-survey"; kind: ExteriorKind; value: number }
   | { op: "branches"; index: number; cap: number }
   | { op: "review"; target: number; area: number[] }
@@ -117,7 +119,10 @@ function run(p: Puzzle, job: Job, id: number) {
 self.onmessage = ({ data }: { data: { id: number; puzzle: Puzzle; job: Job } }) => {
   const start = performance.now();
   try {
-    const result = run(validate(data.puzzle), data.job, data.id);
+    const result =
+      data.job.op === "custom-grid"
+        ? analyzeGrid(data.job.request)
+        : run(validate(data.puzzle), data.job, data.id);
     self.postMessage({ id: data.id, result, ms: performance.now() - start });
   } catch (err) {
     self.postMessage({ id: data.id, error: err instanceof Error ? err.message : String(err) });

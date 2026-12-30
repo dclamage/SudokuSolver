@@ -18,6 +18,15 @@ export interface Search {
   workers?: number;
 }
 
+// Geometry-specific compilers can supply their own compact domain vector
+// and watchers without creating an n by n Sudoku or synthetic cells.
+export interface DomainProblem {
+  domains: Board;
+  filters: Rule[];
+  symbols: number;
+  interchangeable?: number;
+}
+
 const exhausted = Symbol("probe budget");
 
 export class Engine {
@@ -30,6 +39,7 @@ export class Engine {
   private readonly probe?: RegionProbe;
   private readonly answerLength: number;
   private readonly interchangeable: number;
+  private readonly fullSymmetry: boolean;
   private readonly watchers: number[][];
   private readonly queued: Uint8Array;
   private readonly queue: Uint32Array;
@@ -39,62 +49,74 @@ export class Engine {
   private readonly prefer?: Rule["prefer"];
   visits = 0;
 
-  constructor(p: Puzzle, rules?: Rule[]) {
-    const f = p.field;
-    const digits = hasDigits(p);
-    const offset = digits ? p.givens.length : 0;
-    // A standalone layout has no digit variables. A hybrid stores the
-    // layout immediately after its digits, sharing one propagation queue.
-    this.answerLength = afterExterior(p);
-    this.root = new Uint16Array(this.answerLength + (p.chaos ? p.n * p.n : 0));
-    if (p.chaos) {
-      this.plan = rules?.find((r) => r.regionCheck)?.regionCheck ?? new RegionPlan(p);
-      this.root.fill(unplaced, this.answerLength);
-    }
-    for (let i = 0; i < offset; i++) this.root[i] = initialMask(p, i);
-    if (f) f.clues.forEach((v, i) => (this.root[i + offset] = !v ? 3 : v === 1 || v === 3 ? 1 : 2));
-    if (p.exterior) {
-      const start = afterRoute(p);
-      p.exterior.cells.forEach((e, i) => (this.root[start + i] = e.value ? bit(e.value) : (1 << p.n) - 1));
-    }
-    if (p.route) {
-      seedRoute(p, this.root);
-      this.pickRoute = routePicker(p);
-    }
-    if (!rules) {
-      rules = digits ? compile(p) : [];
-      if (p.fill) rules.push(...fillRules(p));
-      if (f) rules.push(...fieldRules(p, f));
-      if (p.route) rules.push(...routeRules(p));
-      if (p.exterior) rules.push(...exteriorRules(p));
-    }
-    if (this.plan)
-      rules = [...rules.filter((r) => !r.regionCheck), { ...this.plan.rule(), regionCheck: this.plan }];
-    this.rules = rules;
-    if (p.fill) this.prefer = rules.find((r) => r.prefer)?.prefer;
-    if (this.plan) this.probe = rules.find((r) => r.regionProbe)?.regionProbe;
-    // Permuting any two unused symbols preserves a puzzle of only equality
-    // and inequality constraints. One witness then proves every unused symbol.
-    const free = ((1 << p.n) - 1) & ~p.givens.reduce((m, d) => (d ? m | bit(d) : m), 0);
-    this.interchangeable =
-      !f &&
-      !p.chaos &&
-      !p.fill &&
-      !p.route &&
-      !p.exterior &&
-      !p.givenMarks?.center.some(Boolean) &&
-      rules.every(
-        (r) =>
-          !r.source ||
-          ["diag", "antiDiag", "king", "knight", "palindrome", "unique", "disjoint"].includes(r.source.kind),
-      )
-        ? free
-        : 0;
-    rules = cageSchedule(p, rules);
-    const network = sumNetwork(p, rules, this.root.length);
-    if (network) {
-      this.sums = network.slots;
-      rules = network.schedule;
+  constructor(input: Puzzle | DomainProblem, rules?: Rule[]) {
+    if ("domains" in input) {
+      this.answerLength = input.domains.length;
+      this.root = input.domains.slice();
+      this.rules = rules = rules ?? input.filters;
+      this.interchangeable = input.interchangeable ?? 0;
+      this.fullSymmetry = this.interchangeable === (1 << input.symbols) - 1;
+    } else {
+      const p = input;
+      const f = p.field;
+      const digits = hasDigits(p);
+      const offset = digits ? p.givens.length : 0;
+      // A standalone layout has no digit variables. A hybrid stores the
+      // layout immediately after its digits, sharing one propagation queue.
+      this.answerLength = afterExterior(p);
+      this.root = new Uint16Array(this.answerLength + (p.chaos ? p.n * p.n : 0));
+      if (p.chaos) {
+        this.plan = rules?.find((r) => r.regionCheck)?.regionCheck ?? new RegionPlan(p);
+        this.root.fill(unplaced, this.answerLength);
+      }
+      for (let i = 0; i < offset; i++) this.root[i] = initialMask(p, i);
+      if (f) f.clues.forEach((v, i) => (this.root[i + offset] = !v ? 3 : v === 1 || v === 3 ? 1 : 2));
+      if (p.exterior) {
+        const start = afterRoute(p);
+        p.exterior.cells.forEach((e, i) => (this.root[start + i] = e.value ? bit(e.value) : (1 << p.n) - 1));
+      }
+      if (p.route) {
+        seedRoute(p, this.root);
+        this.pickRoute = routePicker(p);
+      }
+      if (!rules) {
+        rules = digits ? compile(p) : [];
+        if (p.fill) rules.push(...fillRules(p));
+        if (f) rules.push(...fieldRules(p, f));
+        if (p.route) rules.push(...routeRules(p));
+        if (p.exterior) rules.push(...exteriorRules(p));
+      }
+      if (this.plan)
+        rules = [...rules.filter((r) => !r.regionCheck), { ...this.plan.rule(), regionCheck: this.plan }];
+      this.rules = rules;
+      if (p.fill) this.prefer = rules.find((r) => r.prefer)?.prefer;
+      if (this.plan) this.probe = rules.find((r) => r.regionProbe)?.regionProbe;
+      // Permuting any two unused symbols preserves a puzzle of only equality
+      // and inequality constraints. One witness then proves every unused symbol.
+      const free = ((1 << p.n) - 1) & ~p.givens.reduce((m, d) => (d ? m | bit(d) : m), 0);
+      this.interchangeable =
+        !f &&
+        !p.chaos &&
+        !p.fill &&
+        !p.route &&
+        !p.exterior &&
+        !p.givenMarks?.center.some(Boolean) &&
+        rules.every(
+          (r) =>
+            !r.source ||
+            ["diag", "antiDiag", "king", "knight", "palindrome", "unique", "disjoint"].includes(
+              r.source.kind,
+            ),
+        )
+          ? free
+          : 0;
+      this.fullSymmetry = size[this.interchangeable] === p.n;
+      rules = cageSchedule(p, rules);
+      const network = sumNetwork(p, rules, this.root.length);
+      if (network) {
+        this.sums = network.slots;
+        rules = network.schedule;
+      }
     }
     this.schedule = rules;
     const length = this.root.length + (this.sums?.length ?? 0);
@@ -326,7 +348,7 @@ export class Engine {
       result = new Uint16Array(this.answerLength);
     const frequency = new Uint32Array(this.answerLength * 16);
     if (this.propagate(b)) {
-      if (cap > 1 && size[this.interchangeable] === Math.sqrt(this.answerLength)) {
+      if (cap > 1 && this.fullSymmetry) {
         // With full digit symmetry, any fixed cell partitions the solutions
         // into n equally sized sets. One bounded count suffices for every cell.
         b[0] = 1;

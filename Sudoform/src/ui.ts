@@ -57,6 +57,7 @@ export const defaults: Record<string, [string, string]> = {
   ambiguous: ["Ambiguous line", ""],
   review: ["Review clues", ""],
   suggest: ["Find clues", ""],
+  grids: ["Custom grids", ""],
   fill: ["Fillomino", ""],
   escape: ["Escape the Grid", ""],
   chaos: ["Chaos Construction", ""],
@@ -121,14 +122,14 @@ function toggleRule(p: Puzzle, k: Kind) {
 
 function fieldTools(query = "") {
   const match = query.trim().toLowerCase().replace(/[- ]/g, "");
-  return ["chaos", "escape", "fill", "route", ...Object.keys(fieldTitles)].filter((k) =>
+  return ["grids", "chaos", "fill", "route", ...Object.keys(fieldTitles)].filter((k) =>
     (
       defaults[k][0] +
       " layout" +
       (k === "chaos"
         ? " unknown regions borders jigsaw construction"
-        : k === "escape"
-          ? " numbered rooms outside playable cells exterior renban"
+        : k === "grids"
+          ? " hexagon overlap samurai axial cutout irregular"
           : k === "route"
             ? " flow rat run maze route"
             : " ")
@@ -148,6 +149,11 @@ export function toolList(p: Puzzle, active: string, query = "") {
           .includes(query.trim().toLowerCase()),
       ),
       ...("intentions goals targets".includes(query.trim().toLowerCase()) ? ["intentions"] : []),
+      ...("escape the grid numbered rooms outside playable cells exterior renban".includes(
+        query.trim().toLowerCase(),
+      )
+        ? ["escape"]
+        : []),
       ...fieldTools(query),
       ...matchingTools(query),
     ];
@@ -272,7 +278,7 @@ export function settings(p: Puzzle) {
       range(13).map((i) => i + 4),
       p.n,
     )}</select></label>
-    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="fill">Fillomino</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="yin">Yin-Yang</option></select></label></div>
+    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="fill">Fillomino</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="yin">Yin-Yang</option><option value="samurai">Samurai</option><option value="overlap">Two boards</option><option value="hex">Hexagon</option><option value="square">Cutout</option></select></label></div>
     <label>Given string (optional)<textarea id="givens" placeholder="Use . or 0 for empty cells"></textarea></label>
     ${button("new", "Create new puzzle", "plus", "primary")}
     <hr>${

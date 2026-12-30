@@ -3806,3 +3806,64 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
 #ex-survey[hidden] {display:none}
 #ex-survey {align-items:end}
 #ex-survey .btn {min-height:2.6rem}
+
+/* Geometry editor. Scale one board at a time without changing the puzzle. */
+dialog:has(#custom-grid) { width:min(96vw,1140px); }
+#custom-grid .lab-body {grid-template-columns:minmax(0,1.58fr) minmax(20rem,1fr);gap:1.65rem}
+#custom-grid .lab-board {gap:.52rem;}
+#custom-grid .lab-controls {gap:.9rem;}
+#custom-grid .lab-controls > :is(#cg-trial,#cg-goal,#cg-files,#cg-placed):not(:empty) {border-top:1px solid var(--line);padding-top:.7rem}
+#custom-grid .lab-controls .spread {flex-wrap:wrap;gap:.38rem;min-height:2.25rem;}
+#custom-grid .spread > *, #custom-grid .lab-line > * {min-width:0;overflow-wrap:anywhere}
+#custom-grid .lab-actions button {padding-inline:.45rem}
+#custom-grid .brushes .btn {min-width:0}
+#custom-grid #cg-tools button[aria-pressed=true]{border-color:#674dcd;}
+#cg-scroll {overflow:auto;background:#f7f7fb;border-radius:.25rem;}
+#cg-scroll:not(.zoom) {width:min(100%,max(285px,calc((94dvh - 385px) * var(--cg-ratio))));margin-inline:auto}
+#cg-scroll.zoom {max-height:60dvh;overscroll-behavior:contain;}
+#custom-grid:has(#cg-clue:not([hidden])) #cg-scroll:not(.zoom) {width:min(100%,max(280px,calc((94dvh - 415px) * var(--cg-ratio))))}
+#cg-grid {display:block;height:auto;cursor:crosshair;user-select:none;max-width:none;outline-offset:-3px;touch-action:manipulation}
+#cg-grid text {pointer-events:none}
+#cg-grid [data-grid-cell]:hover {fill:#6045cb17;}
+#cg-grid:focus-visible {outline:2px solid var(--accent)}
+#cg-pad {display:grid;gap:.25rem;}
+#cg-pad button {font-size:1.1rem;min-width:0;color:#392292;background:#f1effc;border-color:transparent;}
+#cg-pad button[aria-pressed=true] {color:white;background:var(--accent);}
+#cg-help, #cg-limit small {color:var(--muted);}
+#cg-limit small {flex:2;}
+#cg-frequency button {flex:1 1 auto;font-size:.86rem;}
+#cg-frequency:empty,#cg-warning:empty,#cg-placed:empty,#cg-goal:empty {display:none;}
+#cg-info {color:#4d4177;background:#f4f1ff;padding:.56rem .74rem;border-radius:.55rem;font-size:.88rem;}
+#cg-saved {color:var(--muted)}
+#cg-trial .lab-line {margin-bottom:.45rem}
+#cg-value,#cg-length {max-width:6rem;}
+#custom-grid .cg-strip label { flex:0 1 7.5rem }
+#custom-grid #cg-view {min-height:32px;padding:.2rem .25rem;margin:0;font-size:.91rem;}
+#cg-placed .link, #cg-goal .link, #cg-options .link {padding:.36em .12em}
+#custom-grid :is(#cg-positions,#cg-placed,#cg-options,#cg-goal) {max-height:28dvh;overflow:auto}
+#custom-grid .stack {gap:.6rem;}
+@media(max-width:900px){
+  #custom-grid .lab-body {grid-template-columns:minmax(0,1fr);gap:1rem;}
+  #custom-grid .lab-board {gap:.43rem;}
+  #custom-grid .brushes .btn,#custom-grid .lab-actions button {padding:.45rem .12rem;font-size:.82rem;}
+  #custom-grid .link {font-size:.85rem;}
+  #custom-grid .cg-strip {font-size:.84rem;gap:.32rem;}
+  #custom-grid .cg-strip label {flex-basis:6.6rem;}
+  #custom-grid #cg-view {font-size:.86rem}
+  #custom-grid .preview-box {padding:.55rem;}
+  #custom-grid #cg-pad button {min-height:42px;font-size:1rem;}
+  #cg-tools {gap:.16rem}
+  #cg-tools button:first-child {flex:.68}
+  #cg-tools button:nth-child(2) {flex:1.24}
+  #cg-tools button:nth-child(3) {flex:.76}
+  #custom-grid #cg-clue {gap:.32rem}
+  #cg-parameter {max-width:4.5rem}
+  #cg-options .spread {font-size:.87rem;}
+}
+@media(max-width:350px){
+  #custom-grid .brushes .btn,#custom-grid .lab-actions button {font-size:.73rem;}
+  #custom-grid .lab-actions {gap:.25rem;}
+  #custom-grid #cg-view {font-size:.8rem}
+  #custom-grid .cg-strip label {flex-basis:5.7rem}
+  #custom-grid .cg-strip {font-size:.78rem}
+}

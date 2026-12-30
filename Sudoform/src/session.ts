@@ -121,7 +121,7 @@ export class Tasks {
     this.pending = false;
   }
   run<T>(
-    p: Puzzle,
+    p: Puzzle | undefined,
     job: Job,
     success: (data: T, ms: number) => void,
     failure: (message: string) => void,
@@ -131,7 +131,7 @@ export class Tasks {
     const id = this.id;
     this.pending = true;
     const workers = Math.min(4, (navigator.hardwareConcurrency || 2) - 1);
-    if (!p.chaos && job.op === "count" && job.cap >= 100000 && workers > 1) {
+    if (p && !p.chaos && job.op === "count" && job.cap >= 100000 && workers > 1) {
       this.parallelCount(p, job.cap, workers, (r, ms) => success(r as T, ms), failure);
       return;
     }
