@@ -17,6 +17,8 @@ import { bit, digits, digit, size, type Board, type Rule, compile } from "./rule
 import { visibleCells } from "./scene.js";
 import { searchBypass, type BypassOptions } from "./bypass.js";
 import { splitAt } from "./segments.js";
+import { renbanLocks, whisperParity } from "./variant-logic.js";
+import type { RequiredDigit } from "./grouped-links.js";
 import { chains, type LinkPoint } from "./chains.js";
 
 export interface Position {
@@ -298,7 +300,14 @@ function classic(p: Puzzle, s: Position, moves: Move[]) {
 
 // Enumerate local sums in pencilmark space, respecting pairs that see
 // each other. This can show why a digit is locked without solving the board.
-function sumLocks(p: Puzzle, s: Position, e: ElementSpec, b: Board, moves: Move[]) {
+function sumLocks(
+  p: Puzzle,
+  s: Position,
+  e: ElementSpec,
+  b: Board,
+  moves: Move[],
+  requiredDigits: RequiredDigit[],
+) {
   if (e.kind !== "killer" && e.kind !== "arrow" && e.kind !== "sum") return;
   const cells = e.cells,
     { houses, names } = peers(p);
@@ -345,6 +354,7 @@ function sumLocks(p: Puzzle, s: Position, e: ElementSpec, b: Board, moves: Move[
   for (const d of digits(required)) {
     const focus = cells.filter((_, t) => positions[d - 1] & (1 << t));
     if (focus.some((i) => s.values[i])) continue;
+    requiredDigits.push({ cells: focus, digit: d, via: nameOf(e) });
     houses.forEach((house, j) => {
       if (!focus.every((i) => house.includes(i))) return;
       const remove: Move["remove"] = house
@@ -371,7 +381,7 @@ function difference(before: number[], after: Board): Move["remove"] {
 
 // Treat the marked constraint as one logical unit even when it compiles
 // to several propagators (for example, the links along a thermometer).
-function variants(p: Puzzle, s: Position, moves: Move[], all: Rule[]) {
+function variants(p: Puzzle, s: Position, moves: Move[], all: Rule[], requiredDigits: RequiredDigit[]) {
   const bySource = new Map<ElementSpec, Rule[]>();
   for (const r of all)
     if (r.source) {
@@ -398,8 +408,9 @@ function variants(p: Puzzle, s: Position, moves: Move[], all: Rule[]) {
         reason += ` The sum of ${rest.map((i) => rc(i, p.n)).join(" + ")} restricts the circle to ${digits(b[a]).join(" or ")}.`;
       else if (e.kind === "killer" || e.kind === "sum")
         reason += ` To reach ${e.value}, ${show(remove[0][0])}.`;
-      else if (e.kind === "segmentSum") {
-        const sums = splitAt(e.cells, e.cuts!).map((run) => run.map((i) => rc(i, p.n)).join(" + "));
+      else if (e.kind === "segmentSum" || e.kind === "regionSum") {
+        const runs = rules[0].runs ?? splitAt(e.cells, e.cuts ?? []);
+        const sums = runs.map((run) => run.map((i) => rc(i, p.n)).join(" + "));
         reason += ` ${sums.join(" = ")}. ${show(remove[0][0])}.`;
       } else if (e.kind === "machine" && e.machine?.boundary === "restart") {
         const run = splitAt(e.cells, e.cuts ?? []).find((g) => g.includes(remove[0][0]))!;
@@ -411,7 +422,12 @@ function variants(p: Puzzle, s: Position, moves: Move[], all: Rule[]) {
       else reason += ` Here ${show(remove[0][0])}.`;
       moves.push({ title: nameOf(e), focus, remove, reason });
     }
-    sumLocks(p, s, e, b, moves);
+    sumLocks(p, s, e, b, moves, requiredDigits);
+    if (e.kind === "renban") renbanLocks(p, s, e, b, moves, requiredDigits);
+    if (e.kind === "whispers") {
+      const { houses, names } = peers(p);
+      whisperParity(p, s, e, b, moves, houses, names);
+    }
     // A user-defined forcing technique performs a bounded number of passes
     // starting with the selected element, then the rest of the puzzle.
     for (const t of p.techniques)
@@ -494,18 +510,19 @@ function variants(p: Puzzle, s: Position, moves: Move[], all: Rule[]) {
   });
 }
 
-function basicMoves(p: Puzzle, s: Position, rules: Rule[]) {
+function basicMoves(p: Puzzle, s: Position, rules: Rule[], required: RequiredDigit[]) {
   if (s.masks.includes(0)) throw Error("An empty cell has no candidates.");
   const moves: Move[] = [];
   classic(p, s, moves);
-  variants(p, s, moves, rules);
+  variants(p, s, moves, rules, required);
   return moves;
 }
 
 export function movesFor(p: Puzzle, s: Position, includeChains = true) {
   const c = context(p, s);
-  const moves = basicMoves(c.p, s, c.rules);
-  return includeChains ? moves.concat(chains(c.p, s, c.rules)) : moves;
+  const required: RequiredDigit[] = [];
+  const moves = basicMoves(c.p, s, c.rules, required);
+  return includeChains ? moves.concat(chains(c.p, s, c.rules, required)) : moves;
 }
 
 export function trace(p: Puzzle, start: Position, skip?: Move, options: BypassOptions = {}) {
@@ -517,9 +534,10 @@ export function trace(p: Puzzle, start: Position, skip?: Move, options: BypassOp
       c = context(p, s);
       visible = key;
     }
-    const moves = basicMoves(c.p, s, c.rules);
+    const required: RequiredDigit[] = [];
+    const moves = basicMoves(c.p, s, c.rules, required);
     if (options.chains === false || (!all && moves.length)) return moves;
-    return moves.concat(chains(c.p, s, c.rules));
+    return moves.concat(chains(c.p, s, c.rules, required));
   };
   if (skip) return searchBypass(start, skip, options, (s, m) => applyMove(p, s, m), optionsFor);
   const steps: Move[] = [];

@@ -180,6 +180,24 @@ let scan: Impact | undefined,
 const logicOptions: BypassOptions = {};
 let respectFog = true;
 const logicHistory: Position[] = [];
+let allMoves: Move[] = [],
+  moveMode = "",
+  moveCell = -1;
+function filterMoves(mode: string, cell: number) {
+  moveCell = cell;
+  moveMode = mode;
+  moves = allMoves.filter(
+    (m) =>
+      (!mode || m.title === mode) &&
+      (cell < 0 || m.place?.[0] === cell || m.remove.some(([i]) => i === cell)),
+  );
+  moveIndex = 0;
+}
+function showMoves(mode = "", cell = -1) {
+  filterMoves(mode, cell);
+  renderRight(true);
+  renderBoard();
+}
 function firstPosition() {
   return startLogic(p, play ? entries : [], play ? activeSolution() : [], respectFog);
 }
@@ -620,7 +638,7 @@ function renderBoard() {
     const s = framePosition();
     v.visible = s.visible ? new Set(s.visible) : null;
     v.hidden = new Set();
-    v.selected = [];
+    v.selected = panel === "logic" && moveCell >= 0 ? [moveCell] : [];
     const move = panel === "path" ? path?.steps[pathIndex] : moves[moveIndex];
     v.values = s.values;
     v.mask = s.masks;
@@ -765,7 +783,17 @@ function renderRight(reset = false) {
       right.innerHTML = impactResults(scan!, p.n, scanIndex, scanPage, scanAnchor);
       break;
     case "logic":
-      right.innerHTML = logicalPanel(p, moves, moveIndex, applied, logic!, logicOptions);
+      right.innerHTML = logicalPanel(
+        p,
+        moves,
+        moveIndex,
+        applied,
+        logic!,
+        logicOptions,
+        allMoves,
+        moveMode,
+        moveCell,
+      );
       break;
     case "path": {
       right.innerHTML = pathPanel(
@@ -1518,6 +1546,10 @@ function pick(cells: number[], edge?: number[]) {
     renderBoard();
     return;
   }
+  if (panel === "logic" && cells.length === 1) {
+    showMoves(moveMode, moveCell === cells[0] ? -1 : cells[0]);
+    return;
+  }
   if (play || ["frequency", "analyze", "logic", "path", "count", "unique"].includes(panel)) {
     selected = cells;
     renderBoard();
@@ -1771,8 +1803,10 @@ function logical(keepMove = false) {
   showCandidates = showSolution = false;
   logic ??= firstPosition();
   command<Move[]>({ op: "moves", position: logic, options: logicOptions }, (data) => {
-    moves = data;
-    if (!keepMove || moveIndex >= moves.length) moveIndex = 0;
+    const old = moveIndex;
+    allMoves = data;
+    filterMoves(keepMove ? moveMode : "", keepMove ? moveCell : -1);
+    if (keepMove && old < moves.length) moveIndex = old;
     panel = "logic";
   });
 }
@@ -2281,6 +2315,9 @@ function act(action: string) {
       applied = 0;
       logical();
       break;
+    case "clear-filter":
+      showMoves();
+      break;
     case "move":
       moveIndex = i;
       renderRight(true);
@@ -2550,6 +2587,7 @@ document.addEventListener("input", (event) => {
 });
 document.addEventListener("change", (event) => {
   const el = event.target as HTMLInputElement;
+  if (el.id === "move-mode") showMoves(el.value, moveCell);
   if (el.id === "logic-fog") {
     respectFog = el.checked;
     act("reset-logic");

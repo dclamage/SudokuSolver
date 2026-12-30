@@ -3773,3 +3773,14 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
 .trace-nav small,.trace-current {overflow-wrap:anywhere}
 .trace-nav .btn {padding:.5em .7em}
 .trace-current .help {margin:.4em 0}
+.move-filters {display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+.move-filters select {padding:.4rem .55rem;font-size:.9rem;min-width:0;flex:1 1 12rem}
+.move-filters small {color:var(--muted)}
+.move-filters .link {white-space:nowrap}
+
+@media (min-width:621px) and (max-width:950px) {
+  #right.short.open {position:relative;flex:0 0 min(45vw,365px)}
+  main:has(#right.short.open) #canvas {min-width:0;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  main:has(#right.short.open) #viewport {grid-row:1;grid-column:1}
+  main:has(#right.short.open) :is(#below,#toolbar,#hint) {display:none}
+}

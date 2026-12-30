@@ -1,9 +1,11 @@
+import { groupedLinks, type RequiredDigit } from "./grouped-links.js";
 import { type Puzzle, nameOf, rc, symbol } from "./model.js";
 import { type Rule, bit, digits, size } from "./rules.js";
 import type { Move, Position } from "./logic.js";
 
 export interface LinkPoint {
   cell: number;
+  cells?: number[];
   digit: number;
   on: boolean;
   via: string;
@@ -11,7 +13,7 @@ export interface LinkPoint {
 
 // Even nodes mean a candidate is true. The next odd node is its negation.
 // Weak links rule out two truths and strong links rule out two falsehoods.
-export function chains(p: Puzzle, s: Position, rules: Rule[]): Move[] {
+export function chains(p: Puzzle, s: Position, rules: Rule[], required: RequiredDigit[] = []): Move[] {
   const n = p.n;
   const node = (cell: number, d: number) => 2 * (cell * n + d - 1);
   const length = 2 * n ** 3;
@@ -64,9 +66,10 @@ export function chains(p: Puzzle, s: Position, rules: Rule[]): Move[] {
     }
   }
 
-  const queue = new Uint16Array(length);
-  const parent = new Uint16Array(length);
-  const visited = new Uint16Array(length);
+  const groups = groupedLinks(p, s, rules, required, edges, reasons, node, pair);
+  const queue = new Uint16Array(edges.length);
+  const parent = new Uint16Array(edges.length);
+  const visited = new Uint16Array(edges.length);
   const via: string[] = [];
   const result: Move[] = [];
   // Find a shortest contradiction for each assumption. Reuse the frontier
@@ -93,9 +96,11 @@ export function chains(p: Puzzle, s: Position, rules: Rule[]): Move[] {
     const chain: LinkPoint[] = [];
     for (let at = goal; ; at = parent[at]) {
       const id = at >> 1;
+      const group = groups.get(at & ~1);
       chain.push({
-        cell: Math.floor(id / n),
-        digit: (id % n) + 1,
+        cell: group?.cells[0] ?? Math.floor(id / n),
+        ...(group ? { cells: group.cells } : {}),
+        digit: group?.digit ?? (id % n) + 1,
         on: !(at & 1),
         via: at === start ? "" : via[at],
       });
@@ -105,12 +110,20 @@ export function chains(p: Puzzle, s: Position, rules: Rule[]): Move[] {
     const { cell, digit, on } = chain[0];
     const steps = chain.map((point) => {
       const rule = point.via && !["cell", "house"].includes(point.via) ? ` (${point.via})` : "";
+      if (point.cells)
+        return `${symbol(point.digit)} in ${point.on ? "one or more of" : "none of"} [${point.cells.map((i) => rc(i, n)).join(", ")}]${rule}`;
       return `${rc(point.cell, n)} ${point.on ? "=" : "≠"} ${symbol(point.digit)}${rule}`;
     });
+    const grouped = chain.some((point) => point.cells);
+    const als = chain.some((point) => point.via.startsWith("almost locked"));
     result.push({
-      title: "Alternating inference chain",
-      focus: [...new Set(chain.map((point) => point.cell))],
-      reason: `Assume ${steps.join(" → ")}. This contradicts the assumption. Each dashed link rules out a candidate. Each solid link forces one.`,
+      title: als
+        ? "Almost locked set chain"
+        : grouped
+          ? "Grouped inference chain"
+          : "Alternating inference chain",
+      focus: [...new Set(chain.flatMap((point) => point.cells ?? [point.cell]))],
+      reason: `Assume ${steps.join(" → ")}. This contradicts the assumption. Each dashed link rules out a candidate. Each solid link forces one.${als ? " The almost locked set has one more candidate digit than cells, so it can omit only one digit." : ""}`,
       chain,
       place: on ? undefined : [cell, digit],
       remove: on ? [[cell, bit(digit)]] : [],

@@ -670,17 +670,30 @@ export function logicalPanel(
   step: number,
   s: Position,
   options: BypassOptions,
+  allMoves: Move[],
+  mode: string,
+  cell: number,
 ) {
   const m = moves[selected];
+  const types = new Map<string, number>();
+  for (const step of allMoves) types.set(step.title, (types.get(step.title) ?? 0) + 1);
   return (
     heading("Logical steps") +
     `<div class="stack"><div class="spread"><b>${moves.length} available</b><small>${step} applied</small></div>
+    ${
+      allMoves.length
+        ? `<div class="move-filters"><select id="move-mode" aria-label="Filter by technique"><option value="">All techniques (${allMoves.length})</option>${[...types].map(([t, count]) => `<option value="${esc(t)}" ${mode === t ? "selected" : ""}>${esc(t)} (${count})</option>`).join("")}</select>
+    ${cell < 0 ? "<small>Tap a cell to see what changes it.</small>" : button("clear-filter", rc(cell, p.n) + " ×", "", "link")}</div>`
+        : ""
+    }
     ${fogStatus(p, s, m)}
     ${
       m
         ? `<h3>${esc(m.title)}</h3><p class="help">${esc(m.reason)}</p><b class="violet help">${describe(m, p.n)}</b>
     <div class="pair">${button("apply", "Apply step", "", "primary")}${button("bypass", "Check bypass")}</div>`
-        : "<p>No further moves found.</p>"
+        : allMoves.length
+          ? button("clear-filter", "No matches · Show all", "", "link")
+          : "<p>No further moves found.</p>"
     }
     <div class="pair">${button("path", "Solve path")}${button("reset-logic", "Reset")}</div>
     ${step ? button("undo-logic", "Undo step", "", "link") : ""}

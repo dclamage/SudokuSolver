@@ -391,7 +391,7 @@ test("every step of classic and variant inference chains follows from the indepe
             sol.every((d, i) => next.masks[i] & (1 << (d - 1))),
             m.reason,
           );
-          const truth = m.chain.map((pt) => (sol[pt.cell] === pt.digit) === pt.on);
+          const truth = m.chain.map((pt) => (pt.cells??[pt.cell]).some(i=>sol[i]===pt.digit)===pt.on);
           assert.equal(truth[0], false, m.reason);
           assert.equal(truth.at(-1), true, m.reason);
           for (let i = 1; i < truth.length; i++) assert.ok(!truth[i - 1] || truth[i], m.reason);

@@ -316,21 +316,40 @@ export function board(p: Puzzle, v: View) {
   }
   if (v.chain) {
     let circles = "";
-    let previous: Point | undefined;
+    let previous: Point[] = [];
     const radius = 0.41 / Math.ceil(Math.sqrt(n));
     for (const point of v.chain) {
-      const pos = nodes.get(point.cell * n + point.digit);
-      if (!pos) continue;
-      const [y, x] = pos;
+      const positions = (point.cells ?? [point.cell]).flatMap((i) => {
+        const pt = nodes.get(i * n + point.digit);
+        return pt ? [pt] : [];
+      });
+      if (!positions.length) continue;
       const color = point.on ? "#4630b6" : "#bd1740";
-      if (previous) {
-        const [a, b] = towards(previous, pos, radius);
-        const [c, d] = towards(pos, previous, radius);
+      if (positions.length > 1) {
+        contents += `<path class="chain-group" d="M${positions.map(([y, x]) => x + " " + y).join("L")}" fill="none" stroke="${color}" opacity=".2" stroke-width="${radius * 2.3}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      }
+      if (previous.length) {
+        let from = previous[0],
+          to = positions[0],
+          distance = Infinity;
+        for (const a of previous)
+          for (const b of positions) {
+            const length = Math.hypot(a[0] - b[0], a[1] - b[1]);
+            if (length < distance) {
+              from = a;
+              to = b;
+              distance = length;
+            }
+          }
+        const [a, b] = towards(from, to, radius);
+        const [c, d] = towards(to, from, radius);
         contents += `<path d="M${b} ${a}L${d} ${c}" stroke="${color}" stroke-width=".038" stroke-dasharray="${point.on ? "none" : ".065 .05"}" opacity=".82"/>`;
+      }
+      for (const [y, x] of positions) {
         circles += `<circle cx="${x}" cy="${y}" r="${radius}" fill="white" stroke="${color}" stroke-width=".03"/>`;
         circles += label(x, y, symbol(point.digit), radius * 1.55, color, 700);
       }
-      previous = pos;
+      previous = positions;
     }
     contents += circles;
   }
