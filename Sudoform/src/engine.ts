@@ -1,3 +1,4 @@
+import { RegionPlan, unplaced, type RegionProbe } from "./region-plan.js";
 import { fieldRules } from "./field-rules.js";
 import { initialMask, type Puzzle } from "./model.js";
 import { type Board, type Rule, bit, compile, digit, low, size } from "./rules.js";
@@ -14,6 +15,9 @@ export interface Search {
 export class Engine {
   readonly rules: Rule[];
   readonly root: Board;
+  private readonly plan?: RegionPlan;
+  private readonly probe?: RegionProbe;
+  private readonly answerLength: number;
   private readonly interchangeable: number;
   private readonly watchers: number[][];
   private readonly queued: Uint8Array;
@@ -28,16 +32,25 @@ export class Engine {
     const offset = digits ? p.givens.length : 0;
     // A standalone layout has no digit variables. A hybrid stores the
     // layout immediately after its digits, sharing one propagation queue.
-    this.root = new Uint16Array(offset + (f ? p.givens.length : 0));
+    this.answerLength = offset + (f ? p.givens.length : 0);
+    this.root = new Uint16Array(this.answerLength + (p.chaos ? p.n * p.n : 0));
+    if (p.chaos) {
+      this.plan = rules?.find((r) => r.regionCheck)?.regionCheck ?? new RegionPlan(p);
+      this.root.fill(unplaced, this.answerLength);
+    }
     for (let i = 0; i < offset; i++) this.root[i] = initialMask(p, i);
     if (f) f.clues.forEach((v, i) => (this.root[i + offset] = !v ? 3 : v === 1 || v === 3 ? 1 : 2));
     rules ??= f ? [...(digits ? compile(p) : []), ...fieldRules(p, f)] : compile(p);
+    if (this.plan)
+      rules = [...rules.filter((r) => !r.regionCheck), { ...this.plan.rule(), regionCheck: this.plan }];
     this.rules = rules;
+    if (this.plan) this.probe = rules.find((r) => r.regionProbe)?.regionProbe;
     // Permuting any two unused symbols preserves a puzzle of only equality
     // and inequality constraints. One witness then proves every unused symbol.
     const free = ((1 << p.n) - 1) & ~p.givens.reduce((m, d) => (d ? m | bit(d) : m), 0);
     this.interchangeable =
       !f &&
+      !p.chaos &&
       !p.givenMarks?.center.some(Boolean) &&
       rules.every(
         (r) =>
@@ -115,6 +128,7 @@ export class Engine {
   partition(target: number): Board[] {
     const b = this.root.slice();
     if (!this.propagate(b)) return [];
+    if (this.plan) return [b];
     const queue = [b],
       solved: Board[] = [];
     let next = 0;
@@ -137,6 +151,12 @@ export class Engine {
   // Progress reports are cumulative per worker. Counting one extra solution
   // is essential for distinguishing exactly the limit from a lower bound.
   countPart(limit: number, index: number, workers: number, progress?: (r: Search) => void): Search {
+    // The generic frontier branches on single variables, while region
+    // plans branch on connected shapes. Keep a region search on worker 0.
+    if (this.plan)
+      return index === 0
+        ? this.search(limit, 10)
+        : { count: 0, capped: false, visits: 0, solution: [], samples: [] };
     const frontier = this.partition(workers * 8);
     const samples: number[][] = [];
     let count = 0;
@@ -160,6 +180,18 @@ export class Engine {
   // Each recursion depth owns one reusable board, independent of the number of nodes.
   private walk(b: Board, depth: number, remaining: number, visit?: (b: Board) => void): number {
     this.visits++;
+    const region = this.plan?.choices(b, this.probe);
+    if (region) {
+      const next = (this.stack[depth] ??= new Uint16Array(b.length));
+      let found = 0;
+      for (const shape of region.options) {
+        next.set(b);
+        this.plan!.place(next, region.label, shape);
+        if (this.propagate(next)) found += this.walk(next, depth + 1, remaining - found, visit);
+        if (found >= remaining) break;
+      }
+      return found;
+    }
     const i = this.branch(b);
     if (i === -1) {
       visit?.(b);
@@ -210,27 +242,27 @@ export class Engine {
     if (!Number.isInteger(cap) || cap < 1 || cap > 10000)
       throw Error("Choose a per-candidate limit from 1 to 10,000.");
     const b = this.root.slice(),
-      result = new Uint16Array(b.length);
-    const frequency = new Uint32Array(b.length * 16);
+      result = new Uint16Array(this.answerLength);
+    const frequency = new Uint32Array(this.answerLength * 16);
     if (this.propagate(b)) {
-      if (cap > 1 && size[this.interchangeable] === Math.sqrt(b.length)) {
+      if (cap > 1 && size[this.interchangeable] === Math.sqrt(this.answerLength)) {
         // With full digit symmetry, any fixed cell partitions the solutions
         // into n equally sized sets. One bounded count suffices for every cell.
         b[0] = 1;
         const count = this.propagate(b, 0) ? this.walk(b, 0, cap) : 0;
         if (count) {
           result.fill(this.interchangeable);
-          for (let i = 0; i < b.length; i++)
+          for (let i = 0; i < this.answerLength; i++)
             frequency.fill(count, i * 16, i * 16 + size[this.interchangeable]);
         }
         return { masks: Array.from(result), frequency: Array.from(frequency) };
       }
-      if (cap > 1) {
+      if (cap > 1 || this.plan) {
         // On a nearly finished puzzle, a single traversal often proves all
         // per-digit counts. Fall back to bounded searches for larger spaces.
-        const budget = Math.max(128, cap);
+        const budget = Math.max(this.plan ? 8 : 128, cap);
         const found = this.walk(b, 0, budget + 1, (sol) => {
-          for (let j = 0; j < b.length; j++) {
+          for (let j = 0; j < this.answerLength; j++) {
             result[j] |= sol[j];
             const idx = j * 16 + digit(sol[j]) - 1;
             if (frequency[idx] < cap) frequency[idx]++;
@@ -239,7 +271,7 @@ export class Engine {
         if (found <= budget) return { masks: Array.from(result), frequency: Array.from(frequency) };
       }
       // A layout preview does not need a witness for every digit.
-      for (let i = firstCell; i < b.length; i++) {
+      for (let i = firstCell; i < this.answerLength; i++) {
         for (let m = b[i]; m; m &= m - 1) {
           const d = low(m);
           if (cap === 1 && result[i] & d) {
@@ -270,7 +302,7 @@ export class Engine {
           test[i] = d;
           if (this.propagate(test, i)) {
             frequency[i * 16 + digit(d) - 1] = this.walk(test, 0, cap, (sol) => {
-              for (let j = 0; j < b.length; j++)
+              for (let j = 0; j < this.answerLength; j++)
                 result[j] |= sol[j] & this.interchangeable ? this.interchangeable : sol[j];
             });
           }
@@ -292,6 +324,15 @@ export class Engine {
       b.set(root);
       let weight = 1;
       for (;;) {
+        const region = this.plan?.choices(b, this.probe);
+        if (region) {
+          const n = region.options.length;
+          if (!n) break;
+          weight *= n;
+          this.plan!.place(b, region.label, region.options[Math.floor(random() * n)]);
+          if (!this.propagate(b)) break;
+          continue;
+        }
         const i = this.branch(b);
         if (i < 0) {
           total += weight;

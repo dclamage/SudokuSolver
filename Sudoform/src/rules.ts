@@ -1,3 +1,5 @@
+import { matching } from "./matching.js";
+import { followsRegions } from "./chaos.js";
 import { shadeRule } from "./shading.js";
 import { choiceRules } from "./choices.js";
 import {
@@ -30,6 +32,8 @@ export const digits = (mask: number) => {
 };
 
 export interface Rule {
+  regionProbe?: import("./region-plan.js").RegionProbe;
+  regionCheck?: import("./region-plan.js").RegionPlan;
   cells: number[];
   // Mutate only these cells. The scheduler detects changes and requeues dependents.
   filter: (b: Board) => boolean;
@@ -212,6 +216,8 @@ function lineClue(e: ElementSpec, unique: boolean): Rule {
 }
 
 export function compileElement(p: Puzzle, e: ElementSpec): Rule[] {
+  // These rules are compiled against each actual partition by RegionPlan.
+  if (p.chaos && followsRegions(e)) return [];
   const { n } = p,
     { kind: k, cells: c } = e;
   const rules: Rule[] = [];
@@ -547,5 +553,8 @@ export function compileElement(p: Puzzle, e: ElementSpec): Rule[] {
 }
 
 export function compile(p: Puzzle): Rule[] {
-  return [...groups(p).map((g) => distinct(g, p.n)), ...p.elements.flatMap((e) => compileElement(p, e))];
+  return [
+    ...groups(p).map((g) => (p.chaos ? matching(g) : distinct(g, p.n))),
+    ...p.elements.flatMap((e) => compileElement(p, e)),
+  ];
 }

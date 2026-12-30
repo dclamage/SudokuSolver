@@ -1,3 +1,4 @@
+import { validateChaos, type Chaos } from "./chaos.js";
 import { validIntentions, type Intention } from "./intention-model.js";
 import { type Field, validateField } from "./fields.js";
 import {
@@ -235,6 +236,7 @@ export interface Houses {
 }
 export interface Puzzle {
   field?: Field;
+  chaos?: Chaos;
   intentions?: Intention[];
   houses?: Houses;
   shadeSketch?: Shading;
@@ -376,7 +378,8 @@ export function initialMask(p: Puzzle, i: number) {
 }
 
 export function enabled(p: Puzzle): Houses {
-  return p.houses ?? { rows: true, columns: true, regions: true };
+  const h = p.houses ?? { rows: true, columns: true, regions: true };
+  return p.chaos ? { ...h, regions: false } : h;
 }
 
 // Rows and columns always exist. Indexers may also need full-sized boxes
@@ -438,6 +441,10 @@ export function validate(p: Puzzle): Puzzle {
     )
   )
     throw Error("Invalid Sudoform puzzle.");
+  if (p.chaos !== undefined) {
+    validateChaos(n, p.chaos);
+    if (p.field?.digits === false) throw Error("Chaos Construction needs a digit grid.");
+  }
   if (p.intentions !== undefined && !validIntentions(p, p.intentions)) throw Error("Invalid intentions.");
   if (p.field !== undefined) {
     validateField(p, p.field);

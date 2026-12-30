@@ -1,11 +1,12 @@
 import { type Puzzle, range } from "./model.js";
+import { unplaced } from "./region-plan.js";
 import { Engine } from "./engine.js";
 import { type Board, type Rule, bit } from "./rules.js";
 
 // Block a projection of one answer. A different assignment in the other
 // half cannot satisfy the block, even if there are millions of them.
 export function alternatives(p: Puzzle) {
-  if (!p.field?.digits) throw Error("Select a hybrid puzzle.");
+  if (!p.field?.digits && !p.chaos) throw Error("Select a puzzle with more than one layer.");
   const engine = new Engine(p),
     n = p.n * p.n;
   const first = engine.firstAnswer();
@@ -31,7 +32,24 @@ export function alternatives(p: Puzzle) {
     };
     return new Engine(p, [block, ...engine.rules]).firstAnswer();
   }
-  return { first, digits: alternative(0), layout: alternative(n) };
+  function otherRegions() {
+    if (!p.chaos) return [];
+    const cells = range(n).map((i) => i + n * (p.field ? 2 : 1));
+    const previous = cells.map((i) => cells.find((j) => first[j] === first[i])!);
+    // An alternative must split at least one old region. Internal labels
+    // depend on the order in which shapes were found and can change freely.
+    const block: Rule = {
+      cells,
+      filter(b) {
+        for (let i = 0; i < n; i++) {
+          if (b[cells[i]] === unplaced || b[cells[i]] !== b[previous[i]]) return true;
+        }
+        return false;
+      },
+    };
+    return new Engine(p, [block, ...engine.rules]).firstAnswer();
+  }
+  return { first, digits: alternative(0), layout: p.field ? alternative(n) : [], regions: otherRegions() };
 }
 
 export interface Survey {

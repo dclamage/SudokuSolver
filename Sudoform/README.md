@@ -48,6 +48,19 @@ Select **Snake Egg**, **Star Battle** or **Yin-Yang** under **Puzzle layouts** o
 
 **Count** reports layouts for a standalone puzzle and joint answers for hybrids. **Check digits and layout** tests uniqueness of each part separately and can show an alternative with changed cells highlighted. In **Playtest**, switch between **Layout** and **Digits**. The human logical steps currently cover digit rules only. SudokuPad receives clue graphics and rules, plus a verified digit solution when available. Use Sudoform for layout validation or custom house settings.
 
+### Chaos Construction
+
+Choose **Chaos Construction** under **Puzzle layouts**, in Grid settings, or at `#chaos`. A 4×4 through 9×9 digit grid can have unknown connected regions. Each region contains every digit once. Existing fixed regions are set aside until you remove Chaos Construction. Select **Try gdc is chaos** to work on a new copy of [Rangsk’s puzzle](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?chlang=en&id=000LAV). **Use gdc rules** applies just its region extensions to your own clues.
+
+- **Inspect** selects a reference cell. The map distinguishes required members, possible members, excluded cells and unknowns. **Join**, **Border** and **Erase** change public clues. Tap an edge or two adjacent cells, drag across the grid or use arrow keys from a focused cell. Shift plus an arrow moves focus without drawing.
+- **Local shapes** checks a single connected region. Include and Exclude make temporary hypotheses. The leftover check rejects isolated areas with sizes that cannot be divided evenly. Passing this check still leaves the rest of the board to solve.
+- **Full partitions** builds all regions together using geometry only. **With digits** checks all public rules including zipper counts and any layout. Counts include each distinct complete answer, even when some share the same regions. Labels do not count as separate solutions.
+- The cap bounds enumeration. Enable **Prove missing options** to check the opposite of every undecided border and membership relation separately. A sampled example alone never proves a forced edge. On open grids, proofs can take time. **Stop** cancels the worker.
+- **Intentions → Regions** compares the selected cells with a reference. Choose Same region or Different region with the usual quantity controls. **Compare digits and regions** checks uniqueness separately and shows witnesses.
+- In **Playtest**, use **Regions** to draw joins or borders. Undo, reset and checking include these private marks. SudokuPad receives public artwork, rules and optional digits. It cannot check the hidden partition.
+
+Dot, entropy and zipper extensions apply to direct clues. A region sum line or a region-aware rule inside a group uses each actual candidate partition. Logical moves currently analyze the digit rules they can evaluate before choosing a partition.
+
 ### Repeated edits
 
 - **White dot**, **Black dot**, **X** and **V** are separate tools. Tap the middle of a border, drag across it or tap the two cells. Repeat the same marker to remove it. A different dot replaces the old dot, and X and V replace each other. Numbered dots have their own **Ratio** and **Difference** tools. Enable negative rules explicitly under **Global rules → All rules**.
@@ -198,11 +211,11 @@ For a quadruple, tap the top left cell and enter the required digits separated b
 
 ## Scope
 
-The current grid model covers one square board of order 4–16 with independent digit houses, editable regions and up to one binary answer layer. Overlapping grids, arbitrary symbols, and general non-square topologies remain future work. SudokuPad export covers sizes 4–9. Sudoform and SudokuPad share scene data, but individual renderers can differ in typography, opacity and line caps. Custom constraints travel as visuals, rule text and optionally an embedded solution. SudokuPad does not run the TypeScript rule engine.
+The current grid model covers one square board of order 4–16 with independent digit houses, editable regions and up to one binary answer layer. Unknown regions can also be combined with digit puzzles of order 4–9. Overlapping grids, arbitrary symbols, and general non-square topologies remain future work. SudokuPad export covers sizes 4–9. Sudoform and SudokuPad share scene data, but individual renderers can differ in typography, opacity and line caps. Custom constraints travel as visuals, rule text and optionally an embedded solution. SudokuPad does not run the TypeScript rule engine.
 
 The library includes built-in constraints, rule groups, shading, the rule builder and custom binary, pattern and state-machine paths. The scanner covers three-cell arrows with every adjacent turn, straight paths, selected right-angle bends, single-cell markers, edges and outside clues. Longer arbitrary paths can be drawn directly. Custom rules and techniques are declarative. The engine does not execute user scripts.
 
-The solver has separate workers for live checks and analysis. For count limits of at least 100,000, devices reporting three or more logical processors split the search across up to four workers. Each searches disjoint subtrees and reports cumulative progress. Other jobs run on a single worker. The structured logic includes singles, subsets, locked candidates, X-Wings, XY-Wings, alternating inference chains, variant support, locked sum digits, innies and outies. It does not yet cover all C# constraint options, grouped inference chains, f-puzzles imports, or every human deduction. Logical analysis uses the entire puzzle, including clues behind fog.
+The solver has separate workers for live checks and analysis. For grids with fixed geometry and count limits of at least 100,000, devices reporting three or more logical processors split the search across up to four workers. Each searches disjoint subtrees and reports cumulative progress. Other jobs run on a single worker. The structured logic includes singles, subsets, locked candidates, X-Wings, XY-Wings, alternating inference chains, variant support, locked sum digits, innies and outies. It does not yet cover all C# constraint options, grouped inference chains, f-puzzles imports, or every human deduction. Logical analysis uses the entire puzzle, including clues behind fog.
 
 ## Verify
 

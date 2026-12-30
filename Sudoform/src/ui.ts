@@ -1,4 +1,4 @@
-import { fieldTitles, type Genre } from "./fields.js";
+import { fieldTitles } from "./fields.js";
 import { isGlobal, isStamp, needsDots, outsideRecipe } from "./recipe.js";
 import { icon, escapeHtml as esc } from "./icons.js";
 import {
@@ -50,6 +50,7 @@ export const selectKind = (list: Kind[], chosen?: Kind) =>
   list.map((k) => `<option value="${k}" ${k === chosen ? "selected" : ""}>${tools[k][0]}</option>`).join("");
 export const defaults: Record<string, [string, string]> = {
   intentions: ["Intentions", ""],
+  chaos: ["Chaos Construction", ""],
   snake: [fieldTitles.snake, ""],
   stars: [fieldTitles.stars, ""],
   yin: [fieldTitles.yin, ""],
@@ -109,8 +110,11 @@ function toggleRule(p: Puzzle, k: Kind) {
 
 function fieldTools(query = "") {
   const match = query.trim().toLowerCase().replace(/[- ]/g, "");
-  return (Object.keys(fieldTitles) as Genre[]).filter((k) =>
-    (fieldTitles[k] + " layout").toLowerCase().replace(/[- ]/g, "").includes(match),
+  return ["chaos", ...Object.keys(fieldTitles)].filter((k) =>
+    (defaults[k][0] + " layout" + (k === "chaos" ? " unknown regions borders jigsaw construction" : ""))
+      .toLowerCase()
+      .replace(/[- ]/g, "")
+      .includes(match),
   );
 }
 
@@ -230,18 +234,24 @@ export function settings(p: Puzzle) {
       range(13).map((i) => i + 4),
       p.n,
     )}</select></label>
-    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option>Free digits</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="yin">Yin-Yang</option></select></label></div>
+    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="yin">Yin-Yang</option></select></label></div>
     <label>Given string (optional)<textarea id="givens" placeholder="Use . or 0 for empty cells"></textarea></label>
     ${button("new", "Create new puzzle", "plus", "primary")}
     <hr>${
       p.field && !p.field.digits
         ? `<h3>Current grid</h3>${button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind)}`
         : `<h3>Current grid · use each digit once</h3>
-    <div class="flex">${(["rows", "columns", "regions"] as const).map((key) => `<label class="flex"><input type="checkbox" id="house-${key}" ${enabled(p)[key] ? "checked" : ""}>${key[0].toUpperCase() + key.slice(1)}</label>`).join("")}</div>
-    <p class="help">Uncheck all three to allow repeats. Drawn regions stay available to clues. Region uniqueness requires ${p.n} cells per region.</p>
+    <div class="flex">${(["rows", "columns", "regions"] as const)
+      .filter((key) => key !== "regions" || !p.chaos)
+      .map(
+        (key) =>
+          `<label class="flex"><input type="checkbox" id="house-${key}" ${enabled(p)[key] ? "checked" : ""}>${key[0].toUpperCase() + key.slice(1)}</label>`,
+      )
+      .join("")}</div>
+    <p class="help">${p.chaos ? "The solver builds connected regions. Each contains every digit once." : `Uncheck all three to allow repeats. Drawn regions stay available to clues. Region uniqueness requires ${p.n} cells per region.`}</p>
     ${button("apply-houses", "Apply grid rules", "check")}`
     }
-    ${button("tool:region", "Edit regions", "grid")}${button("clear", p.field && !p.field.digits ? "Clear clues and artwork" : "Clear digits and elements", "erase", "btn danger")}
+    ${p.chaos ? "" : button("tool:region", "Edit regions", "grid")}${p.field?.digits === false ? "" : button("tool:chaos", p.chaos ? "Edit unknown regions" : "Chaos Construction", "chaos")}${button("clear", p.field && !p.field.digits ? "Clear clues and artwork" : "Clear digits and elements", "erase", "btn danger")}
     </div>`
   );
 }

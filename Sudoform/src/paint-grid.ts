@@ -5,7 +5,7 @@ export function paintGrid(
   host: HTMLElement,
   p: Puzzle,
   paint: (cell: number, start: boolean) => void,
-  regions = true,
+  regions = !p.chaos,
 ) {
   const n = p.n;
   host.style.setProperty("--n", String(n));

@@ -2,11 +2,13 @@ import { type ElementSpec, type Puzzle, validate } from "./model.js";
 import { shadeRule } from "./shading.js";
 import { survey, alternatives } from "./layout-analysis.js";
 import { checkIntentions, intendedAnswer } from "./intentions.js";
+import { analyzeRegions, type RegionRequest } from "./region-analysis.js";
 import { Engine } from "./engine.js";
 import { impact, makeUnique } from "./impact.js";
 import { movesFor, startLogic, trace, type Move, type Position } from "./logic.js";
 
 export type Job =
+  | { op: "regions"; request: RegionRequest }
   | { op: "survey"; brush: number; cap: number }
   | { op: "intentions" | "intended" }
   | { op: "alternatives" }
@@ -22,6 +24,8 @@ function run(p: Puzzle, job: Job, id: number) {
   if (p.field && !p.field.digits && ["moves", "path", "impact", "unique"].includes(job.op))
     throw Error("This analysis requires a digit grid.");
   switch (job.op) {
+    case "regions":
+      return analyzeRegions(p, job.request);
     case "intentions":
       return checkIntentions(p);
     case "intended":
@@ -32,7 +36,7 @@ function run(p: Puzzle, job: Job, id: number) {
       return alternatives(p);
     case "sketch": {
       const rule = shadeRule(p.n, p.shadeSketch!, false);
-      const engine = new Engine({ ...p, field: undefined }, [rule]);
+      const engine = new Engine({ ...p, field: undefined, chaos: undefined }, [rule]);
       engine.root.fill(3);
       const masks = engine.root.slice();
       const valid = engine.propagate(masks);

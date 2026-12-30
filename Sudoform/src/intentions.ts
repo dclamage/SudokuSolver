@@ -1,5 +1,6 @@
 import { type Puzzle, groups } from "./model.js";
 import { type Rule, bit, size } from "./rules.js";
+import { regionQuantity } from "./region-analysis.js";
 import { Engine } from "./engine.js";
 
 import type { Intention } from "./intention-model.js";
@@ -31,6 +32,10 @@ function bounds(t: Intention) {
 // The count of hits can range from the guaranteed matches to all possible
 // matches. Disallowing an interval can leave either or both tails feasible.
 export function intentionRule(p: Puzzle, t: Intention, negate = false): Rule {
+  if (t.layer === "region") {
+    const [lo, hi] = bounds(t);
+    return regionQuantity(p, t.anchor!, t.cells, t.mask === 1, lo, hi, negate);
+  }
   const cells = t.layer === "layout" && p.field?.digits ? t.cells.map((i) => i + p.n * p.n) : t.cells;
   const [lo, hi] = bounds(t);
   // A subset of a full house cannot contain more matches than the

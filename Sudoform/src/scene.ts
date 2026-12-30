@@ -1,3 +1,4 @@
+import { chaosDescription, type Chaos } from "./chaos.js";
 import { fieldDescription, fieldSymbol, type Field } from "./fields.js";
 import { needsValue, outsideRecipe } from "./recipe.js";
 import {
@@ -431,6 +432,31 @@ export function layoutArt(
   }
 }
 
+// Share the same public joins and borders in the editor and SudokuPad.
+// A hidden partition is never included in this artwork.
+export function regionArt(s: Scene, n: number, chaos: Pick<Chaos, "joins" | "borders">, inferred = false) {
+  for (const [list, join] of [
+    [chaos.joins, true],
+    [chaos.borders, false],
+  ] as const) {
+    for (const [a, b] of list) {
+      const [y, x] = mid(center(a, n), center(b, n));
+      const horizontal = (b - a === 1) === join;
+      const d = join ? 0.23 : 0.5,
+        dx = horizontal ? d : 0,
+        dy = horizontal ? 0 : d;
+      s.lines.push({
+        wayPoints: [
+          [y - dy, x - dx],
+          [y + dy, x + dx],
+        ],
+        color: join ? (inferred ? "#379773" : "#007369") : inferred ? "#7755cd" : "#191726",
+        thickness: join ? 7 : inferred ? 3 : 4.5,
+      });
+    }
+  }
+}
+
 export function rulesText(p: Puzzle) {
   const h = enabled(p);
   const labels = [h.rows && "row", h.columns && "column", h.regions && "outlined region"].filter(Boolean);
@@ -440,6 +466,7 @@ export function rulesText(p: Puzzle) {
       ? `Place 1–${p.n} once in each ${list}.`
       : `Fill each cell with a digit from 1–${p.n}. Repeats are allowed unless a rule forbids them.`,
   ]);
+  if (p.chaos) rules.add(chaosDescription(p.chaos, p.n));
   if (p.field) {
     if (!p.field.digits) rules.clear();
     rules.add(fieldDescription(p.field, p.n));
@@ -489,7 +516,8 @@ export function scl(p: Puzzle, solution?: number[]) {
   const sceneData = scene(n, p.elements);
   if (p.field) layoutArt(sceneData, n, p.field);
   // Keep area boundaries visible without exporting them as uniqueness houses.
-  if (!enabled(p).regions)
+  if (p.chaos) regionArt(sceneData, n, p.chaos);
+  else if (!enabled(p).regions)
     p.regions.forEach((region, i) => {
       const [y, x] = coord(i, n);
       const border = (end: Point) =>

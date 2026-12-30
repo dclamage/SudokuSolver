@@ -26,6 +26,9 @@ import {
 } from "./model.js";
 import type { IntentionCheck } from "./intentions.js";
 import { intentionEditor } from "./intention-editor.js";
+import { edgeNotes } from "./edge-notes.js";
+import { emptyChaos, boundariesComplete, withBoundaries, type Boundaries } from "./chaos.js";
+import { regionEditor } from "./region-editor.js";
 import { fieldEditor, standalone } from "./field-editor.js";
 import { fieldName, fieldTitles, type Genre } from "./fields.js";
 import { shadeEditor } from "./shade-editor.js";
@@ -121,7 +124,8 @@ let layoutEntries = p.givens.map(() => 0),
   layoutInk = false;
 const pure = () => p.field?.digits === false;
 const painting = () => p.field && (play ? pure() || layoutInk : pure() && tool === "given");
-type Attempt = { entries: number[]; notes: Marks; layoutEntries: number[] };
+let boundaries: Boundaries = { joins: [], borders: [] };
+type Attempt = { entries: number[]; notes: Marks; layoutEntries: number[]; boundaries: Boundaries };
 let past: Attempt[] = [],
   future: Attempt[] = [];
 let edit: ElementSpec | undefined, template: ElementSpec | undefined;
@@ -213,6 +217,7 @@ function activeScan() {
 
 const playBoard = (): Puzzle => ({
   ...p,
+  chaos: withBoundaries(p, boundaries),
   givens: p.givens.map((d, i) => d || entries[i]),
   field: p.field ? { ...p.field, clues: p.field.clues.map((v, i) => v || layoutEntries[i]) } : undefined,
 });
@@ -351,7 +356,11 @@ function toolbar() {
       `<div class="ink-bar">${mode("digit", "Digit", "given")}${mode("corner", "Corner", "corner")}${mode("center", "Center", "center")}${
         play
           ? button("play-check", "Check") +
-            (p.field ? button("layout-ink", "Layout") : button("restart", "Reset"))
+            (p.chaos
+              ? button("region-notes", "Regions")
+              : p.field
+                ? button("layout-ink", "Layout")
+                : button("restart", "Reset"))
           : button(
               "given-ink",
               "Given marks",
@@ -485,6 +494,7 @@ function renderBoard() {
   if (play) {
     v.values = entries;
     v.layoutEntries = layoutEntries;
+    v.boundaries = boundaries;
   }
   if (play || fogPreview) v.visible = visibleCells(p, play ? entries : [], activeSolution() ?? []);
   if (showSolution) v.solution = intended ?? result?.solution;
@@ -499,10 +509,20 @@ function renderBoard() {
   }
   if (panel === "count") {
     v.solution = samples[sampleIndex];
-    if (p.field && sampleIndex > 0)
-      v.highlight = range(p.n * p.n).filter((i) =>
-        [i, i + p.n * p.n].some((j) => samples[0][j] !== v.solution?.[j]),
+    if (sampleIndex > 0 && v.solution) {
+      const total = p.n * p.n,
+        all = range(total),
+        off = total * (p.field ? 2 : 1),
+        first = samples[0],
+        next = v.solution;
+      v.highlight = all.filter(
+        (i) =>
+          first[i] !== next[i] ||
+          (p.field?.digits && first[total + i] !== next[total + i]) ||
+          (p.chaos &&
+            all.some((j) => (first[off + i] === first[off + j]) !== (next[off + i] === next[off + j]))),
       );
+    }
   }
   if (panel === "unique") {
     v.solution = suggested;
@@ -614,13 +634,20 @@ function renderRight(reset = false) {
               ? `<small id="live-intentions" role="status">${esc(intentionStatus)}</small>`
               : "") +
             (showSolution && intended ? "<small>This solution satisfies all intentions.</small>" : "")) +
+        (p.chaos
+          ? `<div class="stack field-card">${play ? button("region-notes", "Draw regions", "chaos") : button("tool:chaos", "Region candidates", "chaos")}${button("compare", "Compare digits and regions", "analyze")}<small>Solutions include region boundaries. Logical moves cover digits.</small></div>`
+          : "") +
         (p.field
-          ? `<div class="stack field-card">${play ? "" : button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind)}${p.field.digits ? button("compare", "Check digits and layout", "analyze") : ""}<small>${p.field.digits ? "Counts include digits and layouts. Logical steps cover digits only." : "Each solution is one layout."}${showCandidates ? " Forced states are marked. Blank cells allow both." : ""}</small></div>`
+          ? `<div class="stack field-card">${play ? "" : button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind)}${p.field.digits && !p.chaos ? button("compare", "Check digits and layout", "analyze") : ""}<small>${p.field.digits ? "Counts include digits and layouts. Logical steps cover digits only." : "Each solution is one layout."}${showCandidates ? " Forced states are marked. Blank cells allow both." : ""}</small></div>`
           : "") +
         (tasks.pending ? cancel : "") +
         '<hr style="margin-bottom:1.2rem">' +
         (play
-          ? `<h2>Playtest</h2><p class="help">${esc(p.title)} · ${entries.filter(Boolean).length + layoutEntries.filter(Boolean).length} entries</p>`
+          ? (p.chaos
+              ? (p.field ? button("layout-ink", layoutInk ? "Digits" : "Layout") : "") +
+                button("restart", "Reset playtest")
+              : "") +
+            `<h2>Playtest</h2><p class="help">${esc(p.title)} · ${entries.filter(Boolean).length + layoutEntries.filter(Boolean).length} entries</p>`
           : layers(p, hidden, activeKey()));
       break;
     case "layer":
@@ -801,6 +828,7 @@ function changed(reset = false) {
   error = "";
   entries = p.givens.map(() => 0);
   layoutEntries = entries.slice();
+  boundaries = { joins: [], borders: [] };
   if (reset) brush = 1;
   layoutInk = false;
   notes = initialNotes(p);
@@ -982,6 +1010,24 @@ function addElement(e: ElementSpec, index = -1) {
   drawer();
 }
 function selectTool(k: string) {
+  if (k === "chaos" || (p.chaos && k === "region")) {
+    dialog('<div id="region-editor" class="lab"></div>');
+    closeEditor = regionEditor(get("region-editor"), p, selected, (next, fresh) => {
+      if (fresh) create(next);
+      else {
+        if (!next.chaos && p.intentions?.some((t) => t.layer === "region")) {
+          warn("Remove the region intentions before switching to fixed regions.");
+          return;
+        }
+        selected = [];
+        tool = "given";
+        commit((q) => (q.chaos = next.chaos));
+        modal.close();
+        drawer();
+      }
+    });
+    return;
+  }
   if (k === "intentions") {
     dialog('<div class="lab" id="intentions"></div>');
     closeEditor = intentionEditor(get("intentions"), p, selected, (list) => {
@@ -1180,7 +1226,7 @@ function enter(d: number, mode: Ink = ink) {
   if (play) {
     const next = structuredClone({ entries, notes });
     if (!enterValue(p, selected, mode, d, preferences, next)) return;
-    past.push({ entries, notes, layoutEntries });
+    past.push({ entries, notes, layoutEntries, boundaries });
     future = [];
     ({ entries, notes } = next);
     if (mode !== "digit" && showCandidates) stickyCandidates = false;
@@ -1217,8 +1263,8 @@ function history(redo: boolean) {
   if (play) {
     const previous = (redo ? future : past).pop();
     if (!previous) return;
-    (redo ? past : future).push({ entries, notes, layoutEntries });
-    ({ entries, notes, layoutEntries } = previous);
+    (redo ? past : future).push({ entries, notes, layoutEntries, boundaries });
+    ({ entries, notes, layoutEntries, boundaries } = previous);
     clearAnalysis();
     if (stickyCandidates) candidates();
     render();
@@ -1262,7 +1308,7 @@ function paintCells(cells: number[], value: number) {
   if (!editable.some((i) => next[i] !== prior[i])) return;
   selected = [];
   if (play) {
-    past.push({ entries, notes, layoutEntries });
+    past.push({ entries, notes, layoutEntries, boundaries });
     future = [];
     layoutEntries = next;
     clearAnalysis();
@@ -1408,6 +1454,7 @@ function exportDialog() {
   try {
     const url = padUrl(p, activeSolution());
     pad = `<p class="help">${activeSolution() ? "Includes the verified unique solution." : "No verified unique solution. The link includes the current clues only."} Visible artwork and rules are included. ${!enabled(p).rows || !enabled(p).columns ? "SudokuPad may still check rows or columns. Use Sudoform for the custom grid rules." : "SudokuPad may not enforce every variant."}</p>
+      ${p.chaos ? '<p class="help">The link includes region clues and rules. The hidden partition stays in Sudoform.</p>' : ""}
       ${p.field ? '<p class="help">The link carries layout clues and rules. Layout answers and their validation stay in Sudoform.</p>' : ""}
       <label>SudokuPad link<input readonly id="url" value="${esc(url)}"></label>
       <div class="pair">${button("copy-url", "Copy link")}<a class="primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open SudokuPad</a></div>
@@ -1628,7 +1675,7 @@ function act(action: string) {
         q.houses = {
           rows: input("house-rows").checked,
           columns: input("house-columns").checked,
-          regions: input("house-regions").checked,
+          regions: p.chaos ? (p.houses?.regions ?? true) : input("house-regions").checked,
         };
       });
       modal.close();
@@ -1643,7 +1690,8 @@ function act(action: string) {
         create(standalone(layout as Genre, n));
         break;
       }
-      if (layout !== "Standard boxes") {
+      if (layout === "chaos") q.chaos = emptyChaos();
+      else if (layout !== "Standard boxes") {
         const latin = layout === "Latin square";
         q.houses = { rows: latin, columns: latin, regions: false };
         q.regions.fill(0);
@@ -1738,10 +1786,39 @@ function act(action: string) {
         ${button("dismiss", "Done", "", "primary")}</div>`,
       );
       break;
+    case "region-notes": {
+      dialog('<div class="lab" id="edge-notes"></div>');
+      edgeNotes(
+        get("edge-notes"),
+        p,
+        {
+          selected: [],
+          hidden: new Set(),
+          play: true,
+          values: entries,
+          notes,
+          layoutEntries,
+          visible: visibleCells(p, entries, activeSolution() ?? []),
+        },
+        boundaries,
+        (next) => {
+          past.push({ entries, notes, layoutEntries, boundaries });
+          future = [];
+          boundaries = next;
+          modal.close();
+          drawer();
+          clearAnalysis();
+          if (stickyCandidates) candidates();
+          render();
+        },
+      );
+      break;
+    }
     case "restart":
       clearAnalysis();
-      past.push({ entries, notes, layoutEntries });
+      past.push({ entries, notes, layoutEntries, boundaries });
       layoutEntries = layoutEntries.map(() => 0);
+      boundaries = { joins: [], borders: [] };
       future = [];
       entries = entries.map(() => 0);
       notes = initialNotes(p);
@@ -1757,7 +1834,9 @@ function act(action: string) {
               ? "These entries admit no solution."
               : (!pure() && trial.givens.includes(0)) || !layoutComplete(trial)
                 ? "The entries still allow a solution."
-                : "Puzzle solved!",
+                : !boundariesComplete(trial, data.solution)
+                  ? "Digits fit. Finish drawing the regions."
+                  : "Puzzle solved!",
           ),
         true,
         trial,
@@ -2057,21 +2136,34 @@ function act(action: string) {
     case "compare":
       quickAnalysis = true;
       clearAnalysis();
-      command<ReturnType<typeof alternatives>>({ op: "alternatives" }, ({ first, digits, layout }) => {
-        panel = "count";
-        samples = [first];
-        sampleIndex = 0;
-        sampleLabels = ["First solution"];
-        if (digits.length) {
-          samples.push(digits);
-          sampleLabels.push("Different digits");
-        }
-        if (layout.length) {
-          samples.push(layout);
-          sampleLabels.push("Different layout");
-        }
-        details = `<div class="stat">Digits<span>${digits.length ? "Multiple" : "Unique"}</span></div><div class="stat">Layout<span>${layout.length ? "Multiple" : "Unique"}</span></div><p class="help">${samples.length > 1 ? "Choose an alternative to highlight changes from the first solution." : "Both parts are forced."}</p>`;
-      });
+      command<ReturnType<typeof alternatives>>(
+        { op: "alternatives" },
+        ({ first, digits, layout, regions }) => {
+          panel = "count";
+          samples = [first];
+          sampleIndex = 0;
+          sampleLabels = ["First solution"];
+          if (digits.length) {
+            samples.push(digits);
+            sampleLabels.push("Different digits");
+          }
+          if (layout.length) {
+            samples.push(layout);
+            sampleLabels.push("Different layout");
+          }
+          if (regions.length) {
+            samples.push(regions);
+            sampleLabels.push("Different regions");
+          }
+          const part = (title: string, other: number[]) =>
+            `<div class="stat">${title}<span>${other.length ? "Multiple" : "Unique"}</span></div>`;
+          details =
+            part("Digits", digits) +
+            (p.field ? part("Layout", layout) : "") +
+            (p.chaos ? part("Regions", regions) : "") +
+            `<p class="help">${samples.length > 1 ? "Choose an alternative to highlight changes from the first solution." : "All parts are forced."}</p>`;
+        },
+      );
       break;
     case "count": {
       sampleLabels = [];
@@ -2545,7 +2637,8 @@ document.addEventListener("keydown", (e) => {
 });
 function openLayout() {
   const kind = location.hash.slice(1);
-  if ((kind === "intentions" || Object.hasOwn(fieldTitles, kind)) && !modal.open && !play) selectTool(kind);
+  if ((kind === "intentions" || kind === "chaos" || Object.hasOwn(fieldTitles, kind)) && !modal.open && !play)
+    selectTool(kind);
 }
 window.addEventListener("hashchange", () => {
   openLayout();

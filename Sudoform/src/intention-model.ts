@@ -1,7 +1,8 @@
 import type { Puzzle } from "./model.js";
 export interface Intention {
   cells: number[];
-  layer: "digits" | "layout";
+  layer: "digits" | "layout" | "region";
+  anchor?: number;
   mask: number;
   mode: "every" | "some" | "none" | "exactly" | "least" | "most";
   count: number;
@@ -18,9 +19,11 @@ export function validIntentions(p: Puzzle, list: Intention[]) {
       t.cells.every((i) => Number.isInteger(i) && i >= 0 && i < p.n * p.n) &&
       Number.isInteger(t.mask) &&
       t.mask > 0 &&
-      (t.layer === "layout"
-        ? !!p.field && t.mask <= 2
-        : t.layer === "digits" && p.field?.digits !== false && t.mask < 1 << p.n) &&
+      (t.layer === "region"
+        ? !!p.chaos && Number.isInteger(t.anchor) && t.anchor! >= 0 && t.anchor! < p.n * p.n && t.mask <= 2
+        : t.layer === "layout"
+          ? !!p.field && t.mask <= 2
+          : t.layer === "digits" && p.field?.digits !== false && t.mask < 1 << p.n) &&
       ["every", "some", "none", "exactly", "least", "most"].includes(t.mode) &&
       Number.isInteger(t.count) &&
       t.count >= 0 &&

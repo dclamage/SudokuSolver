@@ -2,6 +2,7 @@ import { isKind, tools } from "./model.js";
 
 const paths: Record<string, string> = {
   intentions:'<g stroke="#7557c8"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill="#7557c8"/></g>',
+  chaos:'<path d="M2 2h20v20H2zM9 2v6h6v7h7M2 15h7v7M9 15v-4" stroke="#5441b1"/><path d="M5 9h7M17 19v-7" stroke="#008979" stroke-width="3"/>',
   snake:'<g stroke="#137d75"><path d="M5 19h12a3.5 3.5 0 0 0 0-7H7a3.5 3.5 0 0 1 0-7h10" stroke-width="3"/><circle cx="18" cy="5" r="3" fill="#137d75"/></g>',
   stars:'<path d="m12 2 3 6.5 7 .9-5.2 5.1 1.4 7L12 18l-6.2 3.5 1.4-7L2 9.4l7-.9z" stroke="#b27910" fill="#f9cf70"/>',
   yin:'<circle cx="12" cy="12" r="10"/><path fill="currentColor" d="M12 2a10 10 0 0 0 0 20c-7-3 7-14 0-20"/>',

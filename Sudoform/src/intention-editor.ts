@@ -32,6 +32,13 @@ export function intentionEditor(
   let cells = new Set(selected),
     mask = pure ? 1 : 0,
     layer: Intention["layer"] = pure ? "layout" : "digits";
+  let anchor = selected[0] ?? 0,
+    choosing = false;
+  const layers = [
+    "digits",
+    ...(p.field?.digits ? ["layout"] : []),
+    ...(p.chaos ? ["region"] : []),
+  ] as Intention["layer"][];
   let editing = -1,
     dirty = false,
     adding = true,
@@ -50,7 +57,8 @@ export function intentionEditor(
       </div>
     </section>
     <section class="lab-controls">
-      ${p.field?.digits ? `<div class="brushes"><button class="btn" id="want-digits">Digits</button><button class="btn" id="want-layout">${fieldTitles[p.field.kind]}</button></div>` : ""}
+      ${layers.length > 1 ? `<div class="brushes">${layers.map((k) => `<button class="btn" id="want-${k}">${k === "layout" ? fieldTitles[p.field!.kind] : k === "region" ? "Regions" : "Digits"}</button>`).join("")}</div>` : ""}
+      <button class="btn" id="intent-anchor" hidden></button>
       <b id="intent-want"></b><div id="intent-values" class="dark-digits"></div>
       <div class="lab-line"><label>Matches in this area<select id="intent-mode">${Object.entries(modes)
         .map(([key, label]) => `<option value="${key}">${label}</option>`)
@@ -65,6 +73,12 @@ export function intentionEditor(
   const message = get("intent-status");
   const grid = paintGrid(get("intent-grid"), p, (i, start) => {
     dirty = true;
+    if (choosing) {
+      anchor = i;
+      choosing = false;
+      paint();
+      return;
+    }
     if (start) adding = !cells.has(i);
     if (adding) cells.add(i);
     else cells.delete(i);
@@ -73,7 +87,14 @@ export function intentionEditor(
   get("intent-grid").insertAdjacentHTML("beforeend", clueOverlay(p));
   function target(): Intention {
     const how = mode.value as Intention["mode"];
-    return { cells: Array.from(cells), mask, layer, mode: how, count: numeric(how) ? qty.valueAsNumber : 0 };
+    return {
+      ...(layer === "region" ? { anchor } : {}),
+      cells: Array.from(cells),
+      mask,
+      layer,
+      mode: how,
+      count: numeric(how) ? qty.valueAsNumber : 0,
+    };
   }
   function label(t: Intention) {
     const values =
@@ -82,7 +103,9 @@ export function intentionEditor(
             .filter((d) => t.mask & (1 << (d - 1)))
             .map(symbol)
             .join(", ")
-        : fieldName(p.field!, t.mask);
+        : t.layer === "region"
+          ? (t.mask === 1 ? "Same region as " : "Different region from ") + rc(t.anchor!, p.n)
+          : fieldName(p.field!, t.mask);
     return modes[t.mode] + (numeric(t.mode) ? " " + t.count : "") + " · " + values;
   }
   function paint() {
@@ -98,18 +121,26 @@ export function intentionEditor(
         : "Update & save"
       : "Save intentions";
     button("intent-save").disabled = pending && button("intent-add").disabled;
-    get("intent-want").textContent = layer === "layout" ? "Desired state" : "Match any selected digit";
+    button("intent-anchor").hidden = layer !== "region";
+    button("intent-anchor").textContent = choosing
+      ? "Pick a reference cell on the grid"
+      : "Reference · " + rc(anchor, p.n) + " · Change";
+    get("intent-want").textContent =
+      layer === "region"
+        ? "Relative to " + rc(anchor, p.n)
+        : layer === "layout"
+          ? "Desired state"
+          : "Match any selected digit";
     button("intent-solution").disabled = !check?.possible.length;
     button("intent-clues").setAttribute("aria-pressed", String(!answer));
     button("intent-solution").setAttribute("aria-pressed", String(!!answer && answer === check?.possible));
-    if (p.field?.digits)
-      for (const key of ["digits", "layout"])
-        button("want-" + key).setAttribute("aria-pressed", String(layer === key));
+    if (layers.length > 1)
+      for (const key of layers) button("want-" + key).setAttribute("aria-pressed", String(layer === key));
     const values = layer === "digits" ? targets : [1, 2];
     get("intent-values").innerHTML = values
       .map(
         (d) =>
-          `<button data-ival="${d}" aria-pressed="${!!(mask & (1 << (d - 1)))}">${layer === "layout" ? fieldName(p.field!, d) : symbol(d)}</button>`,
+          `<button data-ival="${d}" aria-pressed="${!!(mask & (1 << (d - 1)))}">${layer === "region" ? (d === 1 ? "Same region" : "Different region") : layer === "layout" ? fieldName(p.field!, d) : symbol(d)}</button>`,
       )
       .join("");
     for (const b of host.querySelectorAll<HTMLButtonElement>("[data-ival]"))
@@ -121,7 +152,13 @@ export function intentionEditor(
       };
     grid.forEach((b, i) => {
       const value = pure ? "" : symbol(answer?.[i] || p.givens[i]);
-      const state = p.field?.clues[i] || answer?.[i + (pure ? 0 : p.n * p.n)] || 0;
+      const state = p.field ? p.field.clues[i] || answer?.[i + (pure ? 0 : p.n * p.n)] || 0 : 0;
+      if (p.chaos) {
+        const k = i + p.n * p.n * (p.field ? 2 : 1);
+        b.style.borderTop = answer && i >= p.n && answer[k] !== answer[k - p.n] ? "2px solid var(--ink)" : "";
+        b.style.borderLeft = answer && i % p.n && answer[k] !== answer[k - 1] ? "2px solid var(--ink)" : "";
+        b.style.boxShadow = layer === "region" && i === anchor ? "inset 0 0 0 3px #057568" : "";
+      }
       b.innerHTML = `<span>${value}</span>` + (state ? `<b>${fieldSymbol(p.field!, state)}</b>` : "");
       b.className = (cells.has(i) ? "picked " : "") + (p.givens[i] ? "given " : "") + (pure ? "" : "hybrid");
       b.setAttribute("aria-pressed", String(cells.has(i)));
@@ -198,6 +235,8 @@ export function intentionEditor(
     cells = new Set(t.cells);
     mask = t.mask;
     layer = t.layer;
+    anchor = t.anchor ?? anchor;
+    choosing = false;
     mode.value = t.mode;
     qty.value = String(t.count || 1);
     if (numeric(t.mode)) qty.value = String(t.count);
@@ -219,20 +258,20 @@ export function intentionEditor(
     paint();
   };
   button("intent-new").onclick = reset;
-  if (p.field?.digits) {
-    button("want-digits").onclick = () => {
-      layer = "digits";
-      dirty = true;
-      mask = 0;
-      paint();
-    };
-    button("want-layout").onclick = () => {
-      layer = "layout";
-      dirty = true;
-      mask = 1;
-      paint();
-    };
-  }
+  if (layers.length > 1)
+    for (const k of layers)
+      button("want-" + k).onclick = () => {
+        if (layer === k) return;
+        choosing = false;
+        layer = k;
+        dirty = true;
+        mask = k === "digits" ? 0 : 1;
+        paint();
+      };
+  button("intent-anchor").onclick = () => {
+    choosing = !choosing;
+    paint();
+  };
   mode.onchange = qty.oninput = () => {
     dirty = true;
     paint();

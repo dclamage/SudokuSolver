@@ -3,7 +3,7 @@ import { type Puzzle, enabled, geometry, range } from "./model.js";
 import { type Board, type Rule, bit, size } from "./rules.js";
 import { shadeRule } from "./shading.js";
 
-function quota(b: Board, cells: number[], count: number) {
+export function quota(b: Board, cells: number[], count: number) {
   let free = 0;
   for (const i of cells) {
     if (b[i] === 1) count--;
@@ -16,7 +16,7 @@ function quota(b: Board, cells: number[], count: number) {
 
 function stars(p: Puzzle, f: Field & { kind: "stars" }, offset: number): Rule[] {
   const { n } = p;
-  const areas = geometry(p, false).slice(0, (f.regions ? 3 : 2) * n);
+  const areas = geometry(p, false).slice(0, (f.regions && !p.chaos ? 3 : 2) * n);
   const rules: Rule[] = areas.map((area) => {
     const cells = area.map((i) => i + offset);
     return { cells, filter: (b) => quota(b, cells, f.count) };

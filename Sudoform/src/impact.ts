@@ -156,6 +156,7 @@ export function impact(
   // A newly marked edge or extremum can remove an existing restriction,
   // so filtering only the old solutions would undercount these trials.
   const rebuild =
+    !!p.chaos ||
     stamp ||
     template.kind === "min" ||
     template.kind === "max" ||
@@ -220,7 +221,12 @@ export function makeUnique(p: Puzzle) {
       for (let i = 0; i < score.length; i++) if (s[i] !== result.solution[i]) score[i]++;
     }
     const index = score.indexOf(Math.max(...score));
-    if (!score[index]) throw Error("Several layouts share the same digit grid. Add a layout clue first.");
+    if (!score[index])
+      throw Error(
+        p.chaos
+          ? "Several solutions share the same digits. Add a region or layout clue first."
+          : "Several layouts share the same digit grid. Add a layout clue first.",
+      );
     board[index] = bit(result.solution[index]);
     additions.push(index);
   }
