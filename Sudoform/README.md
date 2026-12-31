@@ -118,6 +118,17 @@ Choose **Crossing line** and drag from an interior cell through the perimeter an
 
 Playtest accepts digits and pencilmarks in the perimeter using the same keys and keypad. Logical steps can use a clue to resolve a crossing path or use the path to determine the clue. SudokuPad export carries perimeter artwork, line geometry and rule text. Interactive outside values require Sudoform.
 
+### One Up
+
+Choose **One Up** in Grid settings or open **Tools → One Up**. The latter also works through `#one-up`. On a fresh board, each wall divides a row or column into shorter runs. Fill a run of length k with 1 through k once each. Ordinary Sudoku houses start off. You can add givens, variant clues, private digit intentions and pencilmarks in the main editor.
+
+- **Wall pairs** lets you tap an edge or two neighboring cells. The ring marks your first change. Tap a marked partner to commit both changes to the draft, or tap the ring to cancel. Adding and erasing in one pair moves a wall. **Map first walls** checks all possible starts. A green **1** means at least one partner yields a unique puzzle, **+** means multiple solutions are possible and **?** means more checking is needed. After choosing a start, the symbols refer to specific results. The short list shows the lowest public counts first.
+- **Free draw** adds or erases walls without filtering them. Drag across cells for one undoable stroke. **Repair** looks for single changes that bring back a solution. On a balanced grid, one change always upsets the run counts. Try a pair there.
+- **Candidates** compares the draft with the previous edit. Amber cells changed their set of possible digits. **Example** favors a solution matching all intentions. The optional intention filter applies to the map. Every displayed uniqueness result uses public clues alone. **Finish check** retries unfinished work without a search budget. You can stop a long check.
+- **Save walls** commits the whole session as one edit. SudokuPad receives walls and rules, with the solution when included. Keep the editable Sudoform file for wall analysis.
+
+For a small example, start a 4×4 and tap the borders between r3c1 and r3c2, then r1c1 and r2c1. Next pair r2c4–r3c4 with r2c2–r2c3. Two solutions remain. Pair r1c1–r1c2 with r1c2–r2c2 for a unique puzzle. Both of the earlier solutions vanish. Erase that last wall in **Free draw** and try **Repair**.
+
 ### Fillomino
 
 Choose **Fillomino** from the puzzle layouts or open `#fill`. Set the board size and largest allowed region independently. Sizes range from 1 to 16. A size can appear in several disconnected regions. Each connected group of equal numbers must have exactly that many cells.
@@ -352,6 +363,8 @@ npm run bench
 ```
 
 Start performance work with the [live setting benchmark](PERFORMANCE.md#live-setting-with-true-candidates). It covers open and contradictory grids, both with and without solution-count colors. Add `--hard` for sparse nonconsecutive and anti-knight edits, including the two C# nonconsecutive benchmarks. Add `--live` to compare a fresh search with repeated worker requests after placing givens, arrows, thermometers, dots, killers and Renbans.
+
+After building, run `node tests/one-up-exhaustive.mjs` to check all 16,777,216 wall layouts on a 4×4 against independently enumerated row assignments. Add `--edits` to also verify the single-wall repair map for every unbalanced layout and the starting wall map for every balanced layout.
 
 The tests include independent enumeration of all 288 standard 4×4 boards, solution and candidate comparisons, selected classic cases from the repository benchmark corpus, move soundness, fog and placement checks. The benchmark measures local Node execution with setup included and reports median and p95 after three warm-ups. Browser startup, worker messaging, and rendering are outside those timings.
 

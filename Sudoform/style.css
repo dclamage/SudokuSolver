@@ -3663,7 +3663,7 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
   #fill-editor .lab-foot small {font-size:.74rem}
 }
 
-#hint .quick-tools:has([data-do="tool:fill"]) button {
+#hint .quick-tools:has([data-do="tool:fill"], [data-do="tool:one-up"]) button {
   max-width: 12rem;
   white-space: nowrap;
 }
@@ -4123,4 +4123,75 @@ button.ec-line {
   #edge-editor #ec-changes {padding: .25rem 0}
   #edge-editor .lab-foot {padding: .4rem 0}
   #edge-editor .lab-body .brushes button {min-height: 2.25rem}
+}
+
+#one-up-editor [hidden],
+#one-up-editor small:empty,
+#ou-list:empty { display: none }
+#one-up-editor .brushes button { padding-inline: .16rem }
+#one-up-editor .lab-controls .flex { flex: none; gap: .42rem }
+#ou-label, #ou-status { font-size: .98rem }
+#ou-status { font-variant-numeric: tabular-nums }
+#ou-legend, #ou-legend span {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+}
+#ou-legend {
+  gap: .8rem;
+  font-size: .85rem;
+  color: var(--muted);
+}
+#ou-legend b {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #087631;
+  color: white;
+  width: 1.35rem;
+  height: 1.35rem;
+}
+#ou-legend span:nth-child(2) b { background: var(--accent) }
+#ou-legend span:last-child b { background: #656578 }
+#ou-list {
+  display: grid;
+  gap: .3rem;
+}
+#ou-list > small {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 .75rem;
+}
+#ou-list button {
+  font-variant-numeric: tabular-nums;
+  justify-content: space-between;
+  font-size: .92rem;
+}
+#ou-balance {
+  color: var(--muted);
+  background: #f7f7fb;
+  border-radius: 8px;
+  padding: .65rem .8rem;
+}
+#ou-balance div {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: .3rem;
+  font-size: .86rem;
+}
+#ou-balance :is(b, strong) { color: var(--ink) }
+@media (max-width: 720px) {
+  dialog:has(#one-up-editor) {
+    max-height: 99dvh;
+    width: min(98vw, 32rem);
+    max-width: 98vw;
+  }
+  #one-up-editor :is(.lab-body,.lab-controls,.lab-board) { gap: .45rem }
+  #one-up-editor .edge-board { max-width: min(23rem, max(15rem, 100dvh - 408px)) }
+  #one-up-editor .lab-foot { margin-top: .55rem; padding: .55rem 0 }
+  #one-up-editor .lab-foot small { font-size: .75rem }
+  #one-up-editor .spread { gap: .32rem }
+  #one-up-editor .brushes button,
+  #ou-label, #ou-grid + .spread .link, #ou-legend { font-size: .8rem }
+  #ou-legend { gap: .5rem }
 }

@@ -15,7 +15,8 @@ import {
 } from "./model.js";
 import { outerClue, shownCells } from "./fog.js";
 import { outsideRecipe } from "./recipe.js";
-import { bit, digits, digit, size, type Board, type Rule, compile } from "./rules.js";
+import { bit, digits, digit, size, type Board, type Rule, compile, runRules } from "./rules.js";
+import { wallRuns } from "./one-up.js";
 
 import { squareName, perimeter } from "./exterior.js";
 import { exteriorMoves } from "./exterior-logic.js";
@@ -53,7 +54,7 @@ function peers(p: Puzzle) {
 }
 
 function propagateKnown(p: Puzzle, s: Position) {
-  for (const g of groups(p)) {
+  for (const g of groups(p).concat(wallRuns(p, s.visible))) {
     let fixed = 0;
     for (const i of g)
       if (s.values[i]) {
@@ -108,7 +109,11 @@ export function revealedBy(p: Puzzle, s: Position, move?: Move) {
 
 function context(p: Puzzle, s: Position) {
   // Digit walkthroughs cannot assume a value for an unknown layout.
-  const rules = compile(p).filter((r) => r.cells.every((i) => i < p.n * p.n));
+  const partial = p.oneUp && s.visible;
+  const rules = compile(partial ? { ...p, oneUp: undefined } : p).filter((r) =>
+    r.cells.every((i) => i < p.n * p.n),
+  );
+  if (partial) rules.push(...runRules(wallRuns(p, s.visible), p.n));
   if (!s.visible || s.visible.length === (p.n + (p.perimeterFog ? 2 : 0)) ** 2) return { p, rules };
   const visible = new Set(s.visible);
   const lit = (i: number) => visible.has(i);
@@ -161,7 +166,7 @@ export function applyMove(p: Puzzle, s: Position, move: Move): Position {
     const [i, d] = move.place;
     values[i] = d;
     masks[i] = bit(d);
-    for (const g of groups(p))
+    for (const g of groups(p).concat(wallRuns(p, s.visible)))
       if (g.includes(i)) {
         for (const peer of g) if (peer !== i) masks[peer] &= ~bit(d);
       }
@@ -203,6 +208,26 @@ function classic(p: Puzzle, s: Position, moves: Move[]) {
     { n } = p,
     { houses, names } = peers(p);
   const at = (i: number) => squareName(n, i);
+  for (const run of wallRuns(p, s.visible)) {
+    const name = run.length === 1 ? at(run[0]) : `Run ${at(run[0])}–${at(run.at(-1)!)}`;
+    houses.push(run);
+    names.push(name);
+    const limit = (1 << run.length) - 1;
+    const remove: Move["remove"] = [];
+    for (const i of run) {
+      if (!(masks[i] & limit)) throw Error(`${name} needs numbers from 1 to ${run.length}.`);
+      if (masks[i] & ~limit) remove.push([i, masks[i] & ~limit]);
+    }
+    if (remove.length)
+      moves.push({
+        title: "One Up run",
+        reason: run.length === 1
+          ? `${name} is alone between walls, so it must be 1.`
+          : `${name} has ${run.length} cells. It uses 1 through ${run.length} once each, ruling out larger numbers.`,
+        focus: run,
+        remove,
+      });
+  }
   for (let i = 0; i < values.length; i++)
     if (!values[i] && size[masks[i]] === 1) {
       moves.push({
@@ -221,7 +246,7 @@ function classic(p: Puzzle, s: Position, moves: Move[]) {
   };
   houses.forEach((g, index) => {
     const empty = g.filter((i) => !values[i]);
-    for (let d = 1; d <= n; d++) {
+    for (let d = 1; d <= g.length; d++) {
       const cells = empty.filter((i) => masks[i] & bit(d));
       if (cells.length === 1) {
         moves.push({
@@ -245,10 +270,10 @@ function classic(p: Puzzle, s: Position, moves: Move[]) {
         });
       }
     }
-    const locations = range(n).map((d) => empty.filter((i) => masks[i] & bit(d + 1)));
+    const locations = range(g.length).map((d) => empty.filter((i) => masks[i] & bit(d + 1)));
     locations.forEach((pair, d) => {
       if (pair.length !== 2) return;
-      for (let z = d + 1; z < n; z++) {
+      for (let z = d + 1; z < g.length; z++) {
         const second = locations[z];
         if (second.length !== 2 || pair[0] !== second[0] || pair[1] !== second[1]) continue;
         const other = ~(bit(d + 1) | bit(z + 1));

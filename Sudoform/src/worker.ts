@@ -1,3 +1,4 @@
+import { surveyWalls, type WallRequest } from "./wall-analysis.js";
 import { testLinked } from "./linked.js";
 import { analyzeGrid, type GridRequest } from "./grid-analysis.js";
 import type { BypassOptions } from "./bypass.js";
@@ -33,6 +34,7 @@ export type Job =
   | { op: "outside-survey"; kind: ExteriorKind; value: number }
   | { op: "branches"; index: number; cap: number }
   | { op: "review"; target: number; area: number[] }
+  | { op: "walls"; request: WallRequest }
   | { op: "edge"; request: EdgeRequest }
   | { op: "survey-edges"; kind: MarkerKind; value: number; protect: boolean }
   | { op: "suggest"; request: Request }
@@ -80,6 +82,8 @@ function run(p: Puzzle, job: Job, id: number) {
       return combinations(p, job.index, job.cap);
     case "review":
       return review(p, job.target, job.area, (result) => self.postMessage({ id, result, progress: true }));
+    case "walls":
+      return surveyWalls(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
     case "edge":
       return compareEdge(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
     case "survey-edges":

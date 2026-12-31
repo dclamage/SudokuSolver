@@ -77,7 +77,7 @@ Grouped chains use an explicit OR of possible positions. They can inherit a weak
 
 ### True Candidates when an edit changes the rules
 
-**Setter tools backlog, 2026-12-31 UTC.** Keep two questions separate. Which values, objects or edges occur in some answer to the current puzzle? Which *edits* produce a solvable puzzle, and what becomes possible or forced afterward? A setter may intentionally pass through a contradiction. Keep edit analysis available even then.
+**Setter tools, 2026-12-31 UTC.** Keep two questions separate. Which values, objects or edges occur in some answer to the current puzzle? Which *edits* produce a solvable puzzle, and what becomes possible or forced afterward? A setter may intentionally pass through a contradiction. Keep edit analysis available even then.
 
 For an edit, solve the resulting public puzzle and separately test whether one resulting answer satisfies all private intentions. Offer a preview before committing the edit. Show impossibility, uniqueness, multiple answers or an unfinished proof. Mark count limits explicitly. Compare newly possible, newly forced and lost candidates only when the relevant facts are proved. A zero-answer state has no forced placements. Preserve the distinction between a private goal and a specific pinned answer.
 
@@ -90,6 +90,8 @@ When the answer representation is unchanged, let A and B be the old and new sets
 | Block a cell in [Simple Loop](https://worldpuzzle.org/wp-content/uploads/2026/09/WPC2024_IB_v2.1.pdf#page=58) | Every open cell must be visited exactly once. A rectangular orthogonal cycle alternates checkerboard colors. Offer opposite-color block pairs on balanced grids and single repairs when off by one. Check degree, connectivity and finally a single cycle. Preview forced and optional edges. |
 | Add a [Tapa clue](https://www.puzzle-tapa.com/) | Adding a clue to a free cell restricts existing shadings. Require a white center and count circular runs of black neighbors, allowing a run to wrap around. Offer possible clue patterns and forced shading. Replacing an existing clue can restore answers, so clear the old clue before testing alternatives. |
 | Move a [Star Battle](https://www.puzzle-star-battle.com/) region boundary | Adding a fixed star restricts the old placements. Transferring a cell changes two quotas' memberships and can admit new star placements. Compare feasible transfers, forced stars and forbidden cells while preserving the requested region shapes. Test a transfer that changes the unique answer without changing the count. |
+
+**Implemented** · [Compare dots and XV](README.md#compare-dots-and-xv) and [One Up](README.md#one-up). A One Up wall is a public puzzle edge, independent of Sudoku regions. Split and merge edits can invalidate proof reuse. Test both building and repairing, including the case where moving a wall preserves some solutions. Keep the histogram check separate from satisfiability. Restrict short runs to their own alphabet and avoid treating them as full Sudoku houses. A hint under fog may use a run only when both ends and all intervening cells are known.
 
 ## Custom constraints
 

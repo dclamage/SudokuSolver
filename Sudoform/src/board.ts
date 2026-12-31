@@ -115,10 +115,11 @@ function art(s: Scene) {
 // contains no givens, solution digits, or interactive cell targets.
 export function clueOverlay(p: Puzzle, answer?: number[], routeNotes?: RouteNotes) {
   const drawing = scene(p.n, p.elements);
+  if (p.oneUp) regionArt(drawing, p.n, { joins: [], borders: p.oneUp.walls });
   if (p.chaos || p.fill) regionArt(drawing, p.n, (p.chaos ?? p.fill)!);
   if (p.field?.kind === "lits") litsArt(drawing, p.n, p.field.areas);
   if (p.route) routeArt(drawing, p, answer, undefined, routeNotes);
-  return p.field?.kind === "lits" || p.elements.length || p.chaos || p.fill || p.route
+  return p.field?.kind === "lits" || p.elements.length || p.chaos || p.fill || p.oneUp || p.route
     ? `<svg class="paint-context" viewBox="0 0 ${p.n} ${p.n}" aria-hidden="true">${art(drawing)}</svg>`
     : "";
 }
@@ -259,6 +260,7 @@ export function board(p: Puzzle, v: View) {
   }
   const elements = p.elements.filter((e) => v.play || !v.hidden.has(toolKey(e.kind, e)));
   const s = scene(n, elements);
+  if (p.oneUp) regionArt(s, n, { joins: [], borders: p.oneUp.walls });
   exteriorArt(s, p);
   if (p.chaos || p.fill) regionArt(s, n, (p.chaos ?? p.fill)!);
   if (v.boundaries) regionArt(s, n, v.boundaries, true);

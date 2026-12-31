@@ -8,6 +8,7 @@ const paths: Record<string, string> = {
   ambiguous:'<path d="M4 18 12 6 20 18" stroke="#6b7e99" stroke-width="5" stroke-linecap="round"/>',
   intentions:'<g stroke="#7557c8"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill="#7557c8"/></g>',
   route:'<path d="M4 5h12a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h12" stroke="#087970" stroke-width="2.5"/><circle cx="4" cy="5" r="3" fill="#5741bb"/><circle cx="20" cy="19" r="3" fill="#5741bb"/>',
+  'one-up':'<path d="M2 2h20v20H2zM2 8h20M2 15h20M9 2v20M16 2v20" stroke="#9693b5"/><path d="M9 2v6H2m7 14v-7h13M16 2v6" stroke="#4c34ad" stroke-width="2.8"/>',
   fill:'<path d="M2 2h20v20H2zM10 2v9h12M2 16h8v6" stroke="#5b42c2"/><path d="M14 5h4l-4 3h4M14 14h4v3h-3h3v3h-4" stroke="#087970" stroke-width="1.55"/>',
   chaos:'<path d="M2 2h20v20H2zM9 2v6h6v7h7M2 15h7v7M9 15v-4" stroke="#5441b1"/><path d="M5 9h7M17 19v-7" stroke="#008979" stroke-width="3"/>',
   lits:'<path d="M3 3h18v6h-6v12H9V9H3Z" stroke="#315b92" fill="#bad9ff"/><path d="M9 3v6h6V3M9 15h6" stroke="#315b92"/>',

@@ -10,6 +10,7 @@ import {
   type RouteNotes,
 } from "./route.js";
 import { fillDescription } from "./fillomino.js";
+import { oneUpRules } from "./one-up.js";
 import { valueCount } from "./values.js";
 import { chaosDescription, type Chaos } from "./chaos.js";
 import { fieldDescription, fieldSymbol, type Field } from "./fields.js";
@@ -696,7 +697,8 @@ export function rulesText(p: Puzzle) {
       ? `Place 1–${p.n} once in each ${list}.`
       : `Fill each cell with a digit from 1–${p.n}. Repeats are allowed unless a rule forbids them.`,
   ]);
-  if (!hasDigits(p) || p.fill) rules.clear();
+  if (!hasDigits(p) || p.fill || (p.oneUp && !list)) rules.clear();
+  if (p.oneUp) rules.add(oneUpRules);
   if (p.fill) rules.add(fillDescription(p.fill));
   if (p.chaos) rules.add(chaosDescription(p.chaos, p.n));
   if (p.field) {
@@ -815,6 +817,7 @@ export function scl(p: Puzzle, solution?: number[]) {
   if (lights && solution?.length !== n * n)
     throw Error("Fog needs a unique solution. Run the live check first.");
   const sceneData = scene(n, p.elements);
+  if (p.oneUp) regionArt(sceneData, n, { joins: [], borders: p.oneUp.walls });
   exteriorArt(sceneData, p);
   if (p.field) layoutArt(sceneData, n, p.field);
   routeArt(sceneData, p);

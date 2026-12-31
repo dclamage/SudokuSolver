@@ -1,6 +1,8 @@
 import { edgesOf, orthogonal, type Edge } from "./chaos.js";
 import { markerIndex } from "./editing.js";
 import {
+  classifyEdit,
+  type EditStatus,
   exact,
   measureEdit,
   tally,
@@ -31,7 +33,7 @@ export interface EdgeReport {
 }
 export interface EdgeResult {
   cells: Edge;
-  status: "none" | "unique" | "multiple" | "conflict" | "unknown";
+  status: EditStatus;
 }
 export const markerValues = (kind: MarkerKind) => (kind === "dot" ? [0, 1, 2] : [0, 10, 5]);
 
@@ -141,20 +143,8 @@ export function surveyEdges(
     if (edgeValue(p, kind, cells) === value) continue;
     const q = editEdge(p, kind, cells, value);
     const check = protect ? q : { ...q, intentions: undefined };
-    const {
-      outcome: { public: total, joint },
-    } = measureEdit(check, 1, 1500, false);
-    const status = !total
-      ? "unknown"
-      : !total.count
-        ? "none"
-        : check.intentions?.length && !joint
-          ? "unknown"
-          : joint?.count === 0
-            ? "conflict"
-            : total.capped
-              ? "multiple"
-              : "unique";
+    const { outcome } = measureEdit(check, 1, 1500, false);
+    const status = classifyEdit(outcome, !!check.intentions?.length);
     rows.push({ cells, status });
     if (rows.length % 8 === 0) progress?.(rows);
   }

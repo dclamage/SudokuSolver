@@ -61,6 +61,7 @@ export const defaults: Record<string, [string, string]> = {
   suggest: ["Find clues", ""],
   grids: ["Custom grids", ""],
   fill: ["Fillomino", ""],
+  "one-up": ["One Up", ""],
   escape: ["Escape the Grid", ""],
   chaos: ["Chaos Construction", ""],
   route: ["Paths & loops", ""],
@@ -126,7 +127,7 @@ function toggleRule(p: Puzzle, k: Kind) {
 
 function fieldTools(query = "") {
   const match = query.trim().toLowerCase().replace(/[- ]/g, "");
-  return ["grids", "chaos", "fill", "route", ...Object.keys(fieldTitles)].filter((k) =>
+  return ["grids", "chaos", "fill", "one-up", "route", ...Object.keys(fieldTitles)].filter((k) =>
     (
       defaults[k][0] +
       " layout" +
@@ -136,7 +137,9 @@ function fieldTools(query = "") {
           ? " hexagon overlap samurai axial cutout irregular deconstruction"
           : k === "route"
             ? " flow rat run maze route"
-            : " ")
+            : k === "one-up"
+              ? " walls runs wall pairs"
+              : " ")
     )
       .toLowerCase()
       .replace(/[- ]/g, "")
@@ -171,6 +174,7 @@ export function toolList(p: Puzzle, active: string, query = "") {
     `<div class="tool-group ${css}">${keys.map((k) => toolButton(k, active)).join("")}</div>`;
   const enabled = p.elements.filter((e) => globals.includes(e.kind) || isGlobal(e.recipe)).length;
   return (
+    (p.oneUp ? button("tool:one-up", "Edit One Up walls", "one-up", "btn full") : "") +
     rows(["given", "select", "erase"], "basics") +
     `<div class="category spread">Constraints ${button("tool:more", "All constraints " + icon("right"), "", "link")}</div>` +
     rows(["thermo", "arrow", "killer", "renban", "whispers", "palindrome"]) +
@@ -283,7 +287,7 @@ export function settings(p: Puzzle) {
       range(13).map((i) => i + 4),
       p.n,
     )}</select></label>
-    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="fill">Fillomino</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="yin">Yin-Yang</option><option value="samurai">Samurai</option><option value="deconstruction">Deconstruction</option><option value="overlap">Two boards</option><option value="hex">Hexagon</option><option value="square">Cutout</option></select></label></div>
+    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="fill">Fillomino</option><option value="one-up">One Up</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="yin">Yin-Yang</option><option value="samurai">Samurai</option><option value="deconstruction">Deconstruction</option><option value="overlap">Two boards</option><option value="hex">Hexagon</option><option value="square">Cutout</option></select></label></div>
     <label>Given string (optional)<textarea id="givens" placeholder="Use . or 0 for empty cells"></textarea></label>
     ${button("new", "Create new puzzle", "plus", "primary")}
     <hr>${
@@ -302,6 +306,7 @@ export function settings(p: Puzzle) {
     <p class="help">${p.chaos ? "The solver builds connected regions. Each contains every digit once." : `Uncheck all three to allow repeats. Drawn regions stay available to clues. Region uniqueness requires ${p.n} cells per region.`}</p>
     ${button("apply-houses", "Apply grid rules", "check")}`
     }
+    ${p.oneUp ? button("tool:one-up", "Edit One Up walls", "one-up") : ""}
     ${p.chaos || p.fill ? "" : button("tool:region", "Edit regions", "grid")}${!hasDigits(p) || p.fill ? "" : button("tool:chaos", p.chaos ? "Edit unknown regions" : "Chaos Construction", "chaos")}${button("clear", p.field && !p.field.digits ? "Clear clues and artwork" : "Clear digits and elements", "erase", "btn danger")}
     </div>`
   );

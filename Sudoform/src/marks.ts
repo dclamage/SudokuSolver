@@ -1,5 +1,6 @@
 import { groups, type Puzzle, type Marks } from "./model.js";
 import { bit } from "./rules.js";
+import { wallRuns } from "./one-up.js";
 
 export type Ink = "digit" | "center" | "corner";
 export const emptyMarks = (p: Puzzle): Marks => ({
@@ -57,7 +58,7 @@ export function enterValue(
     for (const i of targets) current[layer][i] = 0;
     return true;
   }
-  const houses = options.clean && value && current ? groups(p) : [];
+  const houses = options.clean && value && current ? groups(p).concat(wallRuns(p)) : [];
   for (const i of targets) {
     values[i] = value;
     if (value && !play && p.givenMarks) p.givenMarks.center[i] = p.givenMarks.corner[i] = 0;

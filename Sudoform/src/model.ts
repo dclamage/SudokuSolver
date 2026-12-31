@@ -252,6 +252,7 @@ export interface Puzzle {
   chaos?: Chaos;
   route?: Route;
   fill?: Fillomino;
+  oneUp?: { walls: import("./chaos.js").Edge[] };
   intentions?: Intention[];
   houses?: Houses;
   shadeSketch?: Shading;
@@ -496,6 +497,10 @@ export function validate(p: Puzzle): Puzzle {
     )
   )
     throw Error("Invalid Sudoform puzzle.");
+  if (p.oneUp !== undefined) {
+    if (!p.oneUp || !hasDigits(p) || p.fill) throw Error("One Up walls need a digit grid.");
+    validateBoundaries(n, { joins: [], borders: p.oneUp.walls });
+  }
   if (p.fill !== undefined) {
     if (!p.fill || !integer(p.fill.max, 1, 16)) throw Error("Choose a maximum Fillomino size from 1 to 16.");
     if (

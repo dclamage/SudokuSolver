@@ -4,6 +4,7 @@ import { linkProgram } from "./linked.js";
 import { equalTotals, sharedHouse } from "./sum-support.js";
 import { matching } from "./matching.js";
 import { followsRegions } from "./chaos.js";
+import { runLayout } from "./one-up.js";
 import { shadeRule } from "./shading.js";
 import { choiceRules } from "./choices.js";
 import {
@@ -585,8 +586,36 @@ function machinePrefix(p: Puzzle, e: ElementSpec) {
   return length;
 }
 
+export function runRules(runs: number[][], n: number) {
+  const rules: Rule[] = [];
+  for (const cells of runs) {
+    if (cells.length < n) {
+      const limit = (1 << cells.length) - 1;
+      const complete = distinct(cells, cells.length);
+      // A short run requires every digit up to its own length. Keep
+      // this separate from whole-grid houses and their sum shortcuts.
+      rules.push({
+        cells,
+        filter(b) {
+          for (let j = 0; j < cells.length; j++) if (!(b[cells[j]] &= limit)) return false;
+          return complete.filter(b);
+        },
+      });
+    }
+    if (cells.length > 1) rules.push(distinct(cells, n));
+  }
+  return rules;
+}
+
+function oneUpRules(p: Puzzle): Rule[] {
+  const layout = runLayout(p.n, p.oneUp!.walls);
+  if (!layout.balanced) return [{ cells: [], filter: () => false }];
+  return runRules([...layout.across, ...layout.down], p.n);
+}
+
 export function compile(p: Puzzle): Rule[] {
   return [
+    ...(p.oneUp ? oneUpRules(p) : []),
     ...groups(p).map((g) => (p.chaos ? matching(g) : distinct(g, p.n))),
     ...p.elements.flatMap((e) => compileElement(p, e, true, machinePrefix(p, e))),
   ];

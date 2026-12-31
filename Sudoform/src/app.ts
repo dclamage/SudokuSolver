@@ -48,6 +48,8 @@ import {
 } from "./route.js";
 import { exteriorEditor } from "./exterior-editor.js";
 import { spot, locationOf, squareName, variable } from "./exterior.js";
+import { oneUpEditor } from "./one-up-editor.js";
+import { newOneUp } from "./one-up.js";
 import { fillEditor, newFill } from "./fill-editor.js";
 import { valueCount, valueText } from "./values.js";
 import { edgeNotes } from "./edge-notes.js";
@@ -483,7 +485,13 @@ function toolbar() {
        ${ib("mark-settings", "Pencilmark settings", "help")}</div>` +
       (play
         ? ""
-        : `<div class="mobile quick-tools">${p.fill ? button("tool:fill", "Edit regions", "fill") + button("tool:intentions", "Intentions", "intentions") : quickTools(activeKey())}</div>`);
+        : `<div class="mobile quick-tools">${
+          p.oneUp
+            ? button("tool:one-up", "Edit walls", "one-up") + button("tool:intentions", "Intentions", "intentions")
+            : p.fill
+              ? button("tool:fill", "Edit regions", "fill") + button("tool:intentions", "Intentions", "intentions")
+              : quickTools(activeKey())
+        }</div>`);
   } else if (tool === "region")
     hint = `<label class="flex">Region <select id="region">${options(
       range(p.n).map((i) => i + 1),
@@ -774,6 +782,7 @@ function renderRight(reset = false) {
         (p.exterior
           ? `<div class="stack field-card">${play ? "" : button("tool:escape", "Edit outside digits", "escape")}${!p.chaos && !p.route && !p.field ? button("compare", "Compare inside and outside", "analyze") : ""}<small>Counts include interior and exterior digits.</small></div>`
           : "") +
+        (p.oneUp && !play ? button("tool:one-up", "Edit walls and find pairs", "one-up") : "") +
         (p.fill
           ? play
             ? button("region-notes", "Draw borders", "fill")
@@ -1301,6 +1310,16 @@ function selectTool(k: string) {
   if (k === "library") return openLibrary();
   if (k === "suggest") return findClues();
   if (k === "review") return findClues(undefined, true);
+  if (k === "one-up") {
+    dialog('<div id="one-up-editor" class="lab"></div>');
+    closeEditor = oneUpEditor(get("one-up-editor"), p, candidateCap, (next, fresh) => {
+      if (fresh) return create(next);
+      if (p !== next) commit((q) => (q.oneUp = next.oneUp));
+      modal.close();
+      drawer();
+    });
+    return;
+  }
   if (k === "fill") {
     dialog('<div id="fill-editor" class="lab"></div>');
     closeEditor = fillEditor(get("fill-editor"), p, selected, (next, fresh) => {
@@ -2086,7 +2105,7 @@ function act(action: string) {
     case "new": {
       const n = Number(value("size")),
         layout = value("layout"),
-        q = blank(n);
+        q = layout === "one-up" ? newOneUp(n) : blank(n);
       if (Object.hasOwn(presets, layout)) {
         if (value("givens").trim()) throw Error("Add givens directly to the custom grid.");
         if (layout === "hex" && n % 2 === 0) throw Error("Choose an odd order for a hexagon.");
@@ -3201,6 +3220,7 @@ function openLayout() {
       kind === "escape" ||
       kind === "chaos" ||
       kind === "fill" ||
+      kind === "one-up" ||
       kind === "route" ||
       Object.hasOwn(fieldTitles, kind)) &&
     !modal.open &&

@@ -71,3 +71,15 @@ export function turnover(a: Trial, b: Trial): Turnover | undefined {
   for (const grid of after.samples) if (keys.has(String(grid))) shared++;
   return { kept: exact(shared), lost: exact(before.count - shared), gained: exact(after.count - shared) };
 }
+
+export type EditStatus = "none" | "unique" | "multiple" | "conflict" | "unknown";
+
+// Classify uniqueness using public clues even if private goals select a
+// single preferred witness. A failed goal is a separate, optional filter.
+export function classifyEdit({ public: total, joint }: Outcome, protect: boolean): EditStatus {
+  if (!total) return "unknown";
+  if (!total.count) return "none";
+  if (protect && !joint) return "unknown";
+  if (protect && joint?.count === 0) return "conflict";
+  return total.capped || total.count > 1 ? "multiple" : "unique";
+}

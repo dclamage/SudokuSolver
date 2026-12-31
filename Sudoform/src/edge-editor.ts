@@ -8,11 +8,10 @@ import {
   type EdgeResult,
   type MarkerKind,
 } from "./edge-analysis.js";
-import { edgeBoard, midpoint } from "./edge-board.js";
+import { edgeBoard, mapArt, candidateChanges } from "./edge-board.js";
 import type { Tally } from "./edit-outcomes.js";
 import { icon, escapeHtml as esc } from "./icons.js";
 import { leaves, rc, ruleFor, type Puzzle } from "./model.js";
-import { size } from "./rules.js";
 import { Tasks } from "./session.js";
 import { heading } from "./ui.js";
 import type { CandidateUpdate } from "./worker.js";
@@ -20,19 +19,6 @@ import type { CandidateUpdate } from "./worker.js";
 const names: Record<number, string> = { 1: "White dot", 2: "Black dot", 5: "V · Sum 5", 10: "X · Sum 10" };
 const glyphs: Record<number, string> = { 0: "erase", 1: "white", 2: "black", 5: "v", 10: "x" };
 const count = (v?: Tally) => (v ? (v.capped ? ">" : "") + v.count.toLocaleString("en-US") : "?");
-
-function mapArt(rows: EdgeResult[], n: number) {
-  return rows
-    .map(({ status, cells }) => {
-      if (status === "none" || status === "conflict") return "";
-      const [x, y] = midpoint(cells, n);
-      const [text, color] =
-        status === "unique" ? ["1", "#087631"] : status === "multiple" ? ["+", "#6442eb"] : ["?", "#656578"];
-      return `<circle cx="${x}" cy="${y}" r=".2" fill="${color}" stroke="white" stroke-width=".025"/>
-      <text x="${x}" y="${y + 0.102}" font-size=".29" text-anchor="middle" font-weight="700" fill="white">${text}</text>`;
-    })
-    .join("");
-}
 
 export function edgeEditor(
   host: HTMLElement,
@@ -115,19 +101,7 @@ export function edgeEditor(
     const data = mode === "digits" ? known(value) : undefined;
     const current = edgeValue(p, kind, cells);
     const baseline = current !== value ? known(current) : undefined;
-    const highlight: number[] = [];
-    let gained = 0,
-      lost = 0,
-      forced = 0;
-    if (data && baseline && baseline[0] && data[0]) {
-      for (let i = 0; i < p.n * p.n; i++) {
-        if (data[i] === baseline[i]) continue;
-        highlight.push(i);
-        gained += size[data[i] & ~baseline[i]];
-        lost += size[baseline[i] & ~data[i]];
-        if (size[data[i]] === 1 && size[baseline[i]] > 1) forced++;
-      }
-    }
+    const { highlight, summary } = candidateChanges(p.n, baseline, data);
     art(rows ? p : trial(), rows ? undefined : cells, rows ? mapArt(rows, p.n) : "", {
       mask: data,
       highlight,
@@ -140,7 +114,7 @@ export function edgeEditor(
           ? "This answer meets every intention."
           : "One public solution."
         : highlight.length
-          ? `Amber cells changed · ${gained} candidates gained · ${lost} lost · ${forced} cells newly forced`
+          ? summary
           : data && !data[0]
             ? "No solution for this option."
             : data
