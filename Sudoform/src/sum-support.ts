@@ -81,8 +81,8 @@ function segment(n: number, cells: number[], unique: boolean) {
 }
 
 // Reuse one forward pass for all totals of an ambiguous small cage.
-export function cageChoices(n: number, cells: number[], targets: Set<number>): Rule {
-  const layer = segment(n, cells, true),
+export function cageChoices(n: number, cells: number[], targets: Set<number>, distinct = true): Rule {
+  const layer = segment(n, cells, distinct),
     max = cells.length * n,
     allowed = new Uint8Array(max + 1);
   for (const target of targets) allowed[target] = 1;

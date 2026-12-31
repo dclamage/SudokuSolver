@@ -1,3 +1,4 @@
+import { areaSums } from "./area-sums.js";
 import { houseSums } from "./house-sums.js";
 import { cageChoices, equalTotals } from "./sum-support.js";
 import type { Rule } from "./rules.js";
@@ -117,6 +118,9 @@ export function cageSchedule(p: Puzzle, rules: Rule[]) {
     const houses = groups.filter((r) => r.house && r.cells.length === n);
     const limits = rules.flatMap((r) => houseSums(n, r, houses));
     rules = rules.map((r) => groupBounds(n, shorterSum(p, r, houses), groups)).concat(limits);
+  }
+  if (rules.some((r) => r.source?.group?.children[0]?.kind === "sum")) {
+    rules = areaSums(n, rules);
   }
   const cages = rules.filter((r) => r.source?.kind === "killer" && !r.distinct);
   // A choice of totals on exactly the same killer cage always enforces

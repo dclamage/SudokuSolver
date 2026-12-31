@@ -123,3 +123,73 @@ test("mandatory bridges, disconnected clues and one-color restrictions", () => {
   assert.equal(scl(p).overlays.length, 4);
   assert.match(scl(p).metadata.rules, /dark cells form one orthogonally connected area/);
 });
+
+test("Area sum choices subtract complete houses and count repeated branches", () => {
+  for (const cells of [
+    [0, 1, 2, 3],
+    [0, 1, 2, 3, 6],
+    [0, 1, 4, 5, 9, 10, 15],
+    [...range(8), 8, 10],
+    [1, 6, 8, 11, 14],
+  ]) {
+    const sum = (grid) => cells.reduce((total, i) => total + grid[i], 0);
+    const goal = sum(possible[0]);
+    const arms = [goal, goal - 1, goal].map((value, i) => ({
+      kind: "sum",
+      cells: i === 0 ? cells : cells.toReversed(),
+      value,
+    }));
+    check(ruleGroup("any", arms), (g) => sum(g) === goal || sum(g) === goal - 1);
+    check(ruleGroup("one", arms), (g) => sum(g) === goal - 1);
+    check(ruleGroup("none", arms), (g) => sum(g) !== goal && sum(g) !== goal - 1);
+    const twice = ruleGroup("count", arms);
+    Object.assign(twice.group, { operator: "eq", threshold: 2 });
+    check(twice, (g) => sum(g) === goal);
+  }
+});
+
+test("Area sums allow repeats outside houses and leave mixed footprints independent", () => {
+  const p = blank(4);
+  p.houses = { rows: false, columns: false, regions: false };
+  p.givens.fill(1, 4);
+  p.elements = [
+    ruleGroup(
+      "any",
+      [4, 6].map((value) => ({ kind: "sum", cells: range(4), value })),
+    ),
+  ];
+  const engine = new Engine(validate(p));
+  const result = engine.search(20, 20);
+  assert.equal(result.count, 11);
+  assert.ok(result.samples.every((s) => [4, 6].includes(s[0] + s[1] + s[2] + s[3])));
+  assert.deepEqual(engine.trueCandidates(8).frequency.slice(0, 4), [7, 3, 1, 0]);
+  const a = { kind: "sum", cells: [0, 1, 4, 5, 9], value: 11 };
+  const b = { kind: "sum", cells: [0, 1, 4, 5, 10], value: 11 };
+  check(ruleGroup("any", [a, b]), (g) => g[9] === 1 || g[10] === 1);
+});
+
+test("Two disjoint rows project area totals onto the two uncovered cells", () => {
+  const p = blank(4);
+  const areas = [
+    [0, 2, 4],
+    [1, 5, 6],
+  ];
+  p.elements = areas.map((cells) =>
+    ruleGroup(
+      "any",
+      [6, 9].map((value) => ({ kind: "sum", cells, value })),
+    ),
+  );
+  const engine = new Engine(validate(p));
+  const expected = possible.filter((g) =>
+    areas.every((cells) => [6, 9].includes(cells.reduce((s, i) => s + g[i], 0))),
+  );
+  assert.ok(expected.length);
+  assert.deepEqual(new Set(engine.search(300, 300).samples.map(String)), new Set(expected.map(String)));
+  for (let d = 1; d <= 4; d++) {
+    const b = engine.root.slice();
+    b[3] = 1 << (d - 1);
+    assert.ok(engine.propagate(b));
+    assert.equal(b[7], 1 << (4 - d));
+  }
+});
