@@ -23,6 +23,7 @@ import { exteriorMoves } from "./exterior-logic.js";
 import { visibleCells } from "./scene.js";
 import { searchBypass, type BypassOptions } from "./bypass.js";
 import { splitAt } from "./segments.js";
+import { circleTotals } from "./circle-totals.js";
 import { renbanLocks, whisperParity } from "./variant-logic.js";
 import type { RequiredDigit } from "./grouped-links.js";
 import { chains, type LinkPoint } from "./chains.js";
@@ -575,10 +576,35 @@ function variants(p: Puzzle, s: Position, moves: Move[], all: Rule[], requiredDi
   });
 }
 
+function circleMoves(n: number, s: Position, rules: Rule[], moves: Move[]) {
+  for (const { rule, options, circles, rest, segments, count, total } of circleTotals(n, rules)) {
+    const b = Uint16Array.from(s.masks);
+    if (!rule.filter(b)) throw Error("No counting circle total fits the equal segments.");
+    const remove = difference(s.masks, b);
+    if (!remove.length) continue;
+    const leftover = rest.length === 1 ? rc(rest[0], n) : `the ${rest.length} remaining cells`;
+    const whole = rest.length ? ` and ${leftover}` : "";
+    const fits = options.map(({ mask, sum }) => {
+      const remaining = rest.length ? `, leaving ${total - segments * sum} for ${leftover}` : "";
+      return `${digits(mask).join("² + ")}² = ${sum}${remaining}`;
+    });
+    moves.push({
+      title: "Counting circle totals",
+      reason:
+        `A circled digit d occurs d times. The digits used must add to ${circles.length} to fill the circles, so their squares add to the segment sum. ` +
+        `The ${segments} equal segments${whole} cover ${count} complete houses totaling ${total}. ` +
+        `The only possibilities are ${fits.join(" or ")}.`,
+      focus: rule.cells,
+      remove,
+    });
+  }
+}
+
 function basicMoves(p: Puzzle, s: Position, rules: Rule[], required: RequiredDigit[]) {
   if (s.masks.includes(0)) throw Error("An empty cell has no candidates.");
   const moves: Move[] = [];
   classic(p, s, moves);
+  if (!p.chaos) circleMoves(p.n, s, rules, moves);
   variants(p, s, moves, rules, required);
   if (p.exterior) exteriorMoves(p, s, moves);
   return moves;

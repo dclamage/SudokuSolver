@@ -1,4 +1,6 @@
-import { digit, low, size, type Rule } from "./rules.js";
+import { deterministic } from "./deterministic.js";
+import type { ElementSpec } from "./model.js";
+import { bit, digit, low, size, type Rule } from "./rules.js";
 
 // Each selected digit d needs d cells. For any partition of the circles
 // into distinct groups it also needs d different groups. A partition
@@ -30,14 +32,50 @@ function partitions(n: number, cells: number[], houses: Rule[]) {
   return covers;
 }
 
-export function countingCircles(n: number, cells: number[], houses: Rule[]): Rule {
-  const covers = partitions(n, cells, houses);
+// Recognize the complete family of independent "zero or d copies of
+// digit d" machines. Check the actual transition and acceptance tables,
+// including the overflow transition, irrespective of state names.
+function occurrence(e: ElementSpec, n: number) {
+  const a = deterministic(e, n);
+  if (!a || a.start !== 0) return 0;
+  const d = a.accept.length - 1;
+  if (d < 1 || d > n) return 0;
+  for (let state = 0; state <= d; state++) {
+    if (!!a.accept[state] !== (state === 0 || state === d)) return 0;
+    for (let v = 1; v <= n; v++) if (a.next[state * n + v - 1] !== state + (v === d ? 1 : 0)) return 0;
+  }
+  return bit(d);
+}
+
+export function* countingGroups(n: number, rules: Rule[]) {
+  const groups = new Map<string, Rule[]>();
+  for (const r of rules) {
+    if (r.source?.kind !== "machine" || r.cells.length <= n || new Set(r.cells).size !== r.cells.length)
+      continue;
+    const key = r.cells.join();
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(r);
+  }
+  for (const group of groups.values()) {
+    if (group.length !== n || group.reduce((m, r) => m | occurrence(r.source!, n), 0) !== (1 << n) - 1)
+      continue;
+    yield group;
+  }
+}
+
+export function circleSets(n: number, length: number) {
   const sets: number[] = [];
   for (let m = 1; m < 1 << n; m++) {
     let total = 0;
     for (let ds = m; ds; ds &= ds - 1) total += digit(low(ds));
-    if (total === cells.length) sets.push(m);
+    if (total === length) sets.push(m);
   }
+  return sets;
+}
+
+export function countingCircles(n: number, cells: number[], houses: Rule[]): Rule {
+  const covers = partitions(n, cells, houses);
+  const sets = circleSets(n, cells.length);
   const possible = new Uint16Array(n + 1),
     fixed = possible.slice();
   return {
