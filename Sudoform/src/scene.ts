@@ -1,3 +1,4 @@
+import { tapaBase, tapaDigits } from "./tapa.js";
 import { boardSpan, shownCells, padScene, trimCorners, sources, targets } from "./fog.js";
 import { locationOf, exteriorDescription, arrows } from "./exterior.js";
 import {
@@ -466,6 +467,27 @@ export function layoutArt(
             s.lines.push({ wayPoints: [pos, center(j, n)], color: "#6abdb0", thickness: f.digits ? 12 : 22 });
         }
       }
+    }
+    if (f.kind === "tapa" && clue >= tapaBase) {
+      const digits = tapaDigits(clue);
+      const side = f.digits ? 0.24 : digits.length === 1 ? 0.65 : 0.4;
+      for (let j = 0; j < digits.length; j++) {
+        const dy = digits.length === 1 ? 0 : digits.length === 2 ? j - 0.5 : (j >> 1) - 0.5;
+        const dx = digits.length === 1 || (digits.length === 3 && j === 2) ? 0 : (j % 2) - 0.5;
+        s.overlays.push({
+          center: f.digits
+            ? [pos[0] - 0.36, pos[1] + side * (j - (digits.length - 1) / 2)]
+            : [pos[0] + side * dy, pos[1] + side * dx],
+          width: side,
+          height: side,
+          rounded: false,
+          text: digits[j],
+          fontSize: Math.round(57 * side),
+          color,
+          backgroundColor: f.digits ? "#ffffff" : undefined,
+        });
+      }
+      continue;
     }
     const scale = f.digits ? 0.31 : 0.63;
     const at: Point = f.digits ? [pos[0] - 0.31, pos[1] + 0.31] : pos;

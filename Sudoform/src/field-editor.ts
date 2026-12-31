@@ -1,3 +1,4 @@
+import { tapaEditor } from "./tapa-editor.js";
 import { litsControls, roomTools } from "./lits-controls.js";
 import { blank, type Puzzle, range, rc, symbol, validate } from "./model.js";
 import {
@@ -33,6 +34,7 @@ export function fieldEditor(
   kind: Genre,
   save: (puzzle: Puzzle, create: boolean) => void,
 ) {
+  if (kind === "tapa") return tapaEditor(host, p, save, (n) => standalone(kind, n));
   const title = fieldTitles[kind],
     editing = p.field?.kind === kind;
   const tasks = new Tasks();
@@ -91,7 +93,9 @@ export function fieldEditor(
           ? `<div class="lab-line"><label>Stars per row and column<select id="star-count">${options(digits.slice(0, Math.ceil(n / 2)), f.count)}</select></label></div><label class="flex"><input type="checkbox" id="star-areas" ${f.regions ? "checked" : ""}>Same count in each region</label>`
           : f.kind === "lits"
             ? roomTools
-            : `<div class="lab-line">${modes("yin-connected", "Connectivity", f.connected)}${modes("yin-square", "No solid 2×2", f.noSquare)}</div>`;
+            : f.kind === "yin"
+              ? `<div class="lab-line">${modes("yin-connected", "Connectivity", f.connected)}${modes("yin-square", "No solid 2×2", f.noSquare)}</div>`
+              : "";
     host.innerHTML =
       heading(title, "dismiss") +
       `<div class="lab-body">

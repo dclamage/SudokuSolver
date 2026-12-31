@@ -1,3 +1,4 @@
+import { tapaBase, tapaRule } from "./tapa.js";
 import { litsRule } from "./lits.js";
 import type { Field } from "./fields.js";
 import { type Puzzle, enabled, geometry, range } from "./model.js";
@@ -242,9 +243,16 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
   if (f.kind === "stars") rules.push(...stars(p, f, offset));
   else {
     if (f.kind === "lits") rules.push(litsRule(p.n, f.areas, offset));
+    if (f.kind === "tapa")
+      f.clues.forEach((v, i) => {
+        if (v >= tapaBase) rules.push(tapaRule(p.n, i, v, offset));
+      });
     const rule = shadeRule(
       p.n,
-      f.kind === "lits" ? { clues: f.clues, dark: [1], connected: 1, noSquare: 1 } : { ...f, dark: [1] },
+      f.kind === "yin" ? { ...f, dark: [1] } : {
+        clues: f.kind === "tapa" ? f.clues.map((v) => v >= tapaBase ? 2 : v) : f.clues,
+        dark: [1], connected: 1, noSquare: 1,
+      },
       false,
     );
     rules.push({ cells: rule.cells.map((i) => i + offset), filter: (b) => rule.filter(b.subarray(offset)) });

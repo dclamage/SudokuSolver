@@ -61,6 +61,7 @@ export class Engine {
   private readonly queue: Uint32Array;
   private readonly previous: Board;
   private readonly stack: Board[] = [];
+  private readonly shadingPriority?: Uint32Array;
   private readonly pickRoute?: (b: Board) => number;
   private readonly prefer?: Rule["prefer"];
   visits = 0;
@@ -156,6 +157,16 @@ export class Engine {
     rules.forEach((r, j) => {
       for (const i of r.cells) this.watchers[i].push(j);
     });
+    if (
+      !("domains" in input) &&
+      input.field?.kind === "tapa" &&
+      !input.field.digits &&
+      !input.route &&
+      !input.exterior &&
+      !input.chaos &&
+      !input.fill
+    )
+      this.shadingPriority = Uint32Array.from(this.watchers, (list) => list.length);
     this.queued = new Uint8Array(rules.length);
     this.queue = new Uint32Array(rules.length);
     this.previous = new Uint16Array(length);
@@ -229,6 +240,20 @@ export class Engine {
         best = i;
         min = k;
         degree = this.watchers[i].length;
+      }
+    }
+    return best;
+  }
+
+  // Binary cells tie on domain size. Revisit cells that led to dead
+  // subtrees before branching in distant, almost unconstrained areas.
+  // Only the recursive search uses this history. Partitions stay stable.
+  private pickShading(b: Board, priority: Uint32Array) {
+    let best = -1, score = -1;
+    for (let i = 0; i < b.length; i++) {
+      if (b[i] === 3 && priority[i] > score) {
+        best = i;
+        score = priority[i];
       }
     }
     return best;
@@ -339,7 +364,13 @@ export class Engine {
     const choice = this.prefer?.(b);
     if (!depth) this.prepareDigits(b);
     const digits = this.digits;
-    const i = digits ? digits.pick(b) : choice ? choice[0] : this.branch(b);
+    const i = digits
+      ? digits.pick(b)
+      : choice
+        ? choice[0]
+        : this.shadingPriority
+          ? this.pickShading(b, this.shadingPriority)
+          : this.branch(b);
     if (i === -1) {
       visit?.(b);
       return 1;
@@ -360,6 +391,7 @@ export class Engine {
         if (targets?.switchToProbes) break;
       } else digits?.failed(i, !!covered);
     }
+    if (!found && this.shadingPriority) this.shadingPriority[i]++;
     return found;
   }
 

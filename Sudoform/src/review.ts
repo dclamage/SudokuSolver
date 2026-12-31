@@ -1,3 +1,4 @@
+import { tapaBase, tapaRule } from "./tapa.js";
 import { type Puzzle, leaves, coversNegative } from "./model.js";
 import { Engine } from "./engine.js";
 import { afterExterior, routeOffset, stepVariables } from "./route.js";
@@ -43,6 +44,8 @@ function violation(p: Puzzle, r: Removal): Rule | undefined {
     case "field": {
       const f = p.field!,
         v = f.clues[index];
+      if (f.kind === "tapa" && v >= tapaBase)
+        return tapaRule(p.n, index, v, f.digits ? p.n * p.n : 0, true);
       if (v > 2) return;
       return different(index + (f.digits ? p.n * p.n : 0), v);
     }

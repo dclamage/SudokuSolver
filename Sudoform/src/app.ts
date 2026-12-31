@@ -385,7 +385,7 @@ function renderLeft() {
   if (p.field && pure() && !play) {
     get("left").innerHTML =
       `<div class="spread"><h2>${fieldTitles[p.field.kind]}</h2>${button("tool:grid", "New grid", "plus", "link")}${ib("close-drawer", "Close tools", "close", "mobile")}</div>
-    <div class="stack">${button("tool:" + p.field.kind, "Edit clues and rules", p.field.kind, "primary")}
+    <div class="stack">${button("tool:" + p.field.kind, p.field.kind === "tapa" ? "Edit Tapa clues" : "Edit clues and rules", p.field.kind, "primary")}
     ${starBorders(p) ? button("tool:star-regions", "Region impact", "stars") : ""}
     ${p.field.kind === "stars" ? button("tool:region", "Paint regions", "grid") : ""}
     ${button("tool:route", p.route ? "Edit route" : "Add a path or loop", "route")}${layerLinks()}
@@ -460,7 +460,7 @@ function toolbar() {
       ? (f.digits ? button("layout-ink", "Digits", "given") : "") +
         button("play-check", "Check") +
         (p.route ? button("route-notes", "Route") : button("restart", "Reset"))
-      : button("tool:" + f.kind, "Clues & rules", f.kind) +
+      : button("tool:" + f.kind, f.kind === "tapa" ? "Edit Tapa clues" : "Clues & rules", f.kind) +
         (starBorders(p) ? button("tool:star-regions", "Region impact", "stars") : f.kind === "stars" ? button("tool:region", "Regions", "grid") : "");
     return;
   }

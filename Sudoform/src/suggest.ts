@@ -1,3 +1,4 @@
+import { tapaRing, tapaValue } from "./tapa.js";
 import { type Puzzle, type ElementSpec, leaves, edges, range, coversNegative } from "./model.js";
 import { edgesOf } from "./chaos.js";
 import { routeOffset, edgeOffset, routeEdges, hasEdge, hasDigits } from "./route.js";
@@ -56,6 +57,15 @@ function proposals(p: Puzzle, req: Request, answer: number[]) {
     add(type, cells, v, (a) => a[index] === v);
   }
   if (hasDigits(p) && families.has("given")) for (const i of all) if (!p.givens[i]) assign("given", i, i);
+  if (p.field?.kind === "tapa" && families.has("tapa")) {
+    const offset = p.field.digits ? n * n : 0;
+    for (const i of all) {
+      if (p.field.clues[i] || !relevant(i)) continue;
+      const ring = tapaRing(n, i);
+      const value = tapaValue(answer, i, ring, offset);
+      if (value) add("tapa", [i], value, (a) => tapaValue(a, i, ring, offset) === value);
+    }
+  }
   if (p.field && families.has("layout"))
     for (const i of all) if (!p.field.clues[i]) assign("layout", i, i + (p.field.digits ? n * n : 0));
   if (p.route) {

@@ -1,0 +1,114 @@
+import type { Rule } from "./rules.js";
+
+// Field entries 0, 1 and 2 are blank, dark and light. The remaining
+// values encode a light cell with its sorted digits, including "0".
+export const tapaBase = 4;
+export const tapaDigits = (v: number) => String(v - tapaBase);
+export const tapaLabel = (v: number) => [...tapaDigits(v)].join("·");
+
+function clue(bits: number) {
+  if (bits === 255) return tapaBase + 8;
+  const lengths: number[] = [];
+  let start = 0;
+  while (bits & (1 << start)) start++;
+  let length = 0;
+  for (let k = 1; k <= 8; k++) {
+    if (bits & (1 << ((start + k) & 7))) length++;
+    else if (length) {
+      lengths.push(length);
+      length = 0;
+    }
+  }
+  return tapaBase + Number(lengths.sort().join(""));
+}
+
+export const tapaClues = Array.from({ length: 256 }, (_, i) => clue(i));
+export const tapaValues = [...new Set(tapaClues)].sort((a, b) => a - b);
+
+// Keep gaps in the circle even at a corner. Outside cells are always light.
+export function tapaRing(n: number, i: number) {
+  const x = i % n,
+    y = Math.floor(i / n);
+  return [-n, 1 - n, 1, n + 1, n, n - 1, -1, -n - 1].map((step, k) => {
+    if (
+      (!x && k >= 5) ||
+      (x === n - 1 && k >= 1 && k <= 3) ||
+      (!y && (k === 7 || k <= 1)) ||
+      (y === n - 1 && k >= 3 && k <= 5)
+    )
+      return -1;
+    return i + step;
+  });
+}
+
+// A dark center can never bear a number. A light center has exactly
+// one label, including when its entire neighborhood is empty.
+export function tapaValue(a: number[], center: number, ring: number[], offset: number) {
+  if (a[center + offset] !== 2) return 0;
+  let bits = 0;
+  for (let j = 0; j < 8; j++) if (ring[j] >= 0 && a[ring[j] + offset] === 1) bits |= 1 << j;
+  return tapaClues[bits];
+}
+
+// A ternary index describes the eight neighbors (light, dark or either).
+// One lookup returns the supported dark and light positions together.
+// Each full pattern contributes to all 256 ways to forget some positions.
+const tables = new Map<number, Uint16Array>();
+function supports(value: number, negate: boolean) {
+  const key = negate ? -value : value;
+  const table = tables.get(key);
+  if (table) return table;
+  const result = new Uint16Array(3 ** 8);
+  function add(bits: number, k: number, index: number, mask: number) {
+    if (k === 8) {
+      result[index] |= mask;
+      return;
+    }
+    add(bits >> 1, k + 1, index * 3 + (bits & 1), mask);
+    add(bits >> 1, k + 1, index * 3 + 2, mask);
+  }
+  for (let bits = 0; bits < 256; bits++)
+    if ((tapaClues[bits] === value) !== negate) add(bits, 0, 0, bits | ((255 ^ bits) << 8));
+  tables.set(key, result);
+  return result;
+}
+
+export function tapaRule(n: number, i: number, value: number, offset = 0, negate = false): Rule {
+  const center = i + offset;
+  const ring = tapaRing(n, i);
+  const table = supports(value, negate);
+  const cells = [center],
+    powers = [0],
+    positions = [0];
+  for (let j = 0; j < 8; j++)
+    if (ring[j] >= 0) {
+      cells.push(ring[j] + offset);
+      powers.push(3 ** (7 - j));
+      positions.push(j);
+    }
+  return {
+    cells,
+    filter(b) {
+      if (!negate && !(b[center] &= 2)) return false;
+      let code = 0;
+      for (let j = 1; j < cells.length; j++) {
+        const v = b[cells[j]];
+        if (!v) return false;
+        if (v !== 2) code += powers[j] * (v === 1 ? 1 : 2);
+      }
+      const ok = table[code];
+      // Review can disprove the original clue with any dark center.
+      // When dark is still possible, all neighbor values have support.
+      if (negate && (b[center] & 1)) {
+        if (!ok) b[center] = 1;
+        return true;
+      }
+      if (!ok || !b[center]) return false;
+      for (let j = 1; j < cells.length; j++) {
+        const t = ok >>> positions[j];
+        b[cells[j]] &= (t & 1) | ((t >>> 7) & 2);
+      }
+      return true;
+    },
+  };
+}

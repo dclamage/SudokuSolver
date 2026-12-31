@@ -1,3 +1,4 @@
+import { surveyTapa, type TapaRequest } from "./tapa-analysis.js";
 import { surveyWalls, type WallRequest } from "./wall-analysis.js";
 import { surveyBlocks, type LoopRequest } from "./loop-analysis.js";
 import { loopCounts } from "./simple-loop.js";
@@ -40,6 +41,7 @@ export type Job =
   | { op: "review"; target: number; area: number[] }
   | { op: "walls"; request: WallRequest }
   | { op: "loop-blocks"; request: LoopRequest }
+  | { op: "tapa"; request: TapaRequest }
   | { op: "star-regions"; request: StarRequest }
   | { op: "edge"; request: EdgeRequest }
   | { op: "survey-edges"; kind: MarkerKind; value: number; protect: boolean }
@@ -92,6 +94,8 @@ function run(p: Puzzle, job: Job, id: number) {
       return surveyWalls(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
     case "loop-blocks":
       return surveyBlocks(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
+    case "tapa":
+      return surveyTapa(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
     case "star-regions":
       return surveyStarRegions(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
     case "edge":

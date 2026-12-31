@@ -4289,3 +4289,66 @@ button.ec-line {
   #sr-title, #sr-grid + .spread .link { font-size: .8rem }
   #star-editor .lab-foot small { font-size: .72rem }
 }
+
+#field-editor [hidden], #field-editor small:empty { display: none }
+#tp-grid button.tp-ring { background: #f3f1ff }
+#tp-grid button.pending, #tp-grid button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  background: var(--lavender);
+  z-index: 2;
+}
+#tp-grid .tp-dark { color: #277a73; background: #c6eae3 }
+#tp-grid .tp-light { color: #6d5772; background: #f5eddb }
+#tp-grid .clue { color: var(--ink) }
+#tp-grid .tp-digits {
+  position: absolute;
+  inset: 8% 14%;
+  display: grid;
+  grid-template-columns: repeat(2,1fr);
+  align-items: center;
+  font-size: .74em;
+  line-height: 1;
+}
+#tp-grid .tp-n1 { display: flex; justify-content: center; font-size: 1.12em }
+#tp-grid .tp-n2 b:first-child { align-self: start }
+#tp-grid .tp-n2 b:last-child { align-self: end }
+#tp-grid .tp-n3 b:last-child { grid-column: span 2 }
+.tp-top { position: absolute; top: 2%; left: 0; width: 100%; font-size: .47em; font-weight: 700; line-height: 1 }
+#tp-grid .tp-pin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  inset: 14%;
+  background: var(--accent);
+  color: white;
+  border-radius: 100%;
+  font-size: .86em;
+}
+#tp-grid .tp-pin.unique { background: #08736a }
+#tp-grid .tp-pin:is(.unknown,.conflict) { background: var(--muted) }
+#tp-grid .tp-pin.shifted { inset: 52% 2% 2% 52%; font-size: .68em }
+#tp-values { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: .3rem; margin-block: .5rem }
+#tp-values button { flex-direction: column; gap: .17rem; min-height: 2.5rem; padding: .4rem 0; font-size: .95rem; line-height: 1.2 }
+#tp-values .tp-single { border-color: #68b4a8; background: #edf9f6 }
+#tp-values .tp-single small { color: #076c61 }
+#tp-values button[aria-pressed="true"] { color: white; background: var(--accent); border-color: var(--accent) }
+#tp-values button small { font-size: .78rem; font-weight: 500 }
+#tp-selection, #tp-title { font-size: .95rem }
+#tp-note { border-radius: .5rem; background: var(--lavender); padding: .58rem .75rem }
+#tp-hint { min-height: 2.65em }
+#field-editor:has(#tp-grid) .brushes button { padding-inline: .18rem }
+@media(max-width:720px) {
+  #field-editor:has(#tp-grid) .lab-foot { position: sticky; bottom: 0; background: white; z-index: 3 }
+  #tp-values button { font-size: .85rem }
+  #tp-grid + .spread .link, #tp-selection, #tp-title { font-size: .82rem }
+}
+#field-editor:has(#tp-grid) button { -webkit-tap-highlight-color: transparent }
+@media(max-width:720px) {
+  #field-editor:has(#tp-grid) .lab-body { display: flex; flex-direction: column; gap: .45rem }
+  #field-editor:has(#tp-grid) :is(.lab-board,.lab-controls) { display: contents }
+  #field-editor:has(#tp-grid) .lab-controls > :is(label,details,.dark-digits,.spread:has(#tp-odd)) { order: 3; flex: none }
+  #tp-tools, #tp-hint:not(.priority), #tp-note { order: 2 }
+  #tp-hint { min-height: 0 }
+  #tp-grid { scroll-margin-block: .55rem 4.5rem }
+  #tp-values button { scroll-margin-bottom: 4.5rem }
+}

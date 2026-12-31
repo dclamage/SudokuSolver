@@ -53,7 +53,7 @@ Remove one clue and run the check again. For example, every given in a completed
 
 Open **Grid settings** for standard boxes, a Latin square, free digits or a standalone layout. On the current digit grid, toggle row, column and region uniqueness independently. Uncheck all three to allow repeats. Regions stay available for drawing and Region Sum Lines. Box indexers, disjoint groups and region uniqueness still need full-sized regions. On a repeating line, Sandwich requires exactly one of each end digit.
 
-Select **Snake Egg**, **Star Battle**, **LITS** or **Yin-Yang** under **Puzzle layouts** or search by name. Choose **New puzzle** for a standalone board or **Current digits** to attach one independent layout to the current puzzle. Change the order of a new puzzle in **Size**. New puzzles leave existing projects in the puzzle menu. Use **Edit** on the solver panel to reopen a layout.
+Select **Snake Egg**, **Star Battle**, **Tapa**, **LITS** or **Yin-Yang** under **Puzzle layouts** or search by name. Choose **New puzzle** for a standalone board or **Current digits** to attach one independent layout to the current puzzle. Change the order of a new puzzle in **Size**. New puzzles leave existing projects in the puzzle menu. Use **Edit** on the solver panel to reopen a layout.
 
 - **Snake Egg** uses one orthogonal path with diagonal self-contact allowed. Enter egg sizes separated by commas, repeating a size once for each egg of that size. Each size is between 1 and the board order. Paint snake cells, egg cells, either end, or a specific egg size. Ends are optional. A 5×5 example has sizes 1, 2, 3 and 4. Mark r3c1 as an end and r1c5 as size 1 for a unique layout. In hybrids, a size-k egg contains 1 through k once each.
 - **Star Battle** uses an exact count per row and column, optionally per drawn region. Stars cannot touch, even diagonally. A 4×4 board with one star per row, column and box has two layouts. Attach it to a blank 4×4 Sudoku and select **Odd** to get 104 joint answers. Allowed digits constrain stars only.
@@ -63,6 +63,16 @@ Select **Snake Egg**, **Star Battle**, **LITS** or **Yin-Yang** under **Puzzle l
 **Clues** shows the public marks. **Forced** tests what all complete answers agree on. **Example** cycles through up to ten witnesses. **Impact** shows how many answers survive adding the active clue, including endpoints and egg sizes. Change the brush to repeat the survey. A cross means impossible, and a plus means at least the displayed count. With the Snake brush, solid links are required, dashed links are possible, and missing links are impossible. Drag to paint and use **Undo stroke** to compare. Large searches can take time. Use **Stop** or change a clue to cancel.
 
 **Count** reports layouts for a standalone puzzle and joint answers for hybrids. **Check digits and layout** tests uniqueness of each part separately and can show an alternative with changed cells highlighted. In **Playtest**, switch between **Layout** and **Digits**. The human logical steps currently cover digit rules only. SudokuPad receives clue graphics and rules, plus a verified digit solution when available. Use Sudoform for layout validation or custom house settings.
+
+### Tapa
+
+Choose **Tapa** in New grid or Tools. **Edit Tapa clues** reopens the editor. The shading must form one nonempty orthogonally connected group with no solid 2×2. Each number group sits on a light cell. Its digits are the lengths of consecutive shaded runs among the eight surrounding cells, read in a circle in either direction. Zero means all neighbors are light.
+
+- **Pick cell** shows possible number groups and their solution counts. Tap one to apply it. On a keyboard, focus a cell, type the digits in either order and press Enter. Use Delete to remove a clue.
+- **Place clue** works in the reverse direction. Choose a number group to see where it fits. A 1 marks a unique result and a plus marks several solutions. Tap a marker to add the clue. Tap an existing clue to compare replacements.
+- **Candidates** shows forced shading. **Example** favors a layout satisfying all private intentions. The count and uniqueness label always refer to the public puzzle. A cross on a placement indicates a conflict with intentions. A question mark indicates an unfinished check. Use **Finish check** to try again with an unlimited search budget or **Stop** to cancel.
+- Changing a number group discards every old solution. Removing a clue can recover previously impossible layouts. Try a 4×4 with **1·1** in r1c1. Three clues in r2c3 each give a different unique solution. They are **5**, **6** and **1·5**.
+- **Find clues** can suggest Tapa numbers that support the intended answer. **Review clues** can show an example that breaks a removed clue. SudokuPad receives clue artwork and rules. Playtest the shading in Sudoform.
 
 ### Star Battle region impact
 

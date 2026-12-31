@@ -10,6 +10,36 @@ node tests/bench-setting.mjs --details
 node tests/bench-setting.mjs --hard --live --placements
 ```
 
+### Tapa shading
+
+Run `node tests/bench-tapa.mjs 8` after building. The fixed seed makes 12,096 standalone drafts at orders 6, 8, 9, 10, 12, 14 and 16. It grows a connected shading while excluding solid dark squares, reveals six fractions of its clues and tries replacing a single number group for each draft. There are 7,876 multi-solution, 3,937 impossible and 283 unique drafts. A replacement can still be solvable. One timed pass per cap in Node 24.22.2 on Apple M6 included engine construction with other validation jobs active.
+
+| Per-state cap | Multiple median / p90 ms | Impossible median / p90 ms | Unique median / p90 ms | Worst ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.96 / 9.44 | 0.07 / 0.16 | 0.06 / 0.11 | 54.31 |
+| 8 | 2.02 / 12.61 | 0.07 / 0.16 | 0.05 / 0.11 | 160.31 |
+| 32 | 3.12 / 17.64 | 0.07 / 0.17 | 0.05 / 0.12 | 200.53 |
+| 100 | 16.95 / 58.78 | 0.08 / 0.17 | 0.05 / 0.13 | 371.38 |
+
+A separate cap-8 worker run found ten two-second timeouts with static variable ordering, all on order 16. Giving previously failed shading branches priority in the next search removed all ten. The other 12,086 cases agreed on all masks and capped frequencies. This priority applies only to standalone Tapa and leaves partitioning independent of search history.
+
+Run `node tests/tapa-exhaustive.mjs` to check all 150,903 combinations of a label and a partial neighborhood against explicit patterns. A second check constructs the 3,755 valid 4×4 shadings without using the solver, then tests 104,001 clue edits against that set, including 2,882 repairs.
+
+### Simple Loop block edits
+
+To test forced and optional steps, start at orders 6, 8, 9 and 10, blocking the first corner on the odd board. Add seven feasible pairs of blocks at each order. After each pair, toggle one cell for a contradictory draft. At caps 1, 8 and 32 this yielded 96 feasible tests and 84 contradictions. The frontier counter and the general route search ran in fresh Node workers. Times exclude worker startup and rendering.
+
+| Order | General median ms on completed feasible cases | Frontier median ms on all feasible cases | Frontier maximum ms on all cases |
+| --- | ---: | ---: | ---: |
+| 6 | 4.15 | 0.72 | 1.54 |
+| 8 | 9.28 | 0.99 | 8.45 |
+| 9 | 28.83 | 1.80 | 11.67 |
+| 10 | 2,569.52 | 7.04 | 38.19 |
+
+177 comparisons agreed on every state and capped frequency. The general solver hit its 300-second guard at all three caps on a 10×10 with r4c1, r5c8, r6c4 and r7c3 blocked. Rotating that board by 180 degrees and mapping every cell and edge back gave matching results at all three caps in under 400 ms each. Search order has an outsized effect on the general engine. The frontier counter processed the original orientation in under 10 ms at all three caps.
+
+For an independent check use `node tests/simple-loop-exhaustive.mjs` after building. Direct enumeration of small cycles checked 2,437,752 block toggles and 6,128,440 cell or step states.
+
 ### Star Battle region edits
 
 The worker can reuse a single index of star placements across a series of changes to clues, shapes and intentions. It counts occupancy for 32 layouts in parallel. It supports standalone orders up to 10, the minimum feasible width of four times the quota, and three stars on order 13. Narrower grids fail immediately. Larger searches, hybrids and linked clues use the general solver.

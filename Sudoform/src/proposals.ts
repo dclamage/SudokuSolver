@@ -6,7 +6,7 @@ import { hasDigits, markRoute } from "./route.js";
 import { valueText } from "./values.js";
 
 export type Family =
-  "given" | "dot" | "xv" | "killer" | "arrow" | "thermo" | "renban" | "layout" | "route" | "steps" | "region";
+  "given" | "dot" | "xv" | "killer" | "arrow" | "thermo" | "renban" | "layout" | "tapa" | "route" | "steps" | "region";
 export interface Proposal {
   family: Family;
   cells: number[];
@@ -24,6 +24,7 @@ export function families(p: Puzzle) {
       thermo: "Thermos",
       renban: "Renbans",
     });
+  if (p.field?.kind === "tapa") result.tapa = "Tapa numbers";
   if (p.field) result.layout = "Layout";
   if (p.route) {
     if (p.route.cover !== "all") result.route = "Visits";
@@ -42,6 +43,7 @@ export function describeProposal(p: Puzzle, s: Proposal) {
       return value === 1 ? "White dot" : "Black dot";
     case "xv":
       return value === 5 ? "V" : "X";
+    case "tapa":
     case "layout":
       return fieldName(p.field!, value);
     case "region":
@@ -66,6 +68,7 @@ export function propose(p: Puzzle, s: Proposal): Puzzle {
     case "given":
       q.givens[cells[0]] = value;
       break;
+    case "tapa":
     case "layout":
       q.field!.clues[cells[0]] = value;
       break;

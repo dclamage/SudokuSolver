@@ -1,8 +1,9 @@
+import { tapaBase, tapaLabel, tapaValues } from "./tapa.js";
 import type { Puzzle } from "./model.js";
 
 interface Layer {
   // 0 unknown, 1 occupied, 2 unoccupied. A snake endpoint is 3.
-  // Values 4 and above mark a cell in an egg of size (value - 3).
+  // Values 4 and above mark an egg size or a Tapa clue on a light cell.
   clues: number[];
   digits: boolean;
 }
@@ -11,21 +12,25 @@ export type Field = Layer &
     | { kind: "lits"; areas: number[]; allowed: number[] }
     | { kind: "snake"; sizes: number[] }
     | { kind: "stars"; count: number; regions: boolean; allowed: number[] }
+    | { kind: "tapa"; allowed: number[] }
     | { kind: "yin"; connected: number; noSquare: number; allowed: number[] }
   );
-export const fieldTitles = { lits: "LITS", snake: "Snake Egg", stars: "Star Battle", yin: "Yin-Yang" };
+export const fieldTitles = { lits: "LITS", snake: "Snake Egg", stars: "Star Battle", tapa: "Tapa", yin: "Yin-Yang" };
 export type Genre = keyof typeof fieldTitles;
 export const fieldNames = {
   lits: ["Unknown", "Dark", "Light"],
   snake: ["Unknown", "Snake", "Egg", "End"],
   stars: ["Unknown", "Star", "No star"],
+  tapa: ["Unknown", "Dark", "Light"],
   yin: ["Unknown", "Dark", "Light"],
 };
 export function fieldName(f: Field, v: number) {
+  if (f.kind === "tapa" && v >= tapaBase) return "Tapa " + tapaLabel(v);
   return v > 3 ? "Size " + (v - 3) : fieldNames[f.kind][v];
 }
 export function fieldSymbol(f: Field, v: number) {
   if (!v) return "";
+  if (f.kind === "tapa" && v >= tapaBase) return tapaLabel(v);
   if (f.kind === "stars") return v === 1 ? "★" : "×";
   if (f.kind === "yin") return v === 1 ? "●" : "○";
   return v > 3 ? String(v - 3) : ["", "●", "○", "◎"][v];
@@ -44,6 +49,7 @@ export function defaultAreas(n: number) {
 export function newField(n: number, kind: Genre, digits = false): Field {
   const clues = Array(n * n).fill(0);
   const all = Array.from({ length: n }, (_, i) => i + 1);
+  if (kind === "tapa") return { kind, clues, digits, allowed: all };
   if (kind === "lits") return { kind, clues, digits, allowed: all, areas: defaultAreas(n) };
   if (kind === "snake") return { kind, clues, digits, sizes: n === 4 ? [1, 2, 4] : all.slice(0, n - 1) };
   if (kind === "stars") return { kind, clues, digits, count: n >= 9 ? 2 : 1, regions: true, allowed: all };
@@ -59,7 +65,9 @@ export function validateField(p: Puzzle, f: Field) {
     typeof f.digits !== "boolean" ||
     !Array.isArray(f.clues) ||
     f.clues.length !== n * n ||
-    !f.clues.every((v) => within(v, 0, f.kind === "snake" ? n + 3 : 2))
+    !f.clues.every(
+      (v) => within(v, 0, f.kind === "snake" ? n + 3 : 2) || (f.kind === "tapa" && tapaValues.includes(v)),
+    )
   )
     throw Error("Invalid layout clues.");
   if (f.kind === "snake") {
@@ -79,6 +87,7 @@ export function validateField(p: Puzzle, f: Field) {
     f.areas.every((i) => within(i, 0, n * n - 1))
   )
     return;
+  if (f.kind === "tapa") return;
   if (f.kind === "stars" && typeof f.regions === "boolean" && within(f.count, 1, Math.ceil(n / 2))) return;
   if (f.kind === "yin" && within(f.connected, 0, 3) && within(f.noSquare, 0, 3)) return;
   throw Error("Invalid layout rules.");
@@ -105,6 +114,14 @@ export function fieldDescription(f: Field, n: number) {
       : "";
   if (f.kind === "stars")
     return `Place ${f.count} star${f.count === 1 ? "" : "s"} per row and column${f.regions ? " and in each outlined region" : ""}. Stars cannot touch, even diagonally. A cross excludes a star. ${link}`.trim();
+  if (f.kind === "tapa")
+    return (
+      "Shade one nonempty orthogonally connected area with no fully shaded 2×2. Clue cells stay light. " +
+      "Read the eight neighbors of each clue in a circle. Its numbers give the lengths of all runs of shaded neighbors, in any order. " +
+      "Separate runs with at least one unshaded space. Zero means no shaded neighbors. " +
+      (f.clues.some((v) => v === 1 || v === 2) ? "Filled and hollow circles mark dark and light cells. " : "") +
+      link
+    ).trim();
   if (f.kind === "lits")
     return (
       "Shade four orthogonally connected cells in each purple room to form L, I, T or S. All shaded cells are connected and no 2×2 can be fully shaded. Equal shapes, including rotations and reflections, cannot share an edge. Filled and hollow circles mark shaded and unshaded cells. " +

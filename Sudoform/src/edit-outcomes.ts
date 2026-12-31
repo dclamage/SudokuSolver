@@ -22,7 +22,7 @@ export const tally = (s: Search | undefined): Tally | undefined => s && { count:
 
 // Retain the answers only in the worker, and only for a detailed preview.
 // An exhausted budget is distinct from a proof that no answer exists.
-export function measureEdit(p: Puzzle, cap: number, budget: number, preview = true) {
+export function measureEdit(p: Puzzle, cap: number, budget: number, preview = true, jointSamples = 1) {
   if (!Number.isInteger(cap) || cap < 1 || cap > 1000) throw Error("Use a count limit from 1 to 1,000.");
   const base = new Engine(p);
   const search = base.boundedSearch(cap, preview ? cap : 0, budget);
@@ -35,16 +35,17 @@ export function measureEdit(p: Puzzle, cap: number, budget: number, preview = tr
       outcome.masks = masks;
     }
   }
+  let joint: Search | undefined;
   if (p.intentions?.length) {
     if (search?.count === 0) outcome.joint = exact(0);
     else {
       const goals = p.intentions.map((t) => intentionRule(p, t));
-      const joint = new Engine(p, [...goals, ...base.rules]).boundedSearch(cap, preview ? 1 : 0, budget);
+      joint = new Engine(p, [...goals, ...base.rules]).boundedSearch(cap, preview ? jointSamples : 0, budget);
       outcome.joint = tally(joint);
       if (joint && preview) outcome.jointAnswer = joint.solution;
     }
   }
-  return { p, base, outcome, search };
+  return { p, base, outcome, search, joint };
 }
 
 export type Trial = ReturnType<typeof measureEdit>;
