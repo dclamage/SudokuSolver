@@ -87,7 +87,7 @@ import {
 import { sample } from "./sample.js";
 import { board, type View } from "./board.js";
 import { padUrl, rulesText, scl, visibleCells } from "./scene.js";
-import { Workspace, Tasks } from "./session.js";
+import { Workspace, Tasks, candidatesFromCheck } from "./session.js";
 import { icon, escapeHtml as esc } from "./icons.js";
 import {
   button,
@@ -946,12 +946,13 @@ function check(delay = 0) {
   result = undefined;
   renderRight();
   timer = window.setTimeout(() => {
+    const puzzle = p;
     checker.run<Search>(
-      p,
+      puzzle,
       { op: "check" },
       (data, time) => {
         checked(data, time);
-        renderBoard();
+        if (!tasks.finishCandidates(puzzle, data, time)) renderBoard();
       },
       (message) => {
         waiting = false;
@@ -1914,6 +1915,16 @@ function candidates(cap = 1) {
   const freq = cap > 1;
   clearAnalysis();
   showCandidates = true;
+  const limit = !freq && colorCounts ? candidateCap : cap;
+  if (!freq && live && !play && result) {
+    const answer = candidatesFromCheck(p, result, limit);
+    if (answer) {
+      candidateData = answer;
+      renderRight(true);
+      renderBoard();
+      return;
+    }
+  }
   function receive(data: CandidateUpdate) {
     candidateData = data;
     if (data.check && waiting && live && !play) {
@@ -1926,7 +1937,7 @@ function candidates(cap = 1) {
     {
       op: "candidates",
       priority: selected[0],
-      cap: !freq && colorCounts ? candidateCap : cap,
+      cap: limit,
       preview: !freq,
       check: live && !play,
     },

@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Tasks } from "../dist/session.js";
+import { Tasks, candidatesFromCheck } from "../dist/session.js";
 import { Engine } from "../dist/engine.js";
 import { blank } from "../dist/model.js";
 
 // Model a worker whose last message is already queued when it is terminated.
-test("undo can reuse completed proofs across interruptions without exposing partial or stale counts", async (t) => {
+function fakeWorkers(t) {
   const previous = { Worker: globalThis.Worker, document: globalThis.document };
   t.after(() => {
     for (const [key, value] of Object.entries(previous)) {
@@ -25,6 +25,11 @@ test("undo can reuse completed proofs across interruptions without exposing part
     }
     terminate() {}
   };
+  return posted;
+}
+
+test("undo can reuse completed proofs across interruptions without exposing partial or stale counts", async (t) => {
+  const posted = fakeWorkers(t);
   const tasks = new Tasks();
   const p = blank(4);
   const full = new Engine(p).trueCandidates(8);
@@ -76,4 +81,68 @@ test("undo can reuse completed proofs across interruptions without exposing part
   request(large, 1);
   assert.equal(posted.length, 11, "oversized documents must bypass the tab cache");
   tasks.cancel();
+});
+
+test("an exhaustive live proof can finish the current candidate request before its slower worker", async (t) => {
+  const posted = fakeWorkers(t);
+  for (const cap of [1, 8]) {
+    for (const [count, givens] of ["1100000000000000", "1234341221430000", "1234341220000000"].entries()) {
+      const p = blank(4);
+      p.givens = Array.from(givens, Number);
+      const proof = new Engine(p).search(2, 2);
+      assert.equal(proof.count, count);
+      const expected = new Engine(p).trueCandidates(cap);
+      const tasks = new Tasks();
+      const history = [];
+      const run = () =>
+        tasks.run(p, { op: "candidates", cap, preview: true, check: true }, (r) => history.push(r), assert.fail);
+      run();
+      const stale = posted.at(-1);
+      assert.equal(tasks.finishCandidates(structuredClone(p), proof, 5), false);
+      assert.equal(tasks.finishCandidates(p, { ...proof, capped: true }, 5), false);
+      if (count) assert.equal(tasks.finishCandidates(p, { ...proof, samples: [] }, 5), false);
+      assert.equal(tasks.finishCandidates(p, proof, 5), true);
+      assert.equal(tasks.pending, false);
+      stale.send({ masks: [99] }, true);
+      stale.send({ masks: [99] });
+      assert.equal(history.length, 1);
+      assert.deepEqual(history[0], { ...expected, check: { result: proof, ms: 5 } });
+      run();
+      await Promise.resolve();
+      assert.equal(history.length, 2);
+      assert.deepEqual(history[1], history[0]);
+      assert.equal(posted.at(-1), stale);
+      assert.equal(tasks.finishCandidates(p, proof, 5), false);
+    }
+  }
+});
+
+test("a live proof cannot interrupt other jobs or a canceled edit", (t) => {
+  fakeWorkers(t);
+  const p = blank(4);
+  p.givens[0] = p.givens[1] = 1;
+  const proof = new Engine(p).search(2, 2);
+  const tasks = new Tasks();
+  const live = { op: "candidates", cap: 8, preview: true, check: true };
+  for (const job of [{ op: "check" }, { ...live, preview: false }, { ...live, check: false }]) {
+    tasks.run(p, job, assert.fail, assert.fail);
+    assert.equal(tasks.finishCandidates(p, proof, 2), false);
+    assert.ok(tasks.pending);
+  }
+  tasks.run(p, live, assert.fail, assert.fail);
+  tasks.cancel();
+  assert.equal(tasks.finishCandidates(p, proof, 2), false);
+});
+
+test("a finished check can supply fresh counts for any cap, excluding incomplete and layout proofs", () => {
+  const p = blank(4);
+  p.givens = Array.from("1234341220000000", Number);
+  const e = new Engine(p);
+  const proof = e.search(2, 2);
+  assert.equal(proof.count, 2);
+  for (const cap of [1, 2, 8, 10000]) assert.deepEqual(candidatesFromCheck(p, proof, cap), e.trueCandidates(cap));
+  assert.equal(candidatesFromCheck(p, e.search(2, 1), 1), undefined);
+  assert.equal(candidatesFromCheck(p, proof, 0), undefined);
+  assert.equal(candidatesFromCheck({ ...p, chaos: true }, proof, 8), undefined);
+  assert.equal(candidatesFromCheck(p, { ...proof, samples: [[], []] }, 2), undefined);
 });

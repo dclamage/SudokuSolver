@@ -110,7 +110,7 @@ function run(p: Puzzle, job: Job, id: number) {
       return { ...result, masks };
     }
     case "check":
-      return new Engine(p).search(2);
+      return new Engine(p).search(2, 2);
     case "partition":
       return new Engine(p).countPart(job.cap, job.index, job.workers, (result) =>
         self.postMessage({ id, result, progress: true }),

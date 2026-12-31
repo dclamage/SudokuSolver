@@ -103,16 +103,46 @@ function solverWorker() {
   return new Worker(embedded ?? "./worker.js", { type: embedded ? "classic" : "module" });
 }
 
+// Only a complete list of digit assignments proves every frequency.
+// A lower bound, a missing sample or a separate layout needs its own search.
+export function candidatesFromCheck(p: Puzzle, proof: Search, cap: number): CandidateUpdate | undefined {
+  if (
+    proof.capped || proof.samples.length !== proof.count ||
+    p.field || p.route || p.fill || p.chaos || p.exterior ||
+    !Number.isInteger(cap) || cap < 1 || cap > 10000
+  )
+    return;
+  const cells = p.n * p.n;
+  const masks = new Array<number>(cells).fill(0);
+  const frequency = new Array<number>(cells * 16).fill(0);
+  for (const sample of proof.samples) {
+    if (sample.length !== cells) return;
+    for (let i = 0; i < cells; i++) {
+      const d = sample[i] - 1;
+      masks[i] |= 1 << d;
+      const index = i * 16 + d;
+      if (frequency[index] < cap) frequency[index]++;
+    }
+  }
+  return { masks, frequency };
+}
+
 // Short checks reuse a warm worker. An edit can interrupt expensive searches
 // immediately, even while the worker is blocked in synchronous search.
 export class Tasks {
   private worker?: Worker;
   private pool: Worker[] = [];
   private readonly recent = new Map<string, { cap: number; answer: CandidateUpdate }>();
+  private candidates?: {
+    puzzle: Puzzle;
+    cap: number;
+    finish: (answer: CandidateUpdate, ms: number) => void;
+  };
   private id = 0;
   pending = false;
   cancel() {
     this.id++;
+    this.candidates = undefined;
     if (this.pending) {
       for (const part of this.pool) part.terminate();
       this.pool = [];
@@ -121,6 +151,18 @@ export class Tasks {
     }
     this.pending = false;
   }
+  // The live check can exhaust a hard contradiction before the candidate
+  // worker. Only the request for this exact edit may accept its proof.
+  finishCandidates(p: Puzzle, proof: Search, ms: number) {
+    const current = this.candidates;
+    if (!current || current.puzzle !== p) return false;
+    const answer = candidatesFromCheck(p, proof, current.cap);
+    if (!answer) return false;
+    this.cancel();
+    current.finish({ ...answer, check: { result: proof, ms } }, ms);
+    return true;
+  }
+
   run<T>(
     p: Puzzle | undefined,
     job: Job,
@@ -161,6 +203,15 @@ export class Tasks {
       });
       return;
     }
+    const finish = (result: T, ms: number) => {
+      if (key) {
+        this.recent.set(key, { cap, answer: structuredClone(result as CandidateUpdate) });
+        if (this.recent.size > 12) this.recent.delete(this.recent.keys().next().value!);
+      }
+      success(result, ms);
+    };
+    if (p && key && job.op === "candidates" && job.check)
+      this.candidates = { puzzle: p, cap, finish: (answer, ms) => finish(answer as T, ms) };
     const worker = (this.worker ??= solverWorker());
     worker.onmessage = ({ data }) => {
       if (id !== this.id || data.id !== id) return;
@@ -169,14 +220,9 @@ export class Tasks {
         return;
       }
       this.pending = false;
+      this.candidates = undefined;
       if (data.error) failure(data.error);
-      else {
-        if (key) {
-          this.recent.set(key, { cap, answer: structuredClone(data.result) });
-          if (this.recent.size > 12) this.recent.delete(this.recent.keys().next().value!);
-        }
-        success(data.result, data.ms);
-      }
+      else finish(data.result, data.ms);
     };
     worker.onerror = () => {
       if (id !== this.id) return;
