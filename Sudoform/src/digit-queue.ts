@@ -1,11 +1,19 @@
 import { renban } from "./renban.js";
 import { searchSum } from "./sum-support.js";
-import { bit, low, size, type Board, type Rule } from "./rules.js";
+import { bit, digit, low, size, type Board, type Rule } from "./rules.js";
+
+interface Lock {
+  cell: number;
+  // Absent for ordinary pointing, which only removes the required digit.
+  support?: Uint16Array;
+}
+
+type Locks = (Lock[] | undefined)[];
 
 interface Unit {
   cells: number[];
   // Cells seeing every position in a subset of the unit.
-  locks?: (number[] | undefined)[];
+  locks?: Locks;
 }
 
 interface Edge {
@@ -95,14 +103,17 @@ export class DigitQueue {
     for (let id = 0; id < this.units.length; id++) {
       const { cells, locks } = this.units[id];
       for (const i of cells) this.watch[i].push(id);
-      if (locks) this.buildLocks(cells, locks, masks);
+      if (locks) {
+        this.buildLocks(cells, locks, masks);
+        if (relations.length) this.buildPairLocks(cells, locks, masks, n);
+      }
     }
     for (let j = 0; j < this.filters.length; j++) {
       const { cells, source } = this.filters[j];
       if (source?.kind === "renban" && cells.length <= n) {
         // Only line cells trigger the rule. The queue records eliminations
         // outside the line directly, without adding extra watchers.
-        const locks = new Array<number[] | undefined>(1 << cells.length);
+        const locks: Locks = new Array(1 << cells.length);
         this.buildLocks(cells, locks, masks);
         this.filters[j] = renban(n, cells, true, (b, required) => this.lock(b, cells, locks, required));
       }
@@ -110,13 +121,39 @@ export class DigitQueue {
     }
   }
 
-  private buildLocks(cells: number[], locks: (number[] | undefined)[], masks: Uint16Array) {
+  private buildLocks(cells: number[], locks: Locks, masks: Uint16Array) {
     masks.fill(0);
     for (let j = 0; j < cells.length; j++) for (const peer of this.peers[cells[j]]) masks[peer] |= 1 << j;
     for (let i = 0; i < masks.length; i++) {
       const mask = masks[i];
       if (size[mask] < 2 || cells.includes(i)) continue;
-      for (let m = mask; m; m = (m - 1) & mask) if (m & (m - 1)) (locks[m] ??= []).push(i);
+      addLock(locks, mask, { cell: i });
+    }
+  }
+
+  private buildPairLocks(cells: number[], locks: Locks, masks: Uint16Array, n: number) {
+    // A target joined to every possible home of d can only hold a value
+    // supported by at least one of those placements. Include d itself if
+    // the target can be a home. Taking the union over extra edges is safe
+    // for smaller subsets too, and lets them all share one lookup.
+    masks.fill(0);
+    const supports = new Map<number, Uint16Array>();
+    for (let j = 0; j < cells.length; j++) {
+      const i = cells[j];
+      masks[i] |= 1 << j;
+      const edges = this.edges[i];
+      if (!edges) continue;
+      for (const { cell, support } of edges) {
+        masks[cell] |= 1 << j;
+        let union = supports.get(cell);
+        if (!union) supports.set(cell, (union = new Uint16Array(n + 1)));
+        for (let d = 1; d <= n; d++) union[d] |= support[bit(d)];
+      }
+    }
+    for (const [cell, support] of supports) {
+      if (size[masks[cell]] < 2) continue;
+      if (cells.includes(cell)) for (let d = 1; d <= n; d++) support[d] |= bit(d);
+      addLock(locks, masks[cell], { cell, support });
     }
   }
 
@@ -184,7 +221,7 @@ export class DigitQueue {
     return !locks || this.lock(b, cells, locks, twice & lost);
   }
 
-  private lock(b: Board, cells: number[], locks: (number[] | undefined)[], required: number) {
+  private lock(b: Board, cells: number[], locks: Locks, required: number) {
     for (let m = required; m; m &= m - 1) {
       const d = low(m);
       let positions = 0;
@@ -192,10 +229,11 @@ export class DigitQueue {
       const outside = locks[positions];
       if (!outside) continue;
       for (let j = 0; j < outside.length; j++) {
-        const i = outside[j];
-        if (b[i] & d) {
-          if (!(b[i] &= ~d)) return false;
-          this.changed(i, b[i], d);
+        const { cell, support } = outside[j];
+        const lost = b[cell] & (support ? ~support[digit(d)] : d);
+        if (lost) {
+          if (!(b[cell] ^= lost)) return false;
+          this.changed(cell, b[cell], lost);
         }
       }
     }
@@ -257,6 +295,10 @@ export class DigitQueue {
     }
     return true;
   }
+}
+
+function addLock(locks: Locks, mask: number, effect: Lock) {
+  for (let m = mask; m; m = (m - 1) & mask) if (m & (m - 1)) (locks[m] ??= []).push(effect);
 }
 
 interface PairTable {

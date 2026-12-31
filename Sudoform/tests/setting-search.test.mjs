@@ -41,6 +41,55 @@ test("pair support includes all exclusions on that edge and respects direction a
 });
 
 const boards = new Engine(blank(4)).search(300, 300).samples;
+test("nonconsecutive locks include the two possible homes and their common neighbors", () => {
+  const nc = binary(5, (a, b) => Math.abs(a - b) !== 1);
+  const queue = new DigitQueue(5, 7, [
+    distinct([0, 1, 2, 3, 4], 5),
+    nc(0, 1),
+    nc(0, 5),
+    nc(5, 1),
+    nc(6, 0),
+  ]);
+  // The 3 can only go in cell 0 or 1. Cell 5 touches both, but shares
+  // no house with them, so 3 itself must remain an option there.
+  const b = Uint16Array.of(31, 31, 27, 27, 27, 31, 31);
+  assert.ok(queue.propagate(b, 2, bit(3)));
+  for (const i of [0, 1, 5]) assert.equal(b[i], bit(1) | bit(3) | bit(5));
+  assert.equal(b[6], 31);
+  // Backtrack and leave a third home that does not touch cell 5.
+  const other = Uint16Array.of(31, 31, 31, 27, 27, 31, 31);
+  assert.ok(queue.propagate(other, 3, bit(3)));
+  assert.equal(other[5], 31);
+});
+
+test("locks merge the outgoing supports of directed edges without reversing the relation", () => {
+  const lower = binary(5, (a, b) => a < b);
+  const queue = new DigitQueue(5, 6, [distinct([0, 1, 2, 3, 4], 5), lower(0, 5), lower(1, 5)]);
+  const b = Uint16Array.of(15, 15, 27, 27, 27, 30);
+  assert.ok(queue.propagate(b, 2, bit(3)));
+  assert.equal(b[5], bit(4) | bit(5));
+});
+
+test("mixed pair restrictions agree with independently filtered completed grids", () => {
+  const tests = [
+    (a, b) => a !== b && Math.abs(a - b) !== 1,
+    (a, b) => a <= b,
+    (a, b) => a + b !== 5,
+    (a, b) => a !== 2 * b,
+  ];
+  const p = blank(4);
+  const standard = new Engine(p).rules;
+  for (const f of tests)
+    for (const g of tests)
+      for (const h of tests) {
+        const rules = [binary(4, f)(0, 6), binary(4, g)(6, 1), binary(4, h)(1, 2)];
+        const expected = boards.filter((b) => f(b[0], b[6]) && g(b[6], b[1]) && h(b[1], b[2]));
+        const engine = new Engine({ ...p, elements: [{ kind: "nc", cells: [] }] }, [...standard, ...rules]);
+        const actual = engine.search(300, 300);
+        assert.deepEqual(actual.samples.map(String).sort(), expected.map(String).sort());
+      }
+});
+
 test("live candidate previews bracket the exact answer throughout open, narrow and contradictory edits", () => {
   for (const given of [0, 1, 2, 3, 4]) {
     const p = blank(4);
