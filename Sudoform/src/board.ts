@@ -141,6 +141,7 @@ export interface View {
   hidden: Set<string>;
   mask?: number[];
   pending?: number[];
+  counting?: number[];
   frequency?: number[];
   cap?: number;
   notes?: Marks;
@@ -325,7 +326,9 @@ export function board(p: Puzzle, v: View) {
       const remove = v.eliminate?.find(([j]) => j === i)?.[1] ?? 0;
       for (const d of digits(v.mask[i])) {
         const pending = (v.pending?.[i] ?? 0) & bit(d);
-        const count = v.frequency?.[i * 16 + d - 1],
+        // A single witness is a lower bound until the probe finishes.
+        const counting = (v.counting?.[i] ?? 0) & bit(d);
+        const count = counting ? undefined : v.frequency?.[i * 16 + d - 1],
           color =
             remove & bit(d)
               ? "#d21a48"

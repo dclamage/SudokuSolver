@@ -124,7 +124,7 @@ import type { Engine, Search } from "./engine.js";
 import { type Impact, type Placement, movedClue } from "./impact.js";
 import type { CandidateUpdate, Job } from "./worker.js";
 import { enterValue, initialNotes, type Ink } from "./marks.js";
-import { digits } from "./rules.js";
+import { bit, digits } from "./rules.js";
 
 const get = (id: string) => document.getElementById(id)!;
 const input = (id: string) => get(id) as HTMLInputElement;
@@ -617,7 +617,10 @@ function renderBoard() {
   if (showCandidates && candidateData && !fogPreview) {
     v.mask = candidateData.masks;
     v.pending = candidateData.pending;
-    if (!v.pending && (panel === "frequency" || colorCounts)) v.frequency = candidateData.frequency;
+    if (panel === "frequency" || colorCounts) {
+      v.frequency = candidateData.frequency;
+      v.counting = candidateData.counting;
+    }
   }
   if (panel === "placements" && scanAnchor === undefined) {
     const starts = p.givens.map(() => 0);
@@ -1868,8 +1871,11 @@ function filterScan(anchor?: number) {
   preview = scan.placements.length ? previewPlacement(scan.placements[0]) : undefined;
 }
 function cellCount(i: number, d: number) {
-  const count = candidateData!.frequency[i * 16 + d - 1];
-  return count === candidateCap ? count + "+" : String(count);
+  const data = candidateData!;
+  if ((data.pending?.[i] ?? 0) & bit(d)) return "…";
+  const count = data.frequency[i * 16 + d - 1];
+  const counting = (data.counting?.[i] ?? 0) & bit(d);
+  return count === candidateCap || counting ? count + "+" : String(count);
 }
 function renderCounts() {
   const pending = showCandidates && candidateData?.pending;
@@ -1881,7 +1887,7 @@ function renderCounts() {
   }
   const el = get("cell-counts"),
     i = selected[0];
-  if (!el || !candidateData || !colorCounts || pending) return;
+  if (!el || !candidateData || !colorCounts) return;
   el.innerHTML =
     i === undefined
       ? "<small>Select a cell for counts.</small>"
@@ -1919,9 +1925,10 @@ function candidates(cap = 1) {
   command<CandidateUpdate>(
     {
       op: "candidates",
+      priority: selected[0],
       cap: !freq && colorCounts ? candidateCap : cap,
       preview: !freq,
-      check: waiting && live && !play,
+      check: live && !play,
     },
     (data) => {
       receive(data);

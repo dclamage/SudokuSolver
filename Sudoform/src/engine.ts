@@ -23,7 +23,8 @@ export interface Search {
 
 // Synchronous observers borrow the masks only for the duration of a call.
 interface CandidateObservers {
-  preview?: (possible: Board, confirmed: Board) => void;
+  priority?: number;
+  preview?: (possible: Board, confirmed: Board, frequency: Uint32Array, settled?: Board) => void;
   checked?: (result: Search) => void;
 }
 
@@ -421,6 +422,10 @@ export class Engine {
       }
       const preview = observers?.preview;
       const possible = preview ? b.slice(0, this.answerLength) : undefined;
+      const settled = preview && cap > 1 ? new Uint16Array(this.answerLength) : undefined;
+      const progress = () => {
+        if (possible) preview!(possible, result, frequency, settled);
+      };
       // With small count caps a few hundred distinct witnesses can settle
       // most digits on an open board. Keep the single-probe method for
       // high caps, interchangeable labels, and puzzles with hidden layouts.
@@ -454,9 +459,12 @@ export class Engine {
         for (let j = 0; j < this.answerLength; j++) {
           result[j] |= sol[j];
           const idx = j * 16 + digit(sol[j]) - 1;
-          if (frequency[idx] < cap && ++frequency[idx] === cap) saturated[j] |= sol[j];
+          if (frequency[idx] < cap && ++frequency[idx] === cap) {
+            saturated[j] |= sol[j];
+            if (settled) settled[j] |= sol[j];
+          }
         }
-        if (possible) preview!(possible, result);
+        progress();
       };
       if (seed) {
         let misses = 0;
@@ -497,7 +505,15 @@ export class Engine {
           (this.digits ? this.digits.queue.propagate(test, i, b[i] ^ d) : this.propagate(test, i));
         return valid ? this.walk(test, 0, cap, collect, saturated) : 0;
       };
-      for (let i = firstCell; i < this.answerLength; i++) {
+      // The shared traversal has no preferred cell. Once individual proofs
+      // are needed, finish the setter's active cell before the rest.
+      const requested = observers?.priority ?? firstCell;
+      const focus =
+        Number.isInteger(requested) && requested >= firstCell && requested < this.answerLength
+          ? requested
+          : firstCell;
+      for (let order = firstCell; order < this.answerLength; order++) {
+        const i = order === firstCell ? focus : order <= focus ? order - 1 : order;
         for (let m = b[i]; m; m &= m - 1) {
           const d = low(m);
           if (cap === 1 && result[i] & d) {
@@ -524,6 +540,7 @@ export class Engine {
                   if (!value) continue;
                   result[j] |= value;
                   saturated[j] |= value;
+                  if (settled) settled[j] |= value;
                   frequency[j * 16 + digit(value) - 1] = cap;
                 }
             }
@@ -534,14 +551,15 @@ export class Engine {
             }
             if (possible) {
               if (!count) possible[i] &= ~equivalent;
-              preview!(possible, result);
+              if (settled) settled[i] |= equivalent;
+              progress();
             }
             continue;
           }
           frequency[i * 16 + digit(d) - 1] = probe(i, d, witness);
           if (possible) {
             if (!(result[i] & d)) possible[i] &= ~d;
-            preview!(possible, result);
+            progress();
           }
         }
       }

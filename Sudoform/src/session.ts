@@ -1,7 +1,7 @@
 import { type Puzzle, validate } from "./model.js";
 import { sample } from "./sample.js";
 import type { Search } from "./engine.js";
-import type { Job } from "./worker.js";
+import type { CandidateUpdate, Job } from "./worker.js";
 
 const key = "sudoform.workspace.v1";
 export class Workspace {
@@ -108,6 +108,7 @@ function solverWorker() {
 export class Tasks {
   private worker?: Worker;
   private pool: Worker[] = [];
+  private readonly recent = new Map<string, { cap: number; answer: CandidateUpdate }>();
   private id = 0;
   pending = false;
   cancel() {
@@ -135,6 +136,25 @@ export class Tasks {
       this.parallelCount(p, job.cap, workers, (r, ms) => success(r as T, ms), failure);
       return;
     }
+    // A complete answer survives a worker cancellation during the next
+    // edit. Undo, redo and lower caps can reuse it. Key on the entire
+    // document so an edit to any rule or setting invalidates the hit.
+    const cap =
+      job.op === "candidates" && job.preview && !job.layoutOnly && !job.exteriorOnly ? job.cap : 0;
+    const key = p && Number.isInteger(cap) && cap > 0 && cap <= 10000 ? JSON.stringify(p) : "";
+    const cached = key && this.recent.get(key);
+    if (cached && cached.cap >= cap) {
+      this.recent.delete(key);
+      this.recent.set(key, cached);
+      queueMicrotask(() => {
+        if (id !== this.id) return;
+        this.pending = false;
+        const answer = structuredClone(cached.answer);
+        if (cached.cap > cap) answer.frequency = answer.frequency.map((n) => Math.min(n, cap));
+        success(answer as T, 0);
+      });
+      return;
+    }
     const worker = (this.worker ??= solverWorker());
     worker.onmessage = ({ data }) => {
       if (id !== this.id || data.id !== id) return;
@@ -144,7 +164,13 @@ export class Tasks {
       }
       this.pending = false;
       if (data.error) failure(data.error);
-      else success(data.result, data.ms);
+      else {
+        if (key && key.length <= 65536) {
+          this.recent.set(key, { cap, answer: structuredClone(data.result) });
+          if (this.recent.size > 12) this.recent.delete(this.recent.keys().next().value!);
+        }
+        success(data.result, data.ms);
+      }
     };
     worker.onerror = () => {
       if (id !== this.id) return;

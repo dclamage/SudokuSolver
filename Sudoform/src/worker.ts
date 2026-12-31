@@ -21,6 +21,7 @@ import { movesFor, startLogic, trace, type Move, type Position } from "./logic.j
 
 export type CandidateUpdate = ReturnType<Engine["trueCandidates"]> & {
   pending?: number[];
+  counting?: number[];
   check?: { result: Search; ms: number };
 };
 
@@ -45,6 +46,7 @@ export type Job =
       cap: number;
       layoutOnly?: boolean;
       exteriorOnly?: boolean;
+      priority?: number;
       preview?: boolean;
       check?: boolean;
     }
@@ -124,22 +126,24 @@ function run(p: Puzzle, job: Job, id: number) {
       if (!job.preview || p.field || p.route || p.chaos || p.fill || p.exterior)
         return engine.trueCandidates(job.cap, first);
       let check: CandidateUpdate["check"];
-      let next = start + 60;
+      let next = start + 24;
       const answer = engine.trueCandidates(job.cap, first, {
+        priority: job.priority,
         checked: job.check
           ? (result) => {
               check = { result, ms: performance.now() - start };
             }
           : undefined,
-        preview(possible, confirmed) {
+        preview(possible, confirmed, frequency, settled) {
           const now = performance.now();
           if (now < next) return;
-          next = now + 100;
+          next = now + 80;
           // A partial count of one must never display as a proven unique digit.
           const result: CandidateUpdate = {
             masks: Array.from(possible),
             pending: Array.from(possible, (m, i) => m & ~confirmed[i]),
-            frequency: [],
+            counting: settled ? Array.from(confirmed, (m, i) => m & ~settled[i]) : undefined,
+            frequency: settled ? Array.from(frequency) : [],
             check,
           };
           self.postMessage({ id, result, progress: true });

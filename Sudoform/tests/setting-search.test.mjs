@@ -253,3 +253,43 @@ test("cyclic proposals respect Sudoku and nonconsecutive, and must still pass ev
   const none = impossible.trueCandidates(8, 0, { preview: () => assert.fail("Unverified witness") });
   assert.ok(!none.masks.some(Boolean) && !none.frequency.some(Boolean));
 });
+
+test("a selected cell gets its exact counts first without ever overstating a preview", () => {
+  const p = blank(4);
+  p.houses = { rows: true, columns: false, regions: false };
+  p.elements = [
+    ruleGroup("any", [
+      { kind: "values", cells: [15], numbers: [1, 2, 3] },
+      ruleGroup(
+        "all",
+        [0, 1, 3].map((r) => ({ kind: "thermo", cells: [0, 1, 2, 3].map((i) => 4 * r + i) })),
+      ),
+    ]),
+  ];
+  const engine = new Engine(p);
+  const expected = engine.trueCandidates(32);
+  assert.deepEqual(expected.frequency.slice(240, 244), [32, 32, 32, 24]);
+  function finish(priority) {
+    let step = 0, settledAt;
+    const actual = engine.trueCandidates(32, 0, {
+      priority,
+      preview(possible, confirmed, frequency, settled) {
+        step++;
+        for (let i = 0; i < 16; i++)
+          for (let d = 1; d <= 4; d++) {
+            const slot = 16 * i + d - 1;
+            assert.ok(frequency[slot] <= expected.frequency[slot]);
+            if (settled[i] & bit(d)) assert.equal(frequency[slot], expected.frequency[slot]);
+            if (frequency[slot]) assert.ok(confirmed[i] & bit(d));
+          }
+        if (settled[15] === possible[15]) settledAt ??= step;
+      },
+    });
+    assert.deepEqual(actual, expected);
+    assert.ok(settledAt);
+    return settledAt;
+  }
+  const normal = finish(undefined);
+  assert.ok(finish(15) < normal);
+  assert.equal(finish(99), normal);
+});
