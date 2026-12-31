@@ -309,6 +309,16 @@ Choose **All constraints → Pattern line**. Name it, set the pattern, and write
 
 For a quadruple, tap the top left cell and enter the required digits separated by commas. Repetitions are meaningful. A multi-sum killer accepts several comma-separated totals. To clone distant cells, tap them in turn, then choose **Apply**. Each clone group gets its own number.
 
+## Compare dots and XV
+
+Select **White dot**, **Black dot**, **X** or **V**, then **Compare**. You can also open **Analyze → Compare dots and XV**. Tap an edge, drag across it, or pick its two cells. On a keyboard, focus the grid and use an arrow key. Shift with an arrow moves focus without choosing an edge.
+
+- Choose a row to preview removing, adding or replacing the marker. **Now** marks the existing choice. **Apply** makes one undoable edit.
+- **Solutions** counts public answers. **With goals** counts answers meeting every private intention together. **Kept**, **Gained** and **Lost** compare the public answer sets. A dot can lift a negative rule and bring answers back, even if the current puzzle has none.
+- **Candidates** shows what the preview allows. Amber cells have changed candidate sets. **Example** prefers an answer that meets all intentions when one is available.
+- **Find white dots**, **Find black dots** and the corresponding XV actions test that edit across the whole grid. A green 1 means unique, a purple + means multiple and ? means unfinished. Tap a position to investigate. When testing with intentions, the map can hide edits that break them.
+- Counts like **>8** are lower bounds. **Finish check** retries an unfinished edge without the quick search budget. When a dot also defines a Chaos Construction boundary or a negative rule belongs to a group, raise the count limit to compare complete answer sets. Counts that cannot be proved stay unknown.
+
 ## Read solver results
 
 - **Live** checks for zero, one, or multiple solutions. **True candidates** shows digits that occur in at least one full solution. With candidates enabled, **Color by solution count** shows unique choices in green. Darker blues mean more solutions. Under **Count cap**, choose 2–10,000 and press **Apply**. Select a cell to inspect its counts. At the cap the number is a lower bound, so 8+ means at least eight. The default is eight. The frequency view shares this setting. Turning color off uses existence checks alone.

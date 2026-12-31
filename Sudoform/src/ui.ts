@@ -566,6 +566,7 @@ export function analysisPanel(
             ? `<p class="help">Using your playtest entries. Switch to Set to survey placements.</p>`
             : `<div class="stack">
     <h3>Constraint placements</h3>
+    ${button("compare-markers", "Compare dots and XV", "white")}
     <label>Constraint<select id="scan-kind">${selectKind(
       scannable.filter((k) => k !== "entropy" || p.n === 9),
       selected as Kind,

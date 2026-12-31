@@ -6,6 +6,7 @@ import { outsideSurvey } from "./exterior-survey.js";
 import { variable } from "./exterior.js";
 import { combinations } from "./branch-analysis.js";
 import { review } from "./review.js";
+import { compareEdge, surveyEdges, type EdgeRequest, type MarkerKind } from "./edge-analysis.js";
 import { suggest, type Request } from "./suggest.js";
 import { tileSurvey } from "./tile-survey.js";
 import { analyzeRoute } from "./route-analysis.js";
@@ -32,6 +33,8 @@ export type Job =
   | { op: "outside-survey"; kind: ExteriorKind; value: number }
   | { op: "branches"; index: number; cap: number }
   | { op: "review"; target: number; area: number[] }
+  | { op: "edge"; request: EdgeRequest }
+  | { op: "survey-edges"; kind: MarkerKind; value: number; protect: boolean }
   | { op: "suggest"; request: Request }
   | { op: "tiles"; cell: number; cap: number }
   | { op: "route"; cap: number; prove: boolean }
@@ -77,6 +80,12 @@ function run(p: Puzzle, job: Job, id: number) {
       return combinations(p, job.index, job.cap);
     case "review":
       return review(p, job.target, job.area, (result) => self.postMessage({ id, result, progress: true }));
+    case "edge":
+      return compareEdge(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
+    case "survey-edges":
+      return surveyEdges(p, job.kind, job.value, job.protect, (result) =>
+        self.postMessage({ id, result, progress: true }),
+      );
     case "suggest":
       return suggest(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
     case "tiles":

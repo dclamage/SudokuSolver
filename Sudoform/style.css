@@ -3928,3 +3928,199 @@ dialog:has(#custom-grid) { width:min(96vw,1140px); }
 #fog-editor .lab-controls .flex {flex:none}
 #fog-editor .lab-actions .link{padding:.4em;font-size:.88rem}
 @media(max-width:540px){#fog-editor .lab-foot {flex-wrap:wrap;justify-content:flex-end;padding:.4rem 0}#fg-status{flex-basis:100%}}
+
+/* Compare one edge without changing the document. */
+.edge-board {
+  width: 100%;
+  aspect-ratio: 1;
+  position: relative;
+  margin-inline: auto;
+}
+.edge-board svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.edge-hit {
+  position: absolute;
+  display: grid;
+  grid-template-columns: repeat(var(--n), 1fr);
+  grid-template-rows: repeat(var(--n), 1fr);
+  touch-action: none;
+  user-select: none;
+}
+.edge-hit button,
+.edge-hit button:is(:active, :hover):not(:disabled) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  transform: none;
+}
+.edge-hit button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+#edge-editor [hidden],
+#edge-editor small:empty {
+  display: none;
+}
+#edge-editor .brushes {
+  display: flex;
+  gap: .38rem;
+}
+#edge-editor .brushes button {
+  flex: 1;
+  padding-inline: .3rem;
+}
+#edge-editor .stack .flex {
+  flex: none;
+  margin: 0;
+  gap: .4rem;
+}
+#ec-location {
+  color: var(--ink);
+  font-size: .92rem;
+}
+#edge-editor #ec-cap {
+  width: 5.3rem;
+  margin: 0;
+}
+#ec-options {
+  display: grid;
+  gap: .28rem;
+}
+.ec-line {
+  display: grid;
+  grid-template-columns: 1fr 5.5rem;
+  text-align: right;
+  padding: .2rem .72rem;
+  color: var(--muted);
+  align-items: center;
+  font-size: .85rem;
+}
+.with-goals .ec-line {
+  grid-template-columns: 1fr 4.9rem 5.6rem;
+}
+.ec-line > :first-child {
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+}
+button.ec-line {
+  font-size: .95rem;
+  min-height: 3.1rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.ec-line[aria-pressed=true] {
+  background: var(--lavender);
+  border-color: var(--accent);
+}
+.ec-line small {
+  font-size: .77rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+#ec-changes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  text-align: center;
+  padding: .7rem 0;
+  background: #f7f7fb;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: .87rem;
+}
+#ec-changes div + div {
+  border-left: 1px solid var(--line);
+}
+#ec-changes b {
+  display: block;
+  color: var(--ink);
+  font-size: 1.15rem;
+}
+#ec-summary {
+  color: var(--ink);
+  font-weight: 550;
+}
+#ec-more {
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  dialog:has(#edge-editor) {
+    max-height: 99dvh;
+    width: min(98vw, 32rem);
+    max-width: 98vw;
+  }
+  #edge-editor .lab-body {
+    gap: .48rem;
+  }
+  #edge-editor .edge-board {
+    max-width: min(22rem, max(14rem, 100dvh - 550px));
+  }
+  #edge-editor .lab-controls {
+    gap: .45rem;
+  }
+  #edge-editor .lab-foot {
+    margin-top: .55rem;
+    padding: .55rem 0;
+  }
+  #edge-editor #ec-summary,
+  #edge-editor #ec-cancel:not(:has(+ [hidden])) {
+    display: none;
+  }
+  #edge-editor #ec-find {
+    flex: 1;
+  }
+  #edge-editor .lab-board > small:first-of-type {
+    display: none;
+  }
+  .ec-line {
+    font-size: .8rem;
+    padding-inline: .5rem;
+  }
+  button.ec-line {
+    min-height: 2.68rem;
+    font-size: .88rem;
+  }
+  .with-goals .ec-line {
+    grid-template-columns: 1fr 4.15rem 4.75rem;
+  }
+  #ec-changes {
+    padding: .42rem 0;
+  }
+}
+@media (max-width: 480px) {
+  #keypad .context-actions .marker-switch button {
+    width: 2.65rem;
+    padding-inline: .2rem;
+  }
+  #keypad .marker-switch button span {
+    display: none;
+  }
+  #keypad .context-actions .marker-switch .icon {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+}
+@media (max-width: 365px) {
+  #edge-editor .brushes button, #edge-editor .lab-foot button {
+    font-size: .82rem;
+    padding-inline: .34rem;
+  }
+  .with-goals .ec-line {grid-template-columns: 1fr 3.8rem 4.4rem; gap: .12rem}
+  .with-goals .ec-line > :first-child {gap: .18rem}
+  .with-goals .ec-line small {font-size: .7rem}
+}
+@media (max-width: 720px) and (max-height: 730px) {
+  #edge-editor .lab-board {gap: .25rem}
+  #edge-editor .lab-controls, #edge-editor .lab-body {gap: .32rem}
+  #edge-editor #ec-changes {padding: .25rem 0}
+  #edge-editor .lab-foot {padding: .4rem 0}
+  #edge-editor .lab-body .brushes button {min-height: 2.25rem}
+}

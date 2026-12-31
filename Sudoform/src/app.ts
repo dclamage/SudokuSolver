@@ -31,6 +31,7 @@ import { linkedEditor } from "./linked-editor.js";
 import { libraryEditor } from "./library-editor.js";
 import { reviewEditor } from "./review-editor.js";
 import { suggestionEditor } from "./suggestion-editor.js";
+import { edgeEditor } from "./edge-editor.js";
 import { intentionEditor } from "./intention-editor.js";
 import { customGridEditor } from "./grid-editor.js";
 import { presets, type Preset } from "./custom-grid.js";
@@ -493,8 +494,9 @@ function toolbar() {
       (tool === "dot" || tool === "xv"
         ? `<div class="flex marker-switch">${markerKeys
             .filter((key) => markers[key].kind === tool)
-            .map((key) => button("tool:" + key, markers[key].title, key, key === activeKey() ? "picked" : ""))
-            .join("")}</div>`
+            .map((key) => button("tool:" + key, `<span>${markers[key].title}</span>`, key,
+              key === activeKey() ? "picked" : "", `aria-label="${markers[key].title}"`))
+            .join("")}</div>` + button("compare-markers", "Compare", "", "btn")
         : `<b>${tool === "recipe" || tool === "group" ? esc(template?.label || titleFor(tool)) : titleFor(tool)}</b>`) +
       ([
         "dot",
@@ -1121,6 +1123,20 @@ function openLibrary(from = -1) {
   } catch (err) {
     warn(String(err));
   }
+}
+function compareMarkers() {
+  const kind = tool === "xv" ? "xv" : "dot";
+  const choice = tool === kind ? template?.value ?? (kind === "dot" ? 1 : 10) : undefined;
+  closeEditor?.();
+  dialog('<div class="lab" id="edge-editor"></div>');
+  closeEditor = edgeEditor(get("edge-editor"), p, kind, selected, choice, candidateCap, (next) => {
+    selected = [];
+    for (const e of next.elements)
+      if (!p.elements.includes(e)) hidden.delete(toolKey(e.kind, e));
+    commit((q) => { q.elements = next.elements; });
+    modal.close();
+    drawer();
+  });
 }
 function findClues(index?: number, review = false) {
   closeEditor?.();
@@ -2561,6 +2577,9 @@ function act(action: string) {
     }
     case "analyze":
       analyze();
+      break;
+    case "compare-markers":
+      compareMarkers();
       break;
     case "scan":
       doScan();
