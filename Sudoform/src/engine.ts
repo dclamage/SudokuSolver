@@ -353,9 +353,10 @@ export class Engine {
       next[i] = first || low(m);
       m ^= next[i];
       first = split ? m : 0;
-      if (digits ? digits.queue.propagate(next, i, b[i] ^ next[i]) : this.propagate(next, i))
+      if (digits ? digits.queue.propagate(next, i, b[i] ^ next[i]) : this.propagate(next, i)) {
         found += this.walk(next, depth + 1, remaining - found, visit, covered, targets);
-      else digits?.failed(i, !!covered);
+        if (targets?.switchToProbes) break;
+      } else digits?.failed(i, !!covered);
     }
     return found;
   }
@@ -662,7 +663,7 @@ export class Engine {
             if (settled) settled[j] |= sol[j];
           }
         }
-        if (targets && samples >= 3) targets.refresh();
+        if (targets && samples >= 3) targets.update(samples, result, seed, observers?.priority);
         progress();
       };
       if (seed) {
@@ -682,18 +683,15 @@ export class Engine {
       const enumerate =
         cap > 1 || this.plan || this.pickRoute || this.sums || (!firstCell && !this.fullSymmetry);
       if (samples < 3 && enumerate) {
-        // One short enumeration can settle the entire grid, including
-        // impossible candidates. On an open grid, switch to targeted
-        // searches before the first subtree keeps repeating the same digits.
-        // Sparse nonconsecutive boards can have hundreds of solutions,
-        // yet some candidates occur just a few times. Continue sharing
-        // proofs there while the distinct boards still fit in the pool.
-        if (seed && share) targets = new CandidateTargets(b, saturated);
+        // Keep the shared search within the distinct solution pool. A
+        // seeded nonconsecutive board starts targeting rare values early.
+        // The auxiliary totals in b are never candidate targets.
+        if (share) targets = new CandidateTargets(b.subarray(0, this.answerLength), saturated);
         const quota = targets ? 768 : seed ? 256 : ordinary || cap > 1 ? 128 : 16;
         const budget = Math.max(this.plan ? 8 : quota, cap);
         const found = this.walk(b, 0, budget + 1, record, ordinary ? saturated : undefined, targets);
         report(found);
-        if (found <= budget) {
+        if (found <= budget && !targets?.switchToProbes) {
           // Capped frequencies can be complete even when some of the
           // underlying assignments were skipped. Never index those.
           if (pool && samples === found && !targets?.pruned) complete?.(pool);

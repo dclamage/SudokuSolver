@@ -77,6 +77,36 @@ test("partial, capped and skipped solution sets cannot serve as a complete list"
   assert.equal(index(sparse, 8), undefined);
 });
 
+test("extended candidate search only indexes the full list when no branch was skipped", () => {
+  const p = blank(4);
+  p.elements = [{ kind: "thermo", cells: [0, 1] }];
+  const total = new Engine(p).search(300, 300);
+  assert.equal(total.count, 144);
+  // With a high cap the shared traversal can cover the entire puzzle.
+  // At cap 8 every count can be proven before the last solution is seen.
+  const complete = index(p, 128);
+  assert.ok(complete);
+  const q = structuredClone(p);
+  q.givens[0] = 1;
+  check(complete, q, 128);
+  for (const cap of [2, 8, 32, 64, 128]) {
+    const expected = Array(16 * 16).fill(0);
+    for (const g of total.samples) g.forEach((d, i) => expected[i * 16 + d - 1]++);
+    for (const priority of [undefined, 0, 7, 15]) {
+      let pool;
+      const tc = new Engine(p).trueCandidates(cap, 0, {
+        priority,
+        complete(list) {
+          pool = list;
+        },
+      });
+      assert.deepEqual(tc.frequency, expected.map((v) => Math.min(v, cap)));
+      if (cap <= 8) assert.equal(pool, undefined);
+      if (pool) check(new CandidateIndex(p, pool), q, cap);
+    }
+  }
+});
+
 test("weaker givens, edited rules, changed geometry and negative dot exemptions require a fresh search", () => {
   const p = blank(4);
   p.givens[0] = 1;

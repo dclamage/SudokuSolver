@@ -1,5 +1,5 @@
 import type { DigitQueue } from "./digit-queue.js";
-import type { Board } from "./rules.js";
+import { size, type Board } from "./rules.js";
 
 // During an initial traversal every new solution counts once, up to the
 // cap at each position. Once multiplicity is known, a subtree only matters
@@ -8,6 +8,7 @@ export class CandidateTargets {
   private readonly cells: Uint16Array;
   private count = -1;
   pruned = false;
+  switchToProbes = false;
 
   constructor(
     private readonly root: Board,
@@ -16,7 +17,23 @@ export class CandidateTargets {
     this.cells = new Uint16Array(root.length);
   }
 
-  refresh() {
+  // When early witnesses all agree on some still-open cell, this
+  // subtree is a poor way to cover its alternatives. Probe directly.
+  // Otherwise keep sharing witnesses up to the larger search budget.
+  update(samples: number, confirmed: Board, seeded: boolean, priority?: number) {
+    if (this.count < 0 && !seeded) {
+      if (samples <= 128) return;
+      // Don't delay a setter waiting on an unresolved selected cell.
+      if (priority !== undefined && this.root[priority] & ~this.saturated[priority]) {
+        this.switchToProbes = true;
+        return;
+      }
+      for (let i = 0; i < this.root.length; i++)
+        if (size[this.root[i]] > 1 && size[confirmed[i]] === 1) {
+          this.switchToProbes = true;
+          return;
+        }
+    }
     this.count = 0;
     for (let i = 0; i < this.root.length; i++)
       if (this.root[i] & ~this.saturated[i]) this.cells[this.count++] = i;
