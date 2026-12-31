@@ -1,3 +1,4 @@
+import { editedElements } from "./undecided.js";
 import {
   type Puzzle,
   type ElementSpec,
@@ -153,7 +154,7 @@ export function choiceEditor(
     const skipped = new Set(nodes.map((e) => moved.get(e)));
     const elements = p.elements.flatMap((e, i) => (i === index ? [root] : skipped.has(i) ? [] : [e]));
     if (index < 0) elements.push(root);
-    return validate({ ...p, elements }).elements;
+    return validate(editedElements(p, elements)).elements;
   }
   function view() {
     const wrap = get("branch-board");
@@ -177,7 +178,7 @@ export function choiceEditor(
     if (!showCases || root.group!.children.length > 5 || root.group!.children.length < 2) return;
     host.textContent = "Checking combinations…";
     analysis.run<CombinationReport>(
-      { ...p, elements },
+      editedElements(p, elements),
       { op: "branches", index: elements.indexOf(root), cap: 500 },
       (r) => {
         report = r;
@@ -252,7 +253,7 @@ export function choiceEditor(
       timer = window.setTimeout(() => {
         probe(elements);
         tasks.run<Search>(
-          { ...p, elements },
+          editedElements(p, elements),
           { op: "check" },
           (r) => {
             status.textContent =
@@ -460,7 +461,7 @@ export function choiceEditor(
           const elements = documentElements();
           try {
             save(
-              validate({ ...p, elements: elements.flatMap((e) => (e === root ? root.group!.children : [e])) })
+              validate(editedElements(p, elements.flatMap((e) => (e === root ? root.group!.children : [e]))))
                 .elements,
             );
           } catch (err) {

@@ -5,6 +5,7 @@ import { intentionRule } from "./intentions.js";
 import { leaves, negativeValues, validate, type ElementSpec, type Puzzle } from "./model.js";
 import { hasDigits } from "./route.js";
 import { binary, bit } from "./rules.js";
+import { undecidedEdges, withUndecided } from "./undecided.js";
 
 export interface MarkerRequest {
   kind: MarkerKind;
@@ -16,6 +17,7 @@ export interface MarkerRequest {
 export interface MarkerPlan {
   additions: ElementSpec[];
   example: number[];
+  resolve?: MarkerKind;
 }
 export interface MarkerPlans {
   plans: MarkerPlan[];
@@ -42,6 +44,7 @@ export function canComplete(p: Puzzle, kind: MarkerKind) {
 }
 
 export function withMarkers(p: Puzzle, plan: MarkerPlan): Puzzle {
+  if (plan.resolve) p = withUndecided(p, plan.resolve, []);
   return { ...p, elements: p.elements.concat(plan.additions) };
 }
 
@@ -84,10 +87,15 @@ export function completeMarkers(p: Puzzle, request: MarkerRequest): MarkerPlans 
       .filter((e) => e.kind === kind || (kind === "dot" && (e.kind === "ratio" || e.kind === "difference")))
       .map((e) => key(e.cells)),
   );
-  const blank = edgesOf(n).filter((edge) => !occupied.has(key(edge)));
+  const pending = undecidedEdges(p, kind);
+  const resolve = pending.length ? kind : undefined;
+  const blank = resolve ? pending : edgesOf(n).filter((edge) => !occupied.has(key(edge)));
   // Keep all tests on existing marks, including a strict rule of the
   // opposite color. Only blank edges in this family can change.
-  const rules = new Engine(p).rules.filter(
+  // Drafts already relax exactly the open edges. Confirmed blanks must
+  // keep their negatives, even if relaxing them would rescue this grid.
+  const base = new Engine(p).rules;
+  const rules = resolve ? base.slice() : base.filter(
     (r) => !r.source || !matches(kind, r.source) || occupied.has(key(r.cells)),
   );
   if (table.some((row) => row.includes(null))) {
@@ -118,16 +126,16 @@ export function completeMarkers(p: Puzzle, request: MarkerRequest): MarkerPlans 
       if (mark) additions.push({ ...mark, cells });
     }
     if (affected.length) {
-      const q = withMarkers(p, { additions, example });
+      const q = withMarkers(p, { additions, example, resolve });
       const board = Uint16Array.from(example, bit);
       if (!affected.every((t) => intentionRule(q, t).filter(board))) continue;
     }
-    if (!additions.length) {
+    if (!additions.length && !resolve) {
       unchanged = true;
       continue;
     }
     const id = additions.map((e) => key(e.cells) + e.kind + e.value).join(",");
-    if (!unique.has(id)) unique.set(id, { additions, example });
+    if (!unique.has(id)) unique.set(id, resolve ? { additions, example, resolve } : { additions, example });
   }
   // Verify each displayed witness against the actual edited puzzle and
   // its joint goals. Public counts are computed separately on selection.

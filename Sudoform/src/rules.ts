@@ -1,4 +1,5 @@
 import { renban } from "./renban.js";
+import { undecidedEdges } from "./undecided.js";
 import { sandwich } from "./sandwich.js";
 import { linkProgram } from "./linked.js";
 import { equalTotals, sharedHouse } from "./sum-support.js";
@@ -87,6 +88,16 @@ export function distinct(cells: number[], n: number): Rule {
       return true;
     },
   };
+}
+
+export function negativePair(n: number, e: ElementSpec) {
+  const values = negativeValues(e);
+  return binary(n, (a, b) => {
+    const value = e.kind === "negativeXV" ? a + b
+      : e.kind === "negativeDifference" ? Math.abs(a - b)
+      : Math.max(a, b) / Math.min(a, b);
+    return !values.includes(value);
+  });
 }
 
 type Relation = (a: number, b: number) => boolean;
@@ -335,16 +346,10 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, pr
     case "negativeRatio":
     case "negativeDifference":
     case "negativeXV": {
-      const values = negativeValues(e);
-      const pair = binary(n, (a, b) =>
-        k === "negativeXV"
-          ? !values.includes(a + b)
-          : k === "negativeDifference"
-            ? !values.includes(Math.abs(a - b))
-            : !values.includes(Math.max(a, b) / Math.min(a, b)),
-      );
+      const pair = negativePair(n, e);
       const marks = new Set<number>();
       const key = (i: number, j: number) => Math.min(i, j) * n * n + Math.max(i, j);
+      for (const [a, b] of undecidedEdges(p, k === "negativeXV" ? "xv" : "dot")) marks.add(key(a, b));
       for (const mark of leaves(p.elements)) {
         if (coversNegative(p, k, mark)) marks.add(key(mark.cells[0], mark.cells[1]));
       }

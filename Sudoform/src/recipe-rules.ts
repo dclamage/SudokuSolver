@@ -1,4 +1,5 @@
 import { type ElementSpec, type Puzzle, geometry, range } from "./model.js";
+import { markerFamily, undecidedEdges } from "./undecided.js";
 import {
   type Rule,
   type Board,
@@ -120,6 +121,7 @@ function pairs(p: Puzzle, e: ElementSpec, r: PairRecipe) {
       covered.add(edgeKey(i, j));
     }
     if (r.negative) {
+      for (const edge of undecidedEdges(p, markerFamily(e)!)) covered.add(edgeKey(...edge));
       if (r.family)
         for (const other of p.elements)
           if (isStamp(other.recipe) && other.recipe.family === r.family)

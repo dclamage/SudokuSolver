@@ -1,4 +1,5 @@
 import { tapaBase, tapaDigits } from "./tapa.js";
+import { openCount } from "./undecided.js";
 import { boardSpan, shownCells, padScene, trimCorners, sources, targets } from "./fog.js";
 import { locationOf, exteriorDescription, arrows } from "./exterior.js";
 import {
@@ -819,6 +820,7 @@ export function visibleCells(p: Puzzle, values: number[], solution: number[]) {
 }
 
 export function scl(p: Puzzle, solution?: number[]) {
+  if (openCount(p)) throw Error("Resolve all undecided markers before exporting to SudokuPad.");
   const { n } = p;
   const lights = visibleCells(p, [], []);
   const links = p.elements.filter((e) => e.kind === "reveal");

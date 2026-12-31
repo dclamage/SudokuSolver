@@ -1,4 +1,6 @@
 import { surveyTapa, type TapaRequest } from "./tapa-analysis.js";
+import { measureEdit } from "./edit-outcomes.js";
+import { analyzeDraft, countDraftEdge } from "./draft-analysis.js";
 import { prepareWallDigits } from "./wall-digits.js";
 import { surveyWalls, type WallRequest } from "./wall-analysis.js";
 import { surveyBlocks, type LoopRequest } from "./loop-analysis.js";
@@ -46,6 +48,9 @@ export type Job =
   | { op: "tapa"; request: TapaRequest }
   | { op: "star-regions"; request: StarRequest }
   | { op: "edge"; request: EdgeRequest }
+  | { op: "draft-preview" }
+  | { op: "draft-edge"; family: string; cells: [number, number] }
+  | { op: "draft-markers"; family: string; protect: boolean }
   | { op: "complete-markers"; request: MarkerRequest }
   | { op: "survey-edges"; kind: MarkerKind; value: number; protect: boolean }
   | { op: "suggest"; request: Request }
@@ -103,6 +108,12 @@ function run(p: Puzzle, job: Job, id: number) {
       return surveyStarRegions(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
     case "edge":
       return compareEdge(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
+    case "draft-preview":
+      return measureEdit(p, 512, 12000, false).outcome;
+    case "draft-edge":
+      return countDraftEdge(p, job.family, job.cells);
+    case "draft-markers":
+      return analyzeDraft(p, job.family, job.protect);
     case "complete-markers":
       return completeMarkers(p, job.request);
     case "survey-edges":

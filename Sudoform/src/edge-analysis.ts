@@ -15,6 +15,7 @@ import { Engine } from "./engine.js";
 import { leaves, negatives, type ElementSpec, type Puzzle } from "./model.js";
 import { hasDigits } from "./route.js";
 import { binary, bit } from "./rules.js";
+import { isUndecided, settleEdge } from "./undecided.js";
 
 export type MarkerKind = "dot" | "xv";
 export interface EdgeRequest {
@@ -39,7 +40,7 @@ export const markerValues = (kind: MarkerKind) => (kind === "dot" ? [0, 1, 2] : 
 
 export function edgeValue(p: Puzzle, kind: MarkerKind, cells: Edge) {
   const e = p.elements[markerIndex(p.elements, kind, cells)];
-  if (!e) return 0;
+  if (!e) return isUndecided(p, kind, cells) ? -1 : 0;
   return kind === "dot" ? (e.value === 2 ? 2 : 1) : e.value === 5 ? 5 : 10;
 }
 
@@ -47,7 +48,6 @@ export function edgeValue(p: Puzzle, kind: MarkerKind, cells: Edge) {
 // the other marker family and marks inside a custom group, intact.
 export function editEdge(p: Puzzle, kind: MarkerKind, cells: Edge, value: number): Puzzle {
   if (!hasDigits(p) || p.fill) throw Error("Choose a grid with digits.");
-  if (!markerValues(kind).includes(value)) throw Error("Choose a valid marker.");
   if (
     !cells.every((i) => Number.isInteger(i) && i >= 0 && i < p.n * p.n) ||
     !orthogonal(p.n, cells[0]).includes(cells[1])
@@ -55,6 +55,9 @@ export function editEdge(p: Puzzle, kind: MarkerKind, cells: Edge, value: number
     throw Error("Choose two adjacent cells.");
   const index = markerIndex(p.elements, kind, cells);
   if (edgeValue(p, kind, cells) === value) return p;
+  if (!markerValues(kind).includes(value)) throw Error("Choose a valid marker.");
+  p = settleEdge(p, kind, cells);
+  if (!value && index < 0) return p;
   const elements = p.elements.slice();
   const mark: ElementSpec = { ...elements[index], kind, cells: cells.slice(), value };
   if (index < 0) elements.push(mark);

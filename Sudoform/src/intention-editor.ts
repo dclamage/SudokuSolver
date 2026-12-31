@@ -1,3 +1,4 @@
+import { editedElements } from "./undecided.js";
 import { squareName, variable } from "./exterior.js";
 import { afterExterior, hasDigits } from "./route.js";
 import { valueCount, valueText } from "./values.js";
@@ -315,7 +316,7 @@ export function intentionEditor(
     message.textContent = list.length ? "Checking public clues and intentions…" : "No intentions yet";
     if (!list.length) return;
     tasks.run<IntentionCheck>(
-      { ...p, intentions: list },
+      { ...editedElements(p, p.elements), intentions: list },
       { op: "intentions" },
       (r) => {
         check = r;
@@ -393,7 +394,7 @@ export function intentionEditor(
   button("intent-restore").onclick = () => {
     const elements = [...p.elements, list[editing].constraint!];
     try {
-      validate({ ...p, intentions: undefined, elements });
+      validate(editedElements({ ...p, intentions: undefined }, elements));
     } catch (error) {
       message.textContent = String(error);
       return;

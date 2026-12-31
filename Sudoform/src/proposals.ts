@@ -1,3 +1,4 @@
+import { reconcileDrafts } from "./undecided.js";
 import { squareName } from "./exterior.js";
 import { type Puzzle, type ElementSpec, nameOf } from "./model.js";
 import { fieldName } from "./fields.js";
@@ -85,6 +86,7 @@ export function propose(p: Puzzle, s: Proposal): Puzzle {
       const e: ElementSpec = { kind: family, cells };
       if (value) e.value = value;
       q.elements.push(e);
+      reconcileDrafts(q);
     }
   }
   return q;

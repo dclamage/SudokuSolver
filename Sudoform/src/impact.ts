@@ -1,3 +1,4 @@
+import { reconcileDrafts } from "./undecided.js";
 import {
   type Puzzle,
   type ElementSpec,
@@ -328,6 +329,7 @@ export function impact(
       ...p,
       elements: index < 0 ? [...p.elements, e] : p.elements.map((el, i) => (i === index ? e : el)),
     };
+    reconcileDrafts(trial);
     if (rigid || template.group?.shared) {
       try {
         validate(trial);

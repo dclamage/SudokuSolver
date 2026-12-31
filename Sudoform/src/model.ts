@@ -1,4 +1,5 @@
 import { validateExterior, type Exterior } from "./exterior.js";
+import { validateDrafts, type Undecided } from "./undecided.js";
 import { checkLinked, type Linked } from "./linked.js";
 import { hasDigits, validateRoute, type Route } from "./route.js";
 import type { Fillomino } from "./fillomino.js";
@@ -259,6 +260,7 @@ export interface Puzzle {
   givenMarks?: Marks;
   centerHints?: boolean;
   eitherDotColor?: boolean;
+  undecided?: Undecided[];
   notes?: Marks;
   version: 1;
   n: number;
@@ -702,6 +704,7 @@ export function validate(p: Puzzle): Puzzle {
     }
   }
   check(p.elements, 0);
+  validateDrafts(p);
   for (const t of p.intentions ?? []) if (t.constraint) check([t.constraint], 1);
   return p;
 }

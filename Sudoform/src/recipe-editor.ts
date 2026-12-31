@@ -253,7 +253,7 @@ export function recipeEditor(
     if (r.type === "pair") r.family = r.family.trim();
     if (isStamp(r) && p.elements.some((o, i) => i !== index && isStamp(o.recipe) && o.label === e.label))
       throw Error("Choose a different rule name for each set of marks.");
-    if (existing || isGlobal(r) || isStamp(r)) validate({ ...p, elements: [e] });
+    if (existing || isGlobal(r) || isStamp(r)) validate({ ...p, undecided: undefined, elements: [e] });
     else {
       const len =
         r.type === "groups" && r.shape === "ray"
@@ -451,7 +451,7 @@ export function placeRecipe(
         if (!input.reportValidity()) return;
         e.value = input.valueAsNumber;
       }
-      validate({ ...p, elements: [e] });
+      validate({ ...p, undecided: undefined, elements: [e] });
       save(e);
     } catch (err) {
       root.querySelector<HTMLElement>("[role=alert]")!.textContent = (err as Error).message;

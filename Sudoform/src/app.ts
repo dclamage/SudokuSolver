@@ -32,6 +32,8 @@ import { libraryEditor } from "./library-editor.js";
 import { reviewEditor } from "./review-editor.js";
 import { suggestionEditor } from "./suggestion-editor.js";
 import { edgeEditor } from "./edge-editor.js";
+import { draftEditor } from "./draft-editor.js";
+import { draftFamilies, editedElements, isUndecided, markerFamily, openCount, settleEdge } from "./undecided.js";
 import { intentionEditor } from "./intention-editor.js";
 import { customGridEditor } from "./grid-editor.js";
 import { presets, type Preset } from "./custom-grid.js";
@@ -339,9 +341,11 @@ function renderDock() {
     button("help", "Help", "help");
 }
 function renderHeader() {
+  const pending = openCount(p);
   get("header").innerHTML =
     `<div class="flex grow"><div id="brand">${icon("logo")}<span>Sudoform</span></div><div class="divider"></div>
     ${button("document", `<span>${esc(p.title)}</span>${icon("down")}`, "", "", 'id="title" title="Puzzle menu"')}
+    ${pending ? button("draft-markers", "? " + pending, "", "draft-count", `aria-label="Review ${pending} undecided markers" title="Draft markers"`) : ""}
     <div id="save" title="Browser storage">${icon("save")}${workspace.status}</div></div>
     <div id="mode" class="segment">${button("set", "Set", "set", !play ? "active" : "")}${button("play", "Playtest", "play", play ? "active" : "")}</div>
     <div class="flex actions">${ib("undo", "Undo", "undo", "", play ? !past.length : !workspace.canUndo)}
@@ -1140,6 +1144,41 @@ function openLibrary(from = -1) {
     warn(String(err));
   }
 }
+function editDrafts(start?: string, preferred?: string) {
+  if (play) return notify("Switch to Set to change draft markers.");
+  if (pure() || p.fill) return notify("Choose a grid with digits to draft markers.");
+  closeEditor?.();
+  closeEditor = undefined;
+  const q = { ...p, elements: p.elements.slice() };
+  if (start === "dot") q.elements.push({ kind: "negativeDifference", cells: [] }, { kind: "negativeRatio", cells: [] });
+  if (start === "xv") q.elements.push({ kind: "negativeXV", cells: [] });
+  const families = draftFamilies(q);
+  if (!families.size) {
+    dialog(heading("Draft markers", "dismiss") + `<div class="stack">
+      <p>Start with a ? on every unmarked edge. A ? allows any digit pair. Replace it with a marker or confirm the blank to enforce the negative rule.</p>
+      ${button("start-draft:dot", "All Kropki dots given", "white")}
+      ${button("start-draft:xv", "All X and V clues given", "x")}
+      <p class="help">The rule is added when you save. For a single color, numbered dots or custom markers, choose the negative rule first.</p>
+      ${button("tool:global", "Global rules")}</div>`);
+    return;
+  }
+  const active = template && markerFamily(template);
+  const family = start ?? (preferred && families.has(preferred) ? preferred : p.undecided?.[0]?.family) ??
+    (active && families.has(active) ? active : [...families.keys()][0]);
+  dialog('<div class="lab" id="draft-editor"></div>');
+  closeEditor = draftEditor(get("draft-editor"), q, family, selected, (next) => {
+    selected = [];
+    hidden.delete("undecided");
+    for (const e of next.elements) if (markerFamily(e)) hidden.delete(toolKey(e.kind, e));
+    commit((doc) => {
+      doc.elements = next.elements;
+      doc.undecided = next.undecided;
+    });
+    modal.close();
+    drawer();
+  });
+  if (start) get("dm-fill").click();
+}
 function compareMarkers(cells = selected) {
   const xvOnly = p.elements.some((e) => e.kind === "negativeXV") &&
     !p.elements.some((e) => e.kind === "negativeRatio" || e.kind === "negativeDifference");
@@ -1151,7 +1190,7 @@ function compareMarkers(cells = selected) {
     selected = [];
     for (const e of next.elements)
       if (!p.elements.includes(e)) hidden.delete(toolKey(e.kind, e));
-    commit((q) => { q.elements = next.elements; });
+    commit((q) => { q.elements = next.elements; q.undecided = next.undecided; });
     modal.close();
     drawer();
   });
@@ -1518,7 +1557,7 @@ function finish(cells = selected) {
   if (tool === "group" && template?.group?.shared) {
     const group = onPath(template, cells);
     try {
-      validate({ ...p, elements: [...p.elements, group] });
+      validate(editedElements(p, [...p.elements, group]));
     } catch (err) {
       notify((err as Error).message);
       return;
@@ -1862,6 +1901,15 @@ function documentDialog() {
   );
 }
 function exportDialog() {
+  const pending = openCount(p);
+  if (pending) {
+    dialog(heading("Finish the draft", "dismiss") + `<div class="stack">
+      <p>${pending} undecided marker${pending === 1 ? "" : "s"} left. Resolve each ? before exporting artwork or a SudokuPad puzzle.</p>
+      ${button("draft-markers", "Review undecided markers", "", "primary")}
+      ${button("file", "Save editable puzzle", "export")}
+      <small>Editable files keep undecided markers and private intentions.</small></div>`);
+    return;
+  }
   let pad = "";
   try {
     const url = padUrl(p, activeSolution());
@@ -2656,6 +2704,12 @@ function act(action: string) {
     case "compare-markers":
       compareMarkers();
       break;
+    case "draft-markers":
+      editDrafts(undefined, arg);
+      break;
+    case "start-draft":
+      editDrafts(arg);
+      break;
     case "scan":
       doScan();
       break;
@@ -2948,6 +3002,12 @@ function eraseAt(event: PointerEvent) {
     return;
   }
   const edge = edgeAt(p.n, x, y);
+  const family = template && markerFamily(template);
+  if (edge && family && markerTool() && !hidden.has("undecided") && isUndecided(p, family, edge)) {
+    selected = [];
+    commit((q) => { q.undecided = settleEdge(q, family, edge).undecided; });
+    return;
+  }
   if (edge && template && isStamp(template.recipe) && onEdge(template, edge) && !hidden.has("recipe")) {
     stamp(template, edge);
     return;
@@ -3260,6 +3320,11 @@ document.addEventListener("keydown", (e) => {
 });
 function openLayout() {
   const kind = location.hash.slice(1);
+  if (kind === "draft-markers" && !modal.open && !play) {
+    window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
+    editDrafts();
+    return;
+  }
   if (kind === "examples" && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     exampleDialog();

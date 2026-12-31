@@ -1,3 +1,4 @@
+import { openCount } from "./undecided.js";
 import { movable, isRigid } from "./impact.js";
 import { boardSpan } from "./fog.js";
 import { squareName } from "./exterior.js";
@@ -254,7 +255,7 @@ export function library(type: string, p: Puzzle) {
       heading("Global rules", "dismiss") +
       `<div class="spread"><h3>Custom rules</h3>${button("new-recipe:flat", "Build global", "recipe", "btn")}</div>
       ${p.elements.map((e, i) => (isGlobal(e.recipe) || (isStamp(e.recipe) && e.recipe.negative) ? button("edit:" + i, esc(nameOf(e)) + " · Edit", "recipe", "tool") : "")).join("")}
-      <h3>Negative constraints</h3>
+      <div class="spread"><h3>Negative constraints</h3>${hasDigits(p) && !p.fill ? button("draft-markers", "Draft markers", "", "btn") : ""}</div>
       <label class="flex dot-exception"><input type="checkbox" id="either-dot-color" aria-describedby="dot-example" ${p.eitherDotColor !== false ? "checked" : ""}>Either dot color covers ratios and differences</label>
       <p class="help" id="dot-example">${
         p.eitherDotColor !== false
@@ -438,13 +439,15 @@ export function layers(p: Puzzle, hidden: Set<string>, active: string) {
   const kindsUsed = [...new Set(p.elements.map((e) => toolKey(e.kind, e)))];
   return (
     `<div class="spread"><h2>Elements <span class="badge">${p.elements.length + given + marked}</span></h2>${button(pure || p.fill ? "tool:cosmetics" : "tool:more", "Add", "plus", "link")}</div><div class="layer-list">` +
-    [...(pure ? [] : ["given"]), ...(marked ? ["givenMarks"] : []), ...kindsUsed]
+    [...(openCount(p) ? ["undecided"] : []), ...(pure ? [] : ["given"]), ...(marked ? ["givenMarks"] : []), ...kindsUsed]
       .map((k) => {
         const matches = p.elements.filter((e) => toolKey(e.kind, e) === k);
         const count = k === "given" ? given : matches.length;
         const kind = matches[0]?.kind ?? "given";
         const off = hidden.has(k);
         const global = isKind(kind) && globals.includes(kind);
+        if (k === "undecided")
+          return `<div class="layer-row">${button("draft-markers", `<span>Draft markers</span><small>${openCount(p)}</small>`, "set", "layer")}${ib("visibility:undecided", (off ? "Show" : "Hide") + " draft markers", off ? "hide" : "eye", off ? "off" : "")}</div>`;
         if (k === "givenMarks")
           return `<div class="layer-row">${button("resume-marks", `<span>Given marks</span><small>${marked}</small>`, "center", "layer")}${ib("visibility:givenMarks", (off ? "Show" : "Hide") + " given marks", off ? "hide" : "eye", off ? "off" : "")}</div>`;
         const name = k === "given" ? "Given digits" : titleFor(k);
@@ -577,6 +580,7 @@ export function analysisPanel(
             : `<div class="stack">
     <h3>Constraint placements</h3>
     ${button("compare-markers", "Compare dots and XV", "white")}
+    ${button("draft-markers", "Draft markers", "set")}
     <label>Constraint<select id="scan-kind">${selectKind(
       scannable.filter((k) => k !== "entropy" || p.n === 9),
       selected as Kind,

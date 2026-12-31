@@ -5,6 +5,7 @@ import type { Tally } from "./edit-outcomes.js";
 import { withMarkers, type MarkerPlans } from "./marker-completion.js";
 import { type ElementSpec, type Puzzle, rc } from "./model.js";
 import { Tasks } from "./session.js";
+import { undecidedEdges } from "./undecided.js";
 
 function label(e: ElementSpec) {
   if (e.kind === "xv") return e.value === 10 ? "X" : "V";
@@ -25,6 +26,7 @@ export function markerEditor(
 ) {
   const tasks = new Tasks();
   const dots = kind === "dot";
+  const pending = undecidedEdges(p, kind).length;
   const joint = !!p.intentions?.length;
   const ties =
     dots &&
@@ -97,7 +99,8 @@ export function markerEditor(
         ? goals.checked
           ? "This answer meets every intention."
           : "One answer with the proposed markers."
-        : "Purple rings show additions. Existing markers stay in place.";
+        : pending ? "Purple rings show additions. Other question marks become confirmed blanks."
+          : "Purple rings show additions. Existing markers stay in place.";
   }
   const error = (message: string) => {
     get("status").textContent = message;
@@ -122,7 +125,7 @@ export function markerEditor(
     get("views").hidden = get("details").hidden = get("pages").hidden = get("result").hidden = !plan;
     btn("more").hidden = !data || deeper || data.complete;
     btn("apply").disabled = !plan;
-    btn("apply").textContent = plan
+    btn("apply").textContent = pending ? "Resolve " + pending + (pending === 1 ? " edge" : " edges") : plan
       ? "Add " + plan.additions.length + " " + (plan.additions.length === 1 ? "marker" : "markers")
       : "Add markers";
     draw();
@@ -146,6 +149,7 @@ export function markerEditor(
       (goals.checked ? "Counts use public clues only. " : "") +
       (data.unchanged ? "One answer also works without changes." : "");
     get("list").replaceChildren(
+      ...(pending ? [`${pending - plan.additions.length} confirmed blank · `] : []),
       ...plan.additions.map((e) => {
         const line = document.createElement("div");
         line.textContent = label(e) + " · " + e.cells.map((i) => rc(i, p.n)).join("–");

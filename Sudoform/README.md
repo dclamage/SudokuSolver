@@ -368,6 +368,19 @@ Choose **All constraints → Pattern line**. Name it, set the pattern, and write
 
 For a quadruple, tap the top left cell and enter the required digits separated by commas. Repetitions are meaningful. A multi-sum killer accepts several comma-separated totals. To clone distant cells, tap them in turn, then choose **Apply**. Each clone group gets its own number.
 
+## Draft markers for negative constraints
+
+Open **Global rules → Draft markers** or **Analyze → Draft markers**. The `#draft-markers` link opens the same tool on your current puzzle. Start a Kropki or XV draft directly. To use a single negative color, numbered ratios or differences, or a custom pair rule with **All are given**, enable that rule first and choose **Mark blanks undecided**. Existing clues stay in place.
+
+- **?** leaves the edge open for this family. Other rules still apply. **Blank** confirms the absence of a clue and activates the negative rule. Choosing a marker applies its positive rule and the configured exemptions. With the default Kropki setting, either color can represent 1–2.
+- **Decide one** advances to the next question mark after each choice. **Paint edges** applies your brush to each crossed edge in a drag, with one undo per stroke. Choose **Undecided** to reopen a decision. **Reopen all blanks** leaves placed markers alone.
+- Use O and B for white and black, X and V for sums, Delete for blank, ? to reopen and N to advance. On the main grid, placing a marker settles that family's question mark. Right-click one with the corresponding marker tool to confirm a blank.
+- Solution counts use public clues. Up to 512 solutions, Sudoform checks all the answers against each local choice. Above that, it checks the selected edge separately. **>512** is a lower bound. **Unknown** means the check ran out of time. Two alternatives can keep the same answer.
+- **Review forced** previews decisions required by every current solution among the offered choices. On larger puzzles the solver only includes decisions proved from the remaining digit possibilities. A red ring means no offered choice fits. **Use an answer** instead shows a consistent completion for one solution, preferring blank when legal. It can require the answer to meet all private intentions. Preview digits never become givens. Chaos Construction and conditional negatives need manual decisions.
+- **Set remaining blank** previews the negative rule on every open edge in this family. The preview shows public counts before and after. Checkmarks indicate blanks and rings indicate markers. Apply the preview and save to commit the whole draft in one undoable change.
+
+Use the amber counter to resume. **Elements → Draft markers** can hide the question marks while you work. Editable files retain them. Resolve every family before exporting artwork or a SudokuPad puzzle. Turning off a family's last negative rule clears its question marks.
+
 ## Compare dots and XV
 
 Select **White dot**, **Black dot**, **X** or **V**, then **Compare**. You can also open **Analyze → Compare dots and XV**. Tap an edge, drag across it, or pick its two cells. On a keyboard, focus the grid and use an arrow key. Shift with an arrow moves focus without choosing an edge.
@@ -384,7 +397,7 @@ With an all-given rule enabled, open **Analyze → Compare dots and XV** and cho
 
 - **Changes** circles the proposed additions. Switch to **Original** or **Example** to compare the draft and a working answer. Expand **Markers to add** for locations. Apply the whole set in one undoable edit.
 - **Meet all intentions together** requires one example that meets all private goals. The solution count always uses public clues alone.
-- The tool adds missing marks on blank edges in the selected family. Existing marks stay. Numbered ratios and differences use numbered dots. When either color can cover both relations, **Prefer black** changes the choice on ties such as 1–2. Under strict colors one dot cannot cover two required colors.
+- If the family has question marks, the tool resolves only those edges and respects confirmed blanks. Otherwise it adds missing marks on blank edges in the selected family. Existing marks stay. Numbered ratios and differences use numbered dots. When either color can cover both relations, **Prefer black** changes the choice on ties such as 1–2. Under strict colors one dot cannot cover two required colors.
 - The tool shows up to 12 distinct sets, ordered by the number of additions. **Look for more sets** searches a larger sample. Other sets with fewer markers may exist. Conditional negatives and unknown regions still use the single-edge comparison.
 
 ## Read solver results

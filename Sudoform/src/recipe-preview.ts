@@ -1,3 +1,4 @@
+import { isUndecided, markerFamily } from "./undecided.js";
 import { type Puzzle, type ElementSpec, range, rc, symbol } from "./model.js";
 import {
   type PairRecipe,
@@ -131,6 +132,7 @@ export function recipePreview(p: Puzzle, e: ElementSpec, t: Preview) {
                 (j) =>
                   j > i &&
                   eligible(r.area, p.regions, n, i, j) &&
+                  !isUndecided(p, markerFamily(e)!, [i, j]) &&
                   !e.marks?.some(([a, b]) => edgeKey(a, b) === edgeKey(i, j)) &&
                   !p.elements.some(
                     (o) =>

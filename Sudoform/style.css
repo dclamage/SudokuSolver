@@ -4406,3 +4406,135 @@ button.ec-line {
   #tp-grid { scroll-margin-block: .55rem 4.5rem }
   #tp-values button { scroll-margin-bottom: 4.5rem }
 }
+
+.draft-count,
+.dm-symbol {
+  background: #fff2c7;
+  color: #724200;
+  border: 1px solid #d39530;
+  border-radius: 999px;
+  font-weight: 700;
+}
+.draft-count {
+  flex: none;
+  min-height: 32px;
+  padding: .25em .65em;
+  font-size: .9em;
+  white-space: nowrap;
+}
+.dm-symbol {
+  display: inline-grid;
+  place-items: center;
+  width: 1.3em;
+  height: 1.3em;
+}
+.dm-head select {
+  min-width: 0;
+  flex: 1;
+}
+.dm-head button {
+  min-width: 40px;
+  min-height: 40px;
+}
+.dm-progress {
+  font-size: .94rem;
+  font-variant-numeric: tabular-nums;
+}
+.dm-open {
+  color: #8a5100;
+}
+#dm-tools,
+#dm-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .4rem;
+}
+#dm-tools button {
+  min-height: 3.5rem;
+  flex-direction: column;
+  gap: .12em;
+  overflow-wrap: anywhere;
+}
+#dm-tools button > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4em;
+  max-width: 100%;
+}
+#dm-tools small {
+  font-size: .83rem;
+  font-weight: 450;
+}
+#dm-actions {
+  border-top: 1px solid var(--line);
+  padding-top: .8rem;
+}
+#dm-actions button {
+  font-size: .91rem;
+  padding: .38rem;
+}
+#dm-preview {
+  padding: 1rem;
+  background: #f7f6ff;
+  border-radius: .75rem;
+}
+#dm-context .link {
+  min-height: 34px;
+}
+@media (max-width: 720px) {
+  dialog:has(#draft-editor) {
+    width: min(98vw, 31rem);
+    max-width: 98vw;
+    max-height: 99dvh;
+  }
+  #draft-editor .lab-body {
+    gap: .55rem;
+  }
+  #dm-grid {
+    max-width: min(23rem, max(14rem, 100dvh - 510px));
+  }
+  #draft-editor .lab-foot {
+    gap: .32rem;
+  }
+  #draft-editor .lab-foot button {
+    flex-shrink: 0;
+    padding: .4rem;
+  }
+  #dm-actions {
+    padding-top: .48rem;
+  }
+  #dm-tools button {
+    min-height: 3.15rem;
+    padding: .25rem;
+  }
+}
+#dm-tools small.danger {
+  color: var(--danger, #ae3548);
+}
+#dm-actions.dm-start {
+  order: -1;
+  border-top: 0;
+  padding-top: 0;
+}
+#dm-actions.dm-start #dm-fill {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  color: var(--accent);
+}
+#dm-actions.dm-start button:disabled:not(#dm-fill) {
+  display: none;
+}
+#dm-preview p {
+  margin: .55em 0;
+}
+.dm-keys summary {
+  font-size: .87rem;
+  color: var(--accent);
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .dm-keys {
+    display: none;
+  }
+}

@@ -41,7 +41,7 @@ export function edgeEditor(
     choices.find((e) => edgeValue(p, kind, e)) ??
     choices.find((e) => e.includes(selected[0])) ??
     choices[0];
-  let value = preset ?? (edgeValue(p, kind, cells) || markerValues(kind)[1]);
+  let value = preset ?? (Math.max(0, edgeValue(p, kind, cells)) || markerValues(kind)[1]);
   let report: EdgeReport | undefined;
   let rows: EdgeResult[] | undefined;
   let mode = "clues";
@@ -69,7 +69,7 @@ export function edgeEditor(
           ${joint ? '<label class="flex"><input type="checkbox" id="ec-protect" checked>Map only edits compatible with all intentions</label>' : ""}
           <small id="ec-legend"></small>
         </div>
-        <small id="ec-negative"></small>
+        <div class="spread"><small id="ec-negative"></small><button id="ec-draft" data-do="draft-markers" class="link">Draft markers</button></div>
       </section>
     </div>
     <div class="lab-foot"><small id="ec-summary"></small><button class="outline" id="ec-find"></button><button class="btn" id="ec-cancel">Cancel</button><button class="primary" id="ec-apply">Apply</button></div></div>
@@ -90,6 +90,7 @@ export function edgeEditor(
     return report?.options.find((x) => x.value === v);
   }
   function name(v: number) {
+    if (v === -1) return "Undecided";
     return names[v] ?? (kind === "dot" ? "No dot" : "No XV");
   }
   function trial() {
@@ -179,6 +180,7 @@ export function edgeEditor(
     const prevButton = focus?.dataset.marker;
     get("options").innerHTML =
       `<div class="ec-line"><b id="ec-location">${position}</b><span>Solutions</span>${joint ? "<span>With goals</span>" : ""}</div>` +
+      (prev === -1 ? `<div class="ec-line"><span>? Undecided<small>Now</small></span><b>${count(option(-1)?.public)}</b>${joint ? "<b>" + count(option(-1)?.joint) + "</b>" : ""}</div>` : "") +
       markerValues(kind)
         .map((v) => {
           const r = option(v);
@@ -194,7 +196,7 @@ export function edgeEditor(
     if (change)
       get("changes").innerHTML =
         `<div><b>${count(change.kept)}</b>Kept</div><div><b>${count(change.gained)}</b>Gained</div><div><b>${count(change.lost)}</b>Lost</div>`;
-    const uncertain = report && (report.options.length < 3 || report.options.some(incomplete));
+    const uncertain = report && (report.options.length < (prev === -1 ? 4 : 3) || report.options.some(incomplete));
     const status = get("status");
     if (rows) {
       const ok = rows.filter((r) => r.status === "unique" || r.status === "multiple").length;
@@ -217,7 +219,7 @@ export function edgeEditor(
           ? "Find V clues"
           : "Find X clues";
     btn("find").innerHTML = rows ? "Back to selected edge" : icon("search") + find;
-    btn("find").disabled = !rows && removing && !p.elements.some((e) => e.kind === kind);
+    btn("find").disabled = !rows && removing && !p.elements.some((e) => e.kind === kind) && !p.undecided?.some((d) => d.family === kind);
     get("legend").textContent = rows
       ? "1 unique · + multiple · ? unfinished. Only changed edges are tested."
       : "";
@@ -230,13 +232,15 @@ export function edgeEditor(
         : `${name(prev)} → ${name(value)}`;
     btn("apply").disabled = !!rows || prev === value;
     btn("apply").hidden = !!rows;
-    btn("apply").textContent = removing && prev !== value ? "Remove" : "Apply";
+    btn("apply").textContent = removing && prev === -1 ? "Set blank" : removing && prev !== value ? "Remove" : "Apply";
     const rules = leaves(p.elements).filter((e) =>
       kind === "dot"
         ? e.kind === "negativeRatio" || e.kind === "negativeDifference"
         : e.kind === "negativeXV",
     );
     get("negative").innerHTML = rules.map((e) => esc(ruleFor(e, p))).join(" ");
+    btn("draft").dataset.do = "draft-markers:" + kind;
+    btn("draft").hidden = !rules.some((e) => p.elements.includes(e));
     btn("complete").hidden = !canComplete(p, kind);
     btn("complete").textContent = kind === "dot" ? "Complete dots" : "Complete XV";
     draw();
@@ -308,7 +312,7 @@ export function edgeEditor(
     btn(k).onclick = () => {
       if (kind === k) return;
       kind = k;
-      value = edgeValue(p, kind, cells) || markerValues(kind)[1];
+      value = Math.max(0, edgeValue(p, kind, cells)) || markerValues(kind)[1];
       compare();
     };
   for (const k of ["clues", "digits", "example"]) btn(k).onclick = () => setMode(k);

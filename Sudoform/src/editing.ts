@@ -28,7 +28,7 @@ export function toolKey(tool: Tool, e?: ElementSpec) {
 
 // The center of an edge is unambiguous. Near intersections and cell centers,
 // leave the existing tap-two-cells and drag gestures available.
-export function edgeAt(n: number, x: number, y: number) {
+export function edgeAt(n: number, x: number, y: number): [number, number] | undefined {
   const col = Math.floor(x),
     row = Math.floor(y);
   if (row < 0 || col < 0 || row >= n || col >= n) return;

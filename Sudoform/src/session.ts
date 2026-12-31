@@ -1,4 +1,5 @@
 import { type Puzzle, validate } from "./model.js";
+import { reconcileDrafts } from "./undecided.js";
 import { sample } from "./sample.js";
 import type { Search } from "./engine.js";
 import type { CandidateUpdate, Job } from "./worker.js";
@@ -75,6 +76,7 @@ export class Workspace {
     }));
   }
   commit(next: Puzzle) {
+    reconcileDrafts(next);
     validate(next);
     this.undoStack.push(this.puzzle);
     if (this.undoStack.length > 150) this.undoStack.shift();

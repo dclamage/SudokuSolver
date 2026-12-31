@@ -18,6 +18,8 @@ import {
   towards,
   coord,
 } from "./scene.js";
+import { edgeKey } from "./recipe.js";
+import { markedEdges } from "./undecided.js";
 import { toolKey } from "./editing.js";
 import { escapeHtml } from "./icons.js";
 import { digits, bit } from "./rules.js";
@@ -138,6 +140,7 @@ export function regionOverlay(p: Puzzle, joins: [number, number][], borders: [nu
 }
 
 export interface View {
+  draftFamily?: string;
   selected: number[];
   hidden: Set<string>;
   mask?: number[];
@@ -462,6 +465,25 @@ export function board(p: Puzzle, v: View) {
   for (const i of v.selected)
     if (i < n * n)
       contents += `<rect x="${(i % n) + 0.015}" y="${Math.floor(i / n) + 0.015}" width=".97" height=".97" fill="none" stroke="#6743ea" stroke-width=".037"/>`;
+  if (p.undecided && !v.hidden.has("undecided")) {
+    const occupied = markedEdges(p.elements);
+    const seen = new Set<number>();
+    for (const { family, edges } of p.undecided) {
+      if (v.draftFamily && family !== v.draftFamily) continue;
+      for (const [i, j] of edges) {
+        if (v.visible && !(v.visible.has(i) && v.visible.has(j))) continue;
+        const key = edgeKey(i, j);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        // Keep a settled marker in another family visible on shared edges.
+        // Keep the badge center in the same border hit area as the mark.
+        const offset = occupied.has(key) ? 0.23 : 0;
+        const x = ((i % n) + (j % n) + 1) / 2 + (j - i === n ? offset : 0);
+        const y = (Math.floor(i / n) + Math.floor(j / n) + 1) / 2 + (j - i === 1 ? offset : 0);
+        contents += `<g pointer-events="none" class="undecided"><circle cx="${x}" cy="${y}" r="${offset ? 0.12 : 0.166}" fill="#fff2c7" stroke="#bd760a" stroke-width=".023"/>${label(x, y, "?", offset ? 0.195 : 0.252, "#784400", 750)}</g>`;
+      }
+    }
+  }
   contents += `<rect width="${n}" height="${n}" fill="none" stroke="#11101a" stroke-width=".059"/>`;
   for (const i of all)
     contents += `<rect x="${i % n}" y="${Math.floor(i / n)}" width="1" height="1" fill="transparent" data-cell="${i}" aria-label="${rc(i, n)}"/>`;
