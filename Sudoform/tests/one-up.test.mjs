@@ -190,6 +190,59 @@ test("the wall map agrees with trying every one- and two-wall edit, including a 
   }
 });
 
+test("wall pair counts preserve the exact digit restrictions at each crossing", () => {
+  const edits = [
+    () => {},
+    (p) => {
+      p.givens[0] = 4;
+    },
+    (p) => {
+      p.givenMarks = emptyMarks(p);
+      p.givenMarks.center[1] = bit(1) | bit(3);
+      p.givenMarks.center[7] = bit(2);
+    },
+    (p) => {
+      p.elements.push({ kind: "thermo", cells: [0, 1] });
+    },
+    (p) => {
+      p.houses.regions = true;
+      p.regions = Array.from("0011001122332233", Number);
+    },
+  ];
+  for (const edit of edits) {
+    for (const count of [0, 2, 4]) {
+      const p = puzzle(count);
+      edit(p);
+      validate(p);
+      for (const first of edgesOf(p.n)) {
+        const req = { mode: "pair", first, cap: 1000, prove: true };
+        const q = toggleWall(p, first);
+        for (const { cells, total } of surveyWalls(p, req).options) {
+          const { count, capped } = new Engine(toggleWall(q, cells)).search(req.cap, 0);
+          assert.deepEqual(total, { count, capped });
+        }
+      }
+    }
+  }
+});
+
+test("layouts with more than 32 runs keep each crossing separate", () => {
+  const p = newOneUp(6);
+  p.oneUp.walls = edgesOf(p.n);
+  const first = [34, 35];
+  const report = surveyWalls(validate(p), { mode: "pair", first, cap: 8 });
+  // Joining two singleton runs forces a 2 where they intersect.
+  assert.equal(report.options.length, 30);
+  assert.deepEqual(
+    report.options.filter((r) => r.status === "unique").map((r) => r.cells),
+    [
+      [28, 34],
+      [29, 35],
+    ],
+  );
+  assert.equal(report.options.filter((r) => r.status === "none").length, 28);
+});
+
 test("One Up logic and note cleanup respect walls and avoid revealing a hidden split", () => {
   const p = puzzle();
   const initial = startLogic(p);

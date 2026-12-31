@@ -1,6 +1,6 @@
 import { edgesOf, type Edge } from "./chaos.js";
 import { classifyEdit, measureEdit, type Outcome, type EditStatus } from "./edit-outcomes.js";
-import type { Puzzle } from "./model.js";
+import { enabled, initialMask, type Puzzle } from "./model.js";
 import { nearestWalls, type RepairSearch } from "./wall-repairs.js";
 import { hasWall, runLayout, toggleWall } from "./one-up.js";
 
@@ -78,6 +78,47 @@ function trials(p: Puzzle, req: WallRequest) {
   return choices;
 }
 
+// A cell joins an across run to a down run. Give the across runs
+// numbers, then record the complete list of crossings and allowed
+// digits for each down run. Equal keys give a bijection of cells that
+// preserves every run. Ties in the numbering can only miss reuse.
+function wallKeys(p: Puzzle) {
+  if (
+    p.elements.length ||
+    p.intentions?.length ||
+    p.field ||
+    p.route ||
+    p.chaos ||
+    p.fill ||
+    p.exterior ||
+    Object.values(enabled(p)).some(Boolean)
+  )
+    return;
+  const n = p.n;
+  const masks = p.givens.map((_, i) => initialMask(p, i));
+  const open = masks.every((m) => m === (1 << n) - 1);
+  const ids = new Uint16Array(n * n);
+  // Each down run crosses an across run at most once. When all digits
+  // are available, a bit per crossing records the whole neighborhood.
+  function neighbors(cells: number[]) {
+    let mask = 0;
+    for (const i of cells) mask |= 1 << ids[i];
+    return mask;
+  }
+  function labeled(cells: number[]) {
+    return cells.map((i) => ids[i] * 65536 + masks[i]).sort().join(",");
+  }
+  return (walls: Edge[]) => {
+    const { across, down } = runLayout(n, walls);
+    const signature = open && across.length <= 32 ? neighbors : labeled;
+    for (const cells of down) for (const i of cells) ids[i] = cells.length;
+    const rows = across.map((cells) => ({ cells, order: signature(cells) }));
+    rows.sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : a.cells.length - b.cells.length));
+    for (let j = 0; j < rows.length; j++) for (const i of rows[j].cells) ids[i] = j;
+    return down.map((cells) => signature(cells)).sort().join("|");
+  };
+}
+
 export function surveyWalls(
   p: Puzzle,
   req: WallRequest,
@@ -107,13 +148,26 @@ export function surveyWalls(
     }
   }
   if (choices.length) progress?.(report);
+  const keyFor = choices.length > 1 ? wallKeys(board) : undefined;
+  const counts = keyFor && new Map<string, Outcome>();
+  let nextUpdate = performance.now() + 64;
   for (const edit of choices) {
     const next = toggleWall(edit.first ? toggleWall(board, edit.first) : board, edit.second);
-    const { outcome } = measureEdit(next, all ? 1 : cap, req.prove ? Infinity : all ? 1500 : 6000, false);
+    const key = keyFor?.(next.oneUp!.walls);
+    let outcome = key !== undefined ? counts?.get(key) : undefined;
+    if (!outcome) {
+      outcome = measureEdit(next, all ? 1 : cap, req.prove ? Infinity : all ? 1500 : 6000, false).outcome;
+      if (key !== undefined && outcome.public) counts?.set(key, outcome);
+    }
     const status = classifyEdit(outcome, !!board.intentions?.length);
     if (all) record(edit.first!, status, outcome.public);
     record(edit.second, status, outcome.public);
-    if (++report.done % 16 === 0) progress?.(report);
+    report.done++;
+    // Each update crosses the worker boundary and redraws the map.
+    if (progress && report.done < report.total && performance.now() >= nextUpdate) {
+      progress(report);
+      nextUpdate = performance.now() + 64;
+    }
   }
   if (
     mode === "repair" &&
@@ -121,7 +175,7 @@ export function surveyWalls(
     (report.current.public?.count === 0 || (protect && report.current.joint?.count === 0)) &&
     !report.options.some((r) => r.status === "unique" || r.status === "multiple")
   ) {
-    let nextUpdate = 0;
+    nextUpdate = 0;
     report.repairs = nearestWalls(board, cap, !!req.keep, !!req.prove, (repairs) => {
       if (!progress || performance.now() < nextUpdate) return;
       nextUpdate = performance.now() + 64;
