@@ -17,6 +17,20 @@ Open [the local editor](http://127.0.0.1:4173/). Set `PORT` to choose another po
 
 `npm run build` produces a static site in `dist/` and a self-contained `dist/Sudoform.html` that can be copied to another device. The standalone version includes a separate worker in the file. For phones that only preview downloaded HTML, use the static site in a browser.
 
+## Try an edit that changes the answer
+
+Open the puzzle title and choose **Examples**, or append `#examples` to the editor URL. Selecting a draft creates an editable copy and opens its tool. Reopen your own draft under **Local puzzles**.
+
+| Example | Try this | What to look for |
+| --- | --- | --- |
+| Negative Kropki | Choose **Black dot** on the selected edge, then **White dot**. | A black dot replaces the unique answer. A white dot allows both because either dot color exempts the edge from the negative ratio rule. |
+| One Up | Compare the closest repairs with and without keeping all three walls. | The minimum rises from three edits to five. |
+| Simple Loop | Tap the top left corner, then row 2, column 3. | One block alone would break every loop. The pair leaves exactly one. |
+| Tapa | Change the 1·5 in row 2, column 3 to a 5. | The shading changes and stays unique. |
+| Star Battle | Tap the top left region, then row 2, column 2. | Moving a border replaces the only star layout. |
+
+**Ripple Effect** opens the original 9×9 Sudoku. For a contrasting edit, add a given on a partial Sudoku. It can only remove solutions. For a rule that depends on missing clues or changing geometry, the same count before and after can hide a complete change of answers.
+
 ## Set a puzzle
 
 1. Open **Ripple Effect** in the header to name your puzzle, create a grid, duplicate a project or switch documents. The built-in example has 18 givens and a unique solution. **Grid settings** accepts a given string, with zeros or periods for blanks and A–G for 10–16.

@@ -92,7 +92,7 @@ import {
   toolHint,
   toolKey,
 } from "./editing.js";
-import { sample } from "./sample.js";
+import { settingExamples } from "./setting-examples.js";
 import { board, type View } from "./board.js";
 import { padUrl, rulesText, scl, visibleCells } from "./scene.js";
 import { Workspace, Tasks, candidatesFromCheck } from "./session.js";
@@ -1140,14 +1140,14 @@ function openLibrary(from = -1) {
     warn(String(err));
   }
 }
-function compareMarkers() {
+function compareMarkers(cells = selected) {
   const xvOnly = p.elements.some((e) => e.kind === "negativeXV") &&
     !p.elements.some((e) => e.kind === "negativeRatio" || e.kind === "negativeDifference");
   const kind = tool === "xv" || (tool !== "dot" && xvOnly) ? "xv" : "dot";
   const choice = tool === kind ? template?.value ?? (kind === "dot" ? 1 : 10) : undefined;
   closeEditor?.();
   dialog('<div class="lab" id="edge-editor"></div>');
-  closeEditor = edgeEditor(get("edge-editor"), p, kind, selected, choice, candidateCap, (next) => {
+  closeEditor = edgeEditor(get("edge-editor"), p, kind, cells, choice, candidateCap, (next) => {
     selected = [];
     for (const e of next.elements)
       if (!p.elements.includes(e)) hidden.delete(toolKey(e.kind, e));
@@ -1817,6 +1817,26 @@ function pick(cells: number[], edge?: number[]) {
   renderBoard();
 }
 
+function exampleDialog() {
+  const rows = settingExamples.map(({ name, prompt, make }, index) => {
+    const draft = make();
+    const cells = board(draft, { selected: [], hidden: new Set(), regions: draft.field?.kind === "stars" });
+    return button(
+      "example:" + index,
+      `<svg aria-hidden="true" viewBox="0 0 ${draft.n} ${draft.n}">${cells}</svg>
+       <span><b>${esc(name)}</b><small>${esc(prompt)}</small></span>`,
+      "",
+      "choice setting-example",
+    );
+  });
+  dialog(
+    heading("Setting examples", "dismiss") +
+      '<p class="help">Each example opens a new copy. Find your previous work under Local puzzles.</p>' +
+      rows.join(""),
+  );
+  modal.querySelector<HTMLButtonElement>(".setting-example")?.focus({ preventScroll: true });
+}
+
 function documentDialog() {
   dialog(
     heading("Puzzle menu", "dismiss") +
@@ -1827,7 +1847,7 @@ function documentDialog() {
     <label>Additional rules<textarea id="rules">${esc(p.rules)}</textarea></label>
     ${button("metadata", "Save details", "", "primary")}
     <div class="pair">${button("tool:grid", "New grid", "plus")}${button("open", "Open file")}</div>
-    <div class="pair">${button("copy", "Duplicate")}${button("example", "Load example")}</div>
+    <div class="pair">${button("copy", "Duplicate")}${button("examples", "Examples")}</div>
     <hr><h3>Local puzzles</h3><div>${workspace
       .recent()
       .map((doc) =>
@@ -2088,9 +2108,17 @@ function act(action: string) {
       drawer();
       changed(true);
       break;
-    case "example":
-      create(sample());
+    case "examples":
+      exampleDialog();
       break;
+    case "example": {
+      const example = settingExamples[i];
+      if (!example) break;
+      create(example.make());
+      if (example.tool === "compare-markers") compareMarkers([0, 1]);
+      else if (example.tool) selectTool(example.tool);
+      break;
+    }
     case "export":
       exportDialog();
       break;
@@ -3232,6 +3260,11 @@ document.addEventListener("keydown", (e) => {
 });
 function openLayout() {
   const kind = location.hash.slice(1);
+  if (kind === "examples" && !modal.open && !play) {
+    window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
+    exampleDialog();
+    return;
+  }
   if (kind === "logic" && !modal.open && !pure() && !p.fill) {
     logical();
     return;

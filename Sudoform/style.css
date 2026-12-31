@@ -619,6 +619,18 @@ kbd {
 .choice:focus-visible {
   outline-offset: 0;
 }
+.setting-example {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+.setting-example svg {
+  width: clamp(2.75rem, 13vw, 3.65rem);
+  flex: none;
+  overflow: visible;
+  pointer-events: none;
+  background: white;
+}
 .precise {
   font-variant-numeric: tabular-nums;
 }
