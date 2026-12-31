@@ -15,10 +15,8 @@ node tests/bench-setting.mjs --hard --live
 Use the two pinned checkouts from the [comparison instructions](README.md#comparing-with-interactive-sudoku-solver). The optional mode after the time budget changes the puzzle in both engines. The last argument is the candidate count cap (1–255, the range shared by both solvers).
 
 ```sh
-for edit in remove contradict; do
-  for cap in 1 8; do
-    node tests/iss/benchmark.mjs /path/to/iss-sudoku-index /path/to/Interactive-Sudoku-Solver "/tmp/$edit-$cap.json" 400 2000 "$edit" "$cap"
-  done
+for task in remove-1 remove-2 remove-8 remove-32 contradict-1 contradict-8; do
+  node tests/iss/benchmark.mjs /path/to/iss-sudoku-index /path/to/Interactive-Sudoku-Solver "/tmp/$task.json" 400 2000 "${task%-*}" "${task#*-}"
 done
 ```
 
@@ -27,13 +25,66 @@ done
 
 Append an optional sample offset after the cap to exercise a different slice of the same deterministic order. For example, `5351 1500 remove 8 400` samples up to 5,351 IDs after the first 400.
 
-Preparation is untimed. A 15-second guard on setup, including finding the original solution for a wrong given, records a separate `preparation timeout`. This leaves that edit untested and does not count against either engine's timed calls. Each timed call constructs a new engine and computes the full grid. There is one warm-up and three measured trials per engine, alternating order. The runner compares every capped frequency and checks that the Sudoform masks agree with its frequencies. It fails on a discrepancy. The timing summary uses the median per position, then the median and nearest-rank p90 across matched positions. Timeouts count separately for each engine and can overlap. The report accepts these files after the original audit and the matching uniqueness benchmark. Keep the same sample size and ID order for all five tasks.
+Preparation is untimed. A 15-second guard on setup, including finding the original solution for a wrong given, records a separate `preparation timeout`. This leaves that edit untested and does not count against either engine's timed calls. Each timed call constructs a new engine and computes the full grid. There is one warm-up and three measured trials per engine, alternating order. The runner compares every capped frequency and checks that the Sudoform masks agree with its frequencies. It fails on a discrepancy. The timing summary uses the median per position, then the median and nearest-rank p90 across matched positions. Timeouts count separately for each engine and can overlap. The report accepts these files after the original audit and the matching uniqueness benchmark. Keep the same sample size and ID order for all seven tasks.
 
 ```sh
-npm run iss-report -- /tmp/iss-results.json /tmp/speed.json /tmp/remove-1.json /tmp/remove-8.json /tmp/contradict-1.json /tmp/contradict-8.json
+npm run iss-report -- /tmp/iss-results.json /tmp/speed.json /tmp/remove-1.json /tmp/remove-2.json /tmp/remove-8.json /tmp/remove-32.json /tmp/contradict-1.json /tmp/contradict-8.json
 ```
 
 Open `dist/iss-coverage.html?task=remove-8#speed` and choose a task or filter by an original constraint. After clue removal, choose **Multiple**, **One**, **None** or **Unresolved**. A single completed solver result can classify a timed-out pair. When both time out, the outcome is unknown. Only pairs where both completed with identical results enter the timing percentiles.
+
+### Setter comparison on the original sample
+
+On December 30 in Denver, Sudoform at `cc43a0f` completed more of the open grids than ISS. ISS generally proved contradictions faster. The table gives median and p90 milliseconds for matched edits on the Apple M6 Mac mini, Node 24.22.2. The host was also running other comparisons. Use the numbers to identify expensive workloads. They vary with host load and the selected positions.
+
+| Edit and result | Matched | Sudoform median / p90 | ISS median / p90 | Sudoform timeouts | ISS timeouts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Remove clues, multiple, existence | 276 | 6.44 / 30.45 | 24.22 / 575.27 | 4 | 29 |
+| Remove clues, multiple, cap 2 | 275 | 6.78 / 29.70 | 26.24 / 541.17 | 5 | 30 |
+| Remove clues, multiple, cap 8 | 270 | 8.31 / 36.13 | 31.48 / 482.45 | 6 | 34 |
+| Remove clues, multiple, cap 32 | 272 | 13.62 / 59.70 | 66.74 / 619.66 | 10 | 32 |
+| Wrong given, none, existence | 253 | 0.72 / 4.49 | 0.62 / 2.90 | 0 | 0 |
+| Wrong given, none, cap 8 | 253 | 0.74 / 4.41 | 0.62 / 3.08 | 0 | 0 |
+
+Each task began with 400 IDs, including 93 unsupported translations. One additional matched clue-removal result was unique at each cap. Timeout columns cover the entire task, including pairs where the solution count remains unknown. At least one engine exceeded two seconds on 30, 31, 36 and 34 clue-removal pairs at caps 1, 2, 8 and 32 respectively. The wrong-given generator found no eligible edit for 54 grids.
+
+To isolate the cost of increasing the cap, keep only the 263 multiple-solution grids where both engines completed at all four settings. At caps 1, 2, 8 and 32, median times were 6.10, 6.43, 8.10 and 13.24 ms for Sudoform and 20.03, 23.15, 30.26 and 61.77 ms for ISS. Sudoform finished within 100 ms on 255 of these grids at each of the first three settings and on 247 at cap 32.
+
+### Additional 5,351 IDs
+
+The larger run covered the rest of the eligible uniqueness population with a 1,500 ms limit per trial. The removal runs used two concurrent slices, each alternating solver order. Append `2676 1500 remove 8 400` and `2675 1500 remove 8 3076` to the benchmark command with separate output files. Use cap 1 for existence. For wrong givens, the corresponding arguments are `5351 1500 contradict 8 400` and `5351 1500 contradict 1 400`. Use the same pinned index and solver. Timing percentiles are computed across individual matched positions from both slices together.
+
+| Edit and result | Matched | Sudoform median / p90 (ms) | ISS median / p90 (ms) | Sudoform timeouts | ISS timeouts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Remove clues, multiple, existence | 3,569 | 6.23 / 40.91 | 23.54 / 379.43 | 90 | 328 |
+| Remove clues, multiple, cap 8 | 3,535 | 8.23 / 54.03 | 34.11 / 391.22 | 114 | 355 |
+| Wrong given, none, existence | 3,263 | 0.67 / 6.31 | 0.61 / 2.97 | 26 | 6 |
+| Wrong given, none, cap 8 | 3,263 | 0.70 / 6.60 | 0.63 / 3.24 | 26 | 6 |
+
+At cap 8 Sudoform was faster in 3,251 of 3,535 matched multi-solution cases. ISS was faster on most wrong givens. No completed comparison disagreed. Each task had 1,387 unsupported inputs. Clue removal also matched 25 unique and 13 empty grids at each cap. At least one solver timed out on 357 removal pairs for existence and 391 for cap 8. For wrong givens, each run skipped 673 inputs without an eligible edit and one setup timeout, with 27 timed-out pairs.
+
+For a separate stress test, replaying 3,286 fixed wrong givens with a 45-second budget proved all of them impossible at cap 8. The median was 0.59 ms and p90 was 7.43 ms. Twenty-three exceeded 1.5 seconds, with a maximum of 19.0 seconds. These edits were frozen at `b10ae99`, so they can differ from the wrong givens selected by the current benchmark.
+
+### When a digit chooses a cage total
+
+On grids through 9×9, `bb3f096` uses the distinct sum filter when a digit test and a sum must both hold and a separate, unconditional no-repeat clue covers exactly the same cells as the sum. This can disprove a choice before guessing the cage digits. A no-repeat rule inside another alternative cannot justify that deduction. Applying the stronger filter to every sum with a matching no-repeat clue slowed down some ordinary ORs.
+
+On `3_9Em6u2zfY` with r1c1 set to 1, the cap-8 proof dropped from 85,858 to 81 visits and from 8,795 to 29 ms. Removing clues instead reduced visits from 26,407 to 5,551 and time from 917 to 201 ms. Both versions returned identical masks and counts. A second example, `loHX5ruok8I`, had unchanged visits in both modes. These are three-run medians on four fixed edits compared with `793f957`. The larger tables above retain the original measurements.
+
+To check both examples against ISS, run the benchmark with offsets 2981 and 3724, sample size 1 and a 15,000 ms budget. Both original solutions and all ten edits matched, covering clue removal at caps 1, 2, 8 and 32 and wrong givens at cap 8. ISS still proved the first contradiction faster at 3 ms versus 33 ms in this separate run.
+
+### Fixed edits before and after
+
+An independent replay kept the translated puzzles from `28b3d07` fixed, including the wrong givens. This avoids changing which digit is tried when propagation improves. In one worker the earlier engine and `cc43a0f` alternated order on each pass, with one warm-up, three timed runs for removals and five for contradictions. The same two-second guard applied. Every completed pair agreed on the masks and frequencies. Times are milliseconds across matched pairs only.
+
+| Workload | Matched | Earlier median / p90 | New median / p90 | Earlier → new timeouts |
+| --- | ---: | ---: | ---: | ---: |
+| Remove clues, existence | 293 of 307 | 10.03 / 80.45 | 6.69 / 40.68 | 13 → 5 |
+| Remove clues, cap 8 | 288 of 307 | 15.96 / 133.71 | 8.47 / 44.84 | 18 → 6 |
+| Wrong given, existence | 253 of 253 | 0.53 / 4.50 | 0.60 / 4.33 | 0 → 0 |
+| Wrong given, cap 8 | 253 of 253 | 0.58 / 4.26 | 0.58 / 3.78 | 0 → 0 |
+
+One regression materially affected total contradiction time. With a 1 in r1c1 on `E8V9Vui3Wfw`, shortening the history of failed guesses increased search from 4,381 to 43,087 visits. The cap-8 median for that edit went from 426 to 1,753 ms. Across all 253 contradictions the sum of medians rose from 1.75 to 2.54 seconds. Keeping a longer history everywhere made more hard contradictions time out in a separate experiment. Live can now finish the candidate request from its independent exhaustive proof, but the standalone candidate search still has this regression.
 
 ### Reusing solutions across candidate probes
 
@@ -53,7 +104,9 @@ The extended `--hard` benchmark checks cap-8 histograms against ISS for nonconse
 
 Each tab keeps up to 12 completed results for undo, redo and cap changes. Keys include the whole puzzle document. A lower cap can reuse a higher one by clipping each frequency. A new edit interrupts the previous worker. Partial results never enter the cache.
 
-A warm worker also retains one solvable parent for digit grids through 9×9. A stricter edit can filter an exhaustive solution list. If only the candidate masks are known, the next search starts with the previous eliminations and proves the new frequencies independently. A contradiction leaves the solvable parent available for the next attempt. Both caches skip documents over 65,536 serialized characters.
+Since `198701c`, the independent Live check retains both samples when there are exactly two solutions. On a digit grid an exhaustive check of zero, one or two solutions can answer True Candidates immediately. If the candidate worker is already running, the same edit can accept this proof and stop the worker. A capped answer, an incomplete list, a playtest position or a separate layout cannot take this shortcut.
+
+A warm worker also retains one solvable parent for digit grids through 9×9. A stricter edit can filter an exhaustive solution list. If only the candidate masks are known, the next search starts with the previous eliminations and proves the new frequencies independently. A contradiction leaves the solvable parent available for the next attempt. Both caches skip documents over 65,536 serialized characters. Since `793f957`, the active request can still accept an exhaustive Live proof for the same large document without caching it.
 
 Reusing a parent requires matching settings, unchanged earlier clues and equal or narrower given domains. Appended rules must be independent of the other markings. For example, adding a dot may exempt an edge from a negative rule. Such an edit starts a fresh search. Removing a clue or widening a domain also requires a fresh proof unless the exact document is already cached.
 
@@ -69,6 +122,34 @@ Reusing a parent requires matching settings, unchanged earlier clues and equal o
 | Same position, impossible drawn clues | 5 | 12.82 | 0.23 |
 
 The drawn clues use both directions of an arrow and thermometer, both dot colors, two killer totals and two Renban paths. The 50-solution parent can answer all of them by filtering. A broader grid such as Ripple Effect usually still needs a search.
+
+### Time to first feedback
+
+An additional run sent the 4,271 translated clue-removal positions through the candidate worker at cap 8 with reuse disabled. Each request used a fresh engine. The timing starts before validation and ends when the worker posts a usable result. It excludes transport, browser rendering and worker startup. A useful first message contains at least one confirmed digit or a complete answer, including a contradiction. The separate Live check was off for this measurement.
+
+| By this time | First useful message | Full frequencies |
+| --- | ---: | ---: |
+| 16 ms | 2,826 | 2,826 |
+| 33 ms | 4,063 | 3,396 |
+| 100 ms | 4,202 (98.4%) | 3,768 (88.2%) |
+| 500 ms | 4,237 | 4,044 |
+| 1,500 ms | 4,250 | 4,146 |
+
+Of the 125 timed-out requests, 104 sent a useful preview first. For all 932 requests that sent previews and finished, the run checked that each preview retained every eventual candidate, that each confirmed digit survived, and that every settled count was correct. A partial answer cannot certify that an unconfirmed digit is impossible.
+
+### Live in Chromium
+
+A separate test started True Candidates at cap 8 and scheduled the Live check 75 ms later. It compared `28b3d07` and `bb3f096` in Chromium 156 on the same fixed edits. Times include worker messaging and exclude rendering. Each edit had one warm-up followed by three runs for removals or five for contradictions, alternating builds. Each position contributes its median. The removal trial stopped at two seconds, and an edit missing any measured result was excluded from the paired percentiles.
+
+| Fixed edit | Matched | Earlier median / p90 (ms) | New median / p90 (ms) |
+| --- | ---: | ---: | ---: |
+| Remove clues, first confirmed candidate or final answer | 293 of 307 | 14.1 / 61.3 | 7.0 / 24.5 |
+| Remove clues, full counts | 293 of 307 | 14.1 / 115.4 | 7.0 / 47.0 |
+| Wrong given, proof of no solution | 253 of 253 | 0.5 / 3.8 | 0.7 / 4.3 |
+
+Across all 307 removals, the number with first feedback within 100 ms went from 294 to 304. For full counts it went from 259 to 283. A timeout in any measured run affected 14 earlier positions and 5 new ones. The wrong-given median and p90 rose slightly, while p99 fell from 232.7 to 130.7 ms. On `E8V9Vui3Wfw` the concurrent check supplied the answer on all five runs. The median was 292 ms, close to the earlier 291 ms.
+
+An additional stress run took the 23 fixed contradictions above 1.5 seconds from the earlier Node run and tried each once per mode in separate browser workers. All 23 finished both ways. Live was faster on eight. It supplied four proofs, including a 109,526-character document that took 199 ms with Live and 1,659 ms without. There is overhead to running both searches. The median for these deliberately difficult cases was 1.96 seconds with Live versus 1.92 seconds without. The slowest, `nWkwlOANDPk`, took 15.17 seconds with Live.
 
 ### Sparse grids and slow proofs
 
@@ -88,6 +169,8 @@ On the four anti-knight states in `--hard`, the warm solver needed 24, 680, 650 
 ### Regression checks at cc43a0f
 
 All 307 translated positions from the 400-puzzle uniqueness sample matched within one second per trial. The other 93 were unsupported. Sudoform took 0.605 ms at the median and 16.557 ms at p90. ISS took 0.520 and 5.194 ms. Sudoform was faster on 145 pairs. The full one-second audit matched 4,167 solution sets, with 75 timeouts during Sudoform search, 32 in ISS or translation, 1,481 unsupported inputs and 590 without an eligible reference. No completed comparison disagreed.
+
+In a separate two-worker retry of the 107 timeouts with ten seconds per puzzle, 70 more matched. Of the other 37, 34 reached Sudoform search and three timed out during ISS or translation. The published one-second totals retain all 107 timeouts.
 
 Replaying the original 17 proofs with a 10,000,000-visit ceiling matched all 17. V8 reported 410,016 allocated bytes in total and zero intermediate collections. The replay measures complete search calls on warmed engines. It cannot establish that every constraint runs allocation-free.
 
