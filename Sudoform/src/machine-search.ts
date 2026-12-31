@@ -12,10 +12,9 @@ type DFA = NonNullable<ReturnType<typeof deterministic>>;
 
 // By induction, every ordering of a distinct set must lead to the same
 // state, whichever digit came last. Otherwise retain the sequential rule.
-function acceptedSets(a: DFA, n: number, length: number) {
+function setStates(a: DFA, n: number, length: number, start: number) {
   const state = new Uint8Array(1 << n);
-  state[0] = a.start;
-  const sets: number[] = [];
+  state[0] = start;
   for (let mask = 1; mask < state.length; mask++) {
     if (size[mask] > length) continue;
     let end = -1;
@@ -26,9 +25,90 @@ function acceptedSets(a: DFA, n: number, length: number) {
       end = next;
     }
     state[mask] = end;
-    if (size[mask] === length && a.accept[end]) sets.push(mask);
   }
+  return state;
+}
+
+function acceptedSets(a: DFA, n: number, length: number) {
+  const state = setStates(a, n, length, a.start);
+  if (!state) return;
+  const sets: number[] = [];
+  for (let m = 1; m < state.length; m++) if (size[m] === length && a.accept[state[m]]) sets.push(m);
   return sets;
+}
+
+// Some alternatives compare two short collections of distinct digits,
+// e.g. either group may total twice the other. Prove order independence
+// separately within each half. The second half starts at the state reached
+// by the first, so the relation between the two sets can be arbitrary.
+function pairedSets(n: number, variants: ElementSpec[], units: Rule[]): Rule | undefined {
+  const cells = variants[0].cells;
+  const width = cells.length / 2;
+  if (
+    (width !== 2 && width !== 3) ||
+    new Set(cells).size !== cells.length ||
+    !variants.every(
+      (e) =>
+        e.kind === "machine" && e.cells.length === cells.length && e.cells.every((i, j) => i === cells[j]),
+    )
+  )
+    return;
+  const distinct = (part: number[]) => units.some((u) => part.every((i) => u.cells.includes(i)));
+  const whole = distinct(cells);
+  if (!whole && (!distinct(cells.slice(0, width)) || !distinct(cells.slice(width)))) return;
+  const masks: number[] = [];
+  for (let m = 1; m < 1 << n; m++) if (size[m] === width) masks.push(m);
+  const pairs = new Set<number>();
+  for (const e of variants) {
+    const a = deterministic(e, n);
+    if (!a) return;
+    const left = setStates(a, n, width, a.start);
+    if (!left) return;
+    const tails = new Map<number, Uint8Array>();
+    for (const l of masks) {
+      const start = left[l];
+      let right = tails.get(start);
+      if (!right) {
+        right = setStates(a, n, width, start);
+        if (!right) return;
+        tails.set(start, right);
+      }
+      for (const r of masks) {
+        if (whole && l & r) continue;
+        if (a.accept[right[r]]) pairs.add(l | (r << n));
+      }
+      if (pairs.size > 1024) return;
+    }
+  }
+  const allowed = Uint32Array.from(pairs);
+  const full = (1 << n) - 1;
+  return {
+    cells,
+    filter(b) {
+      let pool = 0,
+        fixed = 0;
+      for (let j = 0; j < cells.length; j++) {
+        const m = b[cells[j]];
+        const bits = j < width ? m : m << n;
+        pool |= bits;
+        if (size[m] === 1) fixed |= bits;
+      }
+      // Membership and fixed digits suffice for a bound. The distinct
+      // rules enforce the actual placement, including on completed boards.
+      let keep = 0;
+      for (let j = 0; j < allowed.length; j++) {
+        const pair = allowed[j];
+        if (pair & ~pool || fixed & ~pair) continue;
+        keep |= pair;
+        if (keep === pool) return true;
+      }
+      if (!keep) return false;
+      for (let j = 0; j < width; j++) {
+        if (!(b[cells[j]] &= keep & full) || !(b[cells[j + width]] &= keep >>> n)) return false;
+      }
+      return true;
+    },
+  };
 }
 
 // Classify every permutation of a house by its sandwich sum. For each
@@ -158,6 +238,10 @@ export function machineSearch(n: number, rules: Rule[]) {
       if (negative) return negative;
     }
     const variants = e.kind === "machine" ? [e] : e.group!.children;
+    if (variants.length > 1) {
+      const relation = pairedSets(n, variants, units);
+      if (relation) return relation;
+    }
     const cells = variants[0].cells;
     if (
       cells.length > n ||

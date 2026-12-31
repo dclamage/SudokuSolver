@@ -617,3 +617,28 @@ test("Short negative machines check every missing position and fully fixed words
     assert.equal(tables.rule(machine(cells, 4, (s) => s > 1, step)), undefined);
   }
 });
+
+test("Two-set machine alternatives can share digits only where houses allow it", () => {
+  const p = blank(4);
+  function compare(cells, target) {
+    // Store the position and signed difference modulo 17.
+    return machine(cells, 85, (s) => s === 68 + target, (s, d) => {
+      const pos = Math.floor(s / 17);
+      return (pos + 1) * 17 + ((s + 17 + (pos < 2 ? d : -d)) % 17);
+    });
+  }
+  for (const cells of [[0, 1, 4, 5], [0, 1, 10, 11]]) {
+    const group = ruleGroup("any", [compare(cells, 2), compare(cells, 15)]);
+    p.elements = [group];
+    const matches = (rules) => machineSearch(4, rules).some((r) => r.source === group);
+    assert.equal(matches(compile(p)), false);
+    assert.equal(matches(compileElement(p, group)), true);
+    const [a, b, c, d] = cells;
+    check(p, (g) => Math.abs(g[a] + g[b] - g[c] - g[d]) === 2);
+    group.group.children[1].cells = [a, c, b, d];
+    assert.equal(matches(compile(p)), true);
+    group.group.children[1].cells = cells;
+    group.group.children[1].machine.transitions.find((t) => t.from === 0 && t.on === "1").to++;
+    assert.equal(matches(compile(p)), true);
+  }
+});
