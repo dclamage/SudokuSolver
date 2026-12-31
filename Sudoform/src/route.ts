@@ -23,7 +23,7 @@ export interface Route {
   splitParity?: boolean;
   kind: RouteKind;
   digits: boolean;
-  cover: "all" | "some" | "dark";
+  cover: "all" | "some" | "dark" | "open";
   diagonal: boolean;
   induced?:boolean;
   rule: RouteRule;
@@ -113,7 +113,7 @@ export function validateRoute(p: Puzzle, r: Route) {
     !r ||
     !Object.hasOwn(routeNames, r.kind) ||
     !Object.hasOwn(stepNames, r.rule) ||
-    !["all", "some", "dark"].includes(r.cover) ||
+    !["all", "some", "dark", "open"].includes(r.cover) ||
     ![r.digits, r.primeRegions, r.diagonal].every((v) => typeof v === "boolean") ||
     !list(r.cells, 2) ||
     !list(r.marks, r.kind === "flow" ? 26 : n * n)
@@ -216,7 +216,7 @@ export function validateRoute(p: Puzzle, r: Route) {
 export function routeDescription(r: Route) {
   const lines = [
     r.kind === "loop"
-      ? "Draw one closed loop. Visit numbered checkpoints in order."
+      ? "Draw one closed loop." + (r.marks.some(Boolean) ? " Visit numbered checkpoints in order." : "")
       : r.kind === "path"
         ? "Draw one path from the lowest to highest checkpoint, visiting the others in order."
         : r.flexible
@@ -245,10 +245,11 @@ export function routeDescription(r: Route) {
   if (r.diagonal && r.stops?.length) lines.push("Solid wall spots block both diagonals through that corner.");
   if (r.splitParity) lines.push("One path visits only even digits and the other visits only odd digits.");
   if (r.cover === "all") lines.push("Visit every cell.");
+  if (r.cover === "open") lines.push("Visit every unblocked cell exactly once. Skip the shaded blocks.");
   if (r.cover === "dark") lines.push("Visit exactly the occupied cells of the layout.");
   if (r.links.length || r.walls.length || r.blocked.length)
     lines.push("Follow green segments. Do not cross walls or use steps marked ×.");
-  if (r.cells.some(Boolean)) lines.push("Visit cells with a green dot. Avoid cells with a red cross.");
+  if (r.cover !== "open" && r.cells.some(Boolean)) lines.push("Visit cells with a green dot. Avoid cells with a red cross.");
   if (r.rule !== "free") lines.push("Each step must satisfy the following rule. " + stepNames[r.rule] + ".");
   if (r.primeRegions) lines.push("In each visited region, the sum of all visited digits is prime.");
   return lines.join(" ");

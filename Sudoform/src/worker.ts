@@ -1,4 +1,6 @@
 import { surveyWalls, type WallRequest } from "./wall-analysis.js";
+import { surveyBlocks, type LoopRequest } from "./loop-analysis.js";
+import { loopCounts } from "./simple-loop.js";
 import { testLinked } from "./linked.js";
 import { analyzeGrid, type GridRequest } from "./grid-analysis.js";
 import type { BypassOptions } from "./bypass.js";
@@ -35,6 +37,7 @@ export type Job =
   | { op: "branches"; index: number; cap: number }
   | { op: "review"; target: number; area: number[] }
   | { op: "walls"; request: WallRequest }
+  | { op: "loop-blocks"; request: LoopRequest }
   | { op: "edge"; request: EdgeRequest }
   | { op: "survey-edges"; kind: MarkerKind; value: number; protect: boolean }
   | { op: "suggest"; request: Request }
@@ -84,6 +87,8 @@ function run(p: Puzzle, job: Job, id: number) {
       return review(p, job.target, job.area, (result) => self.postMessage({ id, result, progress: true }));
     case "walls":
       return surveyWalls(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
+    case "loop-blocks":
+      return surveyBlocks(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
     case "edge":
       return compareEdge(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
     case "survey-edges":
@@ -123,19 +128,21 @@ function run(p: Puzzle, job: Job, id: number) {
       return { ...result, masks };
     }
     case "check":
-      return new Engine(p).search(2, 2);
+      return loopCounts(p, 2, "count", 2) ?? new Engine(p).search(2, 2);
     case "partition":
       return new Engine(p).countPart(job.cap, job.index, job.workers, (result) =>
         self.postMessage({ id, result, progress: true }),
       );
     case "count":
-      return new Engine(p).search(job.cap, 10);
+      return loopCounts(p, job.cap, "count", 10) ?? new Engine(p).search(job.cap, 10);
     case "unique":
       return makeUnique(p);
     case "estimate":
       return new Engine(p).estimate();
     case "candidates": {
       const start = performance.now();
+      const loop = loopCounts(p, job.cap, "edges", 0);
+      if (loop) return { masks: loop.masks, frequency: loop.frequency };
       const engine = new Engine(p);
       const first = job.exteriorOnly ? afterRoute(p) : job.layoutOnly && p.field?.digits ? p.n * p.n : 0;
       // Binary layouts and paths have their own forced-state visuals.

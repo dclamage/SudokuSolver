@@ -47,6 +47,7 @@ function violation(p: Puzzle, r: Removal): Rule | undefined {
       return different(index + (f.digits ? p.n * p.n : 0), v);
     }
     case "route":
+      if (p.route!.cover === "open" && p.route!.cells[index] === 2) return;
       return different(index + routeOffset(p), p.route!.cells[index]);
     case "joins":
     case "borders":

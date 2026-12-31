@@ -60,7 +60,7 @@ function proposals(p: Puzzle, req: Request, answer: number[]) {
     for (const i of all) if (!p.field.clues[i]) assign("layout", i, i + (p.field.digits ? n * n : 0));
   if (p.route) {
     const r = p.route;
-    if (r.cover !== "all" && families.has("route"))
+    if (r.cover !== "all" && r.cover !== "open" && families.has("route"))
       for (const i of all) if (!r.cells[i] && !r.marks[i]) assign("route", i, i + routeOffset(p));
     if (families.has("steps"))
       routeEdges(n, r).forEach((pair, i) => {

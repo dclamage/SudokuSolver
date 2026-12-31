@@ -442,7 +442,7 @@ export function seedRoute(p: Puzzle, b: Board) {
   let parity = 0,
     x = 0;
   for (let i = 0; i < n * n; i++) {
-    b[off + i] = (r.cells[i] || 3) & (r.cover === "all" || r.marks[i] ? 1 : 3);
+    b[off + i] = (r.cells[i] || (r.cover === "open" ? 1 : 3)) & (r.cover === "all" || r.marks[i] ? 1 : 3);
     if (b[off + i] === 3) x++;
     if (b[off + i] === 1) parity += (Math.floor(i / n) + (i % n)) % 2 ? 1 : -1;
   }

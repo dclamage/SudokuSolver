@@ -48,6 +48,9 @@ import {
 } from "./route.js";
 import { exteriorEditor } from "./exterior-editor.js";
 import { spot, locationOf, squareName, variable } from "./exterior.js";
+import { loopEditor } from "./loop-editor.js";
+import { newLoop } from "./loop-analysis.js";
+import { simpleLoop } from "./simple-loop.js";
 import { oneUpEditor } from "./one-up-editor.js";
 import { newOneUp } from "./one-up.js";
 import { fillEditor, newFill } from "./fill-editor.js";
@@ -372,8 +375,8 @@ function renderLeft() {
   }
   if (p.route && pure() && !p.field && !play) {
     get("left").innerHTML =
-      `<div class="spread"><h2>${routeNames[p.route.kind]}</h2>${button("tool:grid", "New grid", "plus", "link")}${ib("close-drawer", "Close tools", "close", "mobile")}</div>
-    <div class="stack">${button("tool:route", "Edit clues and route", "route", "primary")}${layerLinks()}${button("tool:cosmetics", "Cosmetics", "cosmetics")}
+      `<div class="spread"><h2>${simpleLoop(p) ? "Simple Loop" : routeNames[p.route.kind]}</h2>${button("tool:grid", "New grid", "plus", "link")}${ib("close-drawer", "Close tools", "close", "mobile")}</div>
+    <div class="stack">${simpleLoop(p) ? button("tool:simple-loop", "Edit blocks and find pairs", "simple-loop", "primary") + button("tool:route", "Paths & loops", "route") : button("tool:route", "Edit clues and route", "route", "primary")}${layerLinks()}${button("tool:cosmetics", "Cosmetics", "cosmetics")}
     ${button("tool:intentions", "Intentions", "intentions")}<h3>Rules</h3><p class="help">${esc(rulesText(p))}</p></div>`;
     return;
   }
@@ -410,7 +413,7 @@ function renderStatus() {
     '<small class="pending-key" role="status" hidden></small>' +
     button(
       "candidates",
-      pure() ? "Forced" : "Candidates",
+      simpleLoop(p) ? "Edges" : pure() ? "Forced" : "Candidates",
       "candidates",
       showCandidates ? "enabled" : "",
       `aria-label="True candidates" aria-pressed="${showCandidates}"`,
@@ -439,7 +442,7 @@ function toolbar() {
   if (p.route && pure() && !p.field && (play || tool === "given")) {
     get("below").classList.add("drawing");
     get("keypad").innerHTML =
-      `<div class="context-actions">${play ? button("route-notes", "Draw route", "route", "primary") + button("play-check", "Check", "check") + button("restart", "Reset") : button("tool:route", "Edit route", "route", "primary") + button("tool:intentions", "Intentions", "intentions")}</div>`;
+      `<div class="context-actions">${play ? button("route-notes", "Draw route", "route", "primary") + button("play-check", "Check", "check") + button("restart", "Reset") : (simpleLoop(p) ? button("tool:simple-loop", "Edit blocks", "simple-loop", "primary") : button("tool:route", "Edit route", "route", "primary")) + button("tool:intentions", "Intentions", "intentions")}</div>`;
     get("hint").innerHTML = "";
     return;
   }
@@ -765,6 +768,7 @@ function renderRight(reset = false) {
           candidateCap,
           pure(),
           !!p.fill,
+          simpleLoop(p) ? "Loop edges" : "Forced cells",
         ) +
         (play
           ? ""
@@ -789,7 +793,7 @@ function renderRight(reset = false) {
             : button("tool:fill", "Region candidates", "fill")
           : "") +
         (p.route
-          ? `<div class="stack field-card">${play ? button("route-notes", "Draw route", "route") : button("tool:route", "Route candidates", "route")}${!p.chaos && (p.field || !pure()) ? button("compare", "Compare layers", "analyze") : ""}<small>${pure() ? "Counts include the full route." : "Counts include digits and routes."} Faint steps allow both options.</small></div>`
+          ? `<div class="stack field-card">${play ? button("route-notes", "Draw route", "route") : simpleLoop(p) ? button("tool:simple-loop", "Blocks and edge candidates", "simple-loop") : button("tool:route", "Route candidates", "route")}${!p.chaos && (p.field || !pure()) ? button("compare", "Compare layers", "analyze") : ""}<small>${pure() ? "Counts include the full route." : "Counts include digits and routes."} Faint steps allow both options.</small></div>`
           : "") +
         (p.chaos
           ? `<div class="stack field-card">${play ? button("region-notes", "Draw regions", "chaos") : button("tool:chaos", "Region candidates", "chaos")}${button("compare", "Compare digits and regions", "analyze")}<small>Solutions include region boundaries. Logical moves cover digits.</small></div>`
@@ -1310,6 +1314,16 @@ function selectTool(k: string) {
   if (k === "library") return openLibrary();
   if (k === "suggest") return findClues();
   if (k === "review") return findClues(undefined, true);
+  if (k === "simple-loop") {
+    dialog('<div id="loop-editor" class="lab"></div>');
+    closeEditor = loopEditor(get("loop-editor"), p, candidateCap, (next, fresh) => {
+      if (fresh) return create(next);
+      if (p !== next) commit((q) => (q.route = next.route));
+      modal.close();
+      drawer();
+    });
+    return;
+  }
   if (k === "one-up") {
     dialog('<div id="one-up-editor" class="lab"></div>');
     closeEditor = oneUpEditor(get("one-up-editor"), p, candidateCap, (next, fresh) => {
@@ -2131,9 +2145,9 @@ function act(action: string) {
         create(q);
         break;
       }
-      if (layout === "loop") {
+      if (layout === "loop" || layout === "simple-loop") {
         if (value("givens").trim()) throw Error("Add a route to a digit grid to use givens.");
-        create(standaloneRoute(n));
+        create(layout === "simple-loop" ? newLoop(n) : standaloneRoute(n));
         break;
       }
       if (layout === "chaos") q.chaos = emptyChaos();
@@ -3221,6 +3235,7 @@ function openLayout() {
       kind === "chaos" ||
       kind === "fill" ||
       kind === "one-up" ||
+      kind === "simple-loop" ||
       kind === "route" ||
       Object.hasOwn(fieldTitles, kind)) &&
     !modal.open &&

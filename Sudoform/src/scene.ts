@@ -655,7 +655,15 @@ export function routeArt(s: Scene, p: Puzzle, answer?: number[], masks?: number[
       v = r.cells[i];
     const [y, x] = center(i, n),
       pos: Point = hybrid ? [y - 0.27, x - 0.27] : [y, x];
-    if (v === 2) cross(pos);
+    if (v === 2 && r.cover === "open")
+      s.underlays.push({
+        center: center(i, n),
+        width: 1,
+        height: 1,
+        rounded: false,
+        backgroundColor: hybrid ? "#adb5c6" : "#30374a",
+      });
+    else if (v === 2) cross(pos);
     if (v === 1 && !mark)
       s.overlays.push({
         center: pos,

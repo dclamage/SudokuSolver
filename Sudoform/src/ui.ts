@@ -62,6 +62,7 @@ export const defaults: Record<string, [string, string]> = {
   grids: ["Custom grids", ""],
   fill: ["Fillomino", ""],
   "one-up": ["One Up", ""],
+  "simple-loop": ["Simple Loop", ""],
   escape: ["Escape the Grid", ""],
   chaos: ["Chaos Construction", ""],
   route: ["Paths & loops", ""],
@@ -127,7 +128,7 @@ function toggleRule(p: Puzzle, k: Kind) {
 
 function fieldTools(query = "") {
   const match = query.trim().toLowerCase().replace(/[- ]/g, "");
-  return ["grids", "chaos", "fill", "one-up", "route", ...Object.keys(fieldTitles)].filter((k) =>
+  return ["grids", "chaos", "fill", "one-up", "simple-loop", "route", ...Object.keys(fieldTitles)].filter((k) =>
     (
       defaults[k][0] +
       " layout" +
@@ -139,7 +140,9 @@ function fieldTools(query = "") {
             ? " flow rat run maze route"
             : k === "one-up"
               ? " walls runs wall pairs"
-              : " ")
+              : k === "simple-loop"
+                ? " blocks pairs repair"
+                : " ")
     )
       .toLowerCase()
       .replace(/[- ]/g, "")
@@ -287,7 +290,7 @@ export function settings(p: Puzzle) {
       range(13).map((i) => i + 4),
       p.n,
     )}</select></label>
-    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="fill">Fillomino</option><option value="one-up">One Up</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="yin">Yin-Yang</option><option value="samurai">Samurai</option><option value="deconstruction">Deconstruction</option><option value="overlap">Two boards</option><option value="hex">Hexagon</option><option value="square">Cutout</option></select></label></div>
+    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="simple-loop">Simple Loop</option><option value="fill">Fillomino</option><option value="one-up">One Up</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="yin">Yin-Yang</option><option value="samurai">Samurai</option><option value="deconstruction">Deconstruction</option><option value="overlap">Two boards</option><option value="hex">Hexagon</option><option value="square">Cutout</option></select></label></div>
     <label>Given string (optional)<textarea id="givens" placeholder="Use . or 0 for empty cells"></textarea></label>
     ${button("new", "Create new puzzle", "plus", "primary")}
     <hr>${
@@ -524,10 +527,11 @@ export function solverCard(
   candidateCap: number,
   pure = false,
   fill = false,
+  layoutLabel = "Forced cells",
 ) {
   return `<div class="spread"><h2>Solver</h2>${switcher("Live", "live", live, "", "live")}</div>
     ${solverStats(live, pending, result, ms, error)}<hr>
-    ${switcher(pure ? "Forced cells" : "True candidates", "candidates", candidates, "candidates")}
+    ${switcher(pure ? layoutLabel : "True candidates", "candidates", candidates, "candidates")}
     ${candidates ? `<div class="count-option"><small class="pending-key" role="status" hidden></small>${switcher("Color by solution count", "color-counts", colorCounts)}${colorCounts ? `<form id="candidate-settings" class="cap-row"><label for="candidate-cap">Count cap</label><input type="number" required min="2" max="10000" id="candidate-cap" value="${candidateCap}"><button class="btn">Apply</button></form><small>Green means exactly one. Blue darkens up to ${candidateCap}+. A + marks a lower bound.</small><div id="cell-counts" class="precise"></div>` : ""}</div>` : ""}
     ${button("solution", reveal ? "Hide solution" : "Show solution", reveal ? "hide" : "eye", "control")}
     <div id="solver-actions">${pure || fill ? "" : button("logic", "Logical steps", "logic", "outline") + button("path", "Solve path", "path", "outline")}${button("count", "Count", "count", "outline")}${button("analyze", "Analyze", "analyze", "outline")}</div>`;

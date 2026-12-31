@@ -4195,3 +4195,62 @@ button.ec-line {
   #ou-label, #ou-grid + .spread .link, #ou-legend { font-size: .8rem }
   #ou-legend { gap: .5rem }
 }
+
+#loop-editor [hidden], #loop-editor small:empty, #sl-list:empty { display: none }
+#loop-editor .brushes button { padding-inline: .14rem }
+#loop-editor .lab-controls .flex { flex: none; gap: .42rem }
+#sl-grid .paint-context { opacity: 1 }
+#sl-grid button.pending::after, #sl-grid button:focus-visible::after {
+  position: absolute;
+  content: "";
+  inset: 2px;
+  box-shadow: 0 0 0 3px var(--accent), inset 0 0 0 2px white;
+  z-index: 2;
+}
+#sl-grid button.pending::after { background: #8050e62d }
+#sl-legend, #sl-legend span {
+  display: flex;
+  gap: .28rem;
+  align-items: center;
+}
+#sl-legend { gap: .85rem; font-size: .85rem; color: var(--muted) }
+#sl-legend b, #sl-grid b {
+  display: inline-grid;
+  place-items: center;
+  position: relative;
+  z-index: 1;
+  width: 1.45em;
+  height: 1.45em;
+  border-radius: 50%;
+  background: #087631;
+  color: white;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid white;
+  line-height: 1;
+}
+#sl-grid b.multiple, #sl-legend span:nth-child(2) b { background: var(--accent) }
+#sl-grid b.unknown, #sl-legend span:last-child b { background: #656578 }
+#sl-list { display: grid; gap: .3rem; max-height: 14.4rem; overflow: auto }
+#sl-changes { flex: none; gap: .4rem }
+#sl-grid button b { font-size: min(1em, 1.75rem) }
+#sl-list button { justify-content: space-between; font-size: .92rem }
+#sl-balance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  background: var(--lavender);
+  border-radius: .65rem;
+  gap: .35rem;
+  padding: .76rem;
+  font-size: .9rem;
+}
+#sl-balance small { flex-basis: 100% }
+#sl-example-line small { flex: 1 }
+#sl-label, #sl-status { font-size: .98rem }
+@media(max-width:720px) {
+  #loop-editor :is(.lab-body,.lab-controls,.lab-board) { gap: .45rem }
+  #loop-editor .lab-foot { position: sticky; bottom: 0; background: white; z-index: 3 }
+  #sl-label, #sl-grid + .spread .link, #sl-legend { font-size: .8rem }
+  #sl-legend { gap: .5rem }
+}

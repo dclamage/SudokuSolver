@@ -143,7 +143,7 @@ export function routeEditor(
             )}</select></label>`
           : ""
       }
-      <label>Coverage<select id="rt-cover"><option value="all">All cells</option><option value="some">Partial</option>${draft.field ? '<option value="dark">Match layout</option>' : ""}</select></label></div>
+      <label>Coverage<select id="rt-cover"><option value="all">All cells</option><option value="open">All unblocked cells</option><option value="some">Partial</option>${draft.field ? '<option value="dark">Match layout</option>' : ""}</select></label></div>
       <label class="flex" id="rt-flexbox"><input type="checkbox" id="rt-flex">Each start can reach any finish</label>
       <div class="stack" id="rt-symbols"><b id="rt-tip"></b><small id="rt-labels"></small>
       <div id="rt-palette" class="dark-digits"></div></div>
@@ -184,7 +184,7 @@ export function routeEditor(
       if (!result?.count) return "";
       if (mode === "sample")
         return `Example ${sample + 1} of ${result.examples.length}. ${r.kind === "loop" ? "Reversing the loop counts once." : r.kind === "flow" ? "Each color shows one pair’s path." : "Follow the route from the first to the last checkpoint."}`;
-      const incomplete = result.capped && !input("prove").checked;
+      const incomplete = result.capped && !result.exact && !input("prove").checked;
       if (probe >= 0) {
         const count = (d: number) => {
           const v = result!.frequency[probe * 16 + d - 1];

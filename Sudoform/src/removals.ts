@@ -31,7 +31,7 @@ export function removals(p: Puzzle) {
     if (v) add("field", i, fieldName(p.field!, v));
   });
   p.route?.cells.forEach((v, i) => {
-    if (v) add("route", i, v === 1 ? "Visit" : "Skip");
+    if (v) add("route", i, v === 1 ? "Visit" : p.route!.cover === "open" ? "Block" : "Skip");
   });
   const bounds = p.fill ?? p.chaos;
   for (const k of ["joins", "borders"] as const)
