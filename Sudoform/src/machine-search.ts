@@ -1,3 +1,4 @@
+import { neighborCounts } from "./neighbor-counts.js";
 import { occurrences } from "./occurrences.js";
 import { countingCircles } from "./counting-circles.js";
 import { deterministic } from "./deterministic.js";
@@ -144,9 +145,14 @@ export function machineSearch(n: number, rules: Rule[]) {
   if (n > 9 || !rules.some((r) => r.source?.kind === "machine" || r.source?.kind === "group")) return rules;
   const units = rules.filter((r) => r.distinct);
   const combined = combineMultisets(n, combineCounts(n, rules, units));
+  const tables = new Map<string, Uint16Array>();
   return mergeRepetitions(n, combined, units).map((r): Rule => {
     const e = r.source;
     if (!e || !(e.kind === "machine" || (e.kind === "group" && e.group?.join === "any"))) return r;
+    if (e.kind === "machine") {
+      const counts = neighborCounts(e, n, units, tables);
+      if (counts) return counts;
+    }
     const variants = e.kind === "machine" ? [e] : e.group!.children;
     const cells = variants[0].cells;
     if (

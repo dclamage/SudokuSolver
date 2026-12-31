@@ -455,3 +455,53 @@ test("all k-way combinations reduce to a threshold without inventing missing cho
     assert.deepEqual(p, before);
   }
 });
+
+test("A first digit counting matching neighbors respects each enabled house", () => {
+  const cells = range(9);
+  const e = machine(cells, 6, (s) => s === 1, (s, d) => {
+    if (s === 0) return d + 1;
+    if (d !== 4) return s;
+    return s > 1 ? s - 1 : 6;
+  });
+  const p = blank(4);
+  p.elements = [e];
+  const rule = (p) => {
+    const rules = compile(p);
+    const optimized = machineSearch(4, rules).at(-1);
+    assert.notEqual(optimized, rules.at(-1));
+    return optimized;
+  };
+  const board = new Uint16Array(16).fill(15);
+  assert.ok(rule(p).filter(board));
+  // The second row contains one 4, the last cell can add one and
+  // a center other than 4 contributes one from its own row.
+  assert.equal(board[0], bit(2) | bit(3));
+  check(p, (g) => g[0] === g.slice(1, 9).filter((v) => v === 4).length);
+  p.houses = { rows: false, columns: false, regions: false };
+  board.fill(15);
+  board[0] = bit(4);
+  assert.ok(rule(p).filter(board));
+  assert.ok(board.slice(1).every((m) => m === 15));
+  board.fill(bit(1), 5);
+  assert.ok(rule(p).filter(board));
+  assert.ok(board.slice(1, 5).every((m) => m === bit(4)));
+});
+
+test("Neighborhood rewrites preserve a digit-dependent predicate and reject order-sensitive transitions", () => {
+  const p = blank(4), cells = [0, 1, 5, 6, 8, 13];
+  const e = machine(cells, 9, (s) => s >= 5, (s, d) => {
+    if (!s) return d;
+    const target = (s - 1) % 4 + 1;
+    const odd = (s > 4) !== (d === target);
+    return target + (odd ? 4 : 0);
+  });
+  p.elements = [e];
+  const optimized = () => {
+    const rules = compile(p);
+    return machineSearch(4, rules).at(-1) !== rules.at(-1);
+  };
+  assert.ok(optimized());
+  check(p, (g) => cells.slice(1).filter((i) => g[0] === g[i]).length % 2 === 1);
+  e.machine.transitions.find((t) => t.from === 5 && t.on === "3").to = 4;
+  assert.ok(!optimized());
+});
