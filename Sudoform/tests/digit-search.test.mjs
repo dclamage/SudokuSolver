@@ -1,3 +1,4 @@
+import { neighborCounts } from "../dist/neighbor-counts.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateMachine } from "../dist/formula.js";
@@ -504,4 +505,36 @@ test("Neighborhood rewrites preserve a digit-dependent predicate and reject orde
   check(p, (g) => cells.slice(1).filter((i) => g[0] === g[i]).length % 2 === 1);
   e.machine.transitions.find((t) => t.from === 5 && t.on === "3").to = 4;
   assert.ok(!optimized());
+});
+
+test("Long counts project onto missing cells only with a disjoint full-house cover", () => {
+  const p = blank(4);
+  for (let length = 10; length <= 16; length++) {
+    const cells = range(length).reverse();
+    const e = machine(cells, 4, (s) => s === 1, (s, d) =>
+      s === 0 ? 1 + ((5 - d) % 3) : 1 + ((s - 1 + d % 2) % 3),
+    );
+    p.elements = [e];
+    const compiled = compile(p);
+    const rule = neighborCounts(e, 4, compiled.filter((r) => r.distinct), new Map());
+    assert.ok(rule.cells.length < length);
+    assert.equal(rule.cells[0], cells[0]);
+    assert.ok(rule.cells.slice(1).every((i) => !cells.includes(i)));
+    check(p, (g) => cells.slice(1).filter((i) => g[i] % 2).length % 3 === (g[cells[0]] + 1) % 3);
+    const free = compile({ ...p, houses: { rows: false, columns: false, regions: false } });
+    assert.equal(neighborCounts(e, 4, free.filter((r) => r.distinct), new Map()), undefined);
+  }
+});
+
+test("A projected count with an already fixed key runs before the first guess", () => {
+  // Exactly three 4s occupy the first three rows. The count after
+  // the first cell is even only when the first cell itself holds 4.
+  const p = blank(4);
+  p.elements = [machine(range(12), 3, (s) => s === 1, (s, d) => !s ? 1 : d === 4 ? 3 - s : s)];
+  check(p, (g) => g[0] === 4);
+  p.givens[0] = 3;
+  const engine = new Engine(p);
+  assert.equal(engine.propagate(engine.root.slice()), false);
+  assert.equal(engine.search(1).count, 0);
+  assert.ok(engine.trueCandidates(8).masks.every((v) => v === 0));
 });

@@ -1,33 +1,17 @@
 import { areaSums } from "./area-sums.js";
-import { houseSums } from "./house-sums.js";
+import { houseComplement, houseSums } from "./house-sums.js";
 import { cageChoices, equalTotals } from "./sum-support.js";
 import type { Rule } from "./rules.js";
 import { type Puzzle } from "./model.js";
 import { binary, distinct, size, low, digit } from "./rules.js";
 
-// Cover the clue with disjoint complete houses. Greedy selection can miss
-// a cover, in which case we keep the original constraint unchanged.
 function shorterSum(p: Puzzle, rule: Rule, houses: Rule[]) {
   const { n } = p,
     { cells, source } = rule;
   if (source?.kind !== "sum" && source?.kind !== "little") return rule;
-  const count = Math.ceil(cells.length / n);
-  const omitted = count * n - cells.length;
-  if (omitted >= cells.length || omitted > 4) return rule;
-  const inside = new Set(cells);
-  if (inside.size !== cells.length) return rule;
-  const byOverlap = houses
-    .map((h) => ({ cells: h.cells, hits: h.cells.filter((i) => inside.has(i)).length }))
-    .filter((h) => h.hits >= n - omitted)
-    .sort((a, b) => b.hits - a.hits);
-  const covered = new Set<number>();
-  for (const h of byOverlap) {
-    if (h.cells.some((i) => covered.has(i))) continue;
-    for (const i of h.cells) covered.add(i);
-    if (covered.size >= count * n) break;
-  }
-  if (covered.size !== count * n || !cells.every((i) => covered.has(i))) return rule;
-  const rest = [...covered].filter((i) => !inside.has(i));
+  const cover = houseComplement(n, cells, houses, 4);
+  if (!cover) return rule;
+  const { count, rest } = cover;
   const target = (count * n * (n + 1)) / 2 - source.value!;
   if (!rest.length) return { cells: rest, filter: () => target === 0 };
   if (target < rest.length || target > n * rest.length) return { cells: rest, filter: () => false };

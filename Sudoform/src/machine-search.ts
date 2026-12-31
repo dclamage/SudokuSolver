@@ -149,7 +149,7 @@ export function machineSearch(n: number, rules: Rule[]) {
   return mergeRepetitions(n, combined, units).map((r): Rule => {
     const e = r.source;
     if (!e || !(e.kind === "machine" || (e.kind === "group" && e.group?.join === "any"))) return r;
-    if (e.kind === "machine") {
+    if (e.kind === "machine" && e.cells.length <= 9) {
       const counts = neighborCounts(e, n, units, tables);
       if (counts) return counts;
     }

@@ -118,3 +118,26 @@ export function houseSums(n: number, rule: Rule, houses: Rule[]): Rule[] {
     },
   ];
 }
+
+// Cover the clue with disjoint complete houses. Greedy selection can miss
+// a cover, in which case we keep the original constraint unchanged.
+export function houseComplement(n: number, cells: number[], houses: Rule[], limit: number) {
+  const count = Math.ceil(cells.length / n);
+  const omitted = count * n - cells.length;
+  if (omitted >= cells.length || omitted > limit) return;
+  const inside = new Set(cells);
+  if (inside.size !== cells.length) return;
+  const byOverlap = houses
+    .map((h) => ({ cells: h.cells, hits: h.cells.filter((i) => inside.has(i)).length }))
+    .filter((h) => h.hits >= n - omitted)
+    .sort((a, b) => b.hits - a.hits);
+  const covered = new Set<number>();
+  for (const h of byOverlap) {
+    if (h.cells.some((i) => covered.has(i))) continue;
+    for (const i of h.cells) covered.add(i);
+    if (covered.size >= count * n) break;
+  }
+  if (covered.size !== count * n || !cells.every((i) => covered.has(i))) return;
+  const rest = [...covered].filter((i) => !inside.has(i));
+  return { count, rest };
+}

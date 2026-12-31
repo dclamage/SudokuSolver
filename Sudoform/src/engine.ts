@@ -1,3 +1,4 @@
+import { complementCounts } from "./neighbor-counts.js";
 import { DigitSearch } from "./digit-search.js";
 import { CandidateTargets } from "./candidate-targets.js";
 import { SolutionPool } from "./solution-pool.js";
@@ -129,6 +130,7 @@ export class Engine {
           : 0;
       this.fullSymmetry = size[this.interchangeable] === p.n;
       rules = cageSchedule(p, rules);
+      if (p.n <= 9 && !p.chaos) rules = complementCounts(p.n, rules);
       const network = sumNetwork(p, rules, this.root.length);
       if (network) {
         this.sums = network.slots;

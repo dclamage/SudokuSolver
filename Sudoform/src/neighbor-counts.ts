@@ -1,3 +1,4 @@
+import { houseComplement } from "./house-sums.js";
 import { deterministic } from "./deterministic.js";
 import type { ElementSpec } from "./model.js";
 import { bit, digit, low, size, type Rule } from "./rules.js";
@@ -5,7 +6,8 @@ import { bit, digit, low, size, type Rule } from "./rules.js";
 // After reading the first digit, some machines only count neighbors
 // matching a predicate chosen by that digit. Prove this for the actual
 // sequence length. All orders with k matches must lead to the same state.
-function classify(e: ElementSpec, n: number, length: number) {
+function classify(e: ElementSpec, n: number, width: number, houses: number) {
+  const length = e.cells.length - 1;
   const a = deterministic(e, n);
   if (!a) return;
   const matching = new Uint16Array(n + 1);
@@ -32,7 +34,13 @@ function classify(e: ElementSpec, n: number, length: number) {
       }
       row.set(next);
     }
-    for (let k = 0; k <= (mask ? length : 0); k++) if (a.accept[row[k]]) allowed[d] |= 1 << k;
+    for (let k = 0; k <= (mask ? length : 0); k++) {
+      if (!a.accept[row[k]]) continue;
+      // A complete house contains every matching digit once. Subtract
+      // the first cell separately because the machine reads it as a key.
+      const hits = houses ? houses * size[mask] - Number(!!(mask & bit(d))) - k : k;
+      if (hits >= 0 && hits <= width) allowed[d] |= 1 << hits;
+    }
   }
   return { matching, allowed };
 }
@@ -63,13 +71,30 @@ export function neighborCounts(
   units: Rule[],
   cache: Map<string, Uint16Array>,
 ): Rule | undefined {
-  const cells = e.cells,
-    head = cells[0],
-    length = cells.length - 1;
-  if (length < 2 || length > 8 || new Set(cells).size !== cells.length) return;
-  const a = classify(e, n, length);
+  if (e.cuts?.length || e.cells.length < 3 || new Set(e.cells).size !== e.cells.length) return;
+  const head = e.cells[0];
+  let cells = e.cells,
+    houses = 0;
+  if (cells.length > 9) {
+    const cover = houseComplement(
+      n,
+      cells,
+      units.filter((u) => u.house && u.cells.length === n),
+      8,
+    );
+    if (!cover) return;
+    cells = [head, ...cover.rest];
+    houses = cover.count;
+  }
+  const length = cells.length - 1;
+  const a = classify(e, n, length, houses);
   if (!a) return;
   const { matching, allowed } = a;
+  if (!length) {
+    let keep = 0;
+    for (let d = 1; d <= n; d++) if (allowed[d]) keep |= bit(d);
+    return { cells, filter: (b) => !!(b[head] &= keep) };
+  }
   const full = (1 << length) - 1;
   const peer = new Uint8Array(length);
   const limits = [];
@@ -140,4 +165,17 @@ export function neighborCounts(
       return true;
     },
   };
+}
+
+// A complement changes which cells trigger a filter. Apply it before
+// the initial propagation. Otherwise its entire new footprint might be
+// fixed already, and no branch would ever wake the replacement rule.
+export function complementCounts(n: number, rules: Rule[]) {
+  if (!rules.some((r) => r.source?.kind === "machine" && r.cells.length > 9)) return rules;
+  const units = rules.filter((r) => r.distinct);
+  const cache = new Map<string, Uint16Array>();
+  return rules.map((r) => {
+    if (r.source?.kind !== "machine" || r.cells.length <= 9) return r;
+    return neighborCounts(r.source, n, units, cache) ?? r;
+  });
 }
