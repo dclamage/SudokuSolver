@@ -37,6 +37,8 @@ import {
 } from "./model.js";
 import type { IntentionCheck } from "./intentions.js";
 import { fogEditor } from "./fog-editor.js";
+import { connectionEditor } from "./connection-editor.js";
+import { plainConnection } from "./connection-clue.js";
 import { linkedEditor } from "./linked-editor.js";
 import { libraryEditor } from "./library-editor.js";
 import { reviewEditor } from "./review-editor.js";
@@ -382,6 +384,7 @@ function renderToolList(query = "") {
 }
 function layerLinks() {
   return (
+    button("tool:connect", "Connected values", "connect") +
     button("tool:linked", "Linked clues", "linked") +
     p.elements.map((e, i) => (e.linked ? button("edit:" + i, esc(nameOf(e)), "linked", "link") : "")).join("")
   );
@@ -822,7 +825,7 @@ function renderRight(reset = false) {
           ? `<div class="stack field-card">${play ? button("region-notes", "Draw regions", "chaos") : button("tool:chaos", "Region candidates", "chaos")}${button("compare", "Compare digits and regions", "analyze")}<small>Logical moves cover digits.</small></div>`
           : "") +
         (p.field
-          ? `<div class="stack field-card">${play ? "" : button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind)}${!play && starBorders(p) ? button("tool:star-regions", "Region impact", "stars") : ""}${p.field.digits && !p.chaos && !p.route ? button("compare", "Check digits and layout", "analyze") : ""}<small>${p.field.digits ? "Logical steps cover digits only." : "Each solution is one layout."}${showCandidates ? " Forced states are marked. Blank cells allow both." : ""}</small></div>`
+          ? `<div class="stack field-card">${play ? "" : button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind)}${!play && starBorders(p) ? button("tool:star-regions", "Region impact", "stars") : ""}${p.field.digits && !p.chaos && !p.route ? button("compare", "Check digits and layout", "analyze") : ""}<small>${p.field.digits ? "Logical steps cover digits only." : p.route ? "Different routes may share a layout." : "Each solution is one layout."}${showCandidates ? " Forced states are marked. Blank cells allow both." : ""}</small></div>`
           : "") +
         (tasks.pending ? cancel : "") +
         '<hr style="margin-bottom:1.2rem">' +
@@ -1275,10 +1278,19 @@ function editIntentions(privateIndex = -1) {
     privateIndex,
   );
 }
+function openConnection(index = -1) {
+  dialog('<div id="connection-editor" class="lab"></div>');
+  const save = (next: ElementSpec) => addElement(next, index);
+  closeEditor = connectionEditor(get("connection-editor"), p, index, selected, save, (next) => {
+    dialog('<div id="linked-editor" class="lab"></div>');
+    closeEditor = linkedEditor(get("linked-editor"), p, next, index, selected, save);
+  });
+}
 function editElement(e: ElementSpec, index = -1) {
   edit = e;
   if (fog.includes(e.kind)) return openFog(index);
   if (e.kind === "linked") {
+    if (index >= 0 && plainConnection(p, e)) return openConnection(index);
     dialog('<div id="linked-editor" class="lab"></div>');
     closeEditor = linkedEditor(get("linked-editor"), p, e, index, selected, (next) =>
       addElement(next, index),
@@ -1450,6 +1462,7 @@ function selectTool(k: string) {
   }
   if (p.fill && !["intentions", "grid", "given", "cosmetics", "select", "erase", ...cosmetics].includes(k))
     return;
+  if (k === "connect") return openConnection();
   if (k === "linked") return editElement({ kind: k, cells: [] });
   if (k === "route") {
     dialog('<div class="lab" id="route-editor"></div>');
@@ -2233,6 +2246,7 @@ function act(action: string) {
       if (!example) break;
       create(example.make());
       if (example.tool === "compare-markers") compareMarkers([0, 1]);
+      else if (example.tool === "connected") openConnection(0);
       else if (example.tool === "answers") {
         act("count-group:digits");
         drawer("right");
@@ -3413,9 +3427,9 @@ function openLayout() {
     editDrafts();
     return;
   }
-  if (kind === "answers" && !modal.open && !play) {
+  if ((kind === "answers" || kind === "connected") && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
-    const index = settingExamples.findIndex((e) => e.tool === "answers");
+    const index = settingExamples.findIndex((e) => e.tool === kind);
     const example = settingExamples[index];
     dialog(heading(example.name, "dismiss") + `<p class="help">${example.prompt}</p>` +
       button("example:" + index, "Open editable example", "plus", "primary full"));
@@ -3436,6 +3450,7 @@ function openLayout() {
       kind === "review" ||
       kind === "ambiguous" ||
       kind === "fog" ||
+      kind === "connect" ||
       kind === "linked" ||
       kind === "library" ||
       ["grids", "samurai", "hex", "overlap", "deconstruction"].includes(kind) ||

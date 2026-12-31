@@ -1,5 +1,13 @@
 # Variant search performance
 
+## Connected values · December 31, 2026
+
+Run `node tests/bench-connected.mjs` after a build. On Apple M6 with Node 24.22.2, three warm-ups and 20 timed iterations, the 4×4 shading and route example took **0.10 / 0.20 ms** at p50 / p95 for full-answer True Candidates with cap eight. Counting by shading took 0.24 / 0.50 ms and by route 0.08 / 0.09 ms. The contradictory five-light-cell draft took 0.05 / 0.06 ms for full answers. These include compilation and exclude worker messaging, debounce and rendering.
+
+On otherwise empty grids with connected odd digits, the 6×6 contradiction took 6.15 / 6.33 ms. Counting to 100 on 8×8 and 9×9 took 6.48 / 6.57 and 0.65 / 0.73 ms. The 6×6 and 8×8 searches used 1,476 and 1,234 nodes after enabling delayed membership splits and house quotas. Both exceeded a 20,000-node test budget without the optimization. Delaying the split also kept the original `1uhHWuOh6tE` at 390 nodes. The ordinary partial Sudoku control kept the same 1.22 ms median for cap-eight candidates as `e43e2da`, with identical results across 60 timed passes.
+
+On the seven [new matches](AUDIT.md#progress-since-the-baseline), the alternating removal benchmark retained connectivity in four drafts. At cap eight and a 3.2 s budget, Sudoform missed one deadline, down from three before the search change. ISS missed five. Both solvers completed and agreed on two edits. The others lack a joint comparison at that budget. A separate Sudoform run took **24.3 s** on the edited `1uhHWuOh6tE`. Finding 100 solutions quickly does not guarantee fast candidate proofs. Both solvers agreed on the six wrong-given contradictions. The seventh puzzle had no qualifying wrong given.
+
 ## True Candidates while setting · December 31, 2026
 
 At a cap of eight solutions per cell and digit, Sudoform took **8.0 ms at the median and 97.5 ms at p90** on clue removals that both engines finished. ISS took 38.6 and 895.2 ms. For a wrong given, **ISS was faster** at 0.6 and 3.3 ms versus 0.8 and 8.4 ms after the final OR optimization. A complete answer includes the entire board and every capped frequency. The first update can arrive much sooner.

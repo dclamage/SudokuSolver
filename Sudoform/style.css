@@ -4686,3 +4686,101 @@ button.ec-line {
     padding-inline: 0 !important;
   }
 }
+
+#cv-grid .paint-context {
+  opacity: 1;
+}
+#connection-editor .brushes button {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-weight: 550;
+}
+#connection-editor .brushes button[aria-pressed="true"] {
+  color: #5029bf;
+  border-color: #b2a2fe;
+  background: var(--lavender);
+}
+#cv-values {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: .3rem;
+}
+#cv-values [data-value] {
+  padding: .25rem;
+}
+#connection-editor #cv-size {
+  width: 4rem;
+  margin: 0;
+  text-align: center;
+  appearance: textfield;
+}
+#cv-size::-webkit-inner-spin-button {
+  appearance: none;
+}
+#connection-editor .preview-box {
+  display: grid;
+  gap: .45rem;
+}
+#cv-grid {
+  max-width: min(49vh, 420px);
+}
+#connection-editor .lab-foot {
+  flex-wrap: wrap;
+}
+@media (max-width: 620px) {
+  #connection-editor :is(.lab-controls,.lab-board,.lab-body) {
+    gap: .42rem;
+  }
+  #connection-editor #cv-grid {
+    max-width: clamp(192px, 31dvh, 310px);
+  }
+  #connection-editor .lab-foot {
+    margin-top: .5rem;
+  }
+  #connection-editor .lab-actions {
+    gap: .25rem;
+  }
+}
+#cv-examples .link {
+  flex: 0 0 auto;
+  font-size: .88rem;
+  padding: .4rem .35rem;
+  white-space: nowrap;
+}
+#cg-connect .spread {
+  gap: .7rem;
+}
+#cg-connect label.flex {
+  flex: 0 1 auto;
+  white-space: nowrap;
+}
+#cg-connect #cg-size-limit {
+  width: 4.25rem;
+  margin-top: 0;
+}
+#custom-grid #cg-values {
+  flex-wrap: wrap;
+}
+#cg-values button {
+  min-width: 2rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+}
+#cg-values button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+@media (max-width: 620px) {
+  #cg-clue:has(option[value="connected"]:checked) {
+    display: flex;
+    gap: .25rem;
+  }
+  #cg-clue #cg-kind {
+    padding-inline: .25rem;
+  }
+}
+#cv-advanced {
+  text-align: left;
+  padding-inline: 0;
+  font-size: .9rem;
+}

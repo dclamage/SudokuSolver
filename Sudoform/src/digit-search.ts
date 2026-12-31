@@ -1,4 +1,4 @@
-import { prepareClasses, preparePairClasses } from "./class-table.js";
+import { prepareClasses, prepareConnectedClasses, preparePairClasses } from "./class-table.js";
 import { prepareHouseMachines } from "./house-machines.js";
 import { machineSearch } from "./machine-search.js";
 import type { ElementSpec } from "./model.js";
@@ -61,6 +61,7 @@ export class DigitSearch {
   private readonly classes?: ReturnType<typeof prepareClasses>;
   private readonly pairClasses?: { active: boolean };
   readonly extraDepth: number;
+  private readonly connection?: { active: boolean };
   private failures = 0;
   split = 0;
 
@@ -72,6 +73,11 @@ export class DigitSearch {
     if (search !== rules) {
       this.classes = prepareClasses(n, search);
       prepareHouseMachines(n, search);
+    }
+    const connection = !this.classes && prepareConnectedClasses(n, rules);
+    if (connection) {
+      this.classes = this.connection = connection.plan;
+      search = search.concat(connection.quotas);
     }
     if (!this.classes) {
       const pairs = preparePairClasses(n, search);
@@ -95,6 +101,7 @@ export class DigitSearch {
   reset() {
     this.weights.set(this.initial);
     this.failures = 0;
+    if (this.connection) this.connection.active = false;
     if (this.pairClasses) this.pairClasses.active = false;
   }
 
@@ -108,6 +115,9 @@ export class DigitSearch {
     // Candidate probes change the fixed digit frequently. A hot spot in
     // one subtree is less predictive by the time the next probe starts.
     if (++this.failures % (seekingCandidates ? 16 : 256) === 0) {
+      // On open drafts, branch on membership before trying permutations
+      // of digits. Switching earlier slows down nearly finished puzzles.
+      if (this.connection && this.failures === 1024) this.connection.active = true;
       for (let j = 0; j < this.weights.length; j++)
         this.weights[j] = (this.weights[j] + this.initial[j]) >>> 1;
     }
@@ -165,7 +175,12 @@ export class DigitSearch {
     let best = -1,
       score = 0,
       count = 17;
-    if (this.classes && this.failures >= 64 && this.pairClasses?.active !== false) {
+    if (
+      this.classes &&
+      this.failures >= 64 &&
+      this.connection?.active !== false &&
+      this.pairClasses?.active !== false
+    ) {
       const { cells, compact, expand } = this.classes;
       for (let j = 0; j < cells.length; j++) {
         const i = cells[j],

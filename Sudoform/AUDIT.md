@@ -2,6 +2,12 @@
 
 **Decision, 2026-12-31 UTC.** Give rules a common way to name positions, variables and answer roles before expanding draft markers to more puzzle types. Keep the ordinary Sudoku solver fast. Add specialized filters where the data shows a need. The most common gap is combining existing ingredients.
 
+## Progress since the baseline
+
+[Connected values](README.md#connected-values) brings the pinned comparison to **4,289 of 5,755** eligible entries (74.5%). Seven previously rejected puzzles now match ISS. The remaining 1,466 failed translation. Of those, 225 contain ConnectedValues and 207 of the 225 also use Var. The adapter only translates the digit-grid form. The editor also supports layout and visit inputs directly.
+
+The 1 s run matched 4,208 puzzles. The 10 s and 300 s retries matched the remaining 59 and 22. Comparing all 6,345 entries by ID found only the seven gains, with no unresolved timeouts or disagreements. The tables below describe the original baseline.
+
 ## ISS baseline
 
 At `7a9d2d0`, 4,282 of 5,755 eligible entries (74.4%) matched the complete ISS answer set. Translation rejected the other 1,473. There were no outstanding timeouts or disagreements. The 1 s pass matched 4,199 with 83 timeouts. The 10 s and 300 s retries accounted for another 59 and 24. These times include both solvers. They do not measure interactive latency.
@@ -114,7 +120,9 @@ Preserve today's fast candidate tools. Offer the likely next action at the curso
 3. **Rules that compose.** Add connectivity by value set, signed sums, repeated scopes, constant branches and wide machines. Bind existing shade, route and region filters to named inputs. Validate mixed shading plus loop, area plus object quotas, and arithmetic plus exterior runs. Extend to inventory placements, symmetry and crossing ports when required. Keep presets as setter shortcuts.
 4. **Draft tools and sources.** Prove a shared-budget counterexample, a repaired contradiction and two equal-count disjoint answer sets. Add a read-only adapter for structured source drawings and answer layers, with explicit rule confirmation where the source has only text. Start from supported base types and compare small exact cases. Keep multi-board relays, state transitions and instructionless puzzles separate until their dependencies are defined.
 
-For each slice track reading, authoring, solving, candidates, playtest and export independently. Use small exhaustive positive and negative tests, then unmodified, clue-removed and contradictory corpus cases. Check p50/p95 update latency, allocations, cancellation and count-cap provenance. Preserve the 4,282 exact full-answer matches. A playable file, matching artwork and a working answer checker are separate export outcomes. In particular [SudokuPad export](src/scene.ts) currently restricts ordinary boards to orders 4–9.
+The [connectivity tests](tests/connected.test.mjs) compare a shading and route hybrid against direct cycle walks, including unsatisfiable sizes, overlapping inputs and capped per-candidate frequencies. Next, compile signed sums over named inputs and test repeated references.
+
+For each slice track reading, authoring, solving, candidates, playtest and export independently. Use small exhaustive positive and negative tests, then unmodified, clue-removed and contradictory corpus cases. Check p50/p95 update latency, allocations, cancellation and count-cap provenance. Preserve the 4,289 exact full-answer matches. A playable file, matching artwork and a working answer checker are separate export outcomes. In particular [SudokuPad export](src/scene.ts) currently restricts ordinary boards to orders 4–9.
 
 ## Repeat the ISS audit
 

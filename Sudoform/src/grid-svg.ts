@@ -46,6 +46,14 @@ function clueArt(p: CustomGrid, g: GridGeometry, e: GridClue) {
     a = points[0],
     z = points[points.length - 1];
   switch (e.kind) {
+    case "connected": {
+      const area = new Set(e.cells);
+      return e.cells
+        .map((i) =>
+          sides(p, g, i, 0.88, (other, edge) => (area.has(other) ? "" : line(edge, "#168578", 0.04, true))),
+        )
+        .join("");
+    }
     case "dot":
     case "ratio":
       return circle(
@@ -111,6 +119,7 @@ export interface GridView {
   inspectLayer?: "cells" | "borders";
   preview?: GridClue;
   path?: number[];
+  area?: boolean;
   showHoles?: boolean;
   showBoxes?: boolean;
   analysis?: GridResult;
@@ -275,7 +284,7 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
     wallArtwork(g, v) +
     p.clues.map((e) => clueArt(p, g, e)).join("") +
     (v.preview ? `<g opacity=".72">${clueArt(p, g, v.preview)}</g>` : "") +
-    (v.path?.length && v.path.length > 1 ? line(v.path.map(g.point), "#6045cb", 0.09, true) : "") +
+    (!v.area && v.path?.length && v.path.length > 1 ? line(v.path.map(g.point), "#6045cb", 0.09, true) : "") +
     marks +
     targets
   );

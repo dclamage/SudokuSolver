@@ -171,6 +171,23 @@ function sameEndpoints(table: Uint16Array, x: number, y: number) {
   return true;
 }
 
+export function prepareConnectedClasses(n: number, rules: Rule[]) {
+  if (n > 9) return;
+  const connection = rules.find((r) => r.connection && r.cells.length === n * n)?.connection;
+  if (!connection || connection.mask === (1 << n) - 1) return;
+  const houses = rules.filter((r) => r.house && r.distinct && r.cells.length === n);
+  if (houses.length < n) return;
+  const classes = Uint16Array.from({ length: n }, (_, i) => (connection.mask & (1 << i) ? 1 : 2));
+  const plan = {
+    ...classMasks(n, 2, classes),
+    cells: Array.from({ length: n * n }, (_, i) => i),
+    k: 2,
+    active: false,
+  };
+  const masks = [connection.mask];
+  return { plan, quotas: houses.map((h) => quota(h.cells, masks, plan)) };
+}
+
 export function preparePairClasses(n: number, rules: Rule[]) {
   if (n > 9 || !rules.some((r) => r.source?.kind === "custom")) return;
   const edges = rules.filter((r) => r.source?.kind === "custom" && r.allowed);

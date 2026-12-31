@@ -1,7 +1,9 @@
+import { connectionClue } from "./connection-clue.js";
+import { emptyRoute } from "./route.js";
 import { newField } from "./fields.js";
 import { standalone } from "./field-editor.js";
 import { newLoop } from "./loop-analysis.js";
-import { blank, type Puzzle } from "./model.js";
+import { blank, type Puzzle, range } from "./model.js";
 import { newOneUp } from "./one-up.js";
 import { sample } from "./sample.js";
 import { tapaBase } from "./tapa.js";
@@ -9,7 +11,7 @@ import { tapaBase } from "./tapa.js";
 interface SettingExample {
   name: string;
   prompt: string;
-  tool?: "compare-markers" | "one-up" | "simple-loop" | "tapa" | "star-regions" | "answers";
+  tool?: "compare-markers" | "one-up" | "simple-loop" | "tapa" | "star-regions" | "answers" | "connected";
   make: () => Puzzle;
 }
 
@@ -97,6 +99,23 @@ export const settingExamples: SettingExample[] = [
       p.field = newField(4, "stars", true);
       if (p.field.kind === "stars") p.field.allowed = [1, 3];
       p.givens = Array.from("0000300102400000", Number);
+      return p;
+    },
+  },
+  {
+    name: "One shading, two loops",
+    prompt:
+      "The loop visits every dark cell and no light cells. Keep four light cells connected. Compare Shading and Route, then try six light cells.",
+    tool: "connected",
+    make() {
+      const p = standalone("yin", 4);
+      p.title = "One shading, two loops";
+      const f = p.field!;
+      if (f.kind === "yin") f.connected = f.noSquare = 0;
+      f.clues[0] = f.clues[3] = 2;
+      p.route = emptyRoute(4);
+      p.route.cover = "dark";
+      p.elements.push(connectionClue(p, "field", [2], range(p.n * p.n), 4));
       return p;
     },
   },

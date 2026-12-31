@@ -65,6 +65,8 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     selected = g.active[0],
     mode: Mode = defaultMode(p),
     kind: Stroke = "thermo";
+  let connectedDigits = [1],
+    editingArea = -1;
   let path: number[] = [],
     entries: Record<number, number> = {},
     attempts: Record<number, number>[] = [];
@@ -120,6 +122,10 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
    <label id="cg-parameter"><span>Sum</span><input type="number" id="cg-value" min="1" max="512" value="10"></label>
    <button class="btn" id="cg-cancel">Clear</button>
    <button class="btn" id="cg-apply">Apply</button>
+ </div>
+ <div id="cg-connect" class="stack">
+   <div class="spread"><strong id="cg-area"></strong><label class="flex">Exact size<input type="number" id="cg-size-limit" min="1" placeholder="Any"></label></div>
+   <div class="brushes" id="cg-values"></div>
  </div>
  <div class="lab-actions" id="cg-group"><button class="btn" id="cg-row-group">Row</button><button class="btn" id="cg-col-group">Column</button><button class="btn" id="cg-rect">Rectangle</button></div>
  <div class="spread cg-strip"><strong id="cg-cell"></strong><label><select id="cg-view" aria-label="Zoom"></select></label>
@@ -252,9 +258,9 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     get("quotanote").textContent = p.boardTypes
       ? `Use ${p.boardTypes} of the ${g.symbols} digits, ${amounts.map((c) => c / p.boardTypes!).join(" / ")} times each.`
       : "Use equal counts to choose a smaller set of digits independently for each board.";
-    for (const k of ["quota", "variety", "room"])
+    for (const k of ["quota", "variety", "room", "connected"])
       host.querySelector<HTMLOptionElement>(`#cg-kind option[value="${k}"]`)!.hidden = !!g.packing;
-    if (g.packing && ["quota", "variety", "room"].includes(kind)) {
+    if (g.packing && ["quota", "variety", "room", "connected"].includes(kind)) {
       kind = "thermo";
       input("kind").value = kind;
     }
@@ -291,12 +297,17 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       .join("");
     get("pad").style.gridTemplateColumns =
       `repeat(${g.symbols < 10 ? g.symbols + 1 : Math.ceil((g.symbols + 1) / 2)},minmax(0,1fr))`;
+    connectedDigits = connectedDigits.filter((d) => d <= g.symbols);
+    if (!connectedDigits.length) connectedDigits = [1];
+    get("values").innerHTML = range(g.symbols)
+      .map((i) => `<button data-connect="${i + 1}">${symbol(i + 1)}</button>`)
+      .join("");
     get("placed").innerHTML = p.clues.length
       ? `<h3>Clues · ${p.clues.length}</h3>` +
         p.clues
           .map(
             (e, k) =>
-              `<div class="spread"><button class="link" data-focus-clue="${k}">${strokes[e.kind]}${e.value ? " " + e.value : ""} · ${gridName(e.cells[0])}</button><button class="link" data-remove-clue="${k}">Remove</button></div>`,
+              `<div class="spread"><button class="link" data-focus-clue="${k}">${strokes[e.kind]}${e.values ? " " + e.values.map(symbol).join(", ") : ""}${e.value ? (e.values ? " · size " : " ") + e.value : ""} · ${e.cells.length ? gridName(e.cells[0]) : "Whole grid"}</button><button class="link" data-remove-clue="${k}">Remove</button></div>`,
           )
           .join("")
       : "";
@@ -335,6 +346,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       links: active() ? playLinks : undefined,
       loopSlot: g.loops && chosen ? g.loops.slots[chosen.layer].get(pairKey(...chosen.edge)) : undefined,
       path,
+      area: kind === "connected",
       preview,
       analysis: result,
       answer,
@@ -397,18 +409,32 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
           : (active() ? entries : p.givens)[selected] === d);
       b.setAttribute("aria-pressed", String(state));
     }
-    button("apply").disabled = path.length < (["room", "quota", "variety"].includes(kind) ? 1 : 2);
+    const connected = kind === "connected";
+    button("apply").textContent = editingArea >= 0 ? "Save" : "Apply";
+    button("apply").disabled = connected
+      ? !connectedDigits.length
+      : path.length < (["room", "quota", "variety"].includes(kind) ? 1 : 2);
     button("cancel").disabled = !path.length && !preview;
     button("undo").disabled = active() ? !attempts.length : !workspace.canUndo;
     button("redo").hidden = active();
     button("redo").disabled = !workspace.canRedo;
     for (const k of ["setup", "limit", "files", "placed", "views", "goal"]) get(k).hidden = active();
     get("play").hidden = !active();
-    get("clue").hidden = get("trial").hidden = mode !== "clue";
+    get("clue").hidden = mode !== "clue";
+    get("trial").hidden = mode !== "clue" || connected;
+    get("connect").hidden = mode !== "clue" || !connected;
+    if (mode === "clue" && connected) {
+      get("area").textContent = path.length ? path.length + " selected" : "Whole grid";
+      input("size-limit").max = String(path.length || g.active.length);
+      for (const el of host.querySelectorAll<HTMLElement>("[data-connect]"))
+        el.setAttribute("aria-pressed", String(connectedDigits.includes(Number(el.dataset.connect))));
+      get("help").textContent =
+        "Choose digits to form one connected area. Tap or drag to restrict the rule. Clear uses the whole grid.";
+    }
     get("pad").hidden = mode === "clue" || mode === "hole";
-    const group = ["quota", "variety", "room", "unique", "killer", "sum"].includes(kind);
+    const group = connected || ["quota", "variety", "room", "unique", "killer", "sum"].includes(kind);
     get("group").hidden = mode !== "clue" || !group || p.hex;
-    if (mode === "clue" && group) {
+    if (mode === "clue" && group && !connected) {
       const label =
         kind === "quota"
           ? "Use this many digits equally often."
@@ -452,7 +478,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     }
     if (p.frame && mode === "hole")
       get("help").textContent = "Tap or drag to remove or restore cells. One stroke is one undo.";
-    if (g.runs && mode === "clue" && group)
+    if (g.runs && mode === "clue" && group && !connected)
       get("help").textContent =
         "Select a cell, then Across run or Down run to follow its walls. Choose Apply to place the clue.";
     if (g.runs && mode === "wall") drawRuns();
@@ -764,6 +790,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
   }
   function edited(reset = false) {
     p = workspace.puzzle;
+    editingArea = -1;
     g = checkGrid(p);
     path = [];
     preview = undefined;
@@ -807,6 +834,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       boxes ||
       (!!g.packing && mode === "hole");
     mode = next;
+    editingArea = -1;
     if (p.loops) {
       answer = undefined;
       sample = -1;
@@ -867,6 +895,34 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       ? input("value").valueAsNumber
       : undefined;
   function place(e: GridClue = { kind, cells: path, value: parameter() }) {
+    if (e.kind === "connected") {
+      const limit = input("size-limit");
+      if (!limit.validity.valid) throw Error("Enter a whole number that fits the area.");
+      e = {
+        kind: "connected",
+        cells: [...path].sort((a, b) => a - b),
+        values: connectedDigits.slice(),
+        value: limit.value ? limit.valueAsNumber : undefined,
+      };
+      checkClue(p, g, e);
+      edit((q) => {
+        if (editingArea >= 0) q.clues[editingArea] = e;
+        else {
+          const duplicate = q.clues.some(
+            (c) =>
+              c.kind === "connected" &&
+              c.value === e.value &&
+              c.cells.length === e.cells.length &&
+              c.cells.every((i) => e.cells.includes(i)) &&
+              c.values!.length === e.values!.length &&
+              c.values!.every((d) => e.values!.includes(d)),
+          );
+          if (duplicate) throw Error("That connection is already placed.");
+          q.clues.push(e);
+        }
+      });
+      return;
+    }
     checkClue(p, g, e);
     const exists = p.clues.findIndex(
       (c) =>
@@ -947,6 +1003,11 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     }
     if (mode === "clue") {
       preview = undefined;
+      if (kind === "connected") {
+        path = path.includes(i) ? path.filter((j) => j !== i) : [...path, i];
+        draw();
+        return;
+      }
       path =
         path.at(-1) === i
           ? path.slice(0, -1)
@@ -988,6 +1049,14 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     svg.setPointerCapture(pointer);
     svg.focus({ preventScroll: true });
   };
+  let paintLast = -1,
+    paintAdd = false;
+  function paintArea(i: number) {
+    const at = path.indexOf(i);
+    if (paintAdd && at < 0) path.push(i);
+    if (!paintAdd && at >= 0) path.splice(at, 1);
+    paintLast = i;
+  }
   svg.onpointermove = (e) => {
     if (e.pointerId === pointer && stroke) {
       stroke.move(e);
@@ -995,25 +1064,32 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     }
     if (e.pointerId !== pointer || mode !== "clue") return;
     const i = hit(e);
-    if (i < 0 || i === (moved ? path.at(-1) : first)) return;
+    const painting = kind === "connected";
+    if (i < 0 || i === (moved ? (painting ? paintLast : path.at(-1)) : first)) return;
     if (!moved) {
-      path = [first];
+      if (painting) {
+        paintAdd = !path.includes(first);
+        paintArea(first);
+      } else path = [first];
       selected = first;
       moved = true;
       preview = undefined;
     }
-    const last = path.at(-1)!;
-    if (i === path.at(-2)) path.pop();
-    else if (!path.includes(i)) {
+    const last = painting ? paintLast : path.at(-1)!;
+    if (!painting && i === path.at(-2)) path.pop();
+    else if (painting || !path.includes(i)) {
       const steps = Math.max(Math.abs(rowOf(i) - rowOf(last)), Math.abs(colOf(i) - colOf(last)));
       const delta = (i - last) / steps;
       if (steps > 1 && (p.hex ? g.directions : [1, -1, 64, -64, 63, -63, 65, -65]).includes(delta)) {
         for (let k = 1; k < steps; k++) {
           const mid = last + k * delta;
-          if (g.index.has(mid) && !path.includes(mid)) path.push(mid);
+          if (!g.index.has(mid)) continue;
+          if (painting) paintArea(mid);
+          else if (!path.includes(mid)) path.push(mid);
         }
       }
-      path.push(i);
+      if (painting) paintArea(i);
+      else path.push(i);
     }
     draw();
   };
@@ -1032,7 +1108,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
         if (first < 0) return;
       }
       if (moved) {
-        if (path.length > 1) place();
+        if (path.length > 1 && kind !== "connected") place();
       } else if (hit(e) === first) {
         if (mode === "clue" && !path.length && (kind === "dot" || kind === "ratio")) {
           const point = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
@@ -1108,6 +1184,13 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     if (!b || b.disabled || !Object.keys(b.dataset).some((k) => k !== "do")) return;
     const a = b.dataset;
     guard(() => {
+      if (a.connect) {
+        const d = +a.connect;
+        connectedDigits = connectedDigits.includes(d)
+          ? connectedDigits.filter((i) => i !== d)
+          : [...connectedDigits, d].sort((a, b) => a - b);
+        draw();
+      }
       if (a.mode) choose(a.mode as Mode);
       if (a.layer) {
         layer = a.layer as Layer;
@@ -1162,7 +1245,21 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       if (a.removeClue) edit((q) => q.clues.splice(+a.removeClue!, 1));
       if (a.focusClue) {
         const c = p.clues[+a.focusClue];
-        focus(c.cells[0]);
+        if (kind === "connected" && c.kind !== "connected") {
+          editingArea = -1;
+          kind = c.kind;
+          input("kind").value = kind;
+          if (c.value !== undefined) input("value").value = String(c.value);
+        }
+        if (c.kind === "connected") {
+          choose("clue");
+          kind = "connected";
+          input("kind").value = kind;
+          editingArea = +a.focusClue;
+          connectedDigits = c.values!.slice();
+          input("size-limit").value = String(c.value ?? "");
+        }
+        focus(c.cells[0] ?? g.active[0]);
         path = [...c.cells];
         draw();
       }
@@ -1192,6 +1289,8 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       });
   input("kind").onchange = () => {
     kind = input("kind").value as Stroke;
+    editingArea = -1;
+    if (kind === "connected") input("size-limit").value = "";
     if (kind === "quota" || kind === "variety") input("value").value = String(Math.min(3, g.symbols));
     else if (kind === "whispers") input("value").value = String(Math.min(5, g.symbols - 1));
     else if (kind === "killer" || kind === "sum") input("value").value = "10";

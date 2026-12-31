@@ -61,6 +61,14 @@ For a subset, branch on selected positions and seek one full completion of each 
 
 [Paired loops](src/grid-loops.ts) compiles two groups of undirected segments. The centers and vertices carry incidence, with no hidden digit at each node. A number is an optional exact count on four sides. A portal adds a logical center link and leaves the physical lattice intact. A loop must lie in one biconnected block, so compilation excludes bridges and checks forced segments against the remaining blocks. During search each vertex has degree zero or two. A reusable forest detects the first closed cycle and excludes all remaining edges outside it. Count by either group or both, and check intentions against full witnesses.
 
+### Connectivity by value set
+
+[Connected values](src/connected.ts) binds a list of solver slots to distinct physical positions and a neighbor lookup. An input can be a subset of a named group. Compile its induced graph once, so an excluded cell can never bridge two parts. The quick editor creates an ordinary linked clue. Advanced users can combine several checks with shared variables. The custom-grid editor keeps anchor IDs and resolves them to active slots when geometry changes.
+
+The filter runs in linear time in the graph size using reusable typed arrays. Start at a cell that must be in the set. Discard unreachable candidates and use DFS low links to force cut vertices that separate required cells. Without a required cell, drop components that cannot hold the requested size. With one vacancy, the final cell must touch every required component. Partial propagation is conservative. The search proves completion and counts by the chosen answer groups.
+
+On an ordinary digit board, any full family of houses fixes the population of each digit. Reject incompatible whole-board sizes before branching. On difficult drafts of order nine or smaller, the digit search can branch on membership and apply per-house quotas after 1,024 failures. Keep the initial digit ordering for nearly finished puzzles. The filter still checks every solution regardless of branching strategy.
+
 ### Consequences for existing code
 
 - The assumptions in `model.ts`, `rules.ts`, `engine.ts`, `logic.ts`, `chains.ts`, `marks.ts`, `impact.ts`, `board.ts`, `worker.ts` and `scene.ts` have to agree. A missing house affects candidates, links, hidden singles, fish, peers, cage totals, cleanup, region display and generated solver rules. Only complete houses guarantee all symbols. A row or region used for geometric indexing need not be a uniqueness house.

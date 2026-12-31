@@ -38,6 +38,7 @@ export const digits = (mask: number) => {
 };
 
 export interface Rule {
+  connection?: { mask: number; target?: number };
   // Compiled alternatives of an inclusive OR. The branches can overlap.
   alternatives?: Rule[][];
   runs?: number[][];
@@ -263,9 +264,27 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, pr
   };
   const end = c.length - 1;
   switch (k) {
-    case "linked":
-      add(linkProgram(p, e).rule);
+    case "linked": {
+      const rule = linkProgram(p, e).rule;
+      const connection = rule.connection;
+      // A complete family of houses fixes the population of a value set.
+      // Keep this out of the standalone clue tester and partial scopes.
+      if (withHouses && connection?.target && rule.cells.length === n * n) {
+        const inputs = e.linked!.inputs;
+        const h = enabled(p);
+        if (
+          inputs.length === 1 &&
+          inputs[0].read === "digit" &&
+          (h.rows || h.columns || h.regions) &&
+          connection.target !== n * size[connection.mask]
+        ) {
+          add({ cells: [], filter: () => false });
+          break;
+        }
+      }
+      add(rule);
       break;
+    }
     case "shading":
       add(shadeRule(n, e.shading!));
       break;

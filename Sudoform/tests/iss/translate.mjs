@@ -2,6 +2,7 @@
 // Unknown constructs stop translation of the entire puzzle.
 import { ruleGroup, blank, validate, range, symbol } from "../../dist/model.js";
 import { preset } from "../../dist/recipe-presets.js";
+import { connectionClue } from "../../dist/connection-clue.js";
 import { generateMachine } from "../../dist/formula.js";
 
 import { weighted, Unsupported } from "./weighted.mjs";
@@ -208,6 +209,12 @@ export function translate(parsed, api) {
       return;
     }
     switch (type) {
+      case "ConnectedValues": {
+        if (t.groupPrefix) gap("Auxiliary variables");
+        const values = t.values.split("_").map(Number);
+        p.elements.push(connectionClue(p, "digit", values, range(n * n), t.size ?? undefined));
+        return;
+      }
       case "Shape":
       case "Jigsaw":
       case "NoBoxes":

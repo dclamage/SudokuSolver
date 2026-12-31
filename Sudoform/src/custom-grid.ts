@@ -3,6 +3,7 @@ import { coordKey, rowOf, colOf, lattice, runGeometry, type Segment } from "./gr
 import { pruneRunDigits } from "./wall-digits.js";
 export { coordKey, rowOf, colOf, gridName } from "./grid-geometry.js";
 import { multiplicity } from "./multiplicity.js";
+import { connectedValues } from "./connected.js";
 import { boxProblem, optionalClue, packing, type Deconstruction } from "./deconstruction.js";
 import { blank, range, type ElementSpec } from "./model.js";
 import { binary, bit, compileElement, distinct, type Rule } from "./rules.js";
@@ -33,12 +34,15 @@ export const strokes = {
   quota: "Equal counts",
   variety: "Distinct digit count",
   room: "Suguru room",
+  connected: "Connected values",
 };
 export type Stroke = keyof typeof strokes;
 export interface GridClue {
   kind: Stroke;
   cells: number[];
   value?: number;
+  // A connected value set reads all active cells when its scope is empty.
+  values?: number[];
 }
 export interface CustomGrid {
   format: "sudoform-grid-1";
@@ -220,11 +224,20 @@ export function checkClue(p: CustomGrid, g: GridGeometry, e: GridClue) {
     !e ||
     typeof e.kind !== "string" ||
     !Object.hasOwn(strokes, e.kind) ||
-    !ids(e.cells, e.kind === "quota" || e.kind === "variety" ? 256 : 32) ||
+    !ids(e.cells, e.kind === "connected" ? 1200 : e.kind === "quota" || e.kind === "variety" ? 256 : 32) ||
     e.cells.some((i) => !g.index.has(i))
   )
     throw Error("Choose active cells without repeats.");
   const { kind, cells } = e;
+  if (kind === "connected") {
+    if (g.packing || g.loops) throw Error("Connectivity needs a digit in each active cell.");
+    if (!e.values?.length || !ids(e.values, g.symbols) || e.values.some((d) => !integer(d, 1, g.symbols)))
+      throw Error("Choose one or more different digits in range.");
+    if (e.value !== undefined && !integer(e.value, 1, cells.length || g.active.length))
+      throw Error("Choose an area size that fits the selected cells.");
+    return;
+  }
+  if (e.values !== undefined) throw Error("Unexpected value set.");
   if (["quota", "variety", "room"].includes(kind)) {
     if (g.packing) throw Error("This group needs cells with mandatory digits.");
     if (!cells.length) throw Error("Select cells for the group.");
@@ -368,6 +381,18 @@ export function checkGrid(p: CustomGrid) {
 }
 
 export function gridRule(e: GridClue, g: GridGeometry, n: number) {
+  if (e.kind === "connected") {
+    const ids = e.cells.length ? e.cells : g.active;
+    return [
+      connectedValues(
+        ids.map((i) => g.index.get(i)!),
+        ids,
+        g.neighbors,
+        e.values!.reduce((m, d) => m | bit(d), 0),
+        e.value,
+      ),
+    ];
+  }
   const cells = e.cells.map((i) => g.index.get(i)!);
   if (e.kind === "quota" || e.kind === "variety")
     return [multiplicity(cells, n, e.value!, e.kind === "quota")];
@@ -497,6 +522,11 @@ export function publicGrid(p: CustomGrid): CustomGrid {
           },
         }
       : {}),
-    clues: p.clues.map(({ kind, cells, value }) => ({ kind, cells, value })),
+    clues: p.clues.map(({ kind, cells, value, values }) => ({
+      kind,
+      cells,
+      value,
+      ...(values ? { values: values.slice() } : {}),
+    })),
   };
 }

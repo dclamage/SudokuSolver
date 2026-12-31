@@ -29,6 +29,7 @@ Open the puzzle title and choose **Examples**, or append `#examples` to the edit
 | Tapa | Change the 1·5 in row 2, column 3 to a 5. | The shading changes and stays unique. |
 | Star Battle | Tap the top left region, then row 2, column 2. | Moving a border replaces the only star layout. |
 | One grid, two star patterns | Open `#answers`, tap **Count**, then switch between **Digits** and **Stars**. | One digit grid supports two distinct star patterns. |
+| One shading, two loops | Open `#connected`, choose **Open editable example**, then compare **Shading** and **Route**. | Four light cells allow one shading with two loops. Five allow none. Six allow three loops. |
 
 **Ripple Effect** opens the original 9×9 Sudoku. For a contrasting edit, add a given on a partial Sudoku. It can only remove solutions. For a rule that depends on missing clues or changing geometry, the same count before and after can hide a complete change of answers.
 
@@ -245,6 +246,16 @@ Open **Rule builder** from Tools or use the [direct link](http://127.0.0.1:4173/
 
 Reuse placed definitions from **All constraints** or **Elements**. Non-global rules can be surveyed in **Analyze**. Sudoform stores definitions with the editable puzzle. SudokuPad receives drawing data, rule text and an optional solution. Use **Custom rules text** to replace the generated explanation for solvers.
 
+## Connected values
+
+Choose **Connected values** (`#connect`) on the current puzzle. Choose the digits that must form a single nonempty area. **Odd** and **Even** fill in a set with one click. Highlighted cells in the sample show how those digits connect. On a hybrid puzzle you can also pick a layout state such as **Light**, or require the cells a route leaves **Unvisited** to connect.
+
+By default the rule covers the entire board. Select several cells before opening the tool, or tap and drag on its board to change the area. Connections can only use cells inside it. A diagonal touch doesn't count. Leave **Exact size** blank to accept any positive size. The preview counts up to 100 answers under all public rules. Use **Clues** to hide the example or **Next** to compare solutions. On hybrids, switch the count between complete answers and individual layers without changing the rule.
+
+**Edit as linked clue** lets you add checks or change the artwork. Put `connected(A,1,3) == 5` on its own line to require exactly five cells containing 1 or 3 in input A, connected as a single group. Omit `== 5` to drop the size limit. Use `connected(B,2)` for the absent state on a binary input. Each position may appear once per connectivity check. Draw order has no effect. A check reads digits, layout states or visits. Route steps are edges and cannot be used here.
+
+On custom digit grids, choose **Draw → Connected values**, choose the digits and press **Apply**. **Whole grid** follows cutouts. Select cells to pin the rule to a particular area, outlined in teal. A hole cannot connect two cells. Hexagons use all six shared sides. Open a placed rule from the clue list to change its area, values or size.
+
 ## Linked clues
 
 **Linked clues** (`#linked`) lets several markings share one test. Start with **Candy Dots**. A and B are red. Both must use the same interpretation even if one of them is a 1–2 pair. Change the sample from `12 23 24 14 37` to `12 23 24 14 38` and the sixth check fails. Restore the 7 and the four possible meanings each have one color. Use **Count puzzle** and **Load solution** to test a real assignment.
@@ -285,7 +296,7 @@ The [catalog](https://docs.google.com/spreadsheets/d/1C5rQaYlDJb3HVzHJSp5UibgM9u
 
 ## Comparing with Interactive Sudoku Solver
 
-The [coverage audit](AUDIT.md) records 4,282 exact matches and 1,473 rejected translations after retries on the pinned snapshot. It traces overlapping gaps behind the first error and tests three rejected One Up encodings independently. The earlier timings below are historical.
+The [coverage audit](AUDIT.md) records 4,289 exact matches and 1,466 rejected translations after retries on the pinned snapshot. It traces overlapping gaps behind the first error and tests three rejected One Up encodings independently. The earlier timings below are historical.
 
 The optional developer audit uses a [local index snapshot](https://github.com/sigh/iss-sudoku-index/tree/674e92b18b8c71ad869148dc434cce50693d8ad4) and a [trusted checkout of ISS](https://github.com/sigh/Interactive-Sudoku-Solver/tree/57ab5f92f9bdf4c4e68580cd5f3b207149262ee3). These links pin the versions used for the original comparison. Extract them separately outside Sudoform. The index supplies `data/mappings.json` and precomputed `puzzle.iss` files. The Node runner imports the solver's JavaScript only from the second directory. It never loads the generated `puzzle.js` scripts. Neither checkout is a dependency of the web app or required by `npm test`.
 
@@ -465,6 +476,8 @@ npm run bench
 Start performance work with the [live setting benchmark](PERFORMANCE.md#live-setting-with-true-candidates). It covers open and contradictory grids, both with and without solution-count colors. Add `--hard` for sparse nonconsecutive and anti-knight edits, including the two C# nonconsecutive benchmarks. Add `--live` to compare a fresh search with repeated worker requests after placing givens, arrows, thermometers, dots, killers and Renbans.
 
 After building, run `node tests/bench-answer-groups.mjs` to compare cap-eight candidate times by answer layer. It checks that selecting a layer preserves all supported values on open, constrained and contradictory star grids, a loop and a partition puzzle.
+
+Run `node tests/bench-connected.mjs` for the shading and loop example, a cutout and whole-grid digit sets. It separates cap-eight candidate checks from previews that count up to 100 answers.
 
 Run `node tests/bench-grid-geometry.mjs` for cap-eight candidate latency on rectangular One Up drafts, wall suggestions and each loop projection. Times include compilation and search. Worker messaging and rendering are excluded.
 

@@ -1,4 +1,5 @@
 import type { Puzzle, ElementSpec } from "./model.js";
+import { connectedValues, rectangularNeighbors } from "./connected.js";
 import { linkExpression, reserved, type LinkContext } from "./link-expressions.js";
 import { afterExterior, hasDigits, routeOffset, stepVariables } from "./route.js";
 import { type Board, type Rule, bit, digit, low, size } from "./rules.js";
@@ -119,6 +120,19 @@ function bindings(p: Puzzle, e: ElementSpec) {
   if (seen.size !== e.cells.length) throw Error("Unused cells in linked rule.");
   return { inputs, addresses, cells: [...index.keys()] };
 }
+// Graph checks bind once to the addressed variables. Never enumerate a
+// table of every possible coloring of a large input.
+export function connectionCheck(line: string) {
+  const match = /^connected\s*\(\s*([A-Z])\s*,\s*(\d+(?:\s*,\s*\d+)*)\s*\)(?:\s*==\s*(\d+))?$/.exec(
+    line.trim(),
+  );
+  if (!match) return;
+  return {
+    input: match[1].charCodeAt(0) - 65,
+    values: match[2].split(",").map(Number),
+    target: match[3] ? Number(match[3]) : undefined,
+  };
+}
 function parse(p: Puzzle, e: ElementSpec) {
   const bound = bindings(p, e);
   const { names, assignments } = parameters(e.linked!.unknowns);
@@ -129,6 +143,24 @@ function parse(p: Puzzle, e: ElementSpec) {
   if (!lines.length || lines.length > 32) throw Error("Write 1 to 32 checks. Each line must be true.");
   const clauses = lines.map((line, k) => {
     try {
+      if (/^connected\s*\(/.test(line)) {
+        const spec = connectionCheck(line);
+        if (!spec) throw Error("Use connected(A,1,3) on its own line. Append == 5 for exactly five cells.");
+        const { input, values, target } = spec;
+        const a = e.linked!.inputs[input];
+        if (!a || a.read === "step")
+          throw Error("Choose a digit, layout or visit input for " + letter(input) + ".");
+        const max = a.read === "digit" ? p.n : 2;
+        if (values.some((d) => d < 1 || d > max) || new Set(values).size !== values.length)
+          throw Error("Choose distinct values from 1 to " + max + " for " + letter(input) + ".");
+        return connectedValues(
+          bound.inputs[input].map((i) => bound.cells[i]),
+          a.indices.map((i) => e.cells[i]),
+          rectangularNeighbors(p.n),
+          values.reduce((m, d) => m | bit(d), 0),
+          target,
+        );
+      }
       return linkExpression(line, bound.inputs, names);
     } catch (error) {
       throw Error("Check " + (k + 1) + " · " + (error as Error).message);
@@ -158,7 +190,7 @@ export function linkProgram(p: Puzzle, e: ElementSpec) {
   let keys = assignments;
   let staticFailure = 0;
   for (const [index, c] of clauses.entries()) {
-    if (c.cells.length) continue;
+    if ("filter" in c || c.cells.length) continue;
     keys = keys.filter((key) => {
       context.key = key;
       return c.test(context);
@@ -169,7 +201,10 @@ export function linkProgram(p: Puzzle, e: ElementSpec) {
     }
   }
   const alive = new Uint8Array(keys.length);
-  const tasks = clauses.flatMap((c, clause) => {
+  const tasks = clauses.flatMap((check, clause) => {
+    if ("filter" in check)
+      return [{ collect: check.filter, prune: () => true, clause, pending: () => false }];
+    const c = check;
     if (!c.cells.length || !keys.length) return [];
     const groups = new Map<string, number>();
     const reps: number[][] = [];
@@ -274,7 +309,9 @@ export function linkProgram(p: Puzzle, e: ElementSpec) {
     const values = names.map((name, j) => ({ name, values: [...new Set(possible.map((key) => key[j]))] }));
     return { valid, failure, values, combinations: possible.length, pending: tasks.some((t) => t.pending()) };
   }
-  return { rule, inspect, inputs: inputs.map((group) => group.map((i) => cells[i])) };
+  // Give a standalone graph check directly to the solver's rule queue.
+  const native = clauses.length === 1 && "filter" in clauses[0] ? clauses[0] : rule;
+  return { rule: native, inspect, inputs: inputs.map((group) => group.map((i) => cells[i])) };
 }
 
 // The scratch board deliberately omits givens, houses and other clues.
