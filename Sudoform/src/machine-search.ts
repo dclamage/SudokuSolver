@@ -1,4 +1,5 @@
 import { neighborCounts } from "./neighbor-counts.js";
+import { ForbiddenTuples } from "./forbidden-tuples.js";
 import { occurrences } from "./occurrences.js";
 import { countingCircles } from "./counting-circles.js";
 import { deterministic } from "./deterministic.js";
@@ -146,12 +147,15 @@ export function machineSearch(n: number, rules: Rule[]) {
   const units = rules.filter((r) => r.distinct);
   const combined = combineMultisets(n, combineCounts(n, rules, units));
   const tables = new Map<string, Uint16Array>();
+  const forbidden = new ForbiddenTuples(n);
   return mergeRepetitions(n, combined, units).map((r): Rule => {
     const e = r.source;
     if (!e || !(e.kind === "machine" || (e.kind === "group" && e.group?.join === "any"))) return r;
     if (e.kind === "machine" && e.cells.length <= 9) {
       const counts = neighborCounts(e, n, units, tables);
       if (counts) return counts;
+      const negative = forbidden.rule(e);
+      if (negative) return negative;
     }
     const variants = e.kind === "machine" ? [e] : e.group!.children;
     const cells = variants[0].cells;

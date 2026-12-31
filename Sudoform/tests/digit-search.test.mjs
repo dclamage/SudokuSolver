@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { generateMachine } from "../dist/formula.js";
 import { Engine } from "../dist/engine.js";
 import { DigitSearch } from "../dist/digit-search.js";
+import { ForbiddenTuples } from "../dist/forbidden-tuples.js";
 import { blank, range, ruleGroup } from "../dist/model.js";
 import { bit, compile, compileElement } from "../dist/rules.js";
 import { renban } from "../dist/renban.js";
@@ -586,4 +587,33 @@ test("Repeated conditional digits break ties after a stall without excluding oth
   assert.equal(search.split, 0);
   p.elements.push(...range(4).map((i) => condition(i + 4, 4)));
   assert.equal(stalled().split, 0);
+});
+
+test("Short negative machines check every missing position and fully fixed words", () => {
+  const tables = new ForbiddenTuples(4);
+  const p = blank(4);
+  const step = (s, d) => (3 * s + d) % 4;
+  for (const len of [3, 4, 5]) {
+    const cells = [0, 5, 10, 2, 14].slice(0, len);
+    const e = machine(cells, 4, (s) => s !== 0, step);
+    const rule = tables.rule(e);
+    const normal = compileElement(p, e)[0];
+    p.elements = [e];
+    check(p, (g) => cells.reduce((s, i) => step(s, g[i]), 0) !== 0);
+    for (let code = 0; code < 4 ** len; code++) {
+      for (let open = -1; open <= len; open++) {
+        const b = new Uint16Array(16);
+        cells.forEach((i, j) => (b[i] = 1 << ((code >> (2 * j)) & 3)));
+        if (open === len) b[cells[0]] = b[cells[1]] = 3;
+        else if (open >= 0) b[cells[open]] = 15;
+        const expected = b.slice();
+        const ok = normal.filter(expected);
+        assert.equal(rule.filter(b), ok);
+        if (ok) assert.deepEqual(b, expected);
+      }
+    }
+    assert.equal(tables.rule({ ...e, cuts: [1] }), undefined);
+    assert.equal(tables.rule({ ...e, cells: [0, 5, 0] }), undefined);
+    assert.equal(tables.rule(machine(cells, 4, (s) => s > 1, step)), undefined);
+  }
 });
