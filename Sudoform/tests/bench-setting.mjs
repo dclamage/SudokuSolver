@@ -112,10 +112,14 @@ if (process.argv.includes("--hard")) {
       [],
     ],
   ];
-  for (const [name, givens, histogram] of edits) {
+  // On anti-knight all surviving candidates in these four states reach
+  // eight solutions. The givens leave progressively fewer free labels.
+  for (const [n, total] of [729, 700, 673, 639].entries())
+    edits.push([`Anti-knight · ${n} ${n === 1 ? "given" : "givens"}`, three.slice(0, n), [0, 0, 0, 0, 0, 0, 0, total], "knight"]);
+  for (const [name, givens, histogram, kind = "nc"] of edits) {
     const q = blank();
     for (const [i, d] of givens) q.givens[i] = d;
-    q.elements.push({ kind: "nc", cells: [] });
+    q.elements.push({ kind, cells: [] });
     const expected = histogram.reduce((a, b) => a + b, 0);
     let prior;
     for (const cap of [1, 8]) {
@@ -123,6 +127,9 @@ if (process.argv.includes("--hard")) {
       let first;
       const e = new Engine(q);
       const { masks, frequency } = e.trueCandidates(cap, 0, {
+        checked(check) {
+          if (check.count) first ??= performance.now() - start;
+        },
         preview() {
           first ??= performance.now() - start;
         },

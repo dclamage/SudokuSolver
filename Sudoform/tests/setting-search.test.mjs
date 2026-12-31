@@ -449,3 +449,57 @@ test("a symmetric contradiction only needs one fixed house", () => {
     assert.ok(!r.frequency.some(Boolean));
   }
 });
+
+test("permuting unused digits respects fixed labels and never exposes a restricted house", () => {
+  const q = blank(5, 1);
+  q.givens[0] = 2;
+  q.givens[12] = 2;
+  const p = blank(4);
+  p.givens[1] = 3;
+  for (const puzzle of [p, q]) {
+    const e = new Engine(puzzle);
+    const all = e.search(50000, 50000);
+    assert.ok(!all.capped && all.count > 2);
+    const expected = new Uint32Array(puzzle.givens.length * 16);
+    for (const solution of all.samples) solution.forEach((d, i) => expected[i * 16 + d - 1]++);
+    for (const cap of [1, 2, 3, 6, 7]) {
+      let previews = 0;
+      const limit = puzzle.n === 5 ? 6 : 2;
+      const answer = e.trueCandidates(cap, 0, {
+        priority: puzzle.givens.length - 1,
+        checked(check) {
+          assert.equal(check.count, 2);
+          assert.equal(check.capped, true);
+          assert.ok(all.samples.some((s) => s.every((d, i) => d === check.solution[i])));
+        },
+        preview(possible, confirmed, counts) {
+          previews++;
+          for (let j = 0; j < expected.length; j++) {
+            const d = 1 << (j % 16);
+            const i = j >> 4;
+            if (expected[j]) assert.ok(possible[i] & d);
+            if (confirmed[i] & d) assert.ok(expected[j]);
+            assert.ok(counts[j] <= Math.min(expected[j], cap));
+          }
+        },
+        complete() {
+          assert.ok(cap > limit, "a symmetry-reduced search cannot supply an exhaustive index");
+        },
+      });
+      assert.ok(previews);
+      assert.deepEqual(answer.frequency, Array.from(expected, (n) => Math.min(n, cap)));
+    }
+  }
+});
+
+test("no unrestricted permutations are assumed on a puzzle without a complete house", () => {
+  const p = blank(4);
+  p.houses = { rows: false, columns: false, regions: false };
+  p.givens[0] = 3;
+  p.elements = Array.from({ length: 14 }, (_, i) => ({ kind: "palindrome", cells: [i + 1, i + 2] }));
+  const engine = new Engine(p);
+  const result = engine.trueCandidates(2);
+  assert.equal(result.masks[0], bit(3));
+  assert.equal(result.masks[8], 15);
+  assert.deepEqual(result.frequency.slice(8 * 16, 8 * 16 + 4), [1, 1, 1, 1]);
+});

@@ -435,6 +435,99 @@ export class Engine {
     return Math.min(cap, perDigit);
   }
 
+  // A complete house guarantees that all k unused digits occur. One
+  // assignment then proves k! distinct solutions, including at least
+  // (k-1)! for each interchangeable digit in any cell holding one.
+  private orderFreeDigits(possible: Board, cap: number) {
+    const free = this.interchangeable;
+    const k = size[free];
+    if (k < 3) return;
+    let copies = 1;
+    for (let j = 2; j < k; j++) copies *= j;
+    if (copies < cap) return;
+
+    // Prefer a house where the given labels already occupy the most
+    // places. Keep at least one representative of every permutation
+    // class by allowing the free digits to appear in increasing order.
+    let house: Rule | undefined;
+    let best = -1;
+    for (const r of this.rules) {
+      if (!r.house || !r.distinct || r.cells.length !== this.digitSize) continue;
+      let score = 0;
+      for (const i of r.cells) if (!(possible[i] & free)) score++;
+      if (score >= best) {
+        best = score;
+        house = r;
+      }
+    }
+    if (!house || possible.some((m) => !!(m & free) && (m & free) !== free)) return;
+    const root = possible.slice();
+    const places = house.cells.filter((i) => possible[i] & free);
+    const bits: number[] = [];
+    for (let m = free; m; m &= m - 1) bits.push(low(m));
+    for (let pos = 0; pos < places.length; pos++) {
+      // Leave room on each side for the smaller and larger free digits.
+      let allowed = 0;
+      for (let j = Math.max(0, pos + k - places.length); j < k && j <= pos; j++) allowed |= bits[j];
+      root[places[pos]] &= allowed | ~free;
+    }
+    return root;
+  }
+
+  private permutedCandidates(
+    possible: Board,
+    cap: number,
+    result: Board,
+    frequency: Uint32Array,
+    observers?: CandidateObservers,
+  ) {
+    const root = this.orderFreeDigits(possible, cap);
+    if (!root) return false;
+    const free = this.interchangeable;
+    let first: number[] | undefined;
+    const witness = (sol: Board) => {
+      if (observers?.checked && !first) first = this.sample(sol);
+      for (let j = 0; j < result.length; j++) {
+        const add = sol[j] & free ? free : sol[j];
+        if (result[j] & add) continue;
+        result[j] |= add;
+        for (let m = add; m; m &= m - 1) frequency[j * 16 + digit(low(m)) - 1] = cap;
+      }
+    };
+    const found = this.propagate(root) && this.walk(root, 0, 1, witness, result);
+    observers?.checked?.({
+      count: found ? 2 : 0,
+      capped: !!found,
+      visits: this.visits,
+      solution: first ?? [],
+      samples: first ? [first] : [],
+    });
+    if (!found) return true;
+    // Only the private search root has the ordering restriction. Test
+    // all free digits as a group and show the original labels in previews.
+    const update = () => observers?.preview?.(possible, result, frequency, result);
+    update();
+    const test = root.slice();
+    const requested = observers?.priority ?? 0;
+    const focus = Number.isInteger(requested) && requested >= 0 && requested < root.length ? requested : 0;
+    for (let order = 0; order < root.length; order++) {
+      const i = order === 0 ? focus : order <= focus ? order - 1 : order;
+      for (let m = possible[i] & ~result[i]; m; m &= possible[i] & ~result[i]) {
+        const d = low(m);
+        const group = d & free ? free : d;
+        test.set(root);
+        test[i] &= group;
+        if (!test[i] || !this.propagate(test, i) || !this.walk(test, 0, 1, witness, result)) {
+          possible[i] &= ~group;
+          root[i] &= ~group;
+          if (!this.propagate(root, i)) throw Error("A candidate elimination contradicts a verified solution.");
+        }
+        update();
+      }
+    }
+    return true;
+  }
+
   // Each witness certifies one candidate in every cell. Only query still-unseen values.
   trueCandidates(cap = 1, firstCell = 0, observers?: CandidateObservers) {
     if (!Number.isInteger(cap) || cap < 1 || cap > 10000)
@@ -454,6 +547,13 @@ export class Engine {
         }
         return { masks: Array.from(result), frequency: Array.from(frequency) };
       }
+      if (
+        this.interchangeable &&
+        this.digitSize &&
+        !firstCell &&
+        this.permutedCandidates(b, cap, result, frequency, observers)
+      )
+        return { masks: Array.from(result), frequency: Array.from(frequency) };
       // With small count caps a few hundred distinct witnesses can settle
       // most digits on an open board. Keep the single-probe method for
       // high caps, interchangeable labels, and puzzles with hidden layouts.
