@@ -155,3 +155,66 @@ if (process.argv.includes("--hard")) {
     }
   }
 }
+
+// Exercise the real message handler in one process. Times include validation
+// and solver setup, excluding transport, worker startup and browser rendering.
+if (process.argv.includes("--live")) {
+  let reply;
+  globalThis.self = {
+    postMessage(message) {
+      if (!message.progress) reply = message;
+    },
+  };
+  await import("../dist/worker.js");
+  function request(puzzle, preview) {
+    reply = undefined;
+    const job = { op: "candidates", cap: 8, preview, check: preview };
+    self.onmessage({ data: { id: 1, puzzle: structuredClone(puzzle), job } });
+    assert.ok(reply?.result, reply?.error);
+    return reply;
+  }
+
+  const many = sample();
+  many.givens.fill(0);
+  assert.ok(new Engine(many).search(128, 0).capped);
+  const limited = blank();
+  limited.elements.push({ kind: "nc", cells: [] });
+  limited.givens = Array.from(
+    "079400000000000000000508000030000000000000000000000000000000000000000000000000000",
+    Number,
+  );
+  assert.equal(new Engine(limited).search(100, 0).count, 50);
+  for (const [puzzle, cell, label] of [
+    [many, 9, "Ripple Effect without givens"],
+    [limited, 40, "50 nonconsecutive solutions"],
+  ]) {
+    const times = { valid: [], blocked: [] };
+    for (let d = 1; d <= 9; d++) {
+      const child = structuredClone(puzzle);
+      child.givens[cell] = d;
+      const fresh = [],
+        live = [];
+      let group;
+      for (let j = 0; j < 9; j++) {
+        request(puzzle, true);
+        const baseline = request(child, false);
+        const edit = request(child, true);
+        const { masks, frequency, check } = edit.result;
+        assert.deepEqual({ masks, frequency }, baseline.result);
+        group = masks[cell] ? "valid" : "blocked";
+        assert.equal(check.result.count > 0, group === "valid");
+        if (puzzle === limited || group === "blocked") assert.equal(check.result.visits, 0);
+        if (j >= 2) {
+          fresh.push(baseline.ms);
+          live.push(edit.ms);
+        }
+      }
+      times[group].push([rank(fresh, 0.5), rank(live, 0.5)]);
+    }
+    for (const [group, values] of Object.entries(times)) {
+      assert.ok(values.length);
+      const totals = [0, 1].map((i) => values.reduce((sum, pair) => sum + pair[i], 0).toFixed(2));
+      console.log(`${label} · ${values.length} ${group} edits · sum of medians · fresh ${totals[0]} ms · live ${totals[1]} ms`);
+    }
+  }
+}

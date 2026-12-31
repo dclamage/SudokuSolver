@@ -9,7 +9,7 @@ function index(p, cap = 1) {
   const engine = new Engine(p);
   engine.trueCandidates(cap, 0, {
     complete(pool) {
-      saved = new CandidateIndex(p, engine, pool);
+      saved = new CandidateIndex(p, pool);
     },
   });
   return saved;
@@ -100,4 +100,40 @@ test("weaker givens, edited rules, changed geometry and negative dot exemptions 
   const before = index(negative, 8);
   negative.elements.push({ kind: "difference", cells: [0, 1], value: 3 });
   assert.equal(before.restrict(negative, new Engine(negative), 8), undefined);
+});
+
+test("prior masks rule out impossible digits without supplying counts for the survivors", () => {
+  const p = blank(4);
+  p.elements = [{ kind: "thermo", cells: [0, 1] }];
+  const original = new Engine(p).trueCandidates(1);
+  const saved = new CandidateIndex(p, original.masks);
+  for (let i = 0; i < p.givens.length; i++) {
+    for (let d = 1; d <= 4; d++) {
+      const q = structuredClone(p);
+      q.givens[i] = d;
+      const e = new Engine(q);
+      assert.equal(saved.restrict(q, e, 8), undefined);
+      assert.equal(e.root[i], original.masks[i] & (1 << (d - 1)));
+      assert.deepEqual(e.trueCandidates(8), new Engine(q).trueCandidates(8));
+      if (!e.root[i]) assert.equal(e.visits, 0);
+    }
+  }
+  for (const rule of [
+    { kind: "killer", cells: [1, 5, 6], value: 9 },
+    { kind: "arrow", cells: [3, 7, 11] },
+    { kind: "dot", cells: [2, 3], value: 2 },
+  ]) {
+    const q = structuredClone(p);
+    q.elements.push(rule);
+    const e = new Engine(q);
+    saved.restrict(q, e, 8);
+    assert.deepEqual(Array.from(e.root), original.masks);
+    assert.deepEqual(e.trueCandidates(8), new Engine(q).trueCandidates(8));
+  }
+  const changed = structuredClone(p);
+  changed.elements[0].cells.reverse();
+  const e = new Engine(changed);
+  saved.restrict(changed, e, 8);
+  assert.ok(e.root.every((m) => m === 15));
+  assert.deepEqual(original, new Engine(p).trueCandidates(1));
 });

@@ -1,5 +1,5 @@
 import type { Engine, Search } from "./engine.js";
-import type { Puzzle } from "./model.js";
+import { initialMask, type Puzzle } from "./model.js";
 import { compileElement, digit, type Board } from "./rules.js";
 import type { SolutionPool } from "./solution-pool.js";
 
@@ -34,9 +34,9 @@ function settingsKey(p: Puzzle) {
   return JSON.stringify({ ...p, givens: undefined, givenMarks: undefined, elements: undefined });
 }
 
-// The live worker retains at most one completely enumerated set. Neighboring
-// edits can filter it, including alternate edits after undo. A missing match
-// means run a normal search, never that the puzzle is impossible.
+// Save one fully enumerated solution set or one completed candidate grid.
+// With only candidate masks, a tighter edit can keep the eliminations but
+// still needs fresh witnesses and counts for every remaining digit.
 export class CandidateIndex {
   private readonly settings: string;
   private readonly clues: string[];
@@ -44,14 +44,17 @@ export class CandidateIndex {
 
   constructor(
     p: Puzzle,
-    engine: Engine,
-    private readonly answers: SolutionPool,
+    private readonly answers: SolutionPool | number[],
   ) {
     this.settings = settingsKey(p);
     this.clues = p.elements.map((e) => JSON.stringify(e));
-    this.domains = engine.root.slice();
+    // Compare edits against the submitted givens, before any eliminations
+    // inherited from earlier searches.
+    this.domains = Uint16Array.from(p.givens, (_, i) => initialMask(p, i));
   }
 
+  // Use a fresh worker-owned engine. A full match answers immediately.
+  // Otherwise search from its (possibly narrowed) starting domains.
   restrict(p: Puzzle, engine: Engine, cap: number) {
     if (!Number.isInteger(cap) || cap < 1 || cap > 10000) return;
     if (this.domains.length !== engine.root.length || this.clues.length > p.elements.length) return;
@@ -60,6 +63,10 @@ export class CandidateIndex {
     for (let i = 0; i < this.clues.length; i++) if (this.clues[i] !== JSON.stringify(p.elements[i])) return;
     const added = p.elements.slice(this.clues.length);
     if (added.length && !p.elements.every((e) => independent.has(e.kind))) return;
+    if (Array.isArray(this.answers)) {
+      for (let i = 0; i < this.answers.length; i++) engine.root[i] &= this.answers[i];
+      return;
+    }
     const rules = added.flatMap((e) => compileElement(p, e, true));
     const masks = new Array<number>(engine.root.length).fill(0);
     const frequency = new Array<number>(engine.root.length * 16).fill(0);

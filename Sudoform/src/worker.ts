@@ -62,7 +62,7 @@ export type Job =
       anchor?: number;
     };
 
-let completions: CandidateIndex | undefined;
+let previousCandidates: CandidateIndex | undefined;
 
 function run(p: Puzzle, job: Job, id: number) {
   if (!hasDigits(p) && ["moves", "path", "impact", "unique"].includes(job.op))
@@ -128,18 +128,19 @@ function run(p: Puzzle, job: Job, id: number) {
       // Only digit grids can display a separate pending mark per value.
       if (!job.preview || p.field || p.route || p.chaos || p.fill || p.exterior)
         return engine.trueCandidates(job.cap, first);
-      const indexed = !first && completions?.restrict(p, engine, job.cap);
+      const indexed = !first && previousCandidates?.restrict(p, engine, job.cap);
       if (indexed) {
         const { masks, frequency, result } = indexed;
         const check = job.check ? { result, ms: performance.now() - start } : undefined;
         return { masks, frequency, check };
       }
+      let complete: CandidateIndex | undefined;
       let check: CandidateUpdate["check"];
       let next = start + 24;
       const answer = engine.trueCandidates(job.cap, first, {
         priority: job.priority,
         complete(solutions) {
-          completions = new CandidateIndex(p, engine, solutions);
+          complete = new CandidateIndex(p, solutions);
         },
         checked: job.check
           ? (result) => {
@@ -161,6 +162,10 @@ function run(p: Puzzle, job: Job, id: number) {
           self.postMessage({ id, result, progress: true });
         },
       });
+      // An impossible edit is often immediately replaced by another
+      // choice in the same cell. Keep the last solvable parent for that.
+      if (complete) previousCandidates = complete;
+      else if (p.n <= 9 && answer.masks.some(Boolean)) previousCandidates = new CandidateIndex(p, answer.masks);
       return { ...answer, check };
     }
     case "moves":
