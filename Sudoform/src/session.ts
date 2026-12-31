@@ -183,7 +183,8 @@ export class Tasks {
     // document so an edit to any rule or setting invalidates the hit.
     const cap =
       job.op === "candidates" && job.preview && !job.layoutOnly && !job.exteriorOnly ? job.cap : 0;
-    let key = p && Number.isInteger(cap) && cap > 0 && cap <= 10000 ? JSON.stringify(p) : "";
+    const liveCandidates = Number.isInteger(cap) && cap > 0 && cap <= 10000;
+    let key = p && liveCandidates ? JSON.stringify(p) : "";
     if (key.length > 65536 && job.op === "candidates") {
       // Large trees of custom constraints can be many megabytes. Keep
       // neither the serialized document nor another copy in the worker.
@@ -210,7 +211,9 @@ export class Tasks {
       }
       success(result, ms);
     };
-    if (p && key && job.op === "candidates" && job.check)
+    // Sharing a proof between two pending requests only needs the same
+    // puzzle object. It does not require retaining a serialized cache key.
+    if (p && liveCandidates && job.op === "candidates" && job.check)
       this.candidates = { puzzle: p, cap, finish: (answer, ms) => finish(answer as T, ms) };
     const worker = (this.worker ??= solverWorker());
     worker.onmessage = ({ data }) => {

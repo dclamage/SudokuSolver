@@ -134,6 +134,24 @@ test("a live proof cannot interrupt other jobs or a canceled edit", (t) => {
   assert.equal(tasks.finishCandidates(p, proof, 2), false);
 });
 
+test("an oversized document accepts a concurrent proof without caching it", (t) => {
+  const posted = fakeWorkers(t);
+  const tasks = new Tasks();
+  const p = blank(4);
+  p.rules = "x".repeat(65536);
+  p.givens[0] = p.givens[1] = 1;
+  const proof = new Engine(p).search(2, 2);
+  const answers = [];
+  for (let i = 1; i <= 2; i++) {
+    tasks.run(p, { op: "candidates", cap: 8, check: true, preview: true }, (r) => answers.push(r), assert.fail);
+    assert.equal(posted.length, i);
+    assert.equal(posted.at(-1).job.reuse, false);
+    assert.equal(tasks.finishCandidates(p, proof, 3), true);
+    assert.equal(answers.length, i);
+    assert.ok(!answers.at(-1).masks.some(Boolean));
+  }
+});
+
 test("a finished check can supply fresh counts for any cap, excluding incomplete and layout proofs", () => {
   const p = blank(4);
   p.givens = Array.from("1234341220000000", Number);
