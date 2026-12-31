@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { generateMachine } from "../dist/formula.js";
 import { Engine } from "../dist/engine.js";
+import { DigitSearch } from "../dist/digit-search.js";
 import { blank, range, ruleGroup } from "../dist/model.js";
 import { bit, compile, compileElement } from "../dist/rules.js";
 import { renban } from "../dist/renban.js";
@@ -560,4 +561,29 @@ test("A machine leaving a house can exclude paths that repeat digits before leav
   e.cells = [0, 1, 0, 6];
   assert.equal(last(compile(p).at(-1)), both);
   check(p, (g) => g[6] === (g[0] === 1 ? 4 : 2));
+});
+
+test("Repeated conditional digits break ties after a stall without excluding other answers", () => {
+  const p = blank(4);
+  const condition = (i, d) =>
+    ruleGroup("any", [
+      { kind: "values", cells: [i], numbers: [1, 2, 3, 4].filter((v) => v !== d) },
+      { kind: "values", cells: [i + 4], numbers: [1, 2] },
+    ]);
+  p.elements = range(4).map((i) => condition(i, 3));
+  check(p, (g) => g[g.indexOf(3) + 4] <= 2);
+  const board = new Uint16Array(16).fill(15);
+  function stalled() {
+    const search = new DigitSearch(4, 16, compile(p));
+    for (let i = 0; i < 1024; i++) search.failed(i % 16, true);
+    search.pick(board);
+    return search;
+  }
+  const search = stalled();
+  assert.equal(search.split, bit(3));
+  search.reset();
+  search.pick(board);
+  assert.equal(search.split, 0);
+  p.elements.push(...range(4).map((i) => condition(i + 4, 4)));
+  assert.equal(stalled().split, 0);
 });

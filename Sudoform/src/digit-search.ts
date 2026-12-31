@@ -1,6 +1,32 @@
 import { machineSearch } from "./machine-search.js";
 import { DigitQueue } from "./digit-queue.js";
-import { low, size, type Board, type Rule } from "./rules.js";
+import { bit, digit, low, size, type Board, type Rule } from "./rules.js";
+
+// "If this cell is D, require X" is an OR with a branch allowing
+// everything but D. When most choices use the same trigger, placing that
+// digit settles many branches without committing to the other values.
+function triggerDigit(n: number, rules: Rule[]) {
+  let choices = 0;
+  let votes: Uint32Array | undefined;
+  for (const { source } of rules) {
+    if (source?.kind !== "group" || source.group?.join !== "any") continue;
+    choices++;
+    let triggers = 0;
+    for (const e of source.group.children) {
+      if (e.kind !== "values" || e.cells.length !== 1 || e.numbers!.length !== n - 1) continue;
+      let omitted = (1 << n) - 1;
+      for (const d of e.numbers!) omitted &= ~bit(d);
+      if (size[omitted] === 1) triggers |= omitted;
+    }
+    if (!triggers) continue;
+    votes ??= new Uint32Array(n + 1);
+    for (; triggers; triggers &= triggers - 1) votes[digit(low(triggers))]++;
+  }
+  if (!votes) return 0;
+  let best = 0;
+  for (let d = 1; d <= n; d++) if (votes[d] > votes[best]) best = d;
+  return votes[best] >= n && 2 * votes[best] > choices ? bit(best) : 0;
+}
 
 // Search-only choices for a digit board. Scores affect traversal order,
 // never the set of allowed assignments or a worker's public partition.
@@ -8,12 +34,14 @@ export class DigitSearch {
   private readonly weights: Uint32Array;
   private readonly initial: Uint32Array;
   private readonly houses: number[][] = [];
+  private readonly trigger: number;
   private failures = 0;
   split = 0;
 
   readonly queue: DigitQueue;
   constructor(n: number, length: number, rules: Rule[]) {
     this.queue = new DigitQueue(n, length, machineSearch(n, rules));
+    this.trigger = triggerDigit(n, rules);
     this.weights = new Uint32Array(length).fill(1);
     for (const rule of rules) {
       if (rule.house) this.houses.push(rule.cells);
@@ -37,7 +65,44 @@ export class DigitSearch {
     }
   }
 
+  // Try the highest-weight cell in the house with the fewest remaining
+  // locations. A binary split explores the trigger and its complement.
+  private pickTrigger(b: Board) {
+    let best = -1,
+      score = 0,
+      homes = 17;
+    for (let h = 0; h < this.houses.length; h++) {
+      const cells = this.houses[h];
+      let count = 0,
+        weight = 0,
+        pick = -1;
+      for (let j = 0; j < cells.length; j++) {
+        const i = cells[j];
+        if (!(b[i] & this.trigger) || b[i] === this.trigger) continue;
+        count++;
+        if (this.weights[i] > weight) {
+          pick = i;
+          weight = this.weights[i];
+        }
+      }
+      if (pick >= 0 && (count < homes || (count === homes && weight > score))) {
+        best = pick;
+        score = weight;
+        homes = count;
+      }
+    }
+    return best;
+  }
+
   pick(b: Board) {
+    // A measured delay keeps the ordinary ordering on easy edits.
+    if (this.trigger && this.failures >= 1024) {
+      const i = this.pickTrigger(b);
+      if (i >= 0) {
+        this.split = this.trigger;
+        return i;
+      }
+    }
     let best = -1,
       score = 0,
       count = 17;
