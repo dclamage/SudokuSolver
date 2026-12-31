@@ -210,3 +210,40 @@ test("repeated cells in a large candidate disjunction share one remaining choice
   assert.ok(e.propagate(b));
   assert.equal(b[0], 3);
 });
+
+test("a sum across two almost complete houses constrains the omitted cells directly", () => {
+  const p = blank(4);
+  p.elements = [{ kind: "sum", cells: [0, 4, 8, 3, 7, 11], value: 17 }];
+  const e = new Engine(p);
+  const b = e.root.slice();
+  assert.ok(e.propagate(b));
+  assert.deepEqual([b[12], b[15]], [3, 3]);
+  p.houses = { rows: true, columns: false, regions: false };
+  const rows = new Engine(p);
+  const open = rows.root.slice();
+  assert.ok(rows.propagate(open));
+  assert.deepEqual([open[12], open[15]], [15, 15]);
+});
+
+test("sum complements use disjoint complete houses and preserve exact candidate counts", () => {
+  const p = blank(4);
+  const all = new Engine(p).search(300, 300).samples;
+  for (const cells of [
+    [0, 4, 8, 1, 5, 9],
+    [0, 4, 8, 1, 5, 13],
+    [0, 1, 2, 3, 4, 8],
+    [0, 1, 2, 3],
+    [0, 1, 2, 3, 4, 5, 6, 7],
+  ]) {
+    for (const value of [9, 10, 11, 12, 15, 17, 19, 20, 21]) {
+      p.elements = [{ kind: "sum", cells, value }];
+      const valid = all.filter((a) => cells.reduce((s, i) => s + a[i], 0) === value);
+      const e = new Engine(p);
+      assert.equal(e.search(300, 0).count, valid.length);
+      const got = e.trueCandidates(8);
+      for (let i = 0; i < 16; i++)
+        for (let d = 1; d <= 4; d++)
+          assert.equal(got.frequency[i * 16 + d - 1], Math.min(8, valid.filter((a) => a[i] === d).length));
+    }
+  }
+});

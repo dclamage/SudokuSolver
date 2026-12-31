@@ -1,13 +1,47 @@
 import { equalTotals } from "./sum-support.js";
 import type { Rule } from "./rules.js";
 import { type Puzzle } from "./model.js";
-import { size, low, digit } from "./rules.js";
+import { binary, size, low, digit } from "./rules.js";
+
+// Cover the clue with disjoint complete houses. Greedy selection can miss
+// a cover, in which case we keep the original constraint unchanged.
+function shorterSum(p: Puzzle, rule: Rule, houses: Rule[]) {
+  const { n } = p,
+    { cells, source } = rule;
+  if (source?.kind !== "sum" && source?.kind !== "little") return rule;
+  const count = Math.ceil(cells.length / n);
+  const omitted = count * n - cells.length;
+  if (omitted >= cells.length || omitted > 4) return rule;
+  const inside = new Set(cells);
+  if (inside.size !== cells.length) return rule;
+  const byOverlap = houses
+    .map((h) => ({ cells: h.cells, hits: h.cells.filter((i) => inside.has(i)).length }))
+    .filter((h) => h.hits >= n - omitted)
+    .sort((a, b) => b.hits - a.hits);
+  const covered = new Set<number>();
+  for (const h of byOverlap) {
+    if (h.cells.some((i) => covered.has(i))) continue;
+    for (const i of h.cells) covered.add(i);
+    if (covered.size >= count * n) break;
+  }
+  if (covered.size !== count * n || !cells.every((i) => covered.has(i))) return rule;
+  const rest = [...covered].filter((i) => !inside.has(i));
+  const target = (count * n * (n + 1)) / 2 - source.value!;
+  if (!rest.length) return { cells: rest, filter: () => target === 0 };
+  if (target < rest.length || target > n * rest.length) return { cells: rest, filter: () => false };
+  if (rest.length === 2) return binary(n, (a, b) => a + b === target)(rest[0], rest[1]);
+  return equalTotals(p, [rest], target);
+}
 
 // A cage's mandatory digits can be locked even when the cage crosses a
 // house boundary. Every possible position must see the eliminated cell.
 export function cageSchedule(p: Puzzle, rules: Rule[]) {
   const n = p.n;
   if (n > 9 || p.chaos) return rules;
+  if (rules.some((r) => r.source?.kind === "sum" || r.source?.kind === "little")) {
+    const houses = rules.filter((r) => r.house && r.cells.length === n);
+    rules = rules.map((r) => shorterSum(p, r, houses));
+  }
   const cages = rules.filter((r) => r.source?.kind === "killer" && !r.distinct);
   if (!cages.length) return rules;
   const extra: Rule[] = [];
