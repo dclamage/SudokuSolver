@@ -364,6 +364,15 @@ Select **White dot**, **Black dot**, **X** or **V**, then **Compare**. You can a
 - **Find white dots**, **Find black dots** and the corresponding XV actions test that edit across the whole grid. A green 1 means unique, a purple + means multiple and ? means unfinished. Tap a position to investigate. When testing with intentions, the map can hide edits that break them.
 - Counts like **>8** are lower bounds. **Finish check** retries an unfinished edge without the quick search budget. When a dot also defines a Chaos Construction boundary or a negative rule belongs to a group, raise the count limit to compare complete answer sets. Counts that cannot be proved stay unknown.
 
+### Complete dots or XV
+
+With an all-given rule enabled, open **Analyze → Compare dots and XV** and choose **Complete dots** or **Complete XV** beside the count limit. This works even if every single marker you try leaves the puzzle impossible.
+
+- **Changes** circles the proposed additions. Switch to **Original** or **Example** to compare the draft and a working answer. Expand **Markers to add** for locations. Apply the whole set in one undoable edit.
+- **Meet all intentions together** requires one example that meets all private goals. The solution count always uses public clues alone.
+- The tool adds missing marks on blank edges in the selected family. Existing marks stay. Numbered ratios and differences use numbered dots. When either color can cover both relations, **Prefer black** changes the choice on ties such as 1–2. Under strict colors one dot cannot cover two required colors.
+- The tool shows up to 12 distinct sets, ordered by the number of additions. **Look for more sets** searches a larger sample. Other sets with fewer markers may exist. Conditional negatives and unknown regions still use the single-edge comparison.
+
 ## Read solver results
 
 - **Live** checks for zero, one, or multiple solutions. **True candidates** shows digits that occur in at least one full solution. With candidates enabled, **Color by solution count** shows unique choices in green. Darker blues mean more solutions. Under **Count cap**, choose 2–10,000 and press **Apply**. Select a cell to inspect its counts. At the cap the number is a lower bound, so 8+ means at least eight. The default is eight. The frequency view shares this setting. Turning color off uses existence checks alone.

@@ -1141,7 +1141,9 @@ function openLibrary(from = -1) {
   }
 }
 function compareMarkers() {
-  const kind = tool === "xv" ? "xv" : "dot";
+  const xvOnly = p.elements.some((e) => e.kind === "negativeXV") &&
+    !p.elements.some((e) => e.kind === "negativeRatio" || e.kind === "negativeDifference");
+  const kind = tool === "xv" || (tool !== "dot" && xvOnly) ? "xv" : "dot";
   const choice = tool === kind ? template?.value ?? (kind === "dot" ? 1 : 10) : undefined;
   closeEditor?.();
   dialog('<div class="lab" id="edge-editor"></div>');

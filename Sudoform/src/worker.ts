@@ -13,6 +13,7 @@ import { variable } from "./exterior.js";
 import { combinations } from "./branch-analysis.js";
 import { review } from "./review.js";
 import { compareEdge, surveyEdges, type EdgeRequest, type MarkerKind } from "./edge-analysis.js";
+import { completeMarkers, type MarkerRequest } from "./marker-completion.js";
 import { suggest, type Request } from "./suggest.js";
 import { tileSurvey } from "./tile-survey.js";
 import { analyzeRoute } from "./route-analysis.js";
@@ -44,6 +45,7 @@ export type Job =
   | { op: "tapa"; request: TapaRequest }
   | { op: "star-regions"; request: StarRequest }
   | { op: "edge"; request: EdgeRequest }
+  | { op: "complete-markers"; request: MarkerRequest }
   | { op: "survey-edges"; kind: MarkerKind; value: number; protect: boolean }
   | { op: "suggest"; request: Request }
   | { op: "tiles"; cell: number; cap: number }
@@ -100,6 +102,8 @@ function run(p: Puzzle, job: Job, id: number) {
       return surveyStarRegions(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
     case "edge":
       return compareEdge(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
+    case "complete-markers":
+      return completeMarkers(p, job.request);
     case "survey-edges":
       return surveyEdges(p, job.kind, job.value, job.protect, (result) =>
         self.postMessage({ id, result, progress: true }),

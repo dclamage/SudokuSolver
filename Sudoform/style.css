@@ -4051,6 +4051,31 @@ button.ec-line {
 #ec-more {
   white-space: nowrap;
 }
+#ec-complete {
+  white-space: nowrap;
+  min-height: 2.5rem;
+}
+#mc-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: .85rem;
+  color: #5130bb;
+  background: var(--lavender);
+  border-radius: 8px;
+}
+#mc-pages { font-size: .9rem }
+#mc-details { font-size: .9rem }
+#mc-details summary { cursor: pointer }
+#mc-list {
+  margin-top: .4rem;
+  max-height: 11rem;
+  overflow: auto;
+  color: var(--muted);
+  line-height: 1.6;
+}
+#ec-sets .stack:not(:has(label:not([hidden]))) { display: none }
+#ec-sets .lab-foot button { flex: 1 }
 @media (max-width: 720px) {
   dialog:has(#edge-editor) {
     max-height: 99dvh;
@@ -4077,7 +4102,7 @@ button.ec-line {
   #edge-editor #ec-find {
     flex: 1;
   }
-  #edge-editor .lab-board > small:first-of-type {
+  #ec-single .lab-board > small:first-of-type {
     display: none;
   }
   .ec-line {

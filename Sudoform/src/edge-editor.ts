@@ -12,6 +12,8 @@ import { edgeBoard, mapArt, candidateChanges } from "./edge-board.js";
 import type { Tally } from "./edit-outcomes.js";
 import { icon, escapeHtml as esc } from "./icons.js";
 import { leaves, rc, ruleFor, type Puzzle } from "./model.js";
+import { canComplete } from "./marker-completion.js";
+import { markerEditor } from "./marker-editor.js";
 import { Tasks } from "./session.js";
 import { heading } from "./ui.js";
 import type { CandidateUpdate } from "./worker.js";
@@ -45,11 +47,12 @@ export function edgeEditor(
   let mode = "clues";
   let busy = false;
   const masks = new Map<number, number[]>();
+  let closeSets: (() => void) | undefined;
   const get = (id: string) => host.querySelector<HTMLElement>("#ec-" + id)!;
   const btn = (id: string) => get(id) as HTMLButtonElement;
   host.innerHTML =
     heading("Compare markers", "dismiss") +
-    `<div class="lab-body">
+    `<div id="ec-single"><div class="lab-body">
       <section class="lab-board">
         <div class="brushes"><button type="button" class="btn" id="ec-dot">Kropki dots</button><button type="button" class="btn" id="ec-xv">XV</button></div>
         <div class="edge-board" id="ec-grid"></div>
@@ -62,14 +65,15 @@ export function edgeEditor(
         <div id="ec-changes"></div>
         <div class="spread"><small id="ec-status" role="status"></small><button id="ec-more" class="link">Finish check</button></div>
         <div class="stack">
-          <label class="flex" id="ec-context">Count limit<input id="ec-cap" type="number" min="1" max="1000" value="${Math.min(1000, candidateCap)}"></label>
+          <div class="spread"><label class="flex" id="ec-context">Count limit<input id="ec-cap" type="number" min="1" max="1000" value="${Math.min(1000, candidateCap)}"></label><button class="link" id="ec-complete"></button></div>
           ${joint ? '<label class="flex"><input type="checkbox" id="ec-protect" checked>Map only edits compatible with all intentions</label>' : ""}
           <small id="ec-legend"></small>
         </div>
         <small id="ec-negative"></small>
       </section>
     </div>
-    <div class="lab-foot"><small id="ec-summary"></small><button class="outline" id="ec-find"></button><button class="btn" id="ec-cancel">Cancel</button><button class="primary" id="ec-apply">Apply</button></div>`;
+    <div class="lab-foot"><small id="ec-summary"></small><button class="outline" id="ec-find"></button><button class="btn" id="ec-cancel">Cancel</button><button class="primary" id="ec-apply">Apply</button></div></div>
+    <div id="ec-sets" hidden></div>`;
   const limit = get("cap") as HTMLInputElement;
   const protect = get("protect") as HTMLInputElement | null;
   const art = edgeBoard(
@@ -233,6 +237,8 @@ export function edgeEditor(
         : e.kind === "negativeXV",
     );
     get("negative").innerHTML = rules.map((e) => esc(ruleFor(e, p))).join(" ");
+    btn("complete").hidden = !canComplete(p, kind);
+    btn("complete").textContent = kind === "dot" ? "Complete dots" : "Complete XV";
     draw();
   }
   function error(message: string) {
@@ -319,10 +325,30 @@ export function edgeEditor(
     get("status").textContent = "Stopped. Only completed checks are shown.";
   };
   btn("find").onclick = () => (rows ? compare() : survey());
+  btn("complete").onclick = () => {
+    tasks.cancel();
+    candidates.cancel();
+    const title = host.querySelector("h2")!;
+    title.textContent = btn("complete").textContent;
+    get("single").hidden = true;
+    get("sets").hidden = false;
+    const cap = limit.value && limit.checkValidity() ? Number(limit.value) : Math.min(1000, candidateCap);
+    closeSets = markerEditor(get("sets"), p, kind, cap, value === 2, !!protect?.checked, save, () => {
+      closeSets?.();
+      closeSets = undefined;
+      get("sets").replaceChildren();
+      get("sets").hidden = true;
+      get("single").hidden = false;
+      title.textContent = "Compare markers";
+      compare();
+      btn("complete").focus();
+    });
+  };
   btn("cancel").onclick = () => host.closest("dialog")?.close();
   btn("apply").onclick = () => save(trial());
   compare();
   return () => {
+    closeSets?.();
     tasks.cancel();
     candidates.cancel();
   };
