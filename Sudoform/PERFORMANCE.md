@@ -10,6 +10,23 @@ node tests/bench-setting.mjs --details
 node tests/bench-setting.mjs --hard
 ```
 
+### Variant edits against ISS
+
+Use the two pinned checkouts from the [comparison instructions](README.md#comparing-with-interactive-sudoku-solver). The optional mode after the time budget changes the puzzle in both engines. The last argument is the candidate count cap (1–255, the range shared by both solvers).
+
+```sh
+for edit in remove contradict; do
+  for cap in 1 8; do
+    node tests/iss/benchmark.mjs /path/to/iss-sudoku-index /path/to/Interactive-Sudoku-Solver "/tmp/$edit-$cap.json" 400 2000 "$edit" "$cap"
+  done
+done
+```
+
+- **remove** omits alternating top-level clues, starting with the first. It keeps geometry, global negative rules, chess rules, disjoint groups, taxicab and nonconsecutive. The resulting grid can still be unique. The summary separates multiple, unique and empty solution sets.
+- **contradict** tries an incorrect given on the original unique grid. It picks the first unrestricted cell and wrong digit in reading and numeric order that survive Sudoform's initial propagation. Results marked `no edit` had no eligible change. Both engines have to prove zero solutions.
+
+Preparation is untimed. Each timed call constructs a new engine and computes the full grid. There is one warm-up and three measured trials per engine, alternating order. The runner compares every capped frequency and checks that the Sudoform masks agree with its frequencies. It fails on a discrepancy. The timing summary uses the median per position, then the median and nearest-rank p90 across matched positions. Timeouts count separately for each engine and can overlap. Keep these files separate from the uniqueness chart.
+
 ### Observations on the Mac mini
 
 These are milliseconds for one complete True Candidates request on Node 24.22.2, including engine construction. Each state contributes the median after two warm-ups and seven timed passes. The reported p90 is the nearest rank across states. Times exclude worker messaging and rendering. All 60 combinations of state and cap returned identical masks and per-digit frequencies before and after.

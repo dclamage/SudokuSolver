@@ -11,14 +11,52 @@ globalThis.self = globalThis;
 self.VERSION_PARAM = "";
 const load = (file) => import(pathToFileURL(join(workerData.upstream, "js", file)));
 const { SudokuParser } = await load("sudoku_parser.js");
+const { SudokuConstraint } = await load("sudoku_constraint.js");
 const { SudokuBuilder } = await load("solver/sudoku_builder.js");
 const { NFASerializer, regexToNFA } = await load("nfa_builder.js");
 const { Base64Codec } = await load("util.js");
 const key = (values) => Array.from(values).join(",");
-function prepare(id) {
+const api = { NFASerializer, regexToNFA, Base64Codec };
+function prepare(id, edit) {
   const src = readFileSync(join(workerData.index, "data", "puzzles", id, "puzzle.iss"), "utf8");
   const parsed = SudokuParser.parseText(src);
-  const p = translate(parsed, { NFASerializer, regexToNFA, Base64Codec });
+  const p = translate(parsed, api);
+  if (edit === "remove") {
+    // Keep geometry and globals. Remove alternating whole top-level clues,
+    // never individual terms of an alternative or a repeated pattern.
+    const keep = new Set([
+      "Shape", "NoBoxes", "Jigsaw", "StrictXV", "StrictKropki", "DisjointSets",
+      "AntiConsecutive", "AntiKing", "AntiKnight", "AntiTaxicab",
+    ]);
+    let index = 0;
+    const list = parsed.constraints.filter((c) => keep.has(c.type) || index++ % 2);
+    if (!index) return;
+    const q = new SudokuConstraint.Container(list);
+    return { parsed: q, p: translate(q, api) };
+  }
+  if (edit === "contradict") {
+    // Use a known wrong placement which survives initial propagation.
+    // Both solvers must still independently prove the contradiction.
+    const solution = SudokuBuilder.build(parsed).nthSolution(0);
+    if (!solution) throw Error("Missing original solution");
+    const engine = new Engine(p);
+    const root = engine.root.slice();
+    if (!engine.propagate(root)) throw Error("Rejected original puzzle");
+    for (let i = 0; i < root.length; i++) {
+      if (p.givenMarks?.center[i]) continue;
+      for (let d = 1; d <= p.n; d++) {
+        const bit = 1 << (d - 1);
+        if (solution[i] === d || !(root[i] & bit)) continue;
+        const probe = root.slice();
+        probe[i] = bit;
+        if (!engine.propagate(probe)) continue;
+        const cell = parsed.getGeometry().makeCellIdFromIndex(i);
+        const q = new SudokuConstraint.Container([...parsed.constraints, new SudokuConstraint.Given(cell, d)]);
+        return { parsed: q, p: translate(q, api), given: cell + "_" + d };
+      }
+    }
+    return;
+  }
   return { parsed, p };
 }
 function compare(id, expected) {
@@ -46,6 +84,30 @@ function compare(id, expected) {
 }
 // Each trial builds a fresh engine on an already parsed native document.
 let trial;
+function candidates(engine, cap) {
+  const { p, parsed, given } = trial;
+  const start = performance.now();
+  let counts, ms;
+  if (engine === "ISS") {
+    const solver = SudokuBuilder.build(parsed);
+    const result = solver.solveAllPossibilities(cap);
+    ms = performance.now() - start;
+    counts = Array.from(result.slice(0, p.n ** 3));
+  } else {
+    const result = new Engine(p).trueCandidates(cap);
+    ms = performance.now() - start;
+    counts = [];
+    for (let i = 0; i < p.n * p.n; i++)
+      for (let d = 0; d < p.n; d++) {
+        const count = result.frequency[i * 16 + d];
+        if (!!count !== !!(result.masks[i] & (1 << d))) throw Error("Mask and count differ");
+        counts.push(count);
+      }
+  }
+  const marks = counts.filter(Boolean).length;
+  const group = !marks ? "none" : marks > p.n * p.n ? "multiple" : "unique";
+  return { ms, solution: key(counts), group, marks, given };
+}
 function measure(engine) {
   const start = performance.now();
   if (engine === "ISS") {
@@ -57,13 +119,13 @@ function measure(engine) {
   const r = new Engine(trial.p).search(1, 1);
   return { ms: performance.now() - start, solution: r.count === 1 && !r.capped ? key(r.solution) : null };
 }
-parentPort.on("message", ({ id, expected, engine }) => {
+parentPort.on("message", ({ id, expected, engine, edit, cap }) => {
   try {
     if (engine) {
       if (id) {
-        trial = prepare(id);
-        parentPort.postMessage({ ready: true });
-      } else parentPort.postMessage(measure(engine));
+        trial = prepare(id, edit);
+        parentPort.postMessage(trial ? { ready: true } : { status: "no edit" });
+      } else parentPort.postMessage(edit ? candidates(engine, cap) : measure(engine));
       return;
     }
     parentPort.postMessage(compare(id, expected));

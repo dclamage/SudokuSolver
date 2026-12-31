@@ -4,7 +4,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { cpus } from "node:os";
 
-const [data, solver, output, sample = "400", budget = "1000"] = process.argv.slice(2);
+const [data, solver, output, sample = "400", budget = "1000", edit, cap = "1"] = process.argv.slice(2);
+if (edit && (!["remove", "contradict"].includes(edit) || !Number.isInteger(+cap) || +cap < 1 || +cap > 255))
+  throw Error("Use remove or contradict and a candidate count cap from 1 to 255.");
 if (!output || ![sample, budget].every((s) => Number.isInteger(+s) && +s > 0))
   throw Error("Supply index, trusted solver, output file, optional sample size and milliseconds per trial.");
 const index = resolve(data),
@@ -28,6 +30,7 @@ const run = {
   population: population.length,
   budget: +budget,
   repeats: 3,
+  ...(edit && { edit, cap: +cap }),
   results,
 };
 let worker;
@@ -55,12 +58,12 @@ async function trial(id, engine) {
     worker = new Worker(new URL("./worker.mjs", import.meta.url), { workerData: { index, upstream } });
     if (!(await send(null, 15000)).ready) throw Error("Worker startup failed");
   }
-  const prepared = await send({ id, engine }, 15000);
+  const prepared = await send({ id, engine, edit }, 15000);
   if (!prepared.ready) {
     if (prepared.status === "timeout") throw Error("Preparation timed out for " + id);
     return prepared;
   }
-  return send({ engine }, run.budget);
+  return send({ engine, edit, cap: +cap }, run.budget);
 }
 try {
   for (const [i, r] of population.slice(0, +sample).entries()) {
@@ -87,9 +90,18 @@ try {
           Object.assign(row, result);
           break rounds;
         }
-        if (!result.solution || (solution && result.solution !== solution)) {
+        if (
+          !result.solution ||
+          (solution && result.solution !== solution) ||
+          (edit === "contradict" && result.group !== "none")
+        ) {
           row.status = "mismatch";
           break rounds;
+        }
+        if (edit) {
+          row.group = result.group;
+          row.marks = result.marks;
+          if (result.given) row.given = result.given;
         }
         solution = result.solution;
         if (pass) row[engine].push(result.ms);
@@ -105,4 +117,20 @@ writeFileSync(output, JSON.stringify(run));
 console.log(
   Object.fromEntries(Object.entries(Object.groupBy(results, (r) => r.status)).map(([k, v]) => [k, v.length])),
 );
-if (results.some((r) => !["matched", "timeout", "unsupported"].includes(r.status))) process.exitCode = 1;
+if (edit) {
+  for (const group of ["multiple", "none", "unique"]) {
+    const matches = results.filter((r) => r.group === group && r.status === "matched");
+    if (!matches.length) continue;
+    const stats = (solver) => {
+      const times = matches
+        .map((r) => r[solver].toSorted((a, b) => a - b)[Math.floor(run.repeats / 2)])
+        .sort((a, b) => a - b);
+      return [0.5, 0.9].map((p) => +times[Math.ceil(times.length * p) - 1].toFixed(3));
+    };
+    console.log(group, matches.length, "median and p90 in ms", { ISS: stats("ISS"), Sudoform: stats("Sudoform") });
+  }
+  for (const solver of ["ISS", "Sudoform"])
+    console.log(solver, "timeouts", results.filter((r) => r[solver] === null).length);
+}
+if (results.some((r) => !["matched", "timeout", "unsupported", "no edit"].includes(r.status)))
+  process.exitCode = 1;

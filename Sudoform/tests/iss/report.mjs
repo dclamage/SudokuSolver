@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 const result = JSON.parse(readFileSync(process.argv[2], "utf8"));
 if (process.argv[3]) {
   const speed = JSON.parse(readFileSync(process.argv[3], "utf8"));
+  if (speed.edit) throw Error("The speed chart requires the original uniqueness benchmark.");
   if (speed.generated_at !== result.generated_at)
     throw Error("Use measurements from the same index snapshot.");
   result.speed = speed;
