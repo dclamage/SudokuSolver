@@ -47,6 +47,7 @@ const exhausted = Symbol("probe budget");
 export class Engine {
   private digits?: DigitSearch;
   private readonly digitSize: number = 0;
+  private readonly choice?: { puzzle: Puzzle; index: number; alternatives: Rule[][] };
   private maxVisits = Infinity;
   readonly rules: Rule[];
   private readonly schedule: Rule[];
@@ -152,8 +153,11 @@ export class Engine {
       !input.fill &&
       !input.route &&
       !input.exterior
-    )
+    ) {
       this.digitSize = input.n;
+      const index = this.rules.findIndex((r) => r.alternatives);
+      if (index >= 0) this.choice = { puzzle: input, index, alternatives: this.rules[index].alternatives! };
+    }
     this.watchers = Array.from({ length }, () => []);
     rules.forEach((r, j) => {
       for (const i of r.cells) this.watchers[i].push(j);
@@ -622,6 +626,25 @@ export class Engine {
     return true;
   }
 
+  // A wide OR can conceal a contradiction in every branch. Try the
+  // ordinary search first. Only a proof of zero in every alternative
+  // settles the board. Never add branch counts or publish partial answers.
+  private rejectAlternatives() {
+    const { puzzle, index, alternatives } = this.choice!;
+    const quick = this.boundedSearch(0, 0, 16);
+    if (quick) return !quick.capped;
+    for (const branch of alternatives) {
+      const rules = this.rules.slice();
+      rules.splice(index, 1, ...branch);
+      const probe = new Engine(puzzle, rules);
+      probe.root.set(this.root);
+      const result = probe.boundedSearch(0, 0, 4096);
+      this.visits += probe.visits;
+      if (!result || result.capped) return false;
+    }
+    return true;
+  }
+
   // Each witness certifies one candidate in every cell. Only query still-unseen values.
   trueCandidates(cap = 1, firstCell = 0, observers?: CandidateObservers) {
     if (!Number.isInteger(cap) || cap < 1 || cap > 10000)
@@ -631,7 +654,7 @@ export class Engine {
     const b = this.expand(this.root),
       result = new Uint16Array(this.answerLength);
     const frequency = new Uint32Array(this.answerLength * 16);
-    if (this.propagate(b)) {
+    if (this.propagate(b) && !(this.choice && this.rejectAlternatives())) {
       if (this.fullSymmetry && !firstCell && this.answerLength) {
         const count = this.symmetricCount(b, cap, observers?.checked);
         if (count) {
@@ -887,7 +910,7 @@ export class Engine {
         }
         pass++;
       } while (retry);
-    } else observers?.checked?.({ count: 0, capped: false, visits: 0, solution: [], samples: [] });
+    } else observers?.checked?.({ count: 0, capped: false, visits: this.visits, solution: [], samples: [] });
     return { masks: Array.from(result), frequency: Array.from(frequency) };
   }
 

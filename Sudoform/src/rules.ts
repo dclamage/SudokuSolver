@@ -37,6 +37,8 @@ export const digits = (mask: number) => {
 };
 
 export interface Rule {
+  // Compiled alternatives of an inclusive OR. The branches can overlap.
+  alternatives?: Rule[][];
   runs?: number[][];
   comparison?: { left: number[]; right: number[]; difference: number; absolute: boolean };
   // A useful binary choice for exploring conditional rules, never a placement.

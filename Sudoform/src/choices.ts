@@ -241,7 +241,19 @@ export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>,
   if (group.join === "any") {
     const flat = valueAlternatives(group, cells);
     if (flat) return [flat];
-    return [anyBranch(cells, branches.map((b) => b.rules), scratch)];
+    const options = branches.map((b) => b.rules);
+    const rule = anyBranch(cells, options, scratch);
+    // Splitting a small choice usually duplicates work. Reserve the
+    // contradiction check for wide conjunctions with nested alternatives.
+    if (
+      cells.length >= 2 * p.n &&
+      options.length >= 3 &&
+      options.length <= 6 &&
+      group.children.every((e) => e.group?.join === "all") &&
+      group.children.some((e) => e.group!.children.some((c) => c.group?.join === "any"))
+    )
+      rule.alternatives = options;
+    return [rule];
   }
   if (
     group.join === "count" &&

@@ -7,6 +7,71 @@ import { shadeRule } from "../dist/shading.js";
 import { yinYang } from "./catalog/references.mjs";
 
 const possible = new Engine(blank(4)).search(300, 300).samples;
+
+function largeChoice(conditions) {
+  const p = blank(9);
+  const parity = ruleGroup("any", [{ kind: "odd", cells: [21] }, { kind: "even", cells: [21] }]);
+  const options = conditions.map((condition) =>
+    ruleGroup("all", [
+      condition,
+      parity,
+      { kind: "unique", cells: range(9) },
+      { kind: "unique", cells: range(9).map((i) => i + 9) },
+    ]),
+  );
+  p.elements = [ruleGroup("any", options)];
+  return validate(p);
+}
+
+test("True Candidates can reject each alternative of a wide OR independently", () => {
+  // Each alternative places equal digits in a different row. No individual
+  // cell loses a candidate while the three branches are still combined.
+  const p = largeChoice([0, 9, 18].map((i) => ({ kind: "palindrome", cells: [i, i + 1] })));
+  const engine = new Engine(p);
+  assert.equal(engine.boundedSearch(0, 0, 16), undefined);
+  const checks = [];
+  const result = engine.trueCandidates(8, 0, { checked: (r) => checks.push(r) });
+  assert.ok(engine.visits > 16 && engine.visits < 100);
+  assert.deepEqual(checks.map(({ count, capped }) => [count, capped]), [[0, false]]);
+  assert.ok(!result.masks.some(Boolean) && !result.frequency.some(Boolean));
+});
+
+test("overlapping alternatives keep the current root when an early branch fails", () => {
+  const p = largeChoice([
+    { kind: "palindrome", cells: [0, 1] },
+    { kind: "values", cells: [0], numbers: [1, 2] },
+    { kind: "values", cells: [0], numbers: [2, 3] },
+  ]);
+  const engine = new Engine(p);
+  const control = blank(9);
+  control.elements = [{ kind: "values", cells: [0], numbers: [1, 2, 3] }];
+  const ordinary = new Engine(control);
+  for (const value of [2, 3]) {
+    ordinary.root[0] = engine.root[0] = 1 << (value - 1);
+    assert.equal(engine.boundedSearch(0, 0, 16), undefined);
+    assert.deepEqual(engine.trueCandidates(2), ordinary.trueCandidates(2));
+  }
+});
+
+test("a wide OR counts each answer once even when two branches accept it", () => {
+  const p = blank(4);
+  const either = ruleGroup("any", [{ kind: "odd", cells: [7] }, { kind: "even", cells: [7] }]);
+  const branches = [[1, 2], [2, 3], [1, 3]].map((numbers) =>
+    ruleGroup("all", [
+      either,
+      { kind: "values", cells: [0], numbers },
+      { kind: "unique", cells: [0, 1, 2, 3] },
+      { kind: "unique", cells: [4, 5, 6, 7] },
+    ]),
+  );
+  p.elements = [ruleGroup("any", branches)];
+  const answers = possible.filter((a) => a[0] < 4);
+  const counts = new Engine(validate(p)).trueCandidates(128).frequency;
+  for (let i = 0; i < 16; i++)
+    for (let d = 1; d <= 4; d++)
+      assert.equal(counts[i * 16 + d - 1], answers.filter((a) => a[i] === d).length);
+});
+
 const cage = { kind: "killer", cells: [0, 6], value: 5 };
 const rising = { kind: "thermo", cells: [6, 5, 4] };
 const parity = { kind: "odd", cells: [0, 4] };
