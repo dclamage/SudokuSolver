@@ -510,10 +510,11 @@ export function solverStats(
   result: Search | undefined,
   ms: number,
   error: string,
+  layers = false,
 ) {
   const status = statusText(pending, result, error);
   const good = result?.count === 1;
-  return `<div id="stats" class="precise"><div class="stat">Solutions <span class="flex ${good ? "good" : error || result?.count === 0 ? "danger" : ""}">${good ? icon("check") : ""}${status}</span></div>
+  return `<div id="stats" class="precise"><div class="stat">${layers ? "Full solutions" : "Solutions"} <span class="flex ${good ? "good" : error || result?.count === 0 ? "danger" : ""}">${good ? icon("check") : ""}${status}</span></div>
     <div class="stat">Solve time <span>${result ? (ms < 1 ? "&lt; 1" : Math.round(ms)) + " ms" : "—"}</span></div>
     ${error ? `<p class="help danger">${esc(error)}</p>` : ""}
     ${!live ? button("check", "Check now", "", "btn full") : ""}</div>`;
@@ -532,9 +533,10 @@ export function solverCard(
   pure = false,
   fill = false,
   layoutLabel = "Forced cells",
+  picker = "",
 ) {
   return `<div class="spread"><h2>Solver</h2>${switcher("Live", "live", live, "", "live")}</div>
-    ${solverStats(live, pending, result, ms, error)}<hr>
+    ${solverStats(live, pending, result, ms, error, !!picker)}${picker}<hr>
     ${switcher(pure ? layoutLabel : "True candidates", "candidates", candidates, "candidates")}
     ${candidates ? `<div class="count-option"><small class="pending-key" role="status" hidden></small>${switcher("Color by solution count", "color-counts", colorCounts)}${colorCounts ? `<form id="candidate-settings" class="cap-row"><label for="candidate-cap">Count cap</label><input type="number" required min="2" max="10000" id="candidate-cap" value="${candidateCap}"><button class="btn">Apply</button></form><small>Green means exactly one. Blue darkens up to ${candidateCap}+. A + marks a lower bound.</small><div id="cell-counts" class="precise"></div>` : ""}</div>` : ""}
     ${button("solution", reveal ? "Hide solution" : "Show solution", reveal ? "hide" : "eye", "control")}
@@ -563,6 +565,7 @@ export function analysisPanel(
   selected = "arrow",
   template?: ElementSpec,
   candidateCap = 8,
+  scope = "",
 ) {
   return (
     heading("Analyze") +
@@ -592,7 +595,7 @@ export function analysisPanel(
     ${button("scan", "Find placements", "search", "primary")}
     ${button("unique", "Suggest givens for uniqueness", "plus")}</div>`
     }
-    <hr><h3>Solution space</h3>
+    <hr><h3>Solution space</h3>${scope ? `<small>${scope} Change layers in Solver.</small>` : ""}
     <label>Count limit<input id="cap" type="number" value="10000" min="1" max="1000000000"></label>
     <div class="pair">${button("count", "Count")}${button("estimate", "Estimate")}</div>
     <label>Per-candidate limit<input id="freq" type="number" value="${candidateCap}" required min="2" max="10000"></label>

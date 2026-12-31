@@ -1,3 +1,4 @@
+import { newField } from "./fields.js";
 import { standalone } from "./field-editor.js";
 import { newLoop } from "./loop-analysis.js";
 import { blank, type Puzzle } from "./model.js";
@@ -8,7 +9,7 @@ import { tapaBase } from "./tapa.js";
 interface SettingExample {
   name: string;
   prompt: string;
-  tool?: "compare-markers" | "one-up" | "simple-loop" | "tapa" | "star-regions";
+  tool?: "compare-markers" | "one-up" | "simple-loop" | "tapa" | "star-regions" | "answers";
   make: () => Puzzle;
 }
 
@@ -83,6 +84,19 @@ export const settingExamples: SettingExample[] = [
       const p = standalone("stars", 5);
       p.title = "Move a border";
       p.regions = [..."0000101111033332223322433"].map(Number);
+      return p;
+    },
+  },
+  {
+    name: "One grid, two star patterns",
+    prompt: "Stars must be on odd digits. In Count, switch between Digits and Stars. Which part is unique?",
+    tool: "answers",
+    make() {
+      const p = blank(4);
+      p.title = "Stars on odd digits";
+      p.field = newField(4, "stars", true);
+      if (p.field.kind === "stars") p.field.allowed = [1, 3];
+      p.givens = Array.from("0000300102400000", Number);
       return p;
     },
   },

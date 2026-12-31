@@ -1,3 +1,13 @@
+import { puzzleGroups } from "./answer-groups.js";
+import {
+  answerPicker,
+  countNote,
+  groupStatusLabel,
+  answerUnit,
+  knownMultiplicity,
+  selection,
+  toggleGroup,
+} from "./answer-picker.js";
 import {
   blank,
   block,
@@ -143,9 +153,13 @@ const svg = get("board") as unknown as SVGSVGElement;
 const modal = get("modal") as HTMLDialogElement;
 const workspace = new Workspace(),
   checker = new Tasks(),
+  groupChecker = new Tasks(),
   tasks = new Tasks();
 const hidden = new Set<string>();
 let p = workspace.puzzle;
+let groups = puzzleGroups(p);
+let countGroups = selection(groups, workspace.countGroups);
+let groupStatus = "";
 let tool: Tool = "given",
   selected = [Math.floor((p.n * p.n) / 2)],
   zoom = 1,
@@ -232,6 +246,7 @@ let path: ReturnType<typeof trace> | undefined,
   pathIndex = 0,
   skipping = false;
 let sampleLabels: string[] = [];
+let countLimit = 10000;
 let samples: number[][] = [],
   sampleIndex = 0,
   suggested: number[] = [];
@@ -776,6 +791,7 @@ function renderRight(reset = false) {
           pure(),
           !!p.fill,
           simpleLoop(p) ? "Loop edges" : "Forced cells",
+          answerPicker(groups, countGroups, play ? "" : groupStatus),
         ) +
         (play
           ? ""
@@ -791,7 +807,7 @@ function renderRight(reset = false) {
               : "") +
             (showSolution && intended ? "<small>This solution satisfies all intentions.</small>" : "")) +
         (p.exterior
-          ? `<div class="stack field-card">${play ? "" : button("tool:escape", "Edit outside digits", "escape")}${!p.chaos && !p.route && !p.field ? button("compare", "Compare inside and outside", "analyze") : ""}<small>Counts include interior and exterior digits.</small></div>`
+          ? `<div class="stack field-card">${play ? "" : button("tool:escape", "Edit outside digits", "escape")}${!p.chaos && !p.route && !p.field ? button("compare", "Compare inside and outside", "analyze") : ""}</div>`
           : "") +
         (p.oneUp && !play ? button("tool:one-up", "Edit walls and find pairs", "one-up") : "") +
         (p.fill
@@ -800,13 +816,13 @@ function renderRight(reset = false) {
             : button("tool:fill", "Region candidates", "fill")
           : "") +
         (p.route
-          ? `<div class="stack field-card">${play ? button("route-notes", "Draw route", "route") : simpleLoop(p) ? button("tool:simple-loop", "Blocks and edge candidates", "simple-loop") : button("tool:route", "Route candidates", "route")}${!p.chaos && (p.field || !pure()) ? button("compare", "Compare layers", "analyze") : ""}<small>${pure() ? "Counts include the full route." : "Counts include digits and routes."} Faint steps allow both options.</small></div>`
+          ? `<div class="stack field-card">${play ? button("route-notes", "Draw route", "route") : simpleLoop(p) ? button("tool:simple-loop", "Blocks and edge candidates", "simple-loop") : button("tool:route", "Route candidates", "route")}${!p.chaos && (p.field || !pure()) ? button("compare", "Compare layers", "analyze") : ""}<small>Faint steps allow both options.</small></div>`
           : "") +
         (p.chaos
-          ? `<div class="stack field-card">${play ? button("region-notes", "Draw regions", "chaos") : button("tool:chaos", "Region candidates", "chaos")}${button("compare", "Compare digits and regions", "analyze")}<small>Solutions include region boundaries. Logical moves cover digits.</small></div>`
+          ? `<div class="stack field-card">${play ? button("region-notes", "Draw regions", "chaos") : button("tool:chaos", "Region candidates", "chaos")}${button("compare", "Compare digits and regions", "analyze")}<small>Logical moves cover digits.</small></div>`
           : "") +
         (p.field
-          ? `<div class="stack field-card">${play ? "" : button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind)}${!play && starBorders(p) ? button("tool:star-regions", "Region impact", "stars") : ""}${p.field.digits && !p.chaos && !p.route ? button("compare", "Check digits and layout", "analyze") : ""}<small>${p.field.digits ? "Counts include digits and layouts. Logical steps cover digits only." : "Each solution is one layout."}${showCandidates ? " Forced states are marked. Blank cells allow both." : ""}</small></div>`
+          ? `<div class="stack field-card">${play ? "" : button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind)}${!play && starBorders(p) ? button("tool:star-regions", "Region impact", "stars") : ""}${p.field.digits && !p.chaos && !p.route ? button("compare", "Check digits and layout", "analyze") : ""}<small>${p.field.digits ? "Logical steps cover digits only." : "Each solution is one layout."}${showCandidates ? " Forced states are marked. Blank cells allow both." : ""}</small></div>`
           : "") +
         (tasks.pending ? cancel : "") +
         '<hr style="margin-bottom:1.2rem">' +
@@ -828,6 +844,7 @@ function renderRight(reset = false) {
         activeScan(),
         template?.kind === tool ? template : undefined,
         candidateCap,
+        countNote(groups, countGroups),
       );
       break;
     case "busy":
@@ -877,6 +894,7 @@ function renderRight(reset = false) {
     case "count":
       right.innerHTML =
         heading("Solutions", quickAnalysis ? "back" : "analyze") +
+        (!sampleLabels.length ? answerPicker(groups, countGroups, "") : "") +
         details +
         samples
           .map((_, i) =>
@@ -943,10 +961,31 @@ function checkPrivateGoals() {
     status,
   );
 }
+// Keep the full-puzzle proof for fog export, intentions and playtest.
+// A different layer count can never promote a sample to a unique solution.
+function checkGroups() {
+  groupChecker.cancel();
+  function status(text: string) {
+    groupStatus = text;
+    const el = get("group-status");
+    if (el && !play) el.textContent = groupStatusLabel(groups, countGroups, text);
+  }
+  if (!countGroups || !result) return status(waiting && countGroups ? "Checking…" : "");
+  const known = knownMultiplicity(groups, countGroups, result);
+  if (known) return status(known);
+  status("Checking…");
+  groupChecker.run<Search>(
+    p,
+    { op: "count", cap: 1, groups: countGroups },
+    (r) => status(r.capped ? "Multiple" : r.count ? "Unique" : "No solution"),
+    () => status("Unknown"),
+  );
+}
 function checked(data: Search, time: number) {
   result = data;
   ms = time;
   waiting = false;
+  checkGroups();
   checkPrivateGoals();
   if (modal.open && get("export-wait")) exportDialog();
   if (panel === "home") {
@@ -954,7 +993,7 @@ function checked(data: Search, time: number) {
     const stats = get("stats");
     if (!stats) renderRight();
     else {
-      stats.outerHTML = solverStats(live, waiting, result, ms, error);
+      stats.outerHTML = solverStats(live, waiting, result, ms, error, groups.length > 1);
       renderStatus();
     }
   }
@@ -966,6 +1005,7 @@ function check(delay = 0) {
   waiting = true;
   error = "";
   result = undefined;
+  checkGroups();
   renderRight();
   timer = window.setTimeout(() => {
     const puzzle = p;
@@ -979,6 +1019,7 @@ function check(delay = 0) {
       (message) => {
         waiting = false;
         error = message;
+        checkGroups();
         if (modal.open && get("export-wait")) exportDialog();
         if (panel === "home") renderRight();
       },
@@ -990,6 +1031,10 @@ function changed(reset = false) {
   if (reset) stickyCandidates = false;
   pressedEdge = hoverEdge = undefined;
   p = workspace.puzzle;
+  groups = puzzleGroups(p);
+  countGroups = selection(groups, reset ? workspace.countGroups : countGroups);
+  groupChecker.cancel();
+  groupStatus = "";
   intentionStatus = "";
   if (isStamp(template?.recipe)) {
     const current = p.elements.find((e) => isStamp(e.recipe) && e.label === template?.label);
@@ -2023,7 +2068,7 @@ function renderCounts() {
   el.innerHTML =
     i === undefined
       ? "<small>Select a cell for counts.</small>"
-      : `<small>${at(i)} · Solutions by ${pure() ? "layout" : "digit"}</small><div>${
+      : `<small>${at(i)} · ${countGroups ? answerUnit(groups, countGroups) : "Solutions"} by ${pure() ? "layout" : "digit"}</small><div>${
           digits(candidateData.masks[variable(p, i)])
             .map(
               (d) =>
@@ -2048,7 +2093,7 @@ function candidates(cap = 1) {
   showCandidates = true;
   const limit = !freq && colorCounts ? candidateCap : cap;
   if (!freq && live && !play && result) {
-    const answer = candidatesFromCheck(p, result, limit);
+    const answer = candidatesFromCheck(p, result, limit, countGroups);
     if (answer) {
       candidateData = answer;
       renderRight(true);
@@ -2067,6 +2112,7 @@ function candidates(cap = 1) {
   command<CandidateUpdate>(
     {
       op: "candidates",
+      groups: limit > 1 ? countGroups : undefined,
       priority: selected[0],
       cap: limit,
       preview: !freq,
@@ -2076,7 +2122,7 @@ function candidates(cap = 1) {
       receive(data);
       if (freq) {
         panel = "frequency";
-        details = `Solutions per ${pure() ? "layout state" : "digit"} in the selected cell, capped at ${cap}. Green means exactly one.`;
+        details = `${countNote(groups, countGroups)} Counts per ${pure() ? "layout state" : "digit"} in the selected cell, capped at ${cap}. Green means exactly one.`;
       } else if ((play || !live) && !data.masks.some(Boolean)) {
         notify("No solution.");
       }
@@ -2104,6 +2150,17 @@ function logical(keepMove = false) {
     filterMoves(keepMove ? moveMode : "", keepMove ? moveCell : -1);
     if (keepMove && old < moves.length) moveIndex = old;
     panel = "logic";
+  });
+}
+function countSolutions(cap: number) {
+  countLimit = cap;
+  command<Search>({ op: "count", cap, groups: countGroups }, (r, time) => {
+    panel = "count";
+    samples = r.samples;
+    sampleIndex = 0;
+    const unit = answerUnit(groups, countGroups, r.count !== 1);
+    const hint = countGroups ? "Each example shows one full solution per answer." : "Up to ten examples shown.";
+    details = `<h3>${countLabel(r.count, r.capped)} ${unit}</h3><p class="help">${r.visits.toLocaleString()} nodes · ${r.workers ?? 1} worker${r.workers ? "s" : ""} · ${time.toFixed(2)} ms. ${hint}</p>`;
   });
 }
 function act(action: string) {
@@ -2164,7 +2221,10 @@ function act(action: string) {
       if (!example) break;
       create(example.make());
       if (example.tool === "compare-markers") compareMarkers([0, 1]);
-      else if (example.tool) selectTool(example.tool);
+      else if (example.tool === "answers") {
+        act("count-group:digits");
+        drawer("right");
+      } else if (example.tool) selectTool(example.tool);
       break;
     }
     case "export":
@@ -2524,11 +2584,28 @@ function act(action: string) {
         setPair(b, arg === "less" ? a < z : arg === "parity" ? a % 2 !== z % 2 : false);
       });
       break;
+    case "count-group": {
+      countGroups = toggleGroup(groups, countGroups, arg);
+      workspace.countGroups = countGroups;
+      checkGroups();
+      if (panel === "count") {
+        countSolutions(countLimit);
+        break;
+      }
+      if (showCandidates && colorCounts) candidates();
+      else renderRight();
+      get("right")
+        .querySelector<HTMLButtonElement>(`[data-do="count-group:${arg}"]`)
+        ?.focus({ preventScroll: true });
+      break;
+    }
     case "live":
       live = !live;
       if (live) check();
       else {
         checker.cancel();
+        groupChecker.cancel();
+        if (groupStatus === "Checking…") groupStatus = "";
         intentionStatus = "";
         clearTimeout(timer);
         waiting = false;
@@ -2804,12 +2881,7 @@ function act(action: string) {
       if (quickAnalysis) clearAnalysis();
       else if (!input("cap").reportValidity()) break;
       const cap = quickAnalysis ? 10000 : Math.min(1e9, Math.max(1, Number(value("cap"))));
-      command<Search>({ op: "count", cap }, (r, time) => {
-        panel = "count";
-        samples = r.samples;
-        sampleIndex = 0;
-        details = `<h3>${countLabel(r.count, r.capped)} solution${r.count === 1 && !r.capped ? "" : "s"}</h3><p class="help">${r.visits.toLocaleString()} nodes · ${r.workers ?? 1} worker${r.workers ? "s" : ""} · ${time.toFixed(2)} ms. Up to ten examples shown.</p>`;
-      });
+      countSolutions(cap);
       break;
     }
     case "sample":
@@ -2818,9 +2890,9 @@ function act(action: string) {
       renderRight();
       break;
     case "estimate":
-      command<ReturnType<Engine["estimate"]>>({ op: "estimate" }, (r) => {
+      command<ReturnType<Engine["estimate"]>>({ op: "estimate", groups: countGroups }, (r) => {
         panel = "estimate";
-        details = `<h3>${r.hits ? "≈ " + r.estimate.toLocaleString("en-US", { maximumSignificantDigits: 4 }) : "Inconclusive"}</h3><p class="help">${r.hits} completed paths in ${r.trials} random trials. This estimate can vary widely.</p>`;
+        details = `${countGroups ? `<small>${countNote(groups, countGroups)}</small>` : ""}<h3>${r.hits ? "≈ " + r.estimate.toLocaleString("en-US", { maximumSignificantDigits: 4 }) : "Inconclusive"}</h3><p class="help">${r.hits} completed paths in ${r.trials} random trials. This estimate can vary widely.</p>`;
       });
       break;
     case "frequency":
@@ -3323,6 +3395,14 @@ function openLayout() {
   if (kind === "draft-markers" && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     editDrafts();
+    return;
+  }
+  if (kind === "answers" && !modal.open && !play) {
+    window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
+    const index = settingExamples.findIndex((e) => e.tool === "answers");
+    const example = settingExamples[index];
+    dialog(heading(example.name, "dismiss") + `<p class="help">${example.prompt}</p>` +
+      button("example:" + index, "Open editable example", "plus", "primary full"));
     return;
   }
   if (kind === "examples" && !modal.open && !play) {

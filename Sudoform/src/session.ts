@@ -1,4 +1,7 @@
 import { type Puzzle, validate } from "./model.js";
+import { puzzleGroups } from "./answer-groups.js";
+import { knownMultiplicity, selection } from "./answer-picker.js";
+import { afterExterior } from "./route.js";
 import { reconcileDrafts } from "./undecided.js";
 import { sample } from "./sample.js";
 import type { Search } from "./engine.js";
@@ -67,6 +70,18 @@ export class Workspace {
     this.redoStack = [];
     this.save();
   }
+  // This is a local analysis preference, never a puzzle rule or undo step.
+  get countGroups(): string[] | undefined {
+    try {
+      const value = JSON.parse(localStorage.getItem(key + ".counts." + this.current) ?? "null");
+      if (Array.isArray(value) && value.every((id) => typeof id === "string")) return value;
+    } catch { /* Storage may be unavailable. */ }
+  }
+  set countGroups(groups: string[] | undefined) {
+    try {
+      localStorage.setItem(key + ".counts." + this.current, JSON.stringify(groups ?? null));
+    } catch { /* Keep the selection for this session. */ }
+  }
   recent() {
     return this.documents.map((p, i) => ({
       title: p.title,
@@ -105,20 +120,30 @@ function solverWorker() {
   return new Worker(embedded ?? "./worker.js", { type: embedded ? "classic" : "module" });
 }
 
-// Only a complete list of digit assignments proves every frequency.
-// A lower bound, a missing sample or a separate layout needs its own search.
-export function candidatesFromCheck(p: Puzzle, proof: Search, cap: number): CandidateUpdate | undefined {
+// Live supplies at most two full witnesses. If they describe the same
+// selected answer, union their supports and count each candidate once.
+export function candidatesFromCheck(
+  p: Puzzle,
+  proof: Search,
+  cap: number,
+  groups?: string[],
+): CandidateUpdate | undefined {
   if (
     proof.capped || proof.samples.length !== proof.count ||
-    p.field || p.route || p.fill || p.chaos || p.exterior ||
     !Number.isInteger(cap) || cap < 1 || cap > 10000
   )
     return;
-  const cells = p.n * p.n;
+  const cells = afterExterior(p);
+  const length = cells + (p.chaos ? p.n * p.n : 0);
+  if (proof.samples.some((s) => s.length !== length)) return;
+  if (groups) {
+    const layers = puzzleGroups(p);
+    if (proof.count > 2 || !selection(layers, groups)) return;
+    if (knownMultiplicity(layers, groups, proof) === "Unique") cap = 1;
+  }
   const masks = new Array<number>(cells).fill(0);
   const frequency = new Array<number>(cells * 16).fill(0);
   for (const sample of proof.samples) {
-    if (sample.length !== cells) return;
     for (let i = 0; i < cells; i++) {
       const d = sample[i] - 1;
       masks[i] |= 1 << d;
@@ -138,6 +163,7 @@ export class Tasks {
   private candidates?: {
     puzzle: Puzzle;
     cap: number;
+    groups?: string[];
     finish: (answer: CandidateUpdate, ms: number) => void;
   };
   private id = 0;
@@ -158,7 +184,7 @@ export class Tasks {
   finishCandidates(p: Puzzle, proof: Search, ms: number) {
     const current = this.candidates;
     if (!current || current.puzzle !== p) return false;
-    const answer = candidatesFromCheck(p, proof, current.cap);
+    const answer = candidatesFromCheck(p, proof, current.cap, current.groups);
     if (!answer) return false;
     this.cancel();
     current.finish({ ...answer, check: { result: proof, ms } }, ms);
@@ -177,7 +203,7 @@ export class Tasks {
     this.pending = true;
     const workers = Math.min(4, (navigator.hardwareConcurrency || 2) - 1);
     if (p && !p.chaos && job.op === "count" && job.cap >= 100000 && workers > 1) {
-      this.parallelCount(p, job.cap, workers, (r, ms) => success(r as T, ms), failure);
+      this.parallelCount(p, job.cap, job.groups, workers, (r, ms) => success(r as T, ms), failure);
       return;
     }
     // A complete answer survives a worker cancellation during the next
@@ -187,6 +213,7 @@ export class Tasks {
       job.op === "candidates" && job.preview && !job.layoutOnly && !job.exteriorOnly ? job.cap : 0;
     const liveCandidates = Number.isInteger(cap) && cap > 0 && cap <= 10000;
     let key = p && liveCandidates ? JSON.stringify(p) : "";
+    if (key && job.op === "candidates" && job.groups) key += JSON.stringify(job.groups);
     if (key.length > 65536 && job.op === "candidates") {
       // Large trees of custom constraints can be many megabytes. Keep
       // neither the serialized document nor another copy in the worker.
@@ -216,7 +243,7 @@ export class Tasks {
     // Sharing a proof between two pending requests only needs the same
     // puzzle object. It does not require retaining a serialized cache key.
     if (p && liveCandidates && job.op === "candidates" && job.check)
-      this.candidates = { puzzle: p, cap, finish: (answer, ms) => finish(answer as T, ms) };
+      this.candidates = { puzzle: p, cap, groups: job.groups, finish: (answer, ms) => finish(answer as T, ms) };
     const worker = (this.worker ??= solverWorker());
     worker.onmessage = ({ data }) => {
       if (id !== this.id || data.id !== id) return;
@@ -240,6 +267,7 @@ export class Tasks {
   private parallelCount(
     p: Puzzle,
     cap: number,
+    groups: string[] | undefined,
     workers: number,
     success: (result: Search, ms: number) => void,
     failure: (message: string) => void,
@@ -279,7 +307,7 @@ export class Tasks {
             performance.now() - started,
           );
         };
-        const job: Job = { op: "partition", index, workers, cap };
+        const job: Job = { op: "partition", index, workers, cap, groups };
         worker.postMessage({ id, puzzle: p, job });
       }
     } catch {

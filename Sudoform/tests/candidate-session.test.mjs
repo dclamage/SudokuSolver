@@ -152,7 +152,7 @@ test("an oversized document accepts a concurrent proof without caching it", (t) 
   }
 });
 
-test("a finished check can supply fresh counts for any cap, excluding incomplete and layout proofs", () => {
+test("a finished check can supply fresh counts for any cap, excluding incomplete and mismatched proofs", () => {
   const p = blank(4);
   p.givens = Array.from("1234341220000000", Number);
   const e = new Engine(p);
@@ -163,4 +163,60 @@ test("a finished check can supply fresh counts for any cap, excluding incomplete
   assert.equal(candidatesFromCheck(p, proof, 0), undefined);
   assert.equal(candidatesFromCheck({ ...p, chaos: true }, proof, 8), undefined);
   assert.equal(candidatesFromCheck(p, { ...proof, samples: [[], []] }, 2), undefined);
+});
+
+test("candidate frequency proofs are cached separately for each selected group", async (t) => {
+  const posted = fakeWorkers(t);
+  const tasks = new Tasks();
+  const p = blank(4);
+  const received = [];
+  const ask = (groups) =>
+    tasks.run(
+      p,
+      { op: "candidates", cap: 8, preview: true, check: true, groups },
+      (data) => received.push(data.frequency[0]),
+      assert.fail,
+    );
+  for (const [i, scope] of [undefined, ["digits"], ["layout"]].entries()) {
+    ask(scope);
+    assert.equal(posted.length, i + 1);
+    if (scope) assert.equal(tasks.finishCandidates(p, new Engine(p).search(2), 1), false);
+    posted[i].send({ masks: [1], frequency: [i + 1] });
+  }
+  ask(["digits"]);
+  await Promise.resolve();
+  ask(undefined);
+  await Promise.resolve();
+  assert.deepEqual(received, [1, 2, 3, 2, 1]);
+  assert.equal(posted.length, 3);
+});
+
+test("a complete live check can settle projected colors without losing other valid witnesses", async (t) => {
+  const { settingExamples } = await import("../dist/setting-examples.js");
+  const p = settingExamples.find((e) => e.tool === "answers").make();
+  const proof = new Engine(p).search(2, 2);
+  const posted = fakeWorkers(t);
+  const tasks = new Tasks();
+  for (const groups of [undefined, ["digits"], ["layout"]]) {
+    const expected = new Engine(p, undefined, groups).trueCandidates(8);
+    assert.deepEqual(candidatesFromCheck(p, proof, 8, groups), expected);
+    let received;
+    tasks.run(
+      p,
+      { op: "candidates", cap: 8, preview: true, check: true, groups },
+      (data) => {
+        received = data;
+      },
+      assert.fail,
+    );
+    assert.equal(tasks.finishCandidates(p, { ...proof, capped: true }, 1), false);
+    assert.equal(tasks.finishCandidates(p, proof, 2), true);
+    assert.deepEqual(received, { ...expected, check: { result: proof, ms: 2 } });
+    posted.at(-1).send({ masks: [], frequency: [] });
+    assert.deepEqual(received.masks, expected.masks);
+  }
+  p.givens[0] = p.givens[4];
+  const impossible = new Engine(p).search(2, 2);
+  assert.equal(impossible.count, 0);
+  assert.deepEqual(candidatesFromCheck(p, impossible, 8, ["digits"]), new Engine(p).trueCandidates(8));
 });

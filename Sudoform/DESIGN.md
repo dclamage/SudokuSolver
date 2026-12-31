@@ -45,6 +45,14 @@ These categories describe the intended scope. They are independent of release or
 6. **Presentation.** Drawings, clues, visibility, play tools and the mathematical model have separate responsibilities. Keep private construction information out of public exports. A setter may choose different visuals for equivalent rules, or a single ambiguous visual for multiple alternatives.
 7. **Solution identity.** Count distinct requested answers. A grid satisfying both branches of OR counts once. Relabeling unknown regions, reversing an undirected path, or choosing a different internal witness must not multiply answers. Distinguish full joint answers from projections such as distinct digit grids, partitions or paths. Let the setter choose which uniqueness question matters. A projection needs deduplication or a search that proves existence over the omitted variables.
 
+### Variable groups and answer identity
+
+[Variable groups](src/answer-groups.ts) assign each named scalar or sequence a contiguous range of 16-bit domains. `groupedProblem` resolves a group name and zero-based position to a slot at compile time. Repeated reads refer to the same variable. A role of `answer` contributes to the default identity. A `helper` is an existential witness, a `derived` position is determined by rules, and a `choice` represents an open design decision. Roles declare what to count. The compiler must still enforce the relationship that determines a derived value or makes a choice legal.
+
+`new Engine(problem, undefined, ["digits", "route"])` selects a particular identity. Unnamed problems and ordinary editor puzzles keep full answers by default. The editor derives its group ranges from existing layers without changing saved files. Route occupancy and undirected edges form one answer. Region choices enumerate canonical partitions. Custom group authoring and a general ISS Var importer remain future work.
+
+For a subset, branch on selected positions and seek one full completion of each distinct answer. Cap after this existence test. Parallel workers split the selected positions only. Samples contain a full witness. A sample cannot rule out another value of an unselected position. For each such candidate, count distinct selected answers under the additional restriction. Live can reuse a complete pair of full solutions by combining supports when both give the same selected answer. The full solution proof stays separate from layer statistics.
+
 ### Consequences for existing code
 
 - The assumptions in `model.ts`, `rules.ts`, `engine.ts`, `logic.ts`, `chains.ts`, `marks.ts`, `impact.ts`, `board.ts`, `worker.ts` and `scene.ts` have to agree. A missing house affects candidates, links, hidden singles, fish, peers, cage totals, cleanup, region display and generated solver rules. Only complete houses guarantee all symbols. A row or region used for geometric indexing need not be a uniqueness house.

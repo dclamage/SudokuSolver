@@ -1,3 +1,4 @@
+import { answerProjection, puzzleGroups, type VariableGroup } from "./answer-groups.js";
 import { complementCounts } from "./machine-search.js";
 import { DigitSearch } from "./digit-search.js";
 import { digitCover } from "./digit-cover.js";
@@ -35,6 +36,7 @@ interface CandidateObservers {
 // Geometry-specific compilers can supply their own compact domain vector
 // and watchers without creating an n by n Sudoku or synthetic cells.
 export interface DomainProblem {
+  groups?: readonly VariableGroup[];
   domains: Board;
   filters: Rule[];
   prefer?: Rule["prefer"];
@@ -56,6 +58,7 @@ export class Engine {
   private readonly plan?: RegionPlan;
   private readonly probe?: RegionProbe;
   private readonly answerLength: number;
+  private readonly projection?: ReturnType<typeof answerProjection>;
   private readonly interchangeable: number;
   private readonly fullSymmetry: boolean;
   private readonly watchers: number[][];
@@ -68,13 +71,15 @@ export class Engine {
   private readonly prefer?: Rule["prefer"];
   visits = 0;
 
-  constructor(input: Puzzle | DomainProblem, rules?: Rule[]) {
+  constructor(input: Puzzle | DomainProblem, rules?: Rule[], selected?: readonly string[]) {
     if ("domains" in input) {
       this.answerLength = input.domains.length;
       this.root = input.domains.slice();
       this.prefer = input.prefer;
       this.rules = rules = rules ?? input.filters;
-      this.interchangeable = input.interchangeable ?? 0;
+      if (input.groups) this.projection = answerProjection(input.groups, selected, this.root.length, false);
+      else if (selected) throw Error("This problem has no named groups.");
+      this.interchangeable = this.projection ? 0 : input.interchangeable ?? 0;
       this.fullSymmetry = this.interchangeable === (1 << input.symbols) - 1;
     } else {
       const p = input;
@@ -85,6 +90,7 @@ export class Engine {
       // layout immediately after its digits, sharing one propagation queue.
       this.answerLength = afterExterior(p);
       this.root = new Uint16Array(this.answerLength + (p.chaos ? p.n * p.n : 0));
+      if (selected) this.projection = answerProjection(puzzleGroups(p), selected, this.root.length, !!p.chaos);
       if (p.chaos) {
         this.plan = rules?.find((r) => r.regionCheck)?.regionCheck ?? new RegionPlan(p);
         this.root.fill(unplaced, this.answerLength);
@@ -160,7 +166,11 @@ export class Engine {
     }
     this.watchers = Array.from({ length }, () => []);
     rules.forEach((r, j) => {
-      for (const i of r.cells) this.watchers[i].push(j);
+      // A rule can read a variable many times. Queue it once per change.
+      for (const i of r.cells) {
+        const list = this.watchers[i];
+        if (!list.length || list[list.length - 1] !== j) list.push(j);
+      }
     });
     if (
       !("domains" in input) &&
@@ -212,11 +222,12 @@ export class Engine {
         rule = rules[id],
         cells = rule.cells;
       queued[id] = 0;
-      for (let j = 0; j < cells.length; j++) previous[j] = board[cells[j]];
+      // A repeated input sequence may be longer than the board.
+      for (let j = 0; j < cells.length; j++) previous[cells[j]] = board[cells[j]];
       if (!rule.filter(board)) return false;
       for (let j = 0; j < cells.length; j++) {
         const i = cells[j];
-        if (board[i] === previous[j]) continue;
+        if (board[i] === previous[i]) continue;
         if (!board[i]) return false;
         const affected = watchers[i];
         for (let t = 0; t < affected.length; t++) {
@@ -281,7 +292,9 @@ export class Engine {
     let next = 0;
     while (next < steps && next < queue.length && queue.length - next + solved.length < target) {
       const current = queue[next++];
-      const i = this.branch(current, publicOnly ? this.root.length : current.length);
+      const i = this.projection
+        ? this.publicBranch(current)
+        : this.branch(current, publicOnly ? this.root.length : current.length);
       if (i < 0) {
         solved.push(current);
         continue;
@@ -342,8 +355,62 @@ export class Engine {
     return Array.from(this.sums ? b.subarray(0, this.root.length) : b, digit);
   }
 
-  // Each recursion depth owns one reusable board, independent of the number of nodes.
+  // Branch only on groups that distinguish answers. When they are fixed,
+  // one completion proves existence, regardless of how many witnesses the
+  // other groups admit. No hash table or per-answer allocation is needed.
+  private publicBranch(b: Board) {
+    const { slots, route } = this.projection!;
+    if (route && this.pickRoute) {
+      const edge = this.pickRoute(b);
+      if (edge >= 0) return edge;
+    }
+    let best = -1, min = 17, degree = -1;
+    for (let j = 0; j < slots.length; j++) {
+      const i = slots[j], k = size[b[i]];
+      if (k > 1 && (k < min || (k === min && this.watchers[i].length > degree))) {
+        best = i;
+        min = k;
+        degree = this.watchers[i].length;
+      }
+    }
+    return best;
+  }
+
   private walk(
+    b: Board,
+    depth: number,
+    remaining: number,
+    visit?: (b: Board) => void,
+    covered?: Board,
+    targets?: CandidateTargets,
+  ): number {
+    if (!this.projection) return this.walkJoint(b, depth, remaining, visit, covered, targets);
+    const region = this.projection.regions && this.plan?.choices(b, this.probe);
+    const i = region ? -1 : this.publicBranch(b);
+    if (!region && i < 0) return this.walkJoint(b, depth, 1, visit, covered);
+    if (++this.visits > this.maxVisits) throw exhausted;
+    const next = (this.stack[depth] ??= new Uint16Array(b.length));
+    let found = 0;
+    if (region) {
+      for (const shape of region.options) {
+        next.set(b);
+        this.plan!.place(next, region.label, shape);
+        if (this.propagate(next)) found += this.walk(next, depth + 1, remaining - found, visit, covered);
+        if (found >= remaining) break;
+      }
+    } else {
+      for (let m = b[i]; m && found < remaining;) {
+        next.set(b);
+        next[i] = (covered && low(m & ~covered[i])) || low(m);
+        m ^= next[i];
+        if (this.propagate(next, i)) found += this.walk(next, depth + 1, remaining - found, visit, covered);
+      }
+    }
+    return found;
+  }
+
+  // Each recursion depth owns one reusable board, independent of the number of nodes.
+  private walkJoint(
     b: Board,
     depth: number,
     remaining: number,
@@ -361,7 +428,7 @@ export class Engine {
         next.set(b);
         this.plan!.place(next, region.label, shape);
         if (this.propagate(next))
-          found += this.walk(next, depth + 1, remaining - found, visit, covered, targets);
+          found += this.walkJoint(next, depth + 1, remaining - found, visit, covered, targets);
         if (found >= remaining) break;
       }
       return found;
@@ -392,7 +459,7 @@ export class Engine {
       m ^= next[i];
       first = split ? m : 0;
       if (digits ? digits.queue.propagate(next, i, b[i] ^ next[i]) : this.propagate(next, i)) {
-        found += this.walk(next, depth + 1, remaining - found, visit, covered, targets);
+        found += this.walkJoint(next, depth + 1, remaining - found, visit, covered, targets);
         if (targets?.switchToProbes) break;
       } else digits?.failed(i, !!covered);
     }
@@ -749,6 +816,7 @@ export class Engine {
           cap > 1 ? 65536 : 16384,
         );
       }
+      let exhaustive: number | undefined;
       const enumerate =
         cap > 1 || this.plan || this.pickRoute || this.sums || (!firstCell && !this.fullSymmetry);
       if (samples < 3 && enumerate) {
@@ -766,7 +834,11 @@ export class Engine {
           // Capped frequencies can be complete even when some of the
           // underlying assignments were skipped. Never index those.
           if (pool && samples === found && !targets?.pruned) complete?.(pool);
-          return { masks: Array.from(result), frequency: Array.from(frequency) };
+          if (!this.projection || !found)
+            return { masks: Array.from(result), frequency: Array.from(frequency) };
+          // A representative of each distinct answer proves all counts on
+          // selected groups. Other positions can still vary within an answer.
+          exhaustive = found;
         }
         targets = undefined;
       }
@@ -852,7 +924,7 @@ export class Engine {
             // The loop increment will consume d itself.
             m &= ~equivalent | d;
             let count = frequency[i * 16 + digit(d) - 1];
-            if (count < cap) {
+            if (count < cap && count !== exhaustive) {
               common.fill(65535);
               const found = probe(i, d, intersect);
               if (found === undefined) continue;
@@ -901,6 +973,7 @@ export class Engine {
         retry = false;
         for (let order = firstCell; order < this.answerLength; order++) {
           const i = order === firstCell ? focus : order <= focus ? order - 1 : order;
+          if (exhaustive !== undefined && this.projection!.included[i]) continue;
           let mask = b[i];
           if (pass) {
             mask &= pending![i];
@@ -926,7 +999,7 @@ export class Engine {
       b.set(root);
       let weight = 1;
       for (;;) {
-        const region = this.plan?.choices(b, this.probe);
+        const region = (!this.projection || this.projection.regions) && this.plan?.choices(b, this.probe);
         if (region) {
           const n = region.options.length;
           if (!n) break;
@@ -935,8 +1008,9 @@ export class Engine {
           if (!this.propagate(b)) break;
           continue;
         }
-        const i = this.branch(b);
+        const i = this.projection ? this.publicBranch(b) : this.branch(b);
         if (i < 0) {
+          if (this.projection && !this.walkJoint(b, 0, 1)) break;
           total += weight;
           hits++;
           break;

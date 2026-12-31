@@ -75,11 +75,13 @@ The second audit examined a private collection of non-Sudoku puzzles. Its invent
 
 ### 1. Decide what counts as an answer
 
-In [Engine](src/engine.ts), a general domain problem currently counts the entire assignment. A two-symbol problem with masks `[1, 3]` and no filters yields `[1,1]` and `[1,2]`. ISS gives the same two solutions for `.Shape~1x1~1-2~Raw.~R1C1_1.Var~A~Demo~1`. There is one visible grid. If the second slot is a required shade, there are two joint answers. If it is a temporary witness to a condition, there is one public answer. Visibility alone cannot decide this.
+In [Engine](src/engine.ts), a domain problem without named groups counts the entire assignment. A two-symbol problem with masks `[1, 3]` and no filters yields `[1,1]` and `[1,2]`. ISS gives the same two solutions for `.Shape~1x1~1-2~Raw.~R1C1_1.Var~A~Demo~1`. There is one visible grid. If the second slot is a required shade, there are two joint answers. If it is a temporary witness to a condition, there is one public answer. Visibility alone cannot decide this.
 
 - Give each variable a stable address and role. Distinguish public answer, derived fact, existential helper and undecided design choice. A hidden exterior digit can still be an answer. A path orientation, arbitrary region numbering or interchangeable copy of a piece usually should not be.
 - Declare the answer used for uniqueness, counts and candidate frequencies. Keep full assignment comparison for ISS. For projected counts, enumerate distinct chosen answers with an existence check for remaining variables, or deduplicate canonical projected keys **before** applying the count cap. Two distinct answers with many internal witnesses must still reach a cap of two.
 - Keep a post, a puzzle instance, its different source representations and its answer checks separate. A submission code or checked subset of layers is evidence about that projection only. Equal drawings can describe different constraints. Preserve unknown checks as unknown. A stored answer never establishes uniqueness.
+
+**First implementation.** [Named groups and answer identity](DESIGN.md#variable-groups-and-answer-identity) now cover the two-slot example and [hybrid layer counts](README.md#choose-what-counts-as-an-answer). The separate Var diagnostic compares complete and per-group answers with ISS for `kxcFKeyER0o.2`, `5i7-TPXuGBA.2` and `sVbb4gYqcFs`. For `GNu0MnrAtAA` it fixes the reference digit grid and checks the 18 outside values. The unrestricted search remains a performance case. These probes do not change the adapter coverage totals.
 
 ### 2. Name the positions once
 
@@ -134,6 +136,7 @@ for run in "$out/retry1.json" "$out/retry2.json"; do
 done
 node tests/iss/gaps.mjs "$index" "$solver" "$out/gaps.json" "$@"
 node tests/iss/one-up.mjs "$index" "$solver"
+node tests/iss/answer-groups.mjs "$index" "$solver"
 ```
 
 Supply retries in order. The scanner rejects unresolved timeouts and drift in the reference eligibility, counts, IDs or translation outcomes. If needed, retry outstanding IDs with more time and append the result. It does not rerun reference comparisons. The output records source types, flags, mixed and repeated scopes, machine sizes, geometry and first rejection by ID. For document and weighted-sum failures, isolated top-level and leaf diagnostics can lose context. Use them to select tests, never as evidence for accepting a puzzle.

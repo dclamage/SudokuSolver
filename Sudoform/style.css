@@ -4538,3 +4538,40 @@ button.ec-line {
     display: none;
   }
 }
+
+.answer-picker {
+  margin: .6rem 0 .7rem;
+  font-size: .88rem;
+}
+.answer-picker .spread {
+  min-height: 1.5rem;
+}
+.answer-picker small {
+  display: block;
+  line-height: 1.4;
+  color: #4e4964;
+  margin-top: .42rem;
+  font-size: .84rem;
+}
+.answer-buttons {
+  display: flex;
+  gap: .3rem;
+  flex-wrap: wrap;
+  margin-top: .35rem;
+}
+.answer-buttons button {
+  flex: 1 0 auto;
+  min-height: 2.35rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: .3rem .55rem;
+  font-weight: 550;
+}
+.answer-buttons button[aria-pressed="true"] {
+  background: var(--lavender);
+  color: #4f29c8;
+  border-color: #b8a8fe;
+}
+@media (pointer: coarse) {
+  .answer-buttons button { min-height: 42px; }
+}

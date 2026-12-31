@@ -61,10 +61,12 @@ export type Job =
   | { op: "intentions" | "intended" }
   | { op: "alternatives" }
   | { op: "sketch" }
-  | { op: "check" | "estimate" | "unique" }
-  | { op: "count"; cap: number }
+  | { op: "check" | "unique" }
+  | { op: "estimate"; groups?: string[] }
+  | { op: "count"; cap: number; groups?: string[] }
   | {
       op: "candidates";
+      groups?: string[];
       cap: number;
       layoutOnly?: boolean;
       exteriorOnly?: boolean;
@@ -73,7 +75,7 @@ export type Job =
       check?: boolean;
       reuse?: boolean;
     }
-  | { op: "partition"; cap: number; index: number; workers: number }
+  | { op: "partition"; groups?: string[]; cap: number; index: number; workers: number }
   | { op: "moves" | "path"; position?: Position; skip?: Move; options?: BypassOptions }
   | {
       op: "impact";
@@ -156,18 +158,19 @@ function run(p: Puzzle, job: Job, id: number) {
     case "count": {
       const limit = job.op === "count" ? job.cap : 2;
       const samples = job.op === "check" ? 2 : 10;
-      const fast = loopCounts(p, limit, "count", samples) ?? starSearch(p, limit, samples);
+      const groups = job.op === "count" ? job.groups : undefined;
+      const fast = !groups && (loopCounts(p, limit, "count", samples) ?? starSearch(p, limit, samples));
       if (fast) return fast;
-      const engine = new Engine(p);
+      const engine = new Engine(p, undefined, groups);
       if (p.oneUp) prepareWallDigits(p, engine);
-      if (p.field?.kind === "stars" && !p.field.digits && p.n >= 9) {
+      if (!groups && p.field?.kind === "stars" && !p.field.digits && p.n >= 9) {
         const early = engine.boundedSearch(limit, samples, 3000) ?? starSearch(p, limit, samples, true);
         if (early) return early;
       }
       return engine.search(limit, samples);
     }
     case "partition": {
-      const engine = new Engine(p);
+      const engine = new Engine(p, undefined, job.groups);
       if (p.oneUp) prepareWallDigits(p, engine);
       return engine.countPart(job.cap, job.index, job.workers, (result) =>
         self.postMessage({ id, result, progress: true }),
@@ -176,19 +179,22 @@ function run(p: Puzzle, job: Job, id: number) {
     case "unique":
       return makeUnique(p);
     case "estimate":
-      return new Engine(p).estimate();
+      return new Engine(p, undefined, job.groups).estimate();
     case "candidates": {
       const start = performance.now();
-      const loop = loopCounts(p, job.cap, "edges", 0);
+      // With cap one only existence matters. Reuse the standard search
+      // order and specialized layout solvers for that question.
+      const groups = job.cap > 1 ? job.groups : undefined;
+      const loop = !groups && loopCounts(p, job.cap, "edges", 0);
       if (loop) return { masks: loop.masks, frequency: loop.frequency };
-      const stars = starCounts(p, job.cap, [], false, 0);
+      const stars = !groups && starCounts(p, job.cap, [], false, 0);
       if (stars) return { masks: stars.masks, frequency: stars.frequency };
-      const engine = new Engine(p);
+      const engine = new Engine(p, undefined, groups);
       if (p.oneUp) prepareWallDigits(p, engine);
       const first = job.exteriorOnly ? afterRoute(p) : job.layoutOnly && p.field?.digits ? p.n * p.n : 0;
       // Binary layouts and paths have their own forced-state visuals.
       // Only digit grids can display a separate pending mark per value.
-      if (!job.preview || p.field || p.route || p.chaos || p.fill || p.exterior)
+      if (job.groups || !job.preview || p.field || p.route || p.chaos || p.fill || p.exterior)
         return engine.trueCandidates(job.cap, first);
       const reuse = job.reuse !== false && p.n <= 9 && !first;
       const indexed = reuse && previousCandidates?.restrict(p, engine, job.cap);
