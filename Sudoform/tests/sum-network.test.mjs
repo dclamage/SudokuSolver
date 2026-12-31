@@ -247,3 +247,46 @@ test("sum complements use disjoint complete houses and preserve exact candidate 
     }
   }
 });
+
+test("disjoint unique groups bound long repeated-digit sums without relying on standard houses", () => {
+  const p = blank(4);
+  p.houses = { rows: false, columns: false, regions: false };
+  p.elements = [
+    { kind: "unique", cells: [0, 1, 2] },
+    { kind: "unique", cells: [3, 4] },
+    { kind: "sum", cells: [0, 1, 2, 3, 4, 5], value: 10 },
+  ];
+  for (const [value, expected] of [
+    [9, []],
+    [10, [7, 7, 7, 3, 3, 1]],
+    [11, [15, 15, 15, 7, 7, 3]],
+    [19, [15, 15, 15, 14, 14, 12]],
+    [20, [14, 14, 14, 12, 12, 8]],
+    [21, []],
+  ]) {
+    p.elements[2].value = value;
+    const e = new Engine(p);
+    const b = e.root.slice();
+    assert.equal(e.propagate(b), !!expected.length);
+    if (expected.length) assert.deepEqual(Array.from(b.slice(0, 6)), expected);
+  }
+});
+
+test("intersections with ordinary houses never double-count an overlapping distinct group", () => {
+  const all = new Engine(blank(4)).search(300, 300).samples;
+  const p = blank(4);
+  const groups = [[0, 1, 10], [5, 8], [2, 10, 11], [11, 15]];
+  const allowed = all.filter((a) => groups.every((g) => new Set(g.map((i) => a[i])).size === g.length));
+  assert.equal(allowed.length, 24);
+  for (const cells of [[0, 1, 10, 5, 8, 15], [5, 8, 2, 10, 11], [0, 5, 10, 8, 11, 15]]) {
+    for (let value = cells.length; value <= 4 * cells.length; value++) {
+      p.elements = [
+        ...groups.map((g) => ({ kind: "unique", cells: g })),
+        { kind: "sum", cells, value },
+      ];
+      const valid = allowed.filter((a) => cells.reduce((s, i) => s + a[i], 0) === value);
+      const got = new Engine(p).search(300, 300);
+      assert.deepEqual(got.samples.map(String).sort(), valid.map(String).sort());
+    }
+  }
+});

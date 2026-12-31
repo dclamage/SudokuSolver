@@ -33,14 +33,61 @@ function shorterSum(p: Puzzle, rule: Rule, houses: Rule[]) {
   return equalTotals(p, [rest], target);
 }
 
+// Partition the sum into disjoint subsets of AllDifferent groups. A
+// group of k contributes at least 1+...+k. Even one high digit must fit
+// within the slack left by all other groups. The upper bound is symmetric.
+function groupBounds(n: number, rule: Rule, groups: Rule[]): Rule {
+  const { cells, source } = rule;
+  if (source?.kind !== "sum" || cells.length <= 3) return rule;
+  const left = new Set(cells);
+  if (left.size !== cells.length) return rule;
+  // Prefer a whole marked group over an incidental overlap with a row.
+  const choices = groups
+    .map((g) => ({ part: g.cells.filter((i) => left.has(i)), length: g.cells.length }))
+    .filter((g) => g.part.length > 1)
+    .sort(
+      (a, b) =>
+        Number(b.length === b.part.length) - Number(a.length === a.part.length) ||
+        b.part.length - a.part.length,
+    );
+  const widths = new Map<number, number>();
+  let min = cells.length;
+  for (const group of choices) {
+    const part = group.part.filter((i) => left.delete(i));
+    min += (part.length * (part.length - 1)) / 2;
+    for (const i of part) widths.set(i, part.length);
+  }
+  const lowerSlack = source.value! - min;
+  const upperSlack = cells.length * (n + 1) - min - source.value!;
+  if (lowerSlack < 0 || upperSlack < 0) return { cells, filter: () => false };
+  if (Math.min(lowerSlack, upperSlack) >= n - 1) return rule;
+  const limits = cells.map((i) => {
+    const k = widths.get(i) ?? 1;
+    const lo = Math.max(0, n - k - upperSlack);
+    const hi = Math.min(n, k + lowerSlack);
+    return (1 << hi) - (1 << lo);
+  });
+  // At an extreme total every group must use its own extreme digit set.
+  const exact = !lowerSlack || !upperSlack;
+  return {
+    ...rule,
+    source: exact ? undefined : source,
+    filter(b) {
+      for (let j = 0; j < cells.length; j++) if (!(b[cells[j]] &= limits[j])) return false;
+      return exact || rule.filter(b);
+    },
+  };
+}
+
 // A cage's mandatory digits can be locked even when the cage crosses a
 // house boundary. Every possible position must see the eliminated cell.
 export function cageSchedule(p: Puzzle, rules: Rule[]) {
   const n = p.n;
   if (n > 9 || p.chaos) return rules;
   if (rules.some((r) => r.source?.kind === "sum" || r.source?.kind === "little")) {
-    const houses = rules.filter((r) => r.house && r.cells.length === n);
-    rules = rules.map((r) => shorterSum(p, r, houses));
+    const groups = rules.filter((r) => r.distinct);
+    const houses = groups.filter((r) => r.house && r.cells.length === n);
+    rules = rules.map((r) => groupBounds(n, shorterSum(p, r, houses), groups));
   }
   const cages = rules.filter((r) => r.source?.kind === "killer" && !r.distinct);
   if (!cages.length) return rules;
