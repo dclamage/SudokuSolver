@@ -1,5 +1,98 @@
 # Variant search performance
 
+## True Candidates while setting · December 31, 2026
+
+At a cap of eight solutions per cell and digit, Sudoform took **8.0 ms at the median and 97.5 ms at p90** on clue removals that both engines finished. ISS took 38.6 and 895.2 ms. For a wrong given, **ISS was faster** at 0.6 and 3.3 ms versus 0.8 and 8.4 ms after the final OR optimization. A complete answer includes the entire board and every capped frequency. The first update can arrive much sooner.
+
+### Clue removals and wrong givens in Node
+
+The [pinned index and ISS checkouts](README.md#comparing-with-interactive-sudoku-solver) supplied 4,271 translated removals and 3,539 wrong givens. The [edit procedure](#variant-edits-against-iss) leaves global negative rules active. Removing a dot can ban a previously required pair. At cap eight, the 4,200 jointly completed removals included 4,160 puzzles with multiple solutions, 27 unique puzzles and 13 contradictions. The wrong givens are deliberately difficult for Sudoform in one respect. They pass its initial propagation.
+
+Each row shows nearest-rank **p50 / p90 / p99 in milliseconds** on joint completions. The last two columns count requests that hit the 30-second limit across the entire row. Both engines can time out on the same request.
+
+| Edit | Cap | Both finished | ISS (ms) | Sudoform (ms) | ISS timeouts | Sudoform timeouts |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Remove | 1 | 4,199 | 31.7 / 911.7 / 13,215 | 5.6 / 65.4 / 1,308 | 71 | 8 |
+| Remove | 2 | 4,204 | 34.4 / 934.2 / 13,209 | 6.2 / 72.7 / 1,260 | 66 | 8 |
+| Remove | 8 | 4,200 | 38.6 / 895.2 / 12,391 | 8.0 / 97.5 / 1,844 | 70 | 10 |
+| Remove | 32 | 4,184 | 89.9 / 1,328 / 15,051 | 13.3 / 151.2 / 3,166 | 84 | 15 |
+| Remove | 100 | 4,186 | 178.6 / 1,612 / 15,442 | 26.6 / 251.5 / 5,799 | 79 | 21 |
+| Wrong given | 8 | 3,539 | 0.6 / 3.3 / 91.1 | 0.8 / 10.0 / 419.0 | 0 | 0 |
+
+All **24,512** joint results matched on candidate masks and capped counts. Sudoform alone finished 320 requests, ISS alone finished 12, and 50 timed out in both. This makes 62 Sudoform timeouts and 370 ISS timeouts across 24,894 calls per engine. Separate passes used the same Apple M6 Mac mini under concurrent load with Node 24.22.2, one measurement per request, workers reused until timeout, fresh solvers, setup included and input translation excluded. Sudoform used `5a310c6` with live check and preview callbacks. Subsequent releases through `2bb1842` changed marker suggestions, examples and One Up. The 400-puzzle benchmark farther down uses repeated trials and shorter limits.
+
+Against `7b5b01d` on the same inputs, Sudoform finished 77 more requests and lost none. All 24,755 paired results matched. Cap 100 accounts for 44 of those gains. On the 4,206 paired cap-100 edits, p90 fell from 753 to 242 ms and p99 from 13.2 to 3.8 seconds. Wrong-given p90 rose from 8.5 to 10.0 ms. On 340 selected contradictions, increasing the failure-history decay interval from 16 to 32, 64, 256 and 1,024 gave 6, 7, 11 and 13 timeouts respectively at 4.8 seconds, versus four at 16. The shorter interval remains in use.
+
+### First feedback and final counts in the browser
+
+At cap eight on **all 4,271 removals**, 4,208 edits returned a first update within 50 ms on every trial and 3,904 returned complete counts within 100 ms on every trial. The earlier build managed 4,153 and 3,836. On **all 3,539 wrong givens**, the corresponding numbers were 3,444 and 3,476, up from 3,432 and 3,468. This comparison preceded the final OR optimization below.
+
+Chromium 156 alternated the earlier build `bb3f096` with the indicated updated build. The center cell was selected, live solution checking and previews were on, and reuse across edits was off. Times run from posting a request to receiving a worker response, including message transport and excluding screen painting. A first update is the first preview or the final result, whichever arrives first.
+
+The table shows **earlier → updated**, in milliseconds for the three timing columns. Cap eight used the median of three trials per edit. The other caps used one trial. Percentiles include only edits that finished every trial in both builds. The final column counts edits hitting the two-second limit at least once in each respective build.
+
+| Edit | Cap | Updated build | Paired edits | First p90 | Final p90 | Final p99 | Timeouts |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| Remove | 1 | `5a310c6` | 4,197 | 25.0 → 24.6 | 52.7 → 45.5 | 733 → 547 | 70 → 38 |
+| Remove | 2 | `2079abf` | 4,198 | 25.1 → 24.7 | 62.0 → 52.8 | 897 → 647 | 72 → 38 |
+| Remove | 8 | `2bb1842` | 4,184 | 24.8 → 24.5 | 76.0 → 59.8 | 1,096 → 756 | 83 → 51 |
+| Remove | 32 | `5a310c6` | 4,145 | 24.9 → 24.7 | 123 → 88.0 | 1,200 → 780 | 121 → 76 |
+| Remove | 100 | `2079abf` | 3,984 | 25.4 → 24.6 | 271 → 98.8 | 1,507 → 591 | 285 → 128 |
+| Wrong given | 1 | `5a310c6` | 3,528 | 7.1 → 7.1 | 7.1 → 7.1 | 187 → 146 | 11 → 8 |
+| Wrong given | 2 | `2079abf` | 3,528 | 6.9 → 6.7 | 6.9 → 6.7 | 184 → 145 | 11 → 8 |
+| Wrong given | 8 | `2bb1842` | 3,528 | 5.5 → 5.5 | 5.5 → 5.5 | 166 → 144 | 11 → 8 |
+| Wrong given | 32 | `5a310c6` | 3,525 | 7.1 → 7.3 | 7.1 → 7.3 | 170 → 156 | 12 → 10 |
+| Wrong given | 100 | `2079abf` | 3,529 | 5.7 → 5.7 | 5.7 → 5.7 | 172 → 142 | 10 → 8 |
+
+Of 54,670 trial pairs, 53,779 completed on both sides. Every such pair agreed on all candidate masks and counts, including individual trials of edits with a timeout on a different trial. Each preview kept every previously confirmed digit and never reintroduced a removed one. At cap eight, five removals and eight wrong givens still had at least one trial with no feedback within two seconds.
+
+### Rejecting contradictions in wide OR rules
+
+At `fa19643` True Candidates can test whole alternatives before committing to more digits. The check applies to a digit grid through order nine when an inclusive OR covers at least twice the grid width, has three to six AND branches and contains another OR inside at least one branch. First try 16 ordinary visits. If that leaves the answer undecided, allow each alternative up to 4,096 visits with the current root and all the other rules. Only reject the puzzle if every alternative is proven impossible. A witness or any unfinished branch returns to the ordinary count. Adding branch counts would double-count answers that satisfy two alternatives.
+
+On a rerun of **all 3,539 wrong givens** the entire paired result set matched ISS again. Sudoform's median stayed at 0.8 ms, p90 fell from 10.0 to 8.4 ms, p99 from 419 to 308 ms and the maximum from 26.6 to 12.0 seconds. The slowest remaining case was `uftEW4Gql6k`, with thermometers and little killers. ISS finished its slowest wrong given in 1.9 seconds. Concurrent load affects these separate Node passes.
+
+A controlled Chromium comparison alternated `2bb1842` and `fa19643` at cap eight. A selection of 13 edits included two controls with only two branches. Over five trials each the old build hit the two-second guard ten times, the new build zero. One open edit, `karqnaEgnLw`, rose from 8.2 to 16.0 ms. Another, `WFZ6AMTXUJk`, fell from 264.4 to 74.8 ms. Three more trials of seven contradictions with a 45-second guard gave the following medians. All 21 completed pairs matched.
+
+| Wrong given | Before | After |
+| --- | ---: | ---: |
+| `nWkwlOANDPk` | 14,174 ms | 354 ms |
+| `mgvBfTFgNMM` | 3,394 ms | 68 ms |
+
+Unrestricted branch selection proved risky. In an exploratory Node search on the first example, splitting one OR took 337 ms and a different one took 116 seconds. The unsplit control took 20 seconds. For correctness, 5,000 generated 4×4 puzzles were checked against direct filtering of all 288 classic grids. The 1,944 impossible, 152 unique and 2,904 multiple-solution cases matched on every mask and frequency at caps 1, 8 and 100.
+
+### Checking the slow results
+
+The original timing totals above stay fixed. These checks used longer limits or different strategies.
+
+- A high-cap result determines every lower cap by clipping each frequency. Of the 22 removals that timed out for Sudoform at any cap, 14 finished at cap 100 within 420 seconds, filling in 28 missing results. ISS corroborated 25 directly. For the remaining three we checked complete solutions and separately queried ISS for missing or infrequent digits.
+- Of six particularly slow cap-one edits retried with 680 seconds each, only the anti-knight jigsaw `Wu9SZYuZY7w` finished. It needed 187 seconds. ISS verified 85 grids covering the 727 possible cell–digit pairs and rejected the other two. On `YckVr1GDrj4` the last preview still had 310 unsettled pairs. A preview must keep such pairs undecided.
+- Longer ISS runs confirmed another 52 Sudoform results. For two cases too slow to compare directly, [full digit placement traversals](#matching-a-digit-at-a-distance) checked all five caps. For six other indexed edits including the extra cap-100 checks, ISS validated 14,221 complete witness grids, 330 excluded cell–digit pairs and seven positive frequencies below the cap. Two index entries led to the same edited layout.
+- On 1,440 generated mixed-edge puzzles including 197 contradictions, all 7,200 comparisons across five caps matched `7b5b01d` after extending slow reference calls and clipping higher counts where needed.
+- The [allocation replay](#allocation-replay) at `fa19643` on the original 17 timeouts matched every result under the 100,000-visit limit. The maximum was 16,631 visits. V8 reported no collections during the measured calls and 401,704 bytes across them including API and measurement overhead. This does not establish zero allocation.
+
+### One Up wall maps
+
+**Map first walls** checks compatible pairs of walls. At `d94993c` a single map can reuse counts when the entire incidence pattern of across and down runs matches, including allowed digits at each crossing. Additional rules and active private intentions disable that shortcut. The worker sends intermediate maps at most once every 64 ms and always sends the final result.
+
+At `2bb1842` a run of length L must have exactly max(0, L − d + 1) cells with digits at least d. An augmenting path algorithm fills those quotas for across and down runs simultaneously. Crossings outside alternating cycles cannot change sides, which can narrow their digits or prove a contradiction. Wall trials defer this work until 512 search visits so easy edits stay cheap.
+
+Medians of five trials after warm-up, alternating versions. Node measured the map computation. Chromium measured a click in the standalone build through two animation frames after the finished label. The 390-pixel viewport used touch emulation on the Mac.
+
+| Map | Pairs tested | Node, `32b49ca` → `2bb1842` | Chromium 1400 px | Chromium 390 px |
+| --- | ---: | ---: | ---: | ---: |
+| Empty 9×9 | 1,296 | 158.4 → 6.6 ms | 165.4 → 47.4 ms | 165.9 → 51.3 ms |
+| Empty 16×16 | 7,424 | 3,975.1 → 59.6 ms | 3,382.0 → 97.9 ms | 3,382.7 → 98.5 ms |
+| Six walls, 16×16 | 5,306 | 2,528.7 → 139.9 ms | — | — |
+
+All 16,777,216 possible 4×4 wall layouts agreed with independently enumerated answers. Of these, 64,785 were solvable and 44,293 were unique. The edit checks covered every single-wall repair or starting pair map, then 262,146 sampled nearest-repair queries with and without existing walls pinned. Across 1,440 larger generated drafts and 63,039 displayed options, the new pruning resolved seven of ten previously pending previews without losing any completed results. **Finish check** resolved the other three. A separate 5,400-case comparison with general search included 3,475 contradictions, 1,449 multiple solutions and 476 unique puzzles.
+
+```sh
+npm run build
+node tests/bench-one-up.mjs /path/to/previous/dist
+node tests/one-up-exhaustive.mjs --edits --nearby
+```
+
 ## Live setting with True Candidates
 
 Start with open grids and contradictions. The setting benchmark builds the ten Ripple Effect clues one at a time on an empty grid, then adds givens until two solutions remain. It checks that each of those 25 states has multiple answers. Five more states have zero answers, including four contradictions that require search. This is a reproducible edit sequence on one variant plus classic contradictions. It does not represent the distribution of all setter workloads.
