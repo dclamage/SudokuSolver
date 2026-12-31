@@ -395,3 +395,32 @@ test("only a complete set of required sums can restrict every cage in the altern
     }
   }
 });
+
+test("a digit selecting a cage total can use a separate unconditional no-repeat clue", () => {
+  const p = blank(4);
+  const all = new Engine(p).search(300, 300).samples;
+  const cells = [1, 6, 11];
+  const unique = { kind: "unique", cells: [11, 1, 6] };
+  const pick = (numbers, value) =>
+    ruleGroup("all", [
+      { kind: "values", cells: [0], numbers },
+      { kind: "sum", cells, value },
+    ]);
+  const choice = ruleGroup("any", [pick([1], 5), pick([2, 3, 4], 8)]);
+  const conditional = ruleGroup("any", [unique, { kind: "values", cells: [0], numbers: [1] }]);
+  for (const guard of [unique, conditional, undefined]) {
+    p.elements = guard ? [choice, guard] : [choice];
+    const engine = new Engine(validate(p));
+    const valid = all.filter((v) => {
+      const values = cells.map((i) => v[i]);
+      if (guard && (guard === unique || v[0] !== 1) && new Set(values).size !== cells.length) return false;
+      return values.reduce((a, b) => a + b) === (v[0] === 1 ? 5 : 8);
+    });
+    assert.ok(valid.length);
+    assert.equal(valid.some((v) => v[0] === 1), guard !== unique);
+    const board = engine.root.slice();
+    assert.ok(engine.propagate(board));
+    assert.equal(!!(board[0] & bit(1)), guard !== unique);
+    assert.deepEqual(engine.search(300, 300).samples.map(String).sort(), valid.map(String).sort());
+  }
+});

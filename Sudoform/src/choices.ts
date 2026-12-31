@@ -1,4 +1,5 @@
 import { combineMultisets } from "./multiset.js";
+import { equalTotals } from "./sum-support.js";
 import { acceptsCount } from "./blocks.js";
 import { ruleGroup, type Puzzle, type ElementSpec } from "./model.js";
 import { type Rule, type Board, bit, low, size, digit, binary, compileElement } from "./rules.js";
@@ -158,7 +159,24 @@ function thresholdChoice(group: NonNullable<ElementSpec["group"]>) {
 // and no tentative eliminations may escape into another branch.
 export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>, withHouses = false): Rule[] {
   group = thresholdChoice(group) ?? group;
+  // A digit can select which cage receives a total. Reject that digit
+  // when the sum requires a repeat. Only unconditional uniqueness applies
+  // across branches. The stronger sum filter costs more on ordinary ORs.
+  const selected =
+    withHouses && p.n <= 9 && group.join === "all" && group.children.some((e) => e.kind === "values");
   const branches = group.children.map((child) => {
+    const cells = child.cells;
+    if (
+      selected &&
+      child.kind === "sum" &&
+      cells.length >= 3 &&
+      cells.length <= p.n &&
+      p.elements.some(
+        (e) => e.kind === "unique" && e.cells.length === cells.length && cells.every((i) => e.cells.includes(i)),
+      ) &&
+      new Set(cells).size === cells.length
+    )
+      return { rules: [equalTotals(p, [cells], child.value!, true)], cells };
     const rules = compileElement(p, child, withHouses);
     return { rules, cells: [...new Set(rules.flatMap((r) => r.cells))] };
   });
