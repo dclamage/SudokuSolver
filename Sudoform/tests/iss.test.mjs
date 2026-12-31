@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { Engine } from "../dist/engine.js";
 import { compileMachine, testMachine, readSequence } from "../dist/machine.js";
 import { translate, pairTable, convertNFA, Unsupported } from "./iss/translate.mjs";
+import { liveWidth } from "./iss/profile.mjs";
 import { weighted } from "./iss/weighted.mjs";
 
 function parsed(...constraints) {
@@ -173,4 +174,39 @@ test("reordered complementary weighted sums can also form a single gap", () => {
   assert.equal(compare(1, reversed).kind, "group");
   assert.equal(compare(-2, reversed).kind, "group");
   assert.equal(compare(2, cells).kind, "group");
+});
+
+test("ISS machine width matches exhaustive accepting paths, including separators and dead states", () => {
+  let random = 1234;
+  const next = (n) => ((random = (Math.imul(1664525, random) + 1013904223) >>> 0) >>> 6) % n;
+  for (let i = 0; i < 1000; i++) {
+    const states = Array.from({ length: next(8) + 1 }, (_, k) => k);
+    const starts = states.filter(() => next(3) === 0),
+      accepts = states.filter(() => next(2) === 0);
+    const trans = states.map(() =>
+      Array.from({ length: next(6) }, () => ({ state: next(states.length), symbol: { value: next(4) + 1 } })),
+    );
+    const steps = Array.from({ length: 1 + next(7) }, () => next(4) === 0);
+    const live = Array.from({ length: steps.length + 1 }, () => new Set());
+    function walk(path) {
+      const at = path.length - 1;
+      const current = path[at];
+      if (at === steps.length) {
+        if (accepts.includes(current)) path.forEach((v, j) => live[j].add(v));
+        return;
+      }
+      for (const {
+        state,
+        symbol: { value },
+      } of trans[current])
+        if (steps[at] ? value === 3 : value === 1 || value === 2) walk([...path, state]);
+    }
+    for (const start of starts) walk([start]);
+    const m = {
+      getStartIds: () => starts,
+      getTransitions: (s) => trans[s],
+      isAccepting: (s) => accepts.includes(s),
+    };
+    assert.equal(liveWidth(m, steps, 2), Math.max(...live.map((x) => x.size)));
+  }
 });

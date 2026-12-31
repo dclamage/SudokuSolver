@@ -1,0 +1,139 @@
+# Puzzle coverage and architecture audit
+
+**Decision, 2026-12-31 UTC.** Give rules a common way to name positions, variables and answer roles before expanding draft markers to more puzzle types. Keep the ordinary Sudoku solver fast. Add specialized filters where the data shows a need. The most common gap is combining existing ingredients.
+
+## ISS baseline
+
+At `7a9d2d0`, 4,282 of 5,755 eligible entries (74.4%) matched the complete ISS answer set. Translation rejected the other 1,473. There were no outstanding timeouts or disagreements. The 1 s pass matched 4,199 with 83 timeouts. The 10 s and 300 s retries accounted for another 59 and 24. These times include both solvers. They do not measure interactive latency.
+
+Another 590 of the 6,345 entries lack a qualified reference. The index classifies them as 564 too slow, 13 partial, 9 unverified and 4 unsupported. Of those, 586 have encodings, 27 of which translate and 559 of which encounter a gap. Do not award matches or count rejections in the eligible population for these.
+
+The analysis reuses the completed comparison, reparses all 6,341 encodings and verifies each eligible translation outcome. It inspects nested alternatives and replication templates, counting a feature once per puzzle. A feature can be present without blocking that puzzle. Matching means equal answers to the encoded rules. It says nothing about the original ruleset's accuracy, public import, editing, graphics, logical techniques or faithful export.
+
+### First reason the adapter stopped
+
+| Rejection | Entries | Next investigation |
+| --- | ---: | --- |
+| Board or alphabet | 502 | Separate geometry, alphabet and houses. Inspect inactive positions and filler values. |
+| Auxiliary variables | 488 | Address named groups from any rule and declare how they contribute to an answer. |
+| NFA state limit | 96 | Compile a position-specific machine and compare live width with source size. |
+| Weighted sum state limit | 83 | Use a signed linear filter. Avoid constructing a state for each reachable partial total. |
+| YinYang | 77 | Bind ISS shade variables to existing binary domains and check cross-layer clues. |
+| Invalid element or parameter | 51 | Normalize short and constant rules before validating authoring gestures. |
+| Repeated cell | 60 | 48 machines, 6 palindromes, 3 arrows, 1 each segment sum, sum and custom rule. Preserve occurrences. |
+| ChaosConstruction | 44 | Match region identity, size and cross-layer references before mapping clues. |
+| Other document validation | 15 | 6 state counts, 5 empty segment cases, 3 empty accepting sets and 1 group limit. |
+| Other named rules | 46 | LookAndSay 10, Lockout 8, ConnectedValues 7, Lunchbox 5, ValueIndexing 4, CountDistinct 3, RellikCage 3, RegionSize 2, FullRank 2, FullRankTies 1, HiddenSkyscraper 1. |
+| Other encodings and limits | 11 | Nested sums 4, looped SumLine 3, multiset size 2, irregular units 1, element count 1. |
+| **Total** | **1,473** | Each entry appears once in this table. |
+
+### What the first error hides
+
+| Among rejected puzzles | Has Var | No Var | Total |
+| --- | ---: | ---: | ---: |
+| Board or alphabet rejected | 314 | 188 | 502 |
+| Board and alphabet accepted | 506 | 465 | 971 |
+| **Total** | **820** | **653** | **1,473** |
+
+- **1,008 (68.4%)** involve one or both of those differences. Including YinYang or ChaosConstruction brings the union to **1,111 (75.4%)**. Of the other 362, 100 contain machines above 128 states. None of these unions estimates how many matches a change would add.
+- **798** have a single rule explicitly referencing multiple groups. 769 combine main and extra cells, 292 combine two or more extra groups, with overlap. Mixed scopes include 500 NFAs, 212 Pair, 164 Sum and 84 SameValues. This lower bound counts explicit cell lists and NFA streams. An implication linking groups through distinct branches can escape it.
+- **820** have Var declarations. The median is 81 added cells. 109 have at most eight. 471 declare a rectangular group, 409 a group with the board's cell count, 373 multiple groups. These flags overlap. Count equality alone does not prove a visual overlay. Test up to 38 groups (`ApkQ64eyV5c`), 857 explicit extras (`-aGOCdPb5uU`) and 960 total cells (`9lPqs0Yn-6k`).
+- **502** geometry cases include 437 whose alphabet size differs from the larger dimension, 210 Raw grids, 201 starting at zero, 42 rectangles and 21 outside the 4–16 dimension range. Independent maxima are 21 rows and 24 columns. No rejected encoding exceeds 16 symbols. More positions do not require a wider digit mask here.
+- **232** use ConnectedValues, including 207 with Var. This needs a connectivity rule over membership in a value set on a named group, optionally of fixed size. YinYang (83) and ChaosConstruction (50) overlap once. 48 and 28 respectively also contain an NFA. Supporting a standalone genre leaves those interactions to test.
+- **521** use Or, up to 1,558 direct children (`S723gWflAHc.1`). Separate authoring tree limits from compiled predicates. Impossible alternatives can be false without invalidating the parent. Preserve the semantics of negative and exact-count parents when simplifying.
+- **301** include a machine over 128 states, 165 also use Var. For 143 puzzles every oversized machine has at most 128 states on accepting paths at any single position, including 55 of the 96 first stops. The other 158 need more width, up to 4,096 (`8L4ffie834I`). Width assumes free input symbols, inserts the declared separators and intersects forward reachability with backward viability. It ignores houses, equality of repeated inputs and other clues. It gives no guarantee about transition count, speed or UI support. Keep the small fast path and benchmark a sparse or multiword fallback.
+- **219** contain explicit weighted sums, 167 with a nonunit coefficient magnitude above one. Coefficients reach magnitude 100 and lists reach 200 terms. Of the 83 first stops, isolated top-level clues reproduce the limit in PillArrow (35), Sum (26), Or (22) and And (1), with overlap. Combine coefficients on identical variables, fold constants and propagate min/max bounds first. Benchmark stronger checks on open and contradictory drafts.
+- **166** repeat a reference, including 81 NFA and 29 Sum. There are also 127 matched entries with repeats. The order of reads belongs to a rule, while a variable has a single assignment. A path may revisit it. Deduplicating the stream or giving the copies separate domains would change the rule.
+- **42 of 51** invalid-element cases reproduce the same failure on an isolated short leaf among RegionSumLine, NFA, Regex, Entropic, Zipper, Renban, ContainAtLeast, ContainExact and CountingCircles. That includes 20 two-cell RegionSumLine cases. All five segment placement errors reproduce on a stream with an empty segment. Define shorter, empty and impossible inputs explicitly. Never silently remove a rule under a Boolean operator.
+
+### Vocabulary still absent from every match
+
+These 18 source types appeared in rejected documents and in no matched document. Counts overlap. These are implementation checks, not new toolbar buttons.
+
+| Family | Occurrences by puzzle | Required behavior to verify |
+| --- | --- | --- |
+| Variables and connectivity | Var 820, ConnectedValues 232, YinYang 83 | Named scalar, vector and rectangular groups. Membership, size, connectivity, no monochrome 2×2, symbol polarity. |
+| Unknown partitions | ChaosConstruction 50, ChaosArrow 13, ChaosCount 6 | References to region membership from clues, connected partitions and canonical labeling. |
+| Units | RegionSize 20, RegionSameValues 18, Doppelganger 1 | Independent region size, equal symbol sets in the largest units, missing digits and explicit zero. |
+| Counting | CountDistinct 46, LookAndSay 13 | A control cell equal to a distinct count. Exact frequencies for named digits, including zero occurrences. |
+| Ordered clues | ValueIndexing 26, Lockout 8, Lunchbox 5, HiddenSkyscraper 1 | Indexed equality, endpoint comparisons, distinct digits and sums between local extrema, first occluded value. |
+| Comparison and arithmetic | FullRank 4, FullRankTies 2, RellikCage 4 | Joint ordering of directed lines with tie policy. Exclude a target sum for every nonempty subset. |
+
+### Three independent One Up checks
+
+| ISS ID | Shape | Active runs | Inactive positions | Evidence |
+| --- | --- | ---: | ---: | --- |
+| `vQhPDC_iAKk` | 8×8 | 28 | 0 | Exact sets plus givens |
+| `nzzEsd-Be1E` | 9×9 | 30 | 12 | Distinct groups with restricted domains, pinned ones outside runs |
+| `JXSumTVF-tY` | 10×10 | 30 | 12 | Zero maps to ten on active runs. Other zeros are pinned outside runs. |
+
+[The probe](tests/iss/one-up.mjs) infers walls from adjacent cells in the declared runs, checks both run lists and the allowed domains, then solves with the existing wall engine. Isolated singleton runs stand in for pinned inactive positions in this test only. After restoring source symbols, all three unique answers match fresh ISS enumeration cell for cell. All three remain in the rejected baseline. A usable importer must preserve the silhouette and keep filler out of givens, intentions, candidate overlays and export. The solver needed no One Up search change for these examples.
+
+## Implications for the setter
+
+The second audit examined a private collection of non-Sudoku puzzles. Its inventory, labels, links and answer data stay outside this repository. These design cases combine lessons from both sources.
+
+### 1. Decide what counts as an answer
+
+In [Engine](src/engine.ts), a general domain problem currently counts the entire assignment. A two-symbol problem with masks `[1, 3]` and no filters yields `[1,1]` and `[1,2]`. ISS gives the same two solutions for `.Shape~1x1~1-2~Raw.~R1C1_1.Var~A~Demo~1`. There is one visible grid. If the second slot is a required shade, there are two joint answers. If it is a temporary witness to a condition, there is one public answer. Visibility alone cannot decide this.
+
+- Give each variable a stable address and role. Distinguish public answer, derived fact, existential helper and undecided design choice. A hidden exterior digit can still be an answer. A path orientation, arbitrary region numbering or interchangeable copy of a piece usually should not be.
+- Declare the answer used for uniqueness, counts and candidate frequencies. Keep full assignment comparison for ISS. For projected counts, enumerate distinct chosen answers with an existence check for remaining variables, or deduplicate canonical projected keys **before** applying the count cap. Two distinct answers with many internal witnesses must still reach a cap of two.
+- Keep a post, a puzzle instance, its different source representations and its answer checks separate. A submission code or checked subset of layers is evidence about that projection only. Equal drawings can describe different constraints. Preserve unknown checks as unknown. A stored answer never establishes uniqueness.
+
+### 2. Name the positions once
+
+The ordinary document has fixed offsets for optional [layout](src/fields.ts), [route](src/route.ts), exterior and partition data. [Custom grids](src/custom-grid.ts) already map coordinates, holes and overlapping boards to dense indices, with a narrower clue vocabulary. [Linked rules](src/linked.ts) already bind ordered inputs and local parameters. Build on these pieces.
+
+- Distinguish display positions, playable cells, clue anchors and logical neighbors. Model a route through cells and a loop along borders as different graphs. A border can be a partition boundary, an answer segment, a wall clue, or merely artwork. A crossing may have two independent passages. A rectangular drawing can encode wraparound, portals or multiple boards.
+- Support named groups on cells, edges, vertices, directions, outside positions, individual scalars and sequences. Bind an ordered scope to these addresses. Two rules reading the same position share a variable. Keep symbol IDs distinct from printed glyphs, arithmetic values and unset state. An unused cell, an actual blank choice, zero and an undecided clue are four different things.
+- Compile addresses once to contiguous slots and graph IDs. Preserve the existing fast path for small digit boards and reuse scratch arrays during search. The fixed stride 256 in [route](src/route.ts) and [marker keys](src/recipe.ts) conflates arbitrary pairs such as (0,258) and (1,2) beyond its intended range. Replace it before extending those keys to larger graphs. Do not widen every domain merely because there are more positions.
+- Separate compiler controls from UI limits. [Machines](src/machine.ts) use byte-sized endpoints, a 128-state guard, a 2,048-transition guard and optional state-by-used-digit tables. Raising the input limit alone risks incorrect indices and large allocations.
+
+### 3. Ask the right question when editing
+
+| Setter question | Required proof | Example |
+| --- | --- | --- |
+| Can this fact occur now? | Support in an answer to the current public rules. | A star, loop edge, digit or possible common region. |
+| Will this edit work? | Replace the affected rules, solve the result and compare shared positions. | Moving a wall changes both runs. Placing a dot can restore eliminated answers. |
+| Can I finish this draft? | Some legal completion of all open choices has an answer. Keep a witness design. | A blank, white or black outcome under all-given Kropki, or a partial object inventory. |
+| Is my intention forced? | First prove an answer exists, then exclude every counterexample to the private goal. | A border separating two intended parts or a particular digit forced in every completion. |
+
+A relaxed draft is exact only if every relaxed answer extends to a legal design. Independent Kropki edges may allow any pair through at least one final state. If two edges share a budget of one dot, two pairs that both require a dot cannot be finalized together. Check joint feasibility for shared quotas, shape inventories, wall runs and linked choices. A unique answer across all completions and the existence of a completion with a unique answer are different tests. Count designs separately from answers.
+
+Preserve today's fast candidate tools. Offer the likely next action at the cursor, such as replacing a Tapa clue, toggling a wall, painting a region, adjusting a turn or choosing a whole piece. Preview consequences, recently restored candidates and intention conflicts. A timeout means unknown. An impossible puzzle can still have repairs. Do not reuse a filtered solution pool after a replacement unless containment is proved. Keep private goals and unresolved draft state out of publication.
+
+### 4. Implementation order and stopping tests
+
+1. **Answer roles and named scopes.** Prove the two-slot counterexample, shared witness constraints, cap behavior, unlabeled partitions and duplicate path orientations. Compile existing documents unchanged. Keep parent/subset reasoning for ordinary givens.
+2. **Geometry and anchors.** Reuse custom-grid indexing for a masked One Up, a rectangular run puzzle and a cell loop paired with an edge loop. Test stable locations under edits, touch targets on either side of a border and intentional zero. Distinguish decorative centers from playable cells. Verify a portal without changing physical coordinates.
+3. **Rules that compose.** Add connectivity by value set, signed sums, repeated scopes, constant branches and wide machines. Bind existing shade, route and region filters to named inputs. Validate mixed shading plus loop, area plus object quotas, and arithmetic plus exterior runs. Extend to inventory placements, symmetry and crossing ports when required. Keep presets as setter shortcuts.
+4. **Draft tools and sources.** Prove a shared-budget counterexample, a repaired contradiction and two equal-count disjoint answer sets. Add a read-only adapter for structured source drawings and answer layers, with explicit rule confirmation where the source has only text. Start from supported base types and compare small exact cases. Keep multi-board relays, state transitions and instructionless puzzles separate until their dependencies are defined.
+
+For each slice track reading, authoring, solving, candidates, playtest and export independently. Use small exhaustive positive and negative tests, then unmodified, clue-removed and contradictory corpus cases. Check p50/p95 update latency, allocations, cancellation and count-cap provenance. Preserve the 4,282 exact full-answer matches. A playable file, matching artwork and a working answer checker are separate export outcomes. In particular [SudokuPad export](src/scene.ts) currently restricts ordinary boards to orders 4–9.
+
+## Repeat the ISS audit
+
+Use the [pinned index and trusted solver](README.md#comparing-with-interactive-sudoku-solver) and Node 24. Run from Sudoform. Reuse the three saved comparisons from the same snapshot if available. Only the trusted solver's modules are loaded. Generated scripts in the index are never executed.
+
+```sh
+npm run build
+out=$(mktemp -d)
+node tests/iss/audit.mjs "$index" "$solver" "$out/base.json" 1000
+retry_iss_timeouts() {
+  ids=$(node -e 'console.log(require(process.argv[1]).results.filter(r=>r.status==="timeout").map(r=>r.id).join(","))' "$1")
+  if [ -n "$ids" ]; then
+    node tests/iss/audit.mjs "$index" "$solver" "$2" "$3" "$ids"
+  fi
+}
+retry_iss_timeouts "$out/base.json" "$out/retry1.json" 10000
+if [ -f "$out/retry1.json" ]; then retry_iss_timeouts "$out/retry1.json" "$out/retry2.json" 300000; fi
+set -- "$out/base.json"
+for run in "$out/retry1.json" "$out/retry2.json"; do
+  if [ -f "$run" ]; then set -- "$@" "$run"; fi
+done
+node tests/iss/gaps.mjs "$index" "$solver" "$out/gaps.json" "$@"
+node tests/iss/one-up.mjs "$index" "$solver"
+```
+
+Supply retries in order. The scanner rejects unresolved timeouts and drift in the reference eligibility, counts, IDs or translation outcomes. If needed, retry outstanding IDs with more time and append the result. It does not rerun reference comparisons. The output records source types, flags, mixed and repeated scopes, machine sizes, geometry and first rejection by ID. For document and weighted-sum failures, isolated top-level and leaf diagnostics can lose context. Use them to select tests, never as evidence for accepting a puzzle.

@@ -267,6 +267,8 @@ The [catalog](https://docs.google.com/spreadsheets/d/1C5rQaYlDJb3HVzHJSp5UibgM9u
 
 ## Comparing with Interactive Sudoku Solver
 
+The [coverage audit](AUDIT.md) records 4,282 exact matches and 1,473 rejected translations after retries on the pinned snapshot. It traces overlapping gaps behind the first error and tests three rejected One Up encodings independently. The earlier timings below are historical.
+
 The optional developer audit uses a [local index snapshot](https://github.com/sigh/iss-sudoku-index/tree/674e92b18b8c71ad869148dc434cce50693d8ad4) and a [trusted checkout of ISS](https://github.com/sigh/Interactive-Sudoku-Solver/tree/57ab5f92f9bdf4c4e68580cd5f3b207149262ee3). These links pin the versions used for the original comparison. Extract them separately outside Sudoform. The index supplies `data/mappings.json` and precomputed `puzzle.iss` files. The Node runner imports the solver's JavaScript only from the second directory. It never loads the generated `puzzle.js` scripts. Neither checkout is a dependency of the web app or required by `npm test`.
 
 ```sh

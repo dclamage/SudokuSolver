@@ -157,7 +157,7 @@ Use [Rangsk's gdc is chaos](https://logic-masters.de/Raetselportal/Raetsel/zeige
 
 ## Measurement and open decisions
 
-- Backlog — support the local GM puzzle database. Inventory its formats, rule families, visuals and reference answers. Track import, editing, solving and export coverage separately. Compare correctness and speed on a reproducible local sample and keep the puzzle data out of the repository and public reports.
+- The [coverage and architecture audit](AUDIT.md) covers unsupported ISS encodings and design decisions from the private GM inventory. Next, make answer roles and named scopes explicit before generalizing draft choices. The GM inventory is complete for the inspected snapshot. Source adapters, rule interpretation and puzzle-level correctness and performance comparisons remain open. Keep GM data out of the repository and public reports.
 
 - Preserve the baseline and rerun the [documented comparison](README.md#compare-uniqueness-speed). The baseline's paired median was competitive. The main gap was the long tail, including 31 Sudoform timeouts among 307 translated cases and seven of twelve Region Sum Line cases. Profile before attributing a slowdown to a tag.
 - Gate each increment on independent positive and negative examples, exhaustive small cases when practical, saved project reload, desktop and touch interaction, standalone behavior and export validation. Distinguish solver, authoring, playtest and export coverage.

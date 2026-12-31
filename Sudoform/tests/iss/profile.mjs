@@ -47,3 +47,35 @@ export async function profile(index, upstream, rows) {
   stats.withinStateLimit = [...states.values()].filter((x) => x <= 128).length;
   return stats;
 }
+
+// Maximum number of states on accepting paths at any one input position.
+// Use the declared length, real symbol range and segment breaks. Ignore
+// clues, repeated-cell equality, houses and all other rules. The result
+// bounds the width of a position-specific representation, not its cost.
+export function liveWidth(machine, steps, symbols) {
+  const accepts = (s, boundary) => (boundary ? s === symbols + 1 : s >= 1 && s <= symbols);
+  const forward = [new Set(machine.getStartIds())];
+  for (const boundary of steps) {
+    const next = new Set();
+    for (const i of forward.at(-1))
+      for (const { symbol, state } of machine.getTransitions(i))
+        if (accepts(symbol.value, boundary)) next.add(state);
+    forward.push(next);
+  }
+  let suffix = new Set([...forward.at(-1)].filter((i) => machine.isAccepting(i)));
+  let peak = suffix.size;
+  for (let k = steps.length - 1; k >= 0; k--) {
+    const next = new Set();
+    for (const i of forward[k]) {
+      for (const { symbol, state } of machine.getTransitions(i)) {
+        if (suffix.has(state) && accepts(symbol.value, steps[k])) {
+          next.add(i);
+          break;
+        }
+      }
+    }
+    peak = Math.max(peak, next.size);
+    suffix = next;
+  }
+  return peak;
+}
