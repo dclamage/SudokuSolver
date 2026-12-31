@@ -129,7 +129,9 @@ if (edit) {
       const times = matches
         .map((r) => r[solver].toSorted((a, b) => a - b)[Math.floor(run.repeats / 2)])
         .sort((a, b) => a - b);
-      return [0.5, 0.9].map((p) => +times[Math.ceil(times.length * p) - 1].toFixed(3));
+      const n = times.length;
+      const median = (times[Math.floor(n / 2)] + times[Math.floor((n - 1) / 2)]) / 2;
+      return [+median.toFixed(3), +times[Math.ceil(n * 0.9) - 1].toFixed(3)];
     };
     console.log(group, matches.length, "median and p90 in ms", { ISS: stats("ISS"), Sudoform: stats("Sudoform") });
   }

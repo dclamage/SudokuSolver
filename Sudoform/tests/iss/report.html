@@ -192,8 +192,33 @@
       margin: 0;
       letter-spacing: -0.03em;
     }
+    .timing-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 14px 0;
+    }
+    .timing-controls label {
+      flex: 1 1 180px;
+      min-width: 0;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .timing-controls #workload {
+      flex-basis: 270px;
+    }
     #speed select {
-      max-width: 100%;
+      display: block;
+      width: 100%;
+      margin-top: 4px;
+      font-size: 16px;
+      font-weight: 400;
+    }
+    #speed .speed-stats td:not(:first-child) {
+      white-space: nowrap;
+    }
+    #speed #speed-summary {
+      font-size: 0.94em;
     }
     #speed table {
       border-collapse: collapse;
@@ -243,9 +268,21 @@
   <h1>ISS solution comparisons</h1>
   <p id="summary"></p>
   <section hidden id="speed">
-    <h2>Speed to prove uniqueness</h2>
+    <h2>Solver speed</h2>
+    <div class="timing-controls">
+      <label id="workload">Task<select id="speed-task"></select></label>
+      <label>Original constraint<select id="speed-tag"></select></label>
+      <label id="outcomes" hidden>Solutions after edit
+        <select id="speed-outcome">
+          <option value="">All results</option>
+          <option value="multiple">Multiple</option>
+          <option value="unique">One</option>
+          <option value="none">None</option>
+          <option value="unknown">Unresolved</option>
+        </select>
+      </label>
+    </div>
     <p id="method"></p>
-    <select id="speed-tag" aria-label="Timing sample by tag"></select>
     <table class="speed-stats">
       <thead>
         <tr>
@@ -256,12 +293,12 @@
       </thead>
       <tbody></tbody>
     </table>
-    <p id="speed-summary"></p>
+    <p id="speed-summary" role="status"></p>
     <details>
       <summary>Individual trials and timeouts</summary>
       <p>
         Each time is the median in milliseconds. The slowest Sudoform cases appear first. Select a puzzle ID
-        to read its ISS encoding.
+        to read its original ISS encoding.
       </p>
       <div id="speed-scroll">
         <table id="timings">
@@ -278,15 +315,23 @@
     </details>
     <details>
       <summary>Timing method</summary>
+      <p id="speed-environment"></p>
+      <p id="edit-method" hidden>
+        Clue removal omits alternating top-level clues while retaining grid geometry and global rules.
+        A wrong given is the first incorrect digit accepted by Sudoform’s initial propagation in an
+        unrestricted cell. Some puzzles have no eligible edit. Constraint tags describe the original
+        puzzle. If just one engine finishes, its result determines the solution category. Unresolved
+        means both engines timed out.
+      </p>
       <p>
         Take a deterministic sample of completed unique puzzles before translation, ranked by a fixed hash of
         each ID. Use one Node worker and alternate which engine goes first. Rebuild each solver on a freshly
-        parsed native puzzle for every trial. Include construction, first solution and proof of uniqueness.
-        Exclude parsing, translation, startup and rendering. A timed-out worker is replaced.
+        parsed native puzzle for every trial. Include construction and the selected calculation.
+        Exclude edit preparation, parsing, translation, startup and rendering. A timed-out worker is replaced.
       </p>
       <p>
-        Timings use only pairs with the same unique solution in every run. Each puzzle contributes its median
-        measured time. The 90th and 95th percentiles use nearest ranks. Timeout counts include any trial that
+        Timings use pairs with the same unique solution or the same candidate counts in every run.
+        Each puzzle contributes its median measured time. The 90th and 95th percentiles use nearest ranks. Timeout counts include any trial that
         exceeded the independent wall-clock limit. Tags can overlap. Small samples and submillisecond
         differences are sensitive to system load.
       </p>
@@ -332,7 +377,7 @@
   </script>
   <script>
     const $ = (selector) => document.querySelector(selector);
-    const { generated_at, limit, stats, results, speed } = JSON.parse($("#results").textContent);
+    const { generated_at, limit, stats, results, speed, setting = {} } = JSON.parse($("#results").textContent);
     const number = (n) => n.toLocaleString("en-US");
     const names = {
       all: "All puzzles",
@@ -385,19 +430,40 @@
     if (speed) {
       $("#speed").hidden = false;
       const picker = $("#speed-tag");
-      const rows = speed.results;
-      $("#method").textContent =
-        `Sample of ${rows.length} from ${number(speed.population)} unique puzzles · ${speed.cpu} · Node ${speed.node} · 1 warm-up and ${speed.repeats} timed runs per solver · ${number(speed.budget)} ms limit per run.`;
-      options(
-        picker,
-        "All timing cases",
-        rows.flatMap((r) => r.types),
-      );
+      const task = $("#speed-task");
+      const outcome = $("#speed-outcome");
+      const runs = { unique: speed, ...setting };
+      task.add(new Option("Prove uniqueness", "unique"));
+      for (const [key, run] of Object.entries(setting)) {
+        const edit = run.edit === "remove" ? "Remove clues" : "Wrong given";
+        const mode = run.cap === 1 ? "Candidates" : "Counts to " + run.cap;
+        task.add(new Option(edit + " · " + mode, key));
+      }
+      const selected = new URLSearchParams(location.search).get("task");
+      if (Object.hasOwn(runs, selected)) task.value = selected;
+      options(picker, "All constraints", speed.results.flatMap((r) => r.types));
       const sorted = (a) => a.toSorted((x, y) => x - y);
       const median = (a) => (a[Math.floor(a.length / 2)] + a[Math.floor((a.length - 1) / 2)]) / 2;
       const time = (r, k) => (r[k] ? median(sorted(r[k])) : Infinity);
       function times() {
-        const sample = rows.filter((r) => !picker.value || r.types.includes(picker.value));
+        const run = runs[task.value];
+        const removed = run.edit === "remove";
+        $("#outcomes").hidden = !removed;
+        $("#edit-method").hidden = !run.edit;
+        $("#speed-environment").textContent =
+          `Sample of ${run.results.length} from ${number(run.population)} unique puzzles · ${run.cpu} · Node ${run.node} · 1 warm-up and ${run.repeats} timed runs per solver.`;
+        const description = !run.edit
+          ? "Find a solution and prove it is unique."
+          : run.cap === 1
+            ? "Check every candidate on the edited grid."
+            : `Count solutions for every candidate on the edited grid, up to ${run.cap} each.`;
+        $("#method").textContent = description + ` Time limit of ${number(run.budget)} ms per run.`;
+        const tagged = run.results.filter((r) => !picker.value || r.types.includes(picker.value));
+        const sample = tagged.filter((r) => {
+          if (!removed || !outcome.value) return true;
+          if (outcome.value === "unknown") return r.status === "timeout" && !r.group;
+          return r.group === outcome.value;
+        });
         const matches = sample.filter((r) => r.status === "matched");
         const eligible = sample.filter((r) => r.status === "matched" || r.status === "timeout");
         const n = matches.length;
@@ -419,8 +485,27 @@
         );
         metric("Timed out", (k) => eligible.filter((r) => !r[k]).length);
         const unsupported = sample.filter((r) => r.status === "unsupported").length;
-        $("#speed-summary").textContent =
-          `${n} pairs matched, ${eligible.length - n} timed out, ${unsupported} were unsupported and ${sample.length - eligible.length - unsupported} had other failures. The broader audit below uses a separate, shared time limit.`;
+        const skipped = sample.filter((r) => r.status === "no edit").length;
+        const setup = sample.filter((r) => r.status === "preparation timeout").length;
+        const other = sample.length - eligible.length - unsupported - skipped - setup;
+        const summary = [
+          `${n} pairs matched`,
+          `${eligible.length - n} timed out`,
+          `${unsupported} were unsupported`,
+        ];
+        if (skipped) summary.push(`${skipped} had no eligible edit`);
+        if (setup) summary.push(`${setup} timed out during setup`);
+        if (other) summary.push(`${other} had other failures`);
+        $("#speed-summary").textContent = sample.length
+          ? summary.join(", ") + ". Timing percentiles use matched pairs only."
+          : "No puzzles match these filters.";
+        if (removed && outcome.value && outcome.value !== "unknown") {
+          const unresolved = tagged.filter((r) => r.status === "timeout" && !r.group).length;
+          if (unresolved)
+            $("#speed-summary").textContent +=
+              " Excludes " + unresolved + " unresolved " + (unresolved === 1 ? "edit" : "edits") +
+              " where both solvers timed out.";
+        }
         const list = $("#timings tbody");
         list.replaceChildren();
         for (const r of eligible.sort((a, b) => time(b, "Sudoform") - time(a, "Sudoform"))) {
@@ -430,12 +515,25 @@
             "https://sigh.github.io/iss-sudoku-index/data/puzzles/" +
             encodeURIComponent(r.id) +
             "/puzzle.iss";
+          if (run.edit)
+            add(cell, "small", r.given ? "Added " + r.given.replace("_", " = ") :
+              r.group ? number(r.marks) + " candidates" : "Unresolved");
           add(cell, "small", r.types.join(" · "));
           for (const k of ["Sudoform", "ISS"]) add(tr, "td", r[k] ? time(r, k).toFixed(3) : "Timeout");
         }
         $("#speed-scroll").scrollTop = 0;
       }
-      picker.onchange = times;
+      picker.onchange = outcome.onchange = times;
+      task.onchange = () => {
+        outcome.value = "";
+        times();
+        if (location.protocol.startsWith("http")) {
+          const url = new URL(location.href);
+          url.searchParams.set("task", task.value);
+          url.hash = "speed";
+          history.replaceState(null, "", url);
+        }
+      };
       times();
     }
     const tag = $("#tag"),

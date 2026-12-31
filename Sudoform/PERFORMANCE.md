@@ -27,7 +27,13 @@ done
 
 Append an optional sample offset after the cap to exercise a different slice of the same deterministic order. For example, `5351 1500 remove 8 400` samples up to 5,351 IDs after the first 400.
 
-Preparation is untimed. A 15-second guard on setup, including finding the original solution for a wrong given, records a separate `preparation timeout`. This leaves that edit untested and does not count against either engine's timed calls. Each timed call constructs a new engine and computes the full grid. There is one warm-up and three measured trials per engine, alternating order. The runner compares every capped frequency and checks that the Sudoform masks agree with its frequencies. It fails on a discrepancy. The timing summary uses the median per position, then the median and nearest-rank p90 across matched positions. Timeouts count separately for each engine and can overlap. Keep these files separate from the uniqueness chart.
+Preparation is untimed. A 15-second guard on setup, including finding the original solution for a wrong given, records a separate `preparation timeout`. This leaves that edit untested and does not count against either engine's timed calls. Each timed call constructs a new engine and computes the full grid. There is one warm-up and three measured trials per engine, alternating order. The runner compares every capped frequency and checks that the Sudoform masks agree with its frequencies. It fails on a discrepancy. The timing summary uses the median per position, then the median and nearest-rank p90 across matched positions. Timeouts count separately for each engine and can overlap. The report accepts these files after the original audit and the matching uniqueness benchmark. Keep the same sample size and ID order for all five tasks.
+
+```sh
+npm run iss-report -- /tmp/iss-results.json /tmp/speed.json /tmp/remove-1.json /tmp/remove-8.json /tmp/contradict-1.json /tmp/contradict-8.json
+```
+
+Open `dist/iss-coverage.html?task=remove-8#speed` and choose a task or filter by an original constraint. After clue removal, choose **Multiple**, **One**, **None** or **Unresolved**. A single completed solver result can classify a timed-out pair. When both time out, the outcome is unknown. Only pairs where both completed with identical results enter the timing percentiles.
 
 ### Reusing solutions across candidate probes
 

@@ -227,6 +227,10 @@ On December 30 the same full index with the updated solver matched 3,806 of 5,75
 
 The three most common first blockers in the original run were board or alphabet differences (502), auxiliary variables (488) and automata with too many states (96). Of 1,200 indexed puzzles tagged OR, 326 matched, 112 timed out, 527 were unsupported and 235 lacked completed references. The adapter keeps givens inside alternatives local and groups the filters for one clue into one branch.
 
+### Compare True Candidates while editing
+
+The [performance guide](PERFORMANCE.md#variant-edits-against-iss) shows how to compare the same puzzles after removing clues and after adding a wrong given. Supply the four edited runs to the report to enable the task and solution filters.
+
 ### Compare uniqueness speed
 
 ```sh
