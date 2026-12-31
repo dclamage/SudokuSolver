@@ -386,3 +386,66 @@ test("skipping branches whose counts are already saturated preserves rare noncon
   }
   assert.equal(e.search(300, 0).count, 206);
 });
+
+test("a symmetric house counts all digit permutations and supplies a live check", () => {
+  const p = blank(4);
+  const engine = new Engine(p);
+  const all = engine.search(300, 300);
+  assert.equal(all.count, 288);
+  for (const cap of [1, 5, 7, 71, 72, 73, 10000]) {
+    const checks = [];
+    const answer = engine.trueCandidates(cap, 0, { checked: (check) => checks.push(check) });
+    assert.equal(checks.length, 1);
+    assert.equal(checks[0].count, 2);
+    assert.ok(checks[0].capped);
+    assert.ok(all.samples.some((s) => s.every((d, i) => d === checks[0].solution[i])));
+    assert.deepEqual(checks[0].samples, [checks[0].solution]);
+    for (let i = 0; i < 16; i++) {
+      assert.equal(answer.masks[i], 15);
+      for (let d = 0; d < 16; d++)
+        assert.equal(answer.frequency[i * 16 + d], d < 4 ? Math.min(cap, 72) : 0);
+    }
+  }
+});
+
+test("digit symmetry works without a house and distinguishes exactly two solutions from more", () => {
+  // Each pair of adjacent cells differs. An odd cycle is impossible.
+  for (const [edges, total] of [
+    [[], 8],
+    [[[0, 1], [1, 2]], 2],
+    [[[0, 1], [1, 2], [2, 0]], 0],
+  ]) {
+    const e = new Engine({
+      symbols: 2,
+      domains: Uint16Array.of(3, 3, 3),
+      interchangeable: 3,
+      filters: edges.map(([a, b]) => binary(2, (x, y) => x !== y)(a, b)),
+    });
+    for (const cap of [1, 2, 8]) {
+      const checks = [];
+      const r = e.trueCandidates(cap, 0, { checked: (check) => checks.push(check) });
+      assert.equal(checks.length, 1);
+      assert.equal(checks[0].count, Math.min(2, total));
+      assert.equal(checks[0].capped, total > 2);
+      assert.equal(checks[0].solution.length, total ? 3 : 0);
+      assert.deepEqual(r.masks, Array(3).fill(total ? 3 : 0));
+      assert.ok(r.frequency.every((v, i) => v === (i % 16 < 2 ? Math.min(total / 2, cap) : 0)));
+    }
+  }
+});
+
+test("a symmetric contradiction only needs one fixed house", () => {
+  const p = blank(4);
+  p.elements = [{ kind: "knight", cells: [] }, { kind: "diag", cells: [] }];
+  const e = new Engine(p);
+  assert.equal(e.search(2).count, 0);
+  for (const cap of [1, 8]) {
+    const checks = [];
+    const r = e.trueCandidates(cap, 0, { checked: (check) => checks.push(check) });
+    assert.equal(checks.length, 1);
+    assert.equal(checks[0].count, 0);
+    assert.deepEqual(checks[0].samples, []);
+    assert.ok(!r.masks.some(Boolean));
+    assert.ok(!r.frequency.some(Boolean));
+  }
+});

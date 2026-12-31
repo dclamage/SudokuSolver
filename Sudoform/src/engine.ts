@@ -403,6 +403,38 @@ export class Engine {
     return this.search(0).solution;
   }
 
+  // If every digit can be renamed freely, each cell has the same number
+  // of solutions per digit. Fix a house in order to search one of n!
+  // equally large classes. Each class contributes (n-1)! copies per digit.
+  // Without a complete house we can still fix a single cell.
+  private symmetricCount(b: Board, cap: number, checked?: CandidateObservers["checked"]) {
+    const n = size[this.interchangeable];
+    // Prefer added houses such as diagonals, which also cross the rows and columns.
+    const house = this.rules.findLast((r) => r.house && r.distinct && r.cells.length === n);
+    let copies = 1;
+    if (house) {
+      for (let j = 0; j < n; j++) {
+        b[house.cells[j]] = 1 << j;
+        if (j > 1) copies *= j;
+      }
+    } else b[0] = 1;
+    // On a two-symbol grid a single witness proves two solutions, but
+    // a live check must still distinguish exactly two from three or more.
+    const needed = checked ? Math.max(cap, Math.ceil(3 / n)) : cap;
+    let first: number[] | undefined;
+    const save = checked ? (solution: Board) => (first ??= this.sample(solution)) : undefined;
+    const found = this.propagate(b) ? this.walk(b, 0, Math.ceil(needed / copies), save) : 0;
+    const perDigit = found * copies;
+    checked?.({
+      count: Math.min(2, n * perDigit),
+      capped: n * perDigit > 2,
+      visits: this.visits,
+      solution: first ?? [],
+      samples: first ? [first] : [],
+    });
+    return Math.min(cap, perDigit);
+  }
+
   // Each witness certifies one candidate in every cell. Only query still-unseen values.
   trueCandidates(cap = 1, firstCell = 0, observers?: CandidateObservers) {
     if (!Number.isInteger(cap) || cap < 1 || cap > 10000)
@@ -413,11 +445,8 @@ export class Engine {
       result = new Uint16Array(this.answerLength);
     const frequency = new Uint32Array(this.answerLength * 16);
     if (this.propagate(b)) {
-      if (cap > 1 && this.fullSymmetry) {
-        // With full digit symmetry, any fixed cell partitions the solutions
-        // into n equally sized sets. One bounded count suffices for every cell.
-        b[0] = 1;
-        const count = this.propagate(b, 0) ? this.walk(b, 0, cap) : 0;
+      if (this.fullSymmetry && !firstCell && this.answerLength) {
+        const count = this.symmetricCount(b, cap, observers?.checked);
         if (count) {
           result.fill(this.interchangeable);
           for (let i = 0; i < this.answerLength; i++)
