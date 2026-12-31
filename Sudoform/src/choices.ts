@@ -1,3 +1,4 @@
+import { houseBundle } from "./house-bundles.js";
 import { combineMultisets } from "./multiset.js";
 import { equalTotals } from "./sum-support.js";
 import { acceptsCount } from "./blocks.js";
@@ -159,6 +160,10 @@ function thresholdChoice(group: NonNullable<ElementSpec["group"]>) {
 // and no tentative eliminations may escape into another branch.
 export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>, withHouses = false): Rule[] {
   group = thresholdChoice(group) ?? group;
+  if (withHouses && group.join === "all") {
+    const table = houseBundle(p, group.children);
+    if (table) return [table];
+  }
   // A digit can select which cage receives a total. Reject that digit
   // when the sum requires a repeat. Only unconditional uniqueness applies
   // across branches. The stronger sum filter costs more on ordinary ORs.
@@ -231,6 +236,38 @@ export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>,
     const flat = valueAlternatives(group, cells);
     if (flat) return [flat];
     return [anyBranch(cells, branches.map((b) => b.rules), scratch)];
+  }
+  if (
+    group.join === "count" &&
+    group.operator === "ge" &&
+    cells.length === branches.reduce((n, child) => n + child.cells.length, 0)
+  ) {
+    // With disjoint branches a candidate can affect at most one vote.
+    // At the threshold every remaining vote is required. Above it no
+    // individual vote is needed, so stop as soon as we find one spare.
+    const minimum = group.threshold ?? 1;
+    const viable = new Uint32Array(branches.length);
+    const pivots = branches.flatMap((br) => br.rules.flatMap((r) => r.pivots ?? []));
+    return [{
+      cells,
+      pivots,
+      filter(b) {
+        let count = 0;
+        next: for (let h = 0; h < branches.length; h++) {
+          const { cells, rules } = branches[h];
+          for (let j = 0; j < cells.length; j++) scratch[cells[j]] = b[cells[j]];
+          for (let j = 0; j < rules.length; j++) if (!rules[j].filter(scratch)) continue next;
+          viable[count++] = h;
+          if (count > minimum) return true;
+        }
+        if (count < minimum) return false;
+        for (let h = 0; h < count; h++) {
+          const cells = branches[viable[h]].cells;
+          for (let j = 0; j < cells.length; j++) b[cells[j]] = scratch[cells[j]];
+        }
+        return true;
+      },
+    }];
   }
   const lost = new Uint16Array(cells.length * 16);
   const base = new Uint16Array(scratch.length);

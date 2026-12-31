@@ -851,3 +851,84 @@ test("Alternative multiplicities determine missing sets only with complete disjo
   branch[1] = branch[0];
   assert.equal(projected(p), false);
 });
+
+test("A threshold of disjoint pattern branches may split on a digit without requiring it", () => {
+  const p = blank(4);
+  const rows = range(4).map((r) => [1, 2, 3, 4].map((d) => classic[0].indexOf(d, r * 4)));
+  const parts = rows.map(([a, b, c, d]) => [
+    { kind: "segmentSum", cells: [a, b, c], cuts: [2] },
+    { kind: "segmentSum", cells: [a, c, d], cuts: [2] },
+    { kind: "segmentSum", cells: [a, d, b, c], cuts: [2] },
+  ]);
+  const votes = (grid) => rows.filter((cells) => cells.every((i, j) => grid[i] === j + 1)).length;
+  const direct = ruleGroup("count", parts.map((children) => ruleGroup("all", children)));
+  direct.group.operator = "ge";
+  direct.group.threshold = 2;
+  const expanded = ruleGroup("any", parts.flatMap((set, j) =>
+    parts.slice(j + 1).map((other) => ruleGroup("all", [...set, ...other])),
+  ));
+  for (const e of [direct, expanded]) {
+    p.elements = [e];
+    const rule = compile(p).at(-1);
+    assert.equal(rule.pivots.length, 16);
+    const b = new Uint16Array(16).fill(15);
+    b[rows[0][0]] = 14;
+    assert.ok(rule.filter(b));
+    assert.equal(b[rows[1][0]], 15);
+    b[rows[1][0]] = 14;
+    assert.ok(rule.filter(b));
+    for (const row of rows.slice(2)) row.forEach((i, j) => assert.equal(b[i], bit(j + 1)));
+    check(p, (a) => votes(a) >= 2);
+  }
+  direct.group.operator = "eq";
+  p.elements = [direct];
+  check(p, (a) => votes(a) === 2);
+
+  p.houses = { rows: false, columns: false, regions: false };
+  p.elements = [direct.group.children[0]];
+  assert.equal(compile(p).length, 3);
+});
+
+test("An overlapping vote can constrain a cell even with a spare branch", () => {
+  const p = blank(4);
+  const e = ruleGroup("count", [
+    { kind: "values", cells: [0], numbers: [1] },
+    { kind: "values", cells: [0], numbers: [2] },
+    { kind: "values", cells: [5], numbers: [3] },
+  ]);
+  e.group.operator = "ge";
+  e.group.threshold = 2;
+  p.elements = [e];
+  const board = new Uint16Array(16).fill(15);
+  assert.ok(compile(p).at(-1).filter(board));
+  assert.equal(board[0], 3);
+  check(p, (a) => a[0] <= 2 && a[5] === 3);
+});
+
+test("Every orientation of an equal-sum square survives and its middle is fixed", () => {
+  const p = blank(9);
+  const box = [0, 1, 2, 9, 10, 11, 18, 19, 20];
+  const lines = [
+    [0, 1, 2], [3, 4, 5], [6, 7, 8],
+    [0, 3, 6], [1, 4, 7], [2, 5, 8],
+    [0, 4, 8], [2, 4, 6],
+  ];
+  const links = lines.slice(1).map((indices) => {
+    const left = lines[0].filter((i) => !indices.includes(i));
+    const right = indices.filter((i) => !lines[0].includes(i));
+    return { kind: "segmentSum", cells: [...left, ...right].map((j) => box[j]), cuts: [left.length] };
+  });
+  p.elements = [ruleGroup("all", links)];
+  const rule = compile(p).at(-1);
+  assert.deepEqual(rule.pivots, [{ cell: box[4], mask: bit(5) }]);
+  const values = [8, 1, 6, 3, 5, 7, 4, 9, 2];
+  for (let k = 0; k < 8; k++) {
+    const board = new Uint16Array(81).fill(511);
+    board[box[0]] = bit(values[0]);
+    board[box[1]] = bit(values[1]);
+    assert.ok(rule.filter(board));
+    assert.deepEqual(box.map((i) => board[i]), values.map(bit));
+    const next = k === 3 ? [2, 1, 0, 5, 4, 3, 8, 7, 6] : [6, 3, 0, 7, 4, 1, 8, 5, 2];
+    values.splice(0, 9, ...next.map((i) => values[i]));
+  }
+});

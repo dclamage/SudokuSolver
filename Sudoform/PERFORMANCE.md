@@ -10,6 +10,15 @@ node tests/bench-setting.mjs --details
 node tests/bench-setting.mjs --hard --live --placements
 ```
 
+### Equal segments in variants
+
+Two outliers illustrate the difference between checking an individual clue and using its relationship with neighboring constraints. The figures below are local Node measurements on selected puzzles with other jobs running.
+
+- In `VSxRlTqUUaM` each digit used on 27 circles appears as many times as its value. Two equal segments, one consisting of the circles, cover all but one cell. For a set of circled digits, the digits sum to 27 and their squares sum to one segment total. The only possibility is 1² + 2² + 7² + 8² + 9² = 199, leaving 405 − 398 = 7. The solver recognizes the actual counter transitions, checks the house cover and also explains this as a logical move. This original puzzle previously exceeded 1,800 seconds. With the deduction it took 13 search visits and about 11 ms. The unique solution agrees with ISS.
+- The open edit of `3HJ4OrTDMKk` requires at least three of nine regions to satisfy sets of equalities. The earlier search exceeded 900 seconds at cap 8. A table of viable permutations reduced that to about 17 seconds. Trying a cell value shared by all permutations of an individual branch, followed by the complementary choice, cut this further. The three-run medians including setup were 63, 63, 57, 87 and 201 ms at caps 1, 2, 8, 32 and 100. An independent decomposition forced each pattern center to 5, ruled out the 78 arrangements that repeat a center digit in a row or column and counted the six remaining disjoint cases separately. It matched every candidate frequency at all five caps.
+
+The threshold shortcut applies only to disjoint branches with a lower bound. If the number of viable branches equals that bound, all of them are required. If there is one spare, no single branch is required. Overlaps and upper bounds retain the general counting filter. Compiling an equal-sum conjunction requires an enabled house and falls back after 100,000 nodes or 128 accepted arrangements. The candidate split changes only search order.
+
 ### Tapa shading
 
 Run `node tests/bench-tapa.mjs 8` after building. The fixed seed makes 12,096 standalone drafts at orders 6, 8, 9, 10, 12, 14 and 16. It grows a connected shading while excluding solid dark squares, reveals six fractions of its clues and tries replacing a single number group for each draft. There are 7,876 multi-solution, 3,937 impossible and 283 unique drafts. A replacement can still be solvable. One timed pass per cap in Node 24.22.2 on Apple M6 included engine construction with other validation jobs active.

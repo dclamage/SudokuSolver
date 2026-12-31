@@ -56,6 +56,7 @@ export class DigitSearch {
   private readonly initial: Uint32Array;
   private readonly houses: number[][] = [];
   private readonly trigger: number;
+  private readonly pivots: Rule["pivots"];
   private readonly classes?: ReturnType<typeof prepareClasses>;
   readonly extraDepth: number;
   private failures = 0;
@@ -70,6 +71,7 @@ export class DigitSearch {
     this.extraDepth = this.classes ? this.classes.cells.length * (this.classes.k - 1) : 0;
     this.queue = new DigitQueue(n, length, search);
     this.trigger = triggerDigit(n, rules);
+    this.pivots = rules.find((r) => r.pivots?.length)?.pivots;
     this.weights = new Uint32Array(length).fill(1);
     for (const rule of rules) {
       if (rule.house) this.houses.push(rule.cells);
@@ -123,6 +125,17 @@ export class DigitSearch {
   }
 
   pick(b: Board) {
+    // Decide whether a conditional pattern can still use its forced
+    // digit. The other branch explores every remaining digit together.
+    if (this.pivots) {
+      for (let j = 0; j < this.pivots.length; j++) {
+        const { cell, mask } = this.pivots[j];
+        if (b[cell] !== mask && (b[cell] & mask)) {
+          this.split = mask;
+          return cell;
+        }
+      }
+    }
     // A measured delay keeps the ordinary ordering on easy edits.
     if (this.trigger && this.failures >= 1024) {
       const i = this.pickTrigger(b);

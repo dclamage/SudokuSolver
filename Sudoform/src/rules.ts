@@ -39,6 +39,8 @@ export const digits = (mask: number) => {
 export interface Rule {
   runs?: number[][];
   comparison?: { left: number[]; right: number[]; difference: number; absolute: boolean };
+  // A useful binary choice for exploring conditional rules, never a placement.
+  pivots?: { cell: number; mask: number }[];
   prefer?: (board: Board) => [number, number] | undefined;
   regionProbe?: import("./region-plan.js").RegionProbe;
   regionCheck?: import("./region-plan.js").RegionPlan;
