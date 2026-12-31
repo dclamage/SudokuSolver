@@ -50,6 +50,7 @@ export type Job =
       priority?: number;
       preview?: boolean;
       check?: boolean;
+      reuse?: boolean;
     }
   | { op: "partition"; cap: number; index: number; workers: number }
   | { op: "moves" | "path"; position?: Position; skip?: Move; options?: BypassOptions }
@@ -128,7 +129,8 @@ function run(p: Puzzle, job: Job, id: number) {
       // Only digit grids can display a separate pending mark per value.
       if (!job.preview || p.field || p.route || p.chaos || p.fill || p.exterior)
         return engine.trueCandidates(job.cap, first);
-      const indexed = !first && previousCandidates?.restrict(p, engine, job.cap);
+      const reuse = job.reuse !== false && p.n <= 9 && !first;
+      const indexed = reuse && previousCandidates?.restrict(p, engine, job.cap);
       if (indexed) {
         const { masks, frequency, result } = indexed;
         const check = job.check ? { result, ms: performance.now() - start } : undefined;
@@ -139,9 +141,11 @@ function run(p: Puzzle, job: Job, id: number) {
       let next = start + 24;
       const answer = engine.trueCandidates(job.cap, first, {
         priority: job.priority,
-        complete(solutions) {
-          complete = new CandidateIndex(p, solutions);
-        },
+        complete: reuse
+          ? (solutions) => {
+              complete = new CandidateIndex(p, solutions);
+            }
+          : undefined,
         checked: job.check
           ? (result) => {
               check = { result, ms: performance.now() - start };
@@ -165,7 +169,7 @@ function run(p: Puzzle, job: Job, id: number) {
       // An impossible edit is often immediately replaced by another
       // choice in the same cell. Keep the last solvable parent for that.
       if (complete) previousCandidates = complete;
-      else if (p.n <= 9 && answer.masks.some(Boolean)) previousCandidates = new CandidateIndex(p, answer.masks);
+      else if (reuse && answer.masks.some(Boolean)) previousCandidates = new CandidateIndex(p, answer.masks);
       return { ...answer, check };
     }
     case "moves":

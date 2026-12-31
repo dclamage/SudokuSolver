@@ -68,4 +68,12 @@ test("undo can reuse completed proofs across interruptions without exposing part
   for (const cap of [-1, 0, 1.5]) request(p, cap);
   assert.equal(posted.length, 9, "invalid caps must reach worker validation");
   tasks.cancel();
+
+  const large = { ...p, rules: "A".repeat(65536) };
+  request(large, 8);
+  assert.equal(posted.at(-1).job.reuse, false, "the worker must also bypass its previous-grid index");
+  posted.at(-1).send(full);
+  request(large, 1);
+  assert.equal(posted.length, 11, "oversized documents must bypass the tab cache");
+  tasks.cancel();
 });

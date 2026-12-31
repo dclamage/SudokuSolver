@@ -141,7 +141,13 @@ export class Tasks {
     // document so an edit to any rule or setting invalidates the hit.
     const cap =
       job.op === "candidates" && job.preview && !job.layoutOnly && !job.exteriorOnly ? job.cap : 0;
-    const key = p && Number.isInteger(cap) && cap > 0 && cap <= 10000 ? JSON.stringify(p) : "";
+    let key = p && Number.isInteger(cap) && cap > 0 && cap <= 10000 ? JSON.stringify(p) : "";
+    if (key.length > 65536 && job.op === "candidates") {
+      // Large trees of custom constraints can be many megabytes. Keep
+      // neither the serialized document nor another copy in the worker.
+      key = "";
+      job = { ...job, reuse: false };
+    }
     const cached = key && this.recent.get(key);
     if (cached && cached.cap >= cap) {
       this.recent.delete(key);
@@ -165,7 +171,7 @@ export class Tasks {
       this.pending = false;
       if (data.error) failure(data.error);
       else {
-        if (key && key.length <= 65536) {
+        if (key) {
           this.recent.set(key, { cap, answer: structuredClone(data.result) });
           if (this.recent.size > 12) this.recent.delete(this.recent.keys().next().value!);
         }
