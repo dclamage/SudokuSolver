@@ -80,6 +80,20 @@ function segment(n: number, cells: number[], unique: boolean) {
   };
 }
 
+// Reuse one forward pass for all totals of an ambiguous small cage.
+export function cageChoices(n: number, cells: number[], targets: Set<number>): Rule {
+  const layer = segment(n, cells, true),
+    max = cells.length * n,
+    allowed = new Uint8Array(max + 1);
+  for (const target of targets) allowed[target] = 1;
+  return {
+    cells,
+    filter(b) {
+      return layer.forward(b, max) && layer.back(b, allowed);
+    },
+  };
+}
+
 export function sharedHouse(p: Puzzle, cells: number[]) {
   const { n, regions } = p,
     first = cells[0],

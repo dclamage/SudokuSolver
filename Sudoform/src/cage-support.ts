@@ -1,7 +1,7 @@
-import { equalTotals } from "./sum-support.js";
+import { cageChoices, equalTotals } from "./sum-support.js";
 import type { Rule } from "./rules.js";
 import { type Puzzle } from "./model.js";
-import { binary, size, low, digit } from "./rules.js";
+import { binary, distinct, size, low, digit } from "./rules.js";
 
 // Cover the clue with disjoint complete houses. Greedy selection can miss
 // a cover, in which case we keep the original constraint unchanged.
@@ -90,7 +90,29 @@ export function cageSchedule(p: Puzzle, rules: Rule[]) {
     rules = rules.map((r) => groupBounds(n, shorterSum(p, r, houses), groups));
   }
   const cages = rules.filter((r) => r.source?.kind === "killer" && !r.distinct);
-  if (!cages.length) return rules;
+  // A choice of totals on exactly the same killer cage always enforces
+  // distinctness. Compile one set of masks, even for repeated totals.
+  if (!cages.length && !rules.some((r) => r.source?.kind === "group")) return rules;
+  const choices = new Map<Rule, Set<number>>();
+  for (const r of rules) {
+    if (r.source?.kind !== "group") continue;
+    const group = r.source.group;
+    if (group?.join !== "any" || !group.children.length || r.cells.length < 3) continue;
+    const cells = new Set(r.cells);
+    if (cells.size !== r.cells.length || r.cells.some((i) => i >= n * n)) continue;
+    if (
+      group.children.every(
+        (e) =>
+          e.kind === "killer" &&
+          new Set(e.cells).size === cells.size &&
+          e.cells.length === cells.size &&
+          e.cells.every((i) => cells.has(i)),
+      )
+    )
+      choices.set(r, new Set(group.children.map((e) => e.value!)));
+  }
+  if (choices.size) rules = rules.concat([...choices.keys()].map((r) => distinct(r.cells, n)));
+  if (!cages.length && !choices.size) return rules;
   const extra: Rule[] = [];
   for (const h of rules)
     if (h.house) {
@@ -122,7 +144,8 @@ export function cageSchedule(p: Puzzle, rules: Rule[]) {
       }
     }
   // Small cages already have exact positional support at low cost.
-  if (!cages.some((r) => r.cells.length >= 5)) return extra.length ? rules.concat(extra) : rules;
+  if (!choices.size && !cages.some((r) => r.cells.length >= 5))
+    return extra.length ? rules.concat(extra) : rules;
   const peers = Array.from({ length: n * n }, () => new Set<number>());
   for (const r of rules) {
     if (r.cells.some((i) => i >= peers.length)) continue;
@@ -141,11 +164,15 @@ export function cageSchedule(p: Puzzle, rules: Rule[]) {
   for (let m = 1; m < sums.length; m++) sums[m] = sums[m & (m - 1)] + digit(low(m));
   return rules.concat(extra).map((r): Rule => {
     const clue = r.source;
-    if (clue?.kind !== "killer" || r.distinct || r.cells.length < 5) return r;
+    const targets = choices.get(r);
+    if (targets && r.cells.length === 3) return cageChoices(n, r.cells, targets);
+    if (!targets && (clue?.kind !== "killer" || r.distinct || r.cells.length < 5)) return r;
     const cells = r.cells,
       full = (1 << n) - 1;
     const masks: number[] = [];
-    for (let m = 1; m <= full; m++) if (size[m] === cells.length && sums[m] === clue.value) masks.push(m);
+    for (let m = 1; m <= full; m++)
+      if (size[m] === cells.length && (targets ? targets.has(sums[m]) : sums[m] === clue!.value))
+        masks.push(m);
     const seen = new Uint16Array(n * n);
     for (let j = 0; j < cells.length; j++) for (const i of peers[cells[j]]) seen[i] |= 1 << j;
     const outside: number[] = [];

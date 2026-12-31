@@ -290,3 +290,34 @@ test("intersections with ordinary houses never double-count an overlapping disti
     }
   }
 });
+
+test("ambiguous cages can share a digit set only when every branch requires the same distinct cells", () => {
+  const all = new Engine(blank(4)).search(300, 300).samples;
+  const killer = (cells, value) => ({ kind: "killer", cells, value });
+  const first = killer([0, 1, 10], 6);
+  for (const second of [
+    killer([10, 0, 1], 9),
+    killer([0, 1, 10], 6),
+    killer([0, 1, 11], 7),
+    { kind: "sum", cells: [0, 1, 10], value: 7 },
+  ]) {
+    for (const join of ["any", "one"]) {
+      const p = blank(4);
+      p.elements = [ruleGroup(join, [first, second])];
+      const valid = all.filter((a) => {
+        const matches = [first, second].filter((clue) => {
+          const digits = clue.cells.map((i) => a[i]);
+          return digits.reduce((s, d) => s + d, 0) === clue.value &&
+            (clue.kind === "sum" || new Set(digits).size === digits.length);
+        });
+        return join === "one" ? matches.length === 1 : matches.length > 0;
+      });
+      const e = new Engine(p);
+      assert.deepEqual(e.search(300, 300).samples.map(String).sort(), valid.map(String).sort());
+      const got = e.trueCandidates(8);
+      for (let i = 0; i < 16; i++)
+        for (let d = 1; d <= 4; d++)
+          assert.equal(got.frequency[i * 16 + d - 1], Math.min(8, valid.filter((a) => a[i] === d).length));
+    }
+  }
+});
