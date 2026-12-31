@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { framedGrid, checkGrid, gridEngine, coordKey } from "../../dist/custom-grid.js";
 import { edgesOf } from "../../dist/chaos.js";
 import { Engine } from "../../dist/engine.js";
 import { validate } from "../../dist/model.js";
@@ -85,13 +86,31 @@ function reconstruct(parsed) {
     const value = filler.get(i) ?? d;
     return geo.valueOffset === -1 && value === n ? 0 : value;
   };
-  return { p: validate(p), decode, inactive: filler.size, runs: runs.length };
+  // In a masked document the unused positions have no variables at all.
+  // Only reconstruct their source values for the full ISS comparison.
+  const grid = framedGrid("runs", n, n);
+  const id = (i) => coordKey(Math.floor(i / n), i % n);
+  grid.holes = [...filler.keys()].map(id);
+  p.givens.forEach((d, i) => {
+    if (d) grid.givens[id(i)] = d;
+  });
+  const g = checkGrid(grid);
+  for (const side of g.mesh.inside) {
+    const pair = side.cells.map((x) => Math.floor(x / 64) * n + (x % 64));
+    if (!joined.has(pair.join())) grid.runs.walls.push(side.corners);
+  }
+  const masked = checkGrid(grid);
+  const sourceIndex = (i) => Math.floor(masked.active[i] / 64) * n + (masked.active[i] % 64);
+  const lines = [...masked.runs.horizontal.lines, ...masked.runs.vertical.lines];
+  assert.deepEqual(lines.map((line) => line.map(sourceIndex).join()).sort(), runs.sort());
+  const restore = (s) => domains.map((_, i) => decode(s[masked.index.get(id(i))], i));
+  return { p: validate(p), decode, inactive: filler.size, runs: runs.length, grid, restore };
 }
 
 for (const id of ["vQhPDC_iAKk", "nzzEsd-Be1E", "JXSumTVF-tY"]) {
   const text = readFileSync(join(index, "data/puzzles", id, "puzzle.iss"), "utf8");
   const parsed = SudokuParser.parseText(text);
-  const { p, decode, inactive, runs } = reconstruct(parsed);
+  const { p, decode, inactive, runs, grid, restore } = reconstruct(parsed);
   const reference = SudokuBuilder.build(parsed);
   const expected = Array.from(reference.nthSolution(0));
   assert(!reference.nthSolution(1));
@@ -102,5 +121,10 @@ for (const id of ["vQhPDC_iAKk", "nzzEsd-Be1E", "JXSumTVF-tY"]) {
     result.samples.map((s) => s.map(decode)),
     [expected],
   );
-  console.log(id, { size: p.n, runs, inactive, walls: p.oneUp.walls.length, matched: result.count });
+  const engine = gridEngine(grid);
+  const actual = engine.boundedSearch(2, 2, 100000);
+  assert.equal(engine.root.length, p.n * p.n - inactive);
+  assert(actual && !actual.capped);
+  assert.deepEqual(actual.samples.map(restore), [expected]);
+  console.log(id, { size: p.n, runs, inactive, variables: engine.root.length, matched: actual.count });
 }

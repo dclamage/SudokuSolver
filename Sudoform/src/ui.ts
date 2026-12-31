@@ -61,6 +61,8 @@ export const defaults: Record<string, [string, string]> = {
   review: ["Review clues", ""],
   suggest: ["Find clues", ""],
   grids: ["Custom grids", ""],
+  runs: ["Masked One Up", ""],
+  loops: ["Paired loops", ""],
   fill: ["Fillomino", ""],
   "one-up": ["One Up", ""],
   "simple-loop": ["Simple Loop", ""],
@@ -128,27 +130,20 @@ function toggleRule(p: Puzzle, k: Kind) {
   );
 }
 
+const fieldSearch: Record<string, string> = {
+  grids: "hexagon overlap samurai axial cutout irregular deconstruction rectangle",
+  chaos: "unknown regions borders jigsaw construction",
+  fill: "",
+  "one-up": "walls runs wall pairs",
+  runs: "walls runs rectangular cutout",
+  "simple-loop": "blocks pairs repair",
+  loops: "border loop center portals slitherlink",
+  route: "flow rat run maze route",
+};
 function fieldTools(query = "") {
   const match = query.trim().toLowerCase().replace(/[- ]/g, "");
-  return ["grids", "chaos", "fill", "one-up", "simple-loop", "route", ...Object.keys(fieldTitles)].filter((k) =>
-    (
-      defaults[k][0] +
-      " layout" +
-      (k === "chaos"
-        ? " unknown regions borders jigsaw construction"
-        : k === "grids"
-          ? " hexagon overlap samurai axial cutout irregular deconstruction"
-          : k === "route"
-            ? " flow rat run maze route"
-            : k === "one-up"
-              ? " walls runs wall pairs"
-              : k === "simple-loop"
-                ? " blocks pairs repair"
-                : " ")
-    )
-      .toLowerCase()
-      .replace(/[- ]/g, "")
-      .includes(match),
+  return [...Object.keys(fieldSearch), ...Object.keys(fieldTitles)].filter((k) =>
+    (defaults[k][0] + " layout " + (fieldSearch[k] ?? "")).toLowerCase().replace(/[- ]/g, "").includes(match),
   );
 }
 
@@ -288,12 +283,16 @@ export function settings(p: Puzzle) {
   return (
     heading("Grid settings", "dismiss") +
     `<div class="stack">
-    <div class="pair"><label>Grid size<select id="size">${options(
+    <div class="pair"><label id="square-size">Grid size<select id="size">${options(
       range(13).map((i) => i + 4),
       p.n,
     )}</select></label>
-    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="simple-loop">Simple Loop</option><option value="fill">Fillomino</option><option value="one-up">One Up</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="tapa">Tapa</option><option value="yin">Yin-Yang</option><option value="samurai">Samurai</option><option value="deconstruction">Deconstruction</option><option value="overlap">Two boards</option><option value="hex">Hexagon</option><option value="square">Cutout</option></select></label></div>
-    <label>Given string (optional)<textarea id="givens" placeholder="Use . or 0 for empty cells"></textarea></label>
+    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="simple-loop">Simple Loop</option><option value="fill">Fillomino</option><option value="one-up">One Up</option><option value="runs">Masked One Up</option><option value="loops">Paired loops</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="tapa">Tapa</option><option value="yin">Yin-Yang</option><option value="samurai">Samurai</option><option value="deconstruction">Deconstruction</option><option value="overlap">Two boards</option><option value="hex">Hexagon</option><option value="rectangle">Rectangle</option><option value="square">Cutout</option></select></label></div>
+    <div class="pair" id="frame-size" hidden>
+      <label>Width<select id="frame-width">${options(range(15).map((i) => i + 2), 6)}</select></label>
+      <label>Height<select id="frame-height">${options(range(15).map((i) => i + 2), 4)}</select></label>
+    </div>
+    <label id="given-string">Given string (optional)<textarea id="givens" placeholder="Use . or 0 for empty cells"></textarea></label>
     ${button("new", "Create new puzzle", "plus", "primary")}
     <hr>${
       p.fill

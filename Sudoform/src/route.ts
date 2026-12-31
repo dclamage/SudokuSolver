@@ -1,3 +1,4 @@
+import { pairKey } from "./grid-geometry.js";
 import { edgesOf, type Edge } from "./chaos.js";
 import type { Puzzle } from "./model.js";
 
@@ -67,7 +68,7 @@ export function routeEdges(n: number, r: Route) {
   edges.push(...extraJumps(n, r));
   return edges;
 }
-export const edgeId = (a: number, b: number) => Math.min(a, b) * 256 + Math.max(a, b);
+export const edgeId = pairKey;
 export function hasEdge(list: Edge[], [a, b]: Edge) {
   return list.some(([i, j]) => edgeId(i, j) === edgeId(a, b));
 }

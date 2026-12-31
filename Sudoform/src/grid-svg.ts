@@ -1,3 +1,5 @@
+import { center, vertex, midpoint, pairKey } from "./grid-geometry.js";
+import type { Link } from "./grid-loops.js";
 import { type CustomGrid, type GridClue, type GridGeometry, gridName } from "./custom-grid.js";
 import { symbol } from "./model.js";
 import { digits, bit } from "./rules.js";
@@ -103,6 +105,10 @@ function clueArt(p: CustomGrid, g: GridGeometry, e: GridClue) {
 }
 export interface GridView {
   selected?: number;
+  showWalls?: boolean;
+  links?: Link[];
+  loopSlot?: number;
+  inspectLayer?: "cells" | "borders";
   preview?: GridClue;
   path?: number[];
   showHoles?: boolean;
@@ -118,10 +124,17 @@ export function gridBox(g: GridGeometry) {
   return `-.07 -.07 ${frac(g.width + 0.14)} ${frac(g.height + 0.14)}`;
 }
 export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
+  if (p.loops) return loopArtwork(p, g, v);
   const peers = new Set(
     v.selected === undefined ? [] : g.houses.filter((h) => h.includes(v.selected!)).flat(),
   );
   const highlight = new Set(v.path ?? []);
+  if (g.runs && v.selected !== undefined) {
+    const pos = g.index.get(v.selected);
+    if (pos !== undefined)
+      for (const axis of [g.runs.horizontal, g.runs.vertical])
+        for (const slot of axis.member[pos]) peers.add(g.active[slot]);
+  }
   const goals = new Map(v.analysis?.goals.filter((c) => !c.box).map((c) => [c.id, c.status]));
   let back = "",
     thin = "",
@@ -259,10 +272,120 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
   return (
     back +
     `<path d="${thin}" fill="none" stroke="#9996aa" stroke-width=".019"/><path d="${heavy}" stroke-linecap="round" fill="none" stroke="#1d1930" stroke-width=".061"/>` +
+    wallArtwork(g, v) +
     p.clues.map((e) => clueArt(p, g, e)).join("") +
     (v.preview ? `<g opacity=".72">${clueArt(p, g, v.preview)}</g>` : "") +
     (v.path?.length && v.path.length > 1 ? line(v.path.map(g.point), "#6045cb", 0.09, true) : "") +
     marks +
     targets
   );
+}
+
+function wallArtwork(g: GridGeometry, v: GridView) {
+  if (!g.runs) return "";
+  let out = "";
+  const marks = new Map(v.analysis?.walls?.options.map((m) => [m.key, m]));
+  for (const side of g.mesh!.inside) {
+    if (g.runs.blocked.has(side.key)) out += line(side.corners.map(vertex), "#1d1930", 0.088);
+    if (!v.showWalls) continue;
+    const info = marks.get(side.key),
+      point = midpoint(side.corners);
+    if (info) {
+      const color =
+        info.intended === false ? "#9e5c20" : info.count === 1 && !info.capped ? "#007561" : "#6341d2";
+      const tag = info.count === undefined ? "" : String(info.count) + (info.capped ? "+" : "");
+      out += circle(point, tag ? (tag.length > 2 ? 0.225 : 0.18) : 0.104, color, "#fff", 0.028);
+      if (tag) out += label(point, tag, "white", tag.length > 2 ? 0.141 : 0.206);
+    }
+    out += `<path d="M${coord(vertex(side.corners[0]))}L${coord(vertex(side.corners[1]))}" stroke="transparent" stroke-width=".30" data-wall="${side.key}"/>`;
+  }
+  return out;
+}
+
+function loopArtwork(p: CustomGrid, g: GridGeometry, v: GridView) {
+  const game = p.loops!,
+    graph = g.loops!;
+  const vertices = new Set<number>();
+  let background = "",
+    lines = "",
+    nodes = "",
+    clues = "",
+    targets = "";
+  for (const id of v.showHoles ? g.all : g.active) {
+    const pos = center(id),
+      polygon = shape(pos, false).map(coord).join(" ");
+    const hole = g.holes.has(id);
+    const chosen = id === v.selected;
+    background += `<polygon points="${polygon}" fill="${hole ? "#eeeef6" : chosen ? "#eee9ff" : "white"}"/>`;
+    if (v.private || v.entries)
+      targets += `<polygon points="${polygon}" fill="transparent" data-grid-cell="${id}" aria-label="${gridName(id)}"/>`;
+    if (hole) {
+      clues += label(pos, "+", "#908ca0", 0.35);
+      continue;
+    }
+    nodes += circle(pos, chosen ? 0.082 : 0.056, "#6a4add", "#fff", 0.014);
+    if (game.numbers[id] !== undefined) {
+      const q: Point = [pos[0] - 0.267, pos[1] - 0.257];
+      clues += label(q, String(game.numbers[id]), "#12282c", 0.293, true);
+    }
+  }
+  for (const e of graph.borders) {
+    background += line(e.map(vertex), "#bec9d0", 0.016);
+    vertices.add(e[0]);
+    vertices.add(e[1]);
+  }
+  for (const id of vertices) nodes += circle(vertex(id), 0.05, "#066c66");
+  const fixed = new Map(game.marks.map((m) => [graph.slot(m), m.value]));
+  const entries = new Map(v.links?.map((m) => [graph.slot(m), m.value]));
+  const goals = new Map(game.intentions.map((m, i) => [graph.slot(m), { m, i }]));
+  for (const layer of ["borders", "cells"] as const) {
+    const color = layer === "cells" ? "#6940dc" : "#017b74",
+      pt = layer === "cells" ? center : vertex;
+    const edges = graph[layer];
+    for (let k = 0; k < edges.length; k++) {
+      const edge = edges[k],
+        i = graph.slots[layer].get(pairKey(...edge))!;
+      const value = fixed.get(i) ?? entries.get(i) ?? v.answer?.[i];
+      const mask = v.candidates && layer === v.inspectLayer ? v.analysis?.masks?.[i] : 0;
+      const goal = v.private ? goals.get(i) : undefined;
+      const status = goal ? v.analysis?.goals[goal.i]?.status : undefined;
+      const ink = status === "forced" ? "#008360" : status === "impossible" ? "#b51e3e" : "#bd6c05";
+      const portal = layer === "cells" && k >= graph.inside.length;
+      const points: Point[] = portal ? edge.map(center) : [midpoint(edge, pt)];
+      if (!portal && (value === 1 || (!value && mask && mask & 1))) {
+        const dashed = !value && mask === 3;
+        if (!dashed) lines += line(edge.map(pt), "#fff", 0.128);
+        lines += line(
+          edge.map(pt),
+          dashed ? (layer === "cells" ? "#b4a7ea" : "#77bfba") : color,
+          fixed.has(i) ? 0.105 : dashed ? 0.039 : 0.075,
+          !!dashed,
+        );
+      }
+      for (const point of points) {
+        const [x, y] = point;
+        if (v.loopSlot === i) clues += circle(point, 0.135, "none", "#cd8015", 0.027);
+        if (portal) {
+          const text = String.fromCharCode(65 + k - graph.inside.length);
+          const used = value === 1 || (!value && mask === 1);
+          clues +=
+            circle(point, 0.128, used ? color : "#fff", color, 0.026) +
+            label(point, text, used ? "#fff" : color, 0.169);
+        }
+        if (fixed.get(i) === 2 || entries.get(i) === 2 || (!value && mask === 2)) {
+          const q: Point = portal
+            ? [x + 0.187, y]
+            : layer === "cells"
+              ? [x + 0.09, y + 0.09]
+              : [x - 0.09, y - 0.09];
+          clues += label(q, "×", value === 2 ? "#b82d4d" : "#8d97a1", value === 2 ? 0.28 : 0.197, true);
+        }
+        if (goal)
+          clues +=
+            circle([x + 0.115, y + 0.112], 0.092, ink, "white", 0.018) +
+            label([x + 0.115, y + 0.112], goal.m.value === 1 ? "✓" : "×", "white", 0.128);
+      }
+    }
+  }
+  return background + lines + nodes + clues + targets;
 }

@@ -1,4 +1,22 @@
-import { checkGrid, newGrid, type CustomGrid, type Preset } from "./custom-grid.js";
+import { checkGrid, framedGrid, newGrid, type CustomGrid, type Preset } from "./custom-grid.js";
+
+// These small starting positions are editable. Create always starts blank.
+export function gridExample(preset?: Preset) {
+  if (preset === "rectangle") return framedGrid("rectangle", 6, 4);
+  if (preset === "runs") {
+    const p = framedGrid("runs", 6, 4);
+    p.title = "One Up with cutouts";
+    p.holes = [2, 65, 132, 195];
+    return p;
+  }
+  if (preset === "loops") {
+    const p = newGrid("loops", 3);
+    p.title = "Two loops";
+    p.loops!.numbers = { 65: 0, 0: 2 };
+    return p;
+  }
+  return newGrid(preset);
+}
 
 // Keep geometry documents separate from version 1 square puzzle files.
 // An unsupported or externally modified collection must not be overwritten.
@@ -11,7 +29,7 @@ export class GridWorkspace {
   private locked = false;
   private past: CustomGrid[] = [];
   private future: CustomGrid[] = [];
-  constructor(preset?: Preset, size?: number) {
+  constructor(preset?: Preset, size?: number, height?: number) {
     try {
       const raw = (this.pinned = localStorage.getItem(gridKey));
       if (raw) {
@@ -25,20 +43,30 @@ export class GridWorkspace {
       this.locked = true;
       this.status = "Storage unavailable · download a copy";
     }
-    if (size !== undefined || !this.documents.length) this.add(newGrid(preset, size));
+    if (size !== undefined || !this.documents.length)
+      this.add(size === undefined ? gridExample(preset) : newGrid(preset, size, height));
     else if (preset) {
-      const id = this.documents.findIndex((d) =>
-        preset === "deconstruction"
-          ? !!d.deconstruction
-          : preset === "hex"
-            ? d.hex
-            : preset === "samurai"
-              ? !d.hex && d.boards.length === 5
-              : preset === "overlap"
-                ? d.boards.length === 2
-                : !d.hex && !d.deconstruction && d.boards.length === 1,
-      );
-      if (id < 0) this.add(newGrid(preset));
+      const id = this.documents.findIndex((d) => {
+        switch (preset) {
+          case "rectangle":
+            return !!d.frame && !d.runs && !d.loops;
+          case "runs":
+            return !!d.runs;
+          case "loops":
+            return !!d.loops;
+          case "deconstruction":
+            return !!d.deconstruction;
+          case "hex":
+            return d.hex;
+          case "samurai":
+            return !d.hex && d.boards.length === 5;
+          case "overlap":
+            return d.boards.length === 2;
+          case "square":
+            return !d.hex && !d.deconstruction && !d.frame && d.boards.length === 1;
+        }
+      });
+      if (id < 0) this.add(gridExample(preset));
       else this.open(id);
     }
   }

@@ -67,7 +67,7 @@ These 18 source types appeared in rejected documents and in no matched document.
 | `nzzEsd-Be1E` | 9×9 | 30 | 12 | Distinct groups with restricted domains, pinned ones outside runs |
 | `JXSumTVF-tY` | 10×10 | 30 | 12 | Zero maps to ten on active runs. Other zeros are pinned outside runs. |
 
-[The probe](tests/iss/one-up.mjs) infers walls from adjacent cells in the declared runs, checks both run lists and the allowed domains, then solves with the existing wall engine. Isolated singleton runs stand in for pinned inactive positions in this test only. After restoring source symbols, all three unique answers match fresh ISS enumeration cell for cell. All three remain in the rejected baseline. A usable importer must preserve the silhouette and keep filler out of givens, intentions, candidate overlays and export. The solver needed no One Up search change for these examples.
+[The probe](tests/iss/one-up.mjs) infers walls from adjacent cells in the declared runs, checks both run lists and the allowed domains, then solves with both the square and masked engines. The square comparison uses singleton runs for filler. The masked grids allocate 64, 69 and 88 variables respectively. Only the comparison restores the inactive source symbols. Both engines match fresh ISS enumeration cell for cell. This diagnostic leaves all three in the rejected adapter baseline.
 
 ## Implications for the setter
 
@@ -89,8 +89,10 @@ The ordinary document has fixed offsets for optional [layout](src/fields.ts), [r
 
 - Distinguish display positions, playable cells, clue anchors and logical neighbors. Model a route through cells and a loop along borders as different graphs. A border can be a partition boundary, an answer segment, a wall clue, or merely artwork. A crossing may have two independent passages. A rectangular drawing can encode wraparound, portals or multiple boards.
 - Support named groups on cells, edges, vertices, directions, outside positions, individual scalars and sequences. Bind an ordered scope to these addresses. Two rules reading the same position share a variable. Keep symbol IDs distinct from printed glyphs, arithmetic values and unset state. An unused cell, an actual blank choice, zero and an undecided clue are four different things.
-- Compile addresses once to contiguous slots and graph IDs. Preserve the existing fast path for small digit boards and reuse scratch arrays during search. The fixed stride 256 in [route](src/route.ts) and [marker keys](src/recipe.ts) conflates arbitrary pairs such as (0,258) and (1,2) beyond its intended range. Replace it before extending those keys to larger graphs. Do not widen every domain merely because there are more positions.
+- Compile addresses once to contiguous slots and graph IDs. Preserve the existing fast path for small digit boards and reuse scratch arrays during search. [Route](src/route.ts) and [marker keys](src/recipe.ts) now share a pair encoding that preserves old keys below 256 and distinguishes larger pairs such as (0,258) and (1,2).
 - Separate compiler controls from UI limits. [Machines](src/machine.ts) use byte-sized endpoints, a 128-state guard, a 2,048-transition guard and optional state-by-used-digit tables. Raising the input limit alone risks incorrect indices and large allocations.
+
+**Implemented** · [Rectangles, masked One Up and paired loops](README.md#rectangles-and-cutouts) use stable coordinates, a shared incidence map and separate solver groups for center and border links. [Geometry tests](tests/grid-geometry.test.mjs) compare all 490 nonempty masks and wall layouts on 3×2 against direct enumeration. [Loop tests](tests/grid-loops.test.mjs) compare independent cycle walks, projections and per-link frequencies, including zero clues, cutouts, crossing restrictions and portals. General binding of custom rule inputs to these different anchors remains open.
 
 ### 3. Ask the right question when editing
 

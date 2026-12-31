@@ -1,3 +1,4 @@
+import { pairKey } from "./grid-geometry.js";
 import type { ElementSpec } from "./model.js";
 import { expression } from "./formula.js";
 
@@ -138,7 +139,7 @@ export const needsValue = (r: Recipe) =>
   r.type === "groups"
     ? r.calc !== "renban" && r.calc !== "nabner" && r.compare !== "same"
     : r.type === "index" && (r.test === "sum" || r.sourceSum);
-export const edgeKey = (a: number, b: number) => Math.min(a, b) * 256 + Math.max(a, b);
+export const edgeKey = pairKey;
 export function toggleEdge(edges: Edge[], [a, b]: Edge) {
   const i = edges.findIndex(([x, y]) => edgeKey(x, y) === edgeKey(a, b));
   if (i < 0) edges.push([Math.min(a, b), Math.max(a, b)]);

@@ -53,6 +53,14 @@ These categories describe the intended scope. They are independent of release or
 
 For a subset, branch on selected positions and seek one full completion of each distinct answer. Cap after this existence test. Parallel workers split the selected positions only. Samples contain a full witness. A sample cannot rule out another value of an unselected position. For each such candidate, count distinct selected answers under the additional restriction. Live can reuse a complete pair of full solutions by combining supports when both give the same selected answer. The full solution proof stays separate from layer statistics.
 
+### Geometry and anchors
+
+[Grid geometry](src/grid-geometry.ts) keeps stable coordinates for cell centers and lattice vertices. A border is the pair of vertices at its ends. Its two incident cells identify the center segment through it. A layer and an unordered pair together name one link. Only active cells contribute sides. A hole removes its center but leaves any border shared with a neighbor. Solver slots can change when a square is cut out. Stored clues, marks and intentions keep physical addresses. The pointer tool uses the same side lookup from either side of the line.
+
+[Masked One Up](src/grid-wall-map.ts) intersects the digit ranges of the two runs at each active cell. The number of runs of length at least d must agree across both axes since each such run contains d once. A wall flip changes only the counts for two shorter lengths and their sum. Use that check to reject impossible edits before solving. A viable first edit needs a partner on a balanced board. Each trial builds fresh domains. Public support and private compatibility are separate searches. A partial scan cannot rule out unseen partners.
+
+[Paired loops](src/grid-loops.ts) compiles two groups of undirected segments. The centers and vertices carry incidence, with no hidden digit at each node. A number is an optional exact count on four sides. A portal adds a logical center link and leaves the physical lattice intact. A loop must lie in one biconnected block, so compilation excludes bridges and checks forced segments against the remaining blocks. During search each vertex has degree zero or two. A reusable forest detects the first closed cycle and excludes all remaining edges outside it. Count by either group or both, and check intentions against full witnesses.
+
 ### Consequences for existing code
 
 - The assumptions in `model.ts`, `rules.ts`, `engine.ts`, `logic.ts`, `chains.ts`, `marks.ts`, `impact.ts`, `board.ts`, `worker.ts` and `scene.ts` have to agree. A missing house affects candidates, links, hidden singles, fish, peers, cage totals, cleanup, region display and generated solver rules. Only complete houses guarantee all symbols. A row or region used for geometric indexing need not be a uniqueness house.

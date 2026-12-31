@@ -46,7 +46,7 @@ import { draftEditor } from "./draft-editor.js";
 import { draftFamilies, editedElements, isUndecided, markerFamily, openCount, settleEdge } from "./undecided.js";
 import { intentionEditor } from "./intention-editor.js";
 import { customGridEditor } from "./grid-editor.js";
-import { presets, type Preset } from "./custom-grid.js";
+import { presets, usesFrame, type Preset } from "./custom-grid.js";
 import { routeEditor, standaloneRoute } from "./route-editor.js";
 import {
   routeNames,
@@ -1392,12 +1392,13 @@ function openExterior(id = -1) {
     drawer();
   });
 }
-function openCustomGrid(preset?: Preset, size?: number) {
+function openCustomGrid(preset?: Preset, size?: number, height?: number) {
+  closeEditor?.();
   dialog('<div id="custom-grid" class="lab"></div>');
-  closeEditor = customGridEditor(get("custom-grid"), preset, size);
+  closeEditor = customGridEditor(get("custom-grid"), preset, size, height);
 }
 function selectTool(k: string) {
-  if (k === "grids" || k === "deconstruction" || k === "samurai" || k === "hex" || k === "overlap")
+  if (k === "grids" || k === "deconstruction" || k === "samurai" || k === "hex" || k === "overlap" || usesFrame(k))
     return openCustomGrid(k === "grids" ? undefined : k);
   if (k === "escape") return openExterior();
   if (k === "library") return openLibrary();
@@ -1537,6 +1538,17 @@ function selectTool(k: string) {
   }
   if (k === "grid") {
     dialog(settings(p));
+    input("layout").onchange = () => {
+      const name = value("layout");
+      const frame = usesFrame(name);
+      get("square-size").hidden = frame;
+      get("frame-size").hidden = !frame;
+      get("given-string").hidden = frame;
+      if (frame) {
+        input("frame-width").value = name === "loops" ? "3" : name === "runs" ? "4" : "6";
+        input("frame-height").value = name === "loops" ? "3" : "4";
+      }
+    };
     return;
   }
   if (isKind(k) && globals.includes(k)) {
@@ -2270,6 +2282,10 @@ function act(action: string) {
       const n = Number(value("size")),
         layout = value("layout"),
         q = layout === "one-up" ? newOneUp(n) : blank(n);
+      if (usesFrame(layout)) {
+        openCustomGrid(layout, +value("frame-width"), +value("frame-height"));
+        break;
+      }
       if (Object.hasOwn(presets, layout)) {
         if (value("givens").trim()) throw Error("Add givens directly to the custom grid.");
         if (layout === "hex" && n % 2 === 0) throw Error("Choose an odd order for a hexagon.");
@@ -3423,6 +3439,7 @@ function openLayout() {
       kind === "linked" ||
       kind === "library" ||
       ["grids", "samurai", "hex", "overlap", "deconstruction"].includes(kind) ||
+      usesFrame(kind) ||
       kind === "escape" ||
       kind === "chaos" ||
       kind === "fill" ||

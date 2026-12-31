@@ -67,6 +67,7 @@ export function oneUpEditor(
  <button class="btn" id="ou-original">Original</button><button class="btn" id="ou-changes">Changes</button><button class="btn" id="ou-witness">Example</button>
  </div>
  <small id="ou-caption"></small>
+ <button class="link" data-do="tool:runs">Open rectangular One Up with cutouts</button>
  </section>
  <section class="lab-controls">
  <div class="spread"><strong id="ou-status" role="status"></strong><button class="link" id="ou-more"></button></div>

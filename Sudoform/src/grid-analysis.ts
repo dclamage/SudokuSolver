@@ -1,3 +1,5 @@
+import { type Layer } from "./grid-loops.js";
+import { wallMap, type WallMap } from "./grid-wall-map.js";
 import {
   type CustomGrid,
   type GridClue,
@@ -15,6 +17,8 @@ export interface GridRequest {
   grid: CustomGrid;
   cap: number;
   candidates?: boolean;
+  wallMap?: boolean;
+  layer?: Layer;
   boxesOnly?: boolean;
   trial?: { start: number; length: number; kind: Stroke; value?: number };
 }
@@ -32,6 +36,7 @@ interface GoalCheck {
 }
 export interface GridResult {
   count: number;
+  walls?: WallMap;
   capped: boolean;
   examples: number[][];
   privateAnswer?: number[];
@@ -62,9 +67,11 @@ export function analyzeGrid(request: GridRequest): GridResult {
   const { grid: p, cap } = request,
     g = checkGrid(p);
   if (!Number.isInteger(cap) || cap < 1 || cap > 10000) throw Error("Choose a cap from 1 to 10,000.");
-  const engine = gridEngine(p, g),
+  if (request.layer && !g.loops) throw Error("Choose a loop layer on a loop grid.");
+  const engine = gridEngine(p, g, false, [], request.layer),
     s = engine.search(cap, Math.max(2, Math.min(10, cap)));
   const result: GridResult = { count: s.count, capped: s.capped, examples: s.samples, goals: [], trials: [] };
+  if (request.wallMap && g.runs) result.walls = wallMap(p, g, cap);
   if (!s.count) return result;
   // Public results stay independent of the setter's private goals, even
   // when the individual goals are valid but jointly incompatible.
@@ -74,12 +81,19 @@ export function analyzeGrid(request: GridRequest): GridResult {
     mask,
     box: false,
   }));
+  if (p.loops && g.loops) {
+    for (const [id, mark] of p.loops.intentions.entries())
+      entries.push({ id, index: g.loops.slot(mark), mask: mark.value, box: false });
+  }
   for (const id of p.deconstruction?.goals ?? []) {
     const { index, mask } = g.packing!.byStart.get(id)!;
     entries.push({ id, index, mask, box: true });
   }
   const privateEngine = entries.length ? gridEngine(p, g, true) : undefined;
   if (privateEngine) {
+    // A projected example is just one witness. Test private alternatives
+    // against the full graph even when only one layer is counted.
+    const publicEngine = request.layer ? gridEngine(p, g) : engine;
     result.privateAnswer = privateEngine.firstAnswer();
     for (const { id, index, mask, box } of entries) {
       function witness(allowed: number) {
@@ -87,7 +101,7 @@ export function analyzeGrid(request: GridRequest): GridResult {
         if (seen) return seen;
         const root = engine.root.slice();
         root[index] &= allowed;
-        return root[index] ? engine.search(0, 1, root).solution : [];
+        return root[index] ? publicEngine.search(0, 1, root).solution : [];
       }
       const ok = result.privateAnswer.length || witness(mask).length;
       const alternate = ok ? witness(~mask) : s.solution;

@@ -110,7 +110,24 @@ Open **Tools → Custom grids** (`#grids`) or choose **Samurai**, **Two boards**
 - **Draw → Equal counts** applies a quota to a group. **Distinct digit count** only fixes the number of different digits. **Suguru room** uses each digit from 1 through the number of cells once. Choose two opposite corners, **Rectangle**, then **Apply** to draw a large rectangular group.
 - **Draw** a thermometer, arrow, killer cage, sum, Renban, Whispers, palindrome, unique group or Kropki dot. Drag to place, or tap cells in order and choose **Apply**. Dots also take one edge tap. Lines may cross boards. Choose a start, length and **Test from here** to compare straight placements, preview a direction and place it. A timed-out trial remains unknown.
 - Use **Intention** to mark allowed digits privately. Look for **Show why** to see counterexamples or **Intended answer** to preview a solution satisfying all intentions. **Candidates** computes per-digit counts under the public rules. Select a cell and tap a count to highlight that digit throughout the puzzle. **Playtest** has its own entries.
-- **Editable file** includes intentions. **Public puzzle** and **Artwork** omit them. Reopen either JSON file with **Open file** in Custom grids. These boards currently have a smaller clue palette, with no logical walkthrough, hybrid answer layers or SudokuPad export.
+- **Editable file** includes intentions. **Public puzzle** and **Artwork** omit them. Reopen either JSON file with **Open file** in Custom grids. These boards have a smaller clue palette, with no logical walkthrough or SudokuPad export.
+
+### Rectangles and cutouts
+
+Choose **Rectangle**, **Masked One Up** or **Paired loops** in **Grid settings**. Choose width and height independently from 2 to 16. **Create** starts blank. The shortcuts below reopen a saved grid of that type or start with an editable example. In **Cutout**, drag to remove or restore multiple squares with one undo. Clues and intentions stay at their coordinates. Clear anything attached to a square before cutting it away.
+
+- **Rectangle** (`#rectangle`) starts with free digits. Change the highest digit or enable row and column uniqueness under **Title, rules and board positions**.
+- **Masked One Up** (`#runs`) ends runs at holes, walls and the perimeter. A run of length L uses 1 through L once each. Tap a border from either side, drag along it or use Shift plus an arrow from the selected cell. In **Draw**, select a cell and choose **Across run** or **Down run** to grab its current span for a clue. Later wall edits leave the placed clue on those cells.
+- **Find pairs** marks first edits with a viable partner. Once the horizontal and vertical run lengths fall out of balance, **Find fixes** shows counts after adding or removing a wall. A green **1** leaves a unique answer. Amber warns of a conflict with private intentions. A partial scan leaves some possibilities unchecked. The map starts on for up to 36 active cells.
+- Try the 6×4 example. Tap between R2C3 and R2C4 to go from six answers to zero. Tap the green **1** between R1C6 and R2C6 to get a unique answer. Tap the **6** instead to undo the first wall.
+
+### Paired loops
+
+Open **Tools → Paired loops** (`#loops`). Draw one closed loop through purple cell centers and another along teal borders. Both can skip points. **Loops cannot cross** excludes simultaneous use of a shared border and the center segment through it.
+
+- Under **Segments**, choose **Centers** or **Borders**. Draw or block a segment, tap again to erase, or drag to paint several. **Intend** keeps a requirement private. **Show why** displays a counterexample when one exists. **Playtest** has separate marks.
+- **Counts** assigns a square the number of used borders around it. Zero forbids all four. Clear the clue to leave the count open. **Portals** pairs two nonadjacent centers. A center loop can jump between matching letters. Tap a letter with the line or block tool to set that link.
+- **Count distinct** switches among joint answers and the two individual loops. **Inspect** shows counts with and without a segment. The same projected answer may occur in both counts when inspecting the other layer. The starting example has 208 pairs, 13 center loops and 16 border loops. Disallowing crossings leaves 57 pairs.
 
 ### Deconstruction
 
@@ -431,7 +448,7 @@ Try the **One grid, two star patterns** example. Remove its four givens and leav
 
 ## Scope
 
-The main editor covers one square board of order 4–16 with independent digit houses, editable regions and up to one binary answer layer plus a route. Unknown regions can also be combined with digit puzzles of order 4–9. [Custom grids](#custom-grids) adds overlapping square boards, hexagons and cutouts with a separate document type. Arbitrary symbols and other topologies remain future work. SudokuPad export covers sizes 4–9. Sudoform and SudokuPad share scene data, but individual renderers can differ in typography, opacity and line caps. Custom constraints travel as visuals, rule text and optionally an embedded solution. SudokuPad does not run the TypeScript rule engine.
+The main editor covers one square board of order 4–16 with independent digit houses, editable regions and up to one binary answer layer plus a route. Unknown regions can also be combined with digit puzzles of order 4–9. [Custom grids](#custom-grids) adds overlapping square boards, hexagons, rectangular boards, cutouts and paired loops with a separate document type. Arbitrary symbols and other topologies remain future work. SudokuPad export covers sizes 4–9. Sudoform and SudokuPad share scene data, but individual renderers can differ in typography, opacity and line caps. Custom constraints travel as visuals, rule text and optionally an embedded solution. SudokuPad does not run the TypeScript rule engine.
 
 The library includes built-in constraints, rule groups, shading, the rule builder and custom binary, pattern and state-machine paths. The scanner covers three-cell arrows with every adjacent turn, straight paths, selected right-angle bends, single-cell markers, edges and outside clues. Longer arbitrary paths can be drawn directly. Custom rules and techniques are declarative. The engine does not execute user scripts.
 
@@ -448,6 +465,8 @@ npm run bench
 Start performance work with the [live setting benchmark](PERFORMANCE.md#live-setting-with-true-candidates). It covers open and contradictory grids, both with and without solution-count colors. Add `--hard` for sparse nonconsecutive and anti-knight edits, including the two C# nonconsecutive benchmarks. Add `--live` to compare a fresh search with repeated worker requests after placing givens, arrows, thermometers, dots, killers and Renbans.
 
 After building, run `node tests/bench-answer-groups.mjs` to compare cap-eight candidate times by answer layer. It checks that selecting a layer preserves all supported values on open, constrained and contradictory star grids, a loop and a partition puzzle.
+
+Run `node tests/bench-grid-geometry.mjs` for cap-eight candidate latency on rectangular One Up drafts, wall suggestions and each loop projection. Times include compilation and search. Worker messaging and rendering are excluded.
 
 Run `node tests/one-up-exhaustive.mjs` to check all 16,777,216 wall layouts on a 4×4 against independently enumerated row assignments. Add `--edits` to also verify the single-wall repair map for every unbalanced layout and the starting wall map for every balanced layout. Add `--nearby` to compute the exact minimum edit distances with and without pinned walls for all layouts. Compare the repair search with those distances on a deterministic sample of 262,146 requests, checking preview solutions and public counts as well.
 

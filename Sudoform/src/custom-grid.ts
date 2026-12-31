@@ -1,3 +1,7 @@
+import { emptyLoops, loopGeometry, loopProblem, publicLoops, type Loops, type Layer } from "./grid-loops.js";
+import { coordKey, rowOf, colOf, lattice, runGeometry, type Segment } from "./grid-geometry.js";
+import { pruneRunDigits } from "./wall-digits.js";
+export { coordKey, rowOf, colOf, gridName } from "./grid-geometry.js";
 import { multiplicity } from "./multiplicity.js";
 import { boxProblem, optionalClue, packing, type Deconstruction } from "./deconstruction.js";
 import { blank, range, type ElementSpec } from "./model.js";
@@ -10,6 +14,9 @@ export const presets = {
   overlap: "Two boards",
   hex: "Hexagon",
   square: "Cutout",
+  rectangle: "Rectangle",
+  runs: "Masked One Up",
+  loops: "Paired loops",
 };
 export type Preset = keyof typeof presets;
 export const strokes = {
@@ -43,6 +50,9 @@ export interface CustomGrid {
   paired?: boolean;
   antiKing?: boolean;
   deconstruction?: Deconstruction;
+  frame?: { width: number; height: number };
+  runs?: { walls: Segment[] };
+  loops?: Loops;
   boards: number[];
   holes: number[];
   rows: boolean;
@@ -53,18 +63,32 @@ export interface CustomGrid {
   clues: GridClue[];
 }
 
-// Coordinates are stable across board additions and cutouts. The engine
-// indexes only active coordinates, in reading order, once per shared cell.
-export const coordKey = (row: number, col: number) => 64 * row + col;
-export const rowOf = (k: number) => Math.floor(k / 64);
-export const colOf = (k: number) => k % 64;
-export const gridName = (k: number) => `R${rowOf(k) + 1}C${colOf(k) + 1}`;
 export function box(n: number) {
   let h = Math.floor(Math.sqrt(n));
   while (n % h) h--;
   return [h, n / h];
 }
-export function newGrid(preset: Preset = "samurai", n = preset === "hex" ? 7 : 9): CustomGrid {
+type Framed = "runs" | "loops" | "rectangle";
+export function usesFrame(name: string): name is Framed {
+  return name === "runs" || name === "loops" || name === "rectangle";
+}
+export function framedGrid(preset: Framed, width: number, height: number): CustomGrid {
+  if (!integer(width, 2, 16) || !integer(height, 2, 16)) throw Error("Use a width and height from 2 to 16.");
+  const n = Math.max(3, width, height);
+  const p = newGrid("square", n);
+  p.title = presets[preset] + " " + width + "×" + height;
+  p.frame = { width, height };
+  p.rows = p.columns = p.regions = false;
+  if (preset === "runs") p.runs = { walls: [] };
+  if (preset === "loops") p.loops = emptyLoops();
+  return p;
+}
+export function newGrid(
+  preset: Preset = "samurai",
+  n = preset === "hex" ? 7 : preset === "runs" ? 4 : preset === "loops" ? 3 : 9,
+  height = n,
+): CustomGrid {
+  if (usesFrame(preset)) return framedGrid(preset, n, height);
   if (!Number.isInteger(n) || n < 3 || n > 16 || (preset === "hex" && n % 2 !== 1))
     throw Error("Choose an odd size for hexagons and an order from 3 to 16.");
   const [h, w] = box(n);
@@ -121,8 +145,8 @@ export function gridGeometry(p: CustomGrid) {
     const rows = make(),
       columns = make(),
       regions = make();
-    for (let r = 0; r < side; r++)
-      for (let c = 0; c < side; c++) {
+    for (let r = 0; r < (p.frame?.height ?? side); r++)
+      for (let c = 0; c < (p.frame?.width ?? side); c++) {
         if (hex && (r + c < m || r + c > 3 * m)) continue;
         const id = origin + coordKey(r, c);
         const members = sets.get(id) ?? [];
@@ -131,7 +155,7 @@ export function gridGeometry(p: CustomGrid) {
         if (holes.has(id)) continue;
         rows[r].push(id);
         columns[c].push(id);
-        if (p.deconstruction) continue;
+        if (p.deconstruction || p.frame) continue;
         regions[hex ? r + c - m : Math.floor(r / h) * h + Math.floor(c / w)].push(id);
         if (!hex) {
           const a = p.regions ? h : n,
@@ -156,7 +180,12 @@ export function gridGeometry(p: CustomGrid) {
       : [colOf(id) + 0.5, rowOf(id) + 0.5];
   const directions = hex ? [1, 64, 63, -1, -64, -63] : [1, 64, -1, -64];
   const neighbors = (id: number) => directions.map((d) => id + d).filter((i) => index.has(i));
+  const mesh = p.frame ? lattice(active, index) : undefined;
+  const runs = p.runs ? runGeometry(mesh!, p.runs.walls) : undefined;
   return {
+    mesh,
+    runs,
+    loops: p.loops ? loopGeometry(mesh!, p.loops) : undefined,
     symbols: p.symbols ?? p.n,
     sets,
     walls,
@@ -245,6 +274,38 @@ export function checkGrid(p: CustomGrid) {
     !ids(p.holes, 2304)
   )
     throw Error("Invalid custom grid geometry.");
+  if (p.frame !== undefined) {
+    const f = p.frame;
+    if (
+      !f ||
+      !integer(f.width, 2, 16) ||
+      !integer(f.height, 2, 16) ||
+      p.n !== Math.max(3, f.width, f.height) ||
+      p.hex ||
+      p.deconstruction ||
+      p.boards.length !== 1 ||
+      p.boards[0] !== 0 ||
+      p.regions ||
+      p.paired ||
+      ((p.runs || p.loops) && p.symbols !== undefined)
+    )
+      throw Error("Use a single rectangular grid from 2 to 16 cells per side.");
+  }
+  if (p.runs !== undefined && (!p.frame || !p.runs)) throw Error("One Up needs a rectangular grid.");
+  if (
+    p.loops !== undefined &&
+    (!p.frame ||
+      !p.loops ||
+      p.runs ||
+      p.rows ||
+      p.columns ||
+      p.boardTypes ||
+      p.antiKing ||
+      p.clues?.length ||
+      Object.keys(p.intentions ?? {}).length ||
+      Object.keys(p.givens ?? {}).length)
+  )
+    throw Error("Paired loops use their own edge marks and counts.");
   const d = p.deconstruction;
   if (
     d !== undefined &&
@@ -264,6 +325,7 @@ export function checkGrid(p: CustomGrid) {
   )
     throw Error("Invalid deconstruction setup.");
   const g = gridGeometry(p);
+  if (g.loops && !g.loops.cells.length) throw Error("Keep at least two neighboring cells.");
   if (
     d &&
     ([...d.fixed, ...d.excluded, ...d.goals].some((i) => !g.packing!.byStart.has(i)) ||
@@ -330,7 +392,17 @@ export function gridRule(e: GridClue, g: GridGeometry, n: number) {
   // inference from square indices must remain off for runs crossing boards.
   return compileElement(blank(n), data, false);
 }
-export function gridEngine(p: CustomGrid, g = checkGrid(p), honor = false, extra: Rule[] = []) {
+export function gridEngine(
+  p: CustomGrid,
+  g = checkGrid(p),
+  honor = false,
+  extra: Rule[] = [],
+  layer?: Layer,
+) {
+  if (p.loops && g.loops) {
+    if (extra.length) throw Error("Digit clues need digit positions.");
+    return new Engine(loopProblem(p.loops, g.loops, honor), undefined, layer ? [layer] : undefined);
+  }
   if (g.packing) {
     const problem = boxProblem(p, g, honor);
     for (const e of p.clues) problem.filters.push(...gridRule(e, g, p.n));
@@ -349,6 +421,13 @@ export function gridEngine(p: CustomGrid, g = checkGrid(p), honor = false, extra
       g.symbols,
     ),
   );
+  if (g.runs) {
+    free = 0;
+    if (!g.runs.balanced) domains[0] = 0;
+    for (let i = 0; i < domains.length; i++) domains[i] &= g.runs.masks[i];
+    for (const axis of [g.runs.horizontal, g.runs.vertical])
+      for (const line of axis.lines) if (line.length > 1) filters.push(distinct(line, line.length));
+  }
   if (p.boardTypes)
     p.boards.forEach((_, k) => {
       const cells = g.active.flatMap((id, i) => (g.sets.get(id)!.includes(k) ? [i] : []));
@@ -374,12 +453,15 @@ export function gridEngine(p: CustomGrid, g = checkGrid(p), honor = false, extra
     filters.push(...gridRule(e, g, g.symbols));
     if (e.kind !== "unique" && e.kind !== "palindrome") free = 0;
   }
-  return new Engine({
+  const engine = new Engine({
     domains,
     filters: [...extra, ...filters],
     symbols: g.symbols,
     interchangeable: honor || extra.length ? 0 : free,
   });
+  if (g.runs?.balanced && g.active.length >= 36)
+    pruneRunDigits(engine, p.n, g.runs.horizontal.lines, g.runs.vertical.lines);
+  return engine;
 }
 
 export function publicGrid(p: CustomGrid): CustomGrid {
@@ -398,6 +480,9 @@ export function publicGrid(p: CustomGrid): CustomGrid {
     regions,
     givens,
     intentions: {},
+    ...(p.loops ? { loops: publicLoops(p.loops) } : {}),
+    ...(p.frame ? { frame: { width: p.frame.width, height: p.frame.height } } : {}),
+    ...(p.runs ? { runs: { walls: p.runs.walls.map(([a, b]): Segment => [a, b]) } } : {}),
     symbols: p.symbols,
     boardTypes: p.boardTypes,
     paired: p.paired,

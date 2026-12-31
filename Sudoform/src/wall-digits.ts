@@ -8,12 +8,16 @@ import { runLayout } from "./one-up.js";
 // Run only on a private search engine for this complete set of walls.
 export function prepareWallDigits(p: Puzzle, engine: Engine) {
   if (!p.oneUp?.walls.length) return;
+  const { across, down } = runLayout(p.n, p.oneUp.walls);
+  pruneRunDigits(engine, p.n, across, down);
+}
+
+export function pruneRunDigits(engine: Engine, n: number, across: number[][], down: number[][]) {
   const b = engine.root;
   if (!engine.propagate(b)) return;
-  const { across, down } = runLayout(p.n, p.oneUp.walls);
   const runs = across.concat(down);
   const split = across.length;
-  const row = new Uint16Array(p.n * p.n);
+  const row = new Uint16Array(b.length);
   const col = new Uint16Array(row.length);
   const high = new Uint8Array(row.length);
   const need = new Int16Array(runs.length);
@@ -93,7 +97,7 @@ export function prepareWallDigits(p: Puzzle, engine: Engine) {
   // the actual digits, including after the last budgeted pass.
   for (let pass = 0; pass < 3; pass++) {
     changed = false;
-    for (let k = p.n - 1; k > 0; k--) {
+    for (let k = n - 1; k > 0; k--) {
       if (!place(k)) {
         // An empty domain makes the usual run check reject this draft.
         b[0] = 0;

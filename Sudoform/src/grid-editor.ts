@@ -1,3 +1,7 @@
+import { pairKey } from "./grid-geometry.js";
+import { setWall } from "./grid-wall-map.js";
+import { startStroke, type StrokePath } from "./grid-stroke.js";
+import { setLink, loopNames, type Layer, type Link } from "./grid-loops.js";
 import {
   checkClue,
   checkGrid,
@@ -6,6 +10,7 @@ import {
   colOf,
   gridName,
   newGrid,
+  usesFrame,
   presets,
   publicGrid,
   strokes,
@@ -24,7 +29,15 @@ import { escapeHtml as esc } from "./icons.js";
 import { heading, options } from "./ui.js";
 
 const modes = { given: "Digit", intention: "Intention", clue: "Draw", hole: "Cutout", play: "Playtest" };
-type Mode = keyof typeof modes;
+const loopModes = {
+  track: "Segments",
+  number: "Counts",
+  portal: "Portals",
+  hole: "Cutout",
+  play: "Playtest",
+};
+type Mode = keyof typeof modes | keyof typeof loopModes | "wall";
+const defaultMode = (q: CustomGrid): Mode => (q.runs ? "wall" : q.loops ? "track" : "given");
 function select(values: Record<string, string>, chosen: string) {
   return Object.entries(values)
     .map(([k, v]) => `<option value="${k}" ${chosen === k ? "selected" : ""}>${v}</option>`)
@@ -43,24 +56,33 @@ function file(p: CustomGrid, data: string, ext: string, mime = "application/json
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-export function customGridEditor(host: HTMLElement, preset?: Preset, size?: number) {
-  const workspace = new GridWorkspace(preset, size),
+export function customGridEditor(host: HTMLElement, preset?: Preset, size?: number, height?: number) {
+  const workspace = new GridWorkspace(preset, size, height),
     tasks = new Tasks();
   let p = workspace.puzzle,
     g = checkGrid(p);
   let timer = 0,
     selected = g.active[0],
-    mode: Mode = "given",
+    mode: Mode = defaultMode(p),
     kind: Stroke = "thermo";
   let path: number[] = [],
     entries: Record<number, number> = {},
     attempts: Record<number, number>[] = [];
   let result: GridResult | undefined, answer: number[] | undefined, preview: GridClue | undefined;
   let sample = -1,
-    cap = 100,
+    cap = p.loops && g.active.length <= 9 ? 250 : 100,
     inspect = 0,
     zoom = 0,
     candidates = false;
+  let layer: Layer = "cells",
+    scope: Layer | undefined,
+    pen: "line" | "block" | "inspect" = "line";
+  let privatePen = false,
+    portalStart: number | undefined,
+    chosen: Omit<Link, "value"> | undefined;
+  let playLinks: Link[] = [],
+    playPast: Link[][] = [];
+  let mapWalls = !!p.runs && g.active.length <= 36;
   const get = (id: string) => host.querySelector<HTMLElement>("#cg-" + id)!;
   const input = (id: string) => get(id) as HTMLInputElement;
   const button = (id: string) => get(id) as HTMLButtonElement;
@@ -87,6 +109,11 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     `
  <div class="lab-body"><section class="lab-board">
  <div id="cg-tools" class="brushes">${buttons(modes)}</div>
+ <div id="cg-wallbar" class="spread"><small id="cg-runs"></small><button class="btn" id="cg-map">Find pairs</button></div>
+ <div id="cg-loopbar" class="stack">
+ <div class="brushes" id="cg-layers" role="group" aria-label="Draw on"><button data-layer="cells">Centers</button><button data-layer="borders">Borders</button></div>
+ <div class="brushes" id="cg-pens"><button data-pen="line">Line</button><button data-pen="block">× Block</button><button data-pen="inspect">Inspect</button><button id="cg-intend">Intend</button></div>
+ </div>
  <div class="lab-actions" id="cg-box-tools"><select id="cg-box-tool" aria-label="Box tool"><option value="inspect">Inspect box</option><option value="fixed">Require box</option><option value="excluded">Exclude box</option><option value="goals">Intend privately</option></select><button class="btn" id="cg-other-boxes">Different boxes</button></div>
  <div id="cg-clue" class="lab-line">
    <label>Draw<select id="cg-kind">${select(strokes, kind)}</select></label>
@@ -98,27 +125,31 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
  <div class="spread cg-strip"><strong id="cg-cell"></strong><label><select id="cg-view" aria-label="Zoom"></select></label>
  <button id="cg-undo" class="link">Undo</button><button id="cg-redo" class="link">Redo</button></div>
  <div id="cg-scroll"><svg id="cg-grid" tabindex="0" role="group" aria-label="Puzzle grid. Use arrow keys to select and type a digit."></svg></div>
+ <div id="cg-numbers" class="dark-digits">${[0, 1, 2, 3, 4].map((i) => `<button data-count="${i}">${i}</button>`).join("")}<button data-count="-1" aria-label="Clear count">⌫</button></div>
  <div id="cg-pad" class="dark-digits"></div>
  <div class="lab-actions" id="cg-occupancy"><button class="btn" id="cg-empty">× Empty</button><button class="btn" id="cg-filled">● Contains a digit</button></div>
  <small id="cg-help"></small><small role="alert" class="danger" id="cg-warning"></small>
  <div class="preview-box">
  <div class="spread"><strong id="cg-status" role="status"></strong><button class="link" id="cg-stop">Stop</button></div>
  <div class="lab-actions" id="cg-views"><button id="cg-public">Clues</button><button id="cg-candidates">Candidates</button><button id="cg-example">Example</button><button id="cg-next">Next</button></div>
+ <div id="cg-scope"><small>Count distinct</small><div class="brushes"><button data-scope="all">All</button><button data-scope="cells">Centers</button><button data-scope="borders">Borders</button></div></div>
  <div id="cg-frequency"></div>
  </div>
  </section><section class="lab-controls">
  <div class="spread"><strong id="cg-title"></strong><small id="cg-saved"></small></div>
  <div id="cg-info"></div>
+ <div id="cg-loop-rules" class="stack"><label class="flex"><input type="checkbox" id="cg-separate">Loops cannot cross</label>
+ <small>Draw one closed loop through purple centers and another along teal borders. Each loop may skip points. Numbers count the four borders around a square. Matching letters allow a jump between centers.</small></div>
  <div id="cg-setup" class="stack">
  <div class="lab-line">
  <label>Saved grids<select id="cg-docs"></select></label>
  <button class="btn" id="cg-copy">Duplicate</button>
  </div>
- <div class="lab-line"><label>New grid<select id="cg-shape">${select(presets, preset ?? (p.hex ? "hex" : "samurai"))}</select></label><label>Order<select id="cg-size"></select></label><button class="primary" id="cg-create">Create</button></div>
+ <div class="lab-line"><label>New grid<select id="cg-shape">${select(presets, preset ?? (p.runs ? "runs" : p.loops ? "loops" : p.frame ? "rectangle" : p.hex ? "hex" : "samurai"))}</select></label><label><span id="cg-width">Order</span><select id="cg-size"></select></label><label id="cg-height-label">Height<select id="cg-height"></select></label><button class="primary" id="cg-create">Create</button></div>
  <details id="cg-details"><summary>Title, rules and board positions</summary>
  <div class="stack">
  <label>Title<input id="cg-name" maxlength="100"></label>
- <div class="lab-actions">${["rows", "columns", "regions"].map((k) => `<label class="flex"><input type="checkbox" id="cg-${k}"><span></span></label>`).join("")}</div>
+ <div class="lab-actions" id="cg-houses">${["rows", "columns", "regions"].map((k) => `<label class="flex"><input type="checkbox" id="cg-${k}"><span></span></label>`).join("")}</div>
  <div id="cg-range" class="stack">
  <div class="lab-line"><label>Highest digit<select id="cg-symbols"></select></label><label>Equal counts per board<select id="cg-quota"></select></label></div>
  <small id="cg-quotanote"></small>
@@ -132,7 +163,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
  <button id="cg-add" class="btn">Add board</button></div></div></div>
  </details>
  </div>
- <div class="lab-line" id="cg-limit"><label>Count up to<input type="number" id="cg-cap" min="1" max="10000" value="100"></label>
+ <div class="lab-line" id="cg-limit"><label>Count up to<input type="number" id="cg-cap" min="1" max="10000" value="${cap}"></label>
  <small>Applies to total solutions, each candidate and line trials.</small></div>
  <div id="cg-trial"><div class="lab-line"><label>Length<input id="cg-length" type="number" min="2" max="32" value="3"></label>
  <button class="btn" id="cg-find">Test from here</button></div><div id="cg-options"></div></div>
@@ -149,7 +180,18 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
   const svg = host.querySelector<SVGSVGElement>("#cg-grid")!,
     scroll = get("scroll");
   const selectSizes = () => {
-    const hex = input("shape").value === "hex";
+    const shape = input("shape").value;
+    const hex = shape === "hex";
+    const framed = usesFrame(shape);
+    get("width").textContent = framed ? "Width" : "Order";
+    get("height-label").hidden = !framed;
+    if (framed) {
+      const sizes = range(15).map((i) => i + 2);
+      const size = shape === "loops" ? 3 : 4;
+      input("size").innerHTML = options(sizes, p.frame?.width ?? size);
+      input("height").innerHTML = options(sizes, p.frame?.height ?? size);
+      return;
+    }
     if (input("shape").value === "deconstruction") {
       input("size").innerHTML = options([4, 6, 9], [4, 6, 9].includes(p.n) ? p.n : 9);
       return;
@@ -164,6 +206,9 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
   input("shape").onchange = selectSizes;
   selectSizes();
   function lists() {
+    get("tools").innerHTML = buttons(p.loops ? loopModes : p.runs ? { wall: "Walls", ...modes } : modes);
+    input("separate").checked = !!p.loops?.separate;
+    get("houses").hidden = !!p.loops;
     get("docs").innerHTML = workspace.documents
       .map(
         (q, i) => `<option value="${i}" ${i === workspace.index ? "selected" : ""}>${esc(q.title)}</option>`,
@@ -173,14 +218,18 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     get("title").textContent = p.title;
     get("saved").textContent = workspace.status;
     const shared = g.active.filter((i) => g.sets.get(i)!.length > 1).length;
-    get("info").textContent = g.packing
-      ? `${g.width}×${g.height} · place ${p.n} boxes of ${g.packing.height}×${g.packing.width} · 1–${p.n}`
-      : `${p.hex ? "Hexagon" : p.boards.length === 1 ? "Square" : p.boards.length + " boards"} · ${g.active.length} cells${shared ? " · " + shared + " shared" : ""} · 1–${symbol(g.symbols)}`;
+    get("info").textContent = p.frame
+      ? `${p.frame.width}×${p.frame.height} · ${g.active.length} cells · ${p.loops ? "Paired loops" : p.runs ? "One Up · " + p.runs.walls.length + (p.runs.walls.length === 1 ? " wall" : " walls") : "1–" + symbol(g.symbols)}`
+      : g.packing
+        ? `${g.width}×${g.height} · place ${p.n} boxes of ${g.packing.height}×${g.packing.width} · 1–${p.n}`
+        : `${p.hex ? "Hexagon" : p.boards.length === 1 ? "Square" : p.boards.length + " boards"} · ${g.active.length} cells${shared ? " · " + shared + " shared" : ""} · 1–${symbol(g.symbols)}`;
     for (const k of ["rows", "columns", "regions"] as const) input(k).checked = p[k];
     const axis = p.hex ? ["Horizontal", "↘ lines", "↙ lines"] : ["Rows", "Columns", "Boxes"];
     ["rows", "columns", "regions"].forEach((k, i) => (input(k).nextElementSibling!.textContent = axis[i]));
     host.querySelector<HTMLElement>('[data-mode="hole"]')!.textContent = g.packing ? "Boxes" : "Cutout";
-    get("range").hidden = !!g.packing;
+    get("range").hidden = !!g.packing || !!p.runs || !!p.loops;
+    get("row-group").textContent = p.runs ? "Across run" : "Row";
+    get("col-group").textContent = p.runs ? "Down run" : "Column";
     input("king").checked = !!p.antiKing;
     input("king").parentElement!.hidden = p.hex;
     input("paired").checked = !!p.paired;
@@ -210,12 +259,17 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       input("kind").value = kind;
     }
     input("regions").disabled = !!g.packing;
-    get("rules").textContent = g.packing
-      ? "Each box contains every digit. Other cells stay empty. Lines skip empty cells. Empty cells count as zero on arrows and in cages. Dots require two digits. Box clues mark upper left corners."
-      : p.hex
-        ? "Checked axes cannot repeat a digit, even along short lines."
-        : "Each checked group must have distinct digits on each board. Teal cells belong to multiple boards.";
-    get("overlap").hidden = p.hex || !!g.packing;
+    input("regions").parentElement!.hidden = !!p.frame;
+    get("rules").textContent = p.loops
+      ? "Numbered squares are clues. Leave other squares unnumbered."
+      : p.runs
+        ? "Each horizontal and vertical run uses 1 through its length once each. Walls, holes and the outside edge end a run. Row and column rules are optional extras."
+        : g.packing
+          ? "Each box contains every digit. Other cells stay empty. Lines skip empty cells. Empty cells count as zero on arrows and in cages. Dots require two digits. Box clues mark upper left corners."
+          : p.hex
+            ? "Checked axes cannot repeat a digit, even along short lines."
+            : "Each checked group must have distinct digits on each board. Teal cells belong to multiple boards.";
+    get("overlap").hidden = p.hex || !!g.packing || !!p.frame;
     get("positions").innerHTML = p.boards
       .map(
         (i, k) =>
@@ -267,9 +321,19 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
   }
   function draw() {
     view();
-    svg.style.touchAction = mode === "clue" ? "none" : "pan-x pan-y";
+    svg.style.touchAction =
+      mode === "clue" ||
+      mode === "wall" ||
+      (!!p.frame && mode === "hole") ||
+      (!!p.loops && (active() || mode === "track"))
+        ? "none"
+        : "pan-x pan-y";
     svg.innerHTML = gridSVG(p, g, {
-      selected,
+      selected: p.loops && mode !== "number" && mode !== "hole" ? portalStart : selected,
+      showWalls: mode === "wall",
+      inspectLayer: layer,
+      links: active() ? playLinks : undefined,
+      loopSlot: g.loops && chosen ? g.loops.slots[chosen.layer].get(pairKey(...chosen.edge)) : undefined,
       path,
       preview,
       analysis: result,
@@ -370,6 +434,28 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     pressed("public", !answer && !candidates);
     pressed("candidates", candidates);
     pressed("example", !!answer);
+    get("wallbar").hidden = mode !== "wall";
+    get("loopbar").hidden = !p.loops || (mode !== "track" && !active());
+    get("loop-rules").hidden = !p.loops || active();
+    get("play").querySelector("small")!.textContent = p.loops
+      ? "Draw both complete loops. Click Check entries to test the current lines. Playtest marks stay separate."
+      : "Entries are separate from givens. Leave Playtest to edit the puzzle.";
+    get("limit").querySelector("small")!.textContent = p.loops
+      ? "Applies to loop counts and segment frequencies."
+      : "Applies to total solutions, each candidate and line trials.";
+    get("numbers").hidden = mode !== "number";
+    get("scope").hidden = !p.loops || active();
+    if (mode === "wall" || p.loops) get("pad").hidden = true;
+    if (p.loops) {
+      drawLoops();
+      return;
+    }
+    if (p.frame && mode === "hole")
+      get("help").textContent = "Tap or drag to remove or restore cells. One stroke is one undo.";
+    if (g.runs && mode === "clue" && group)
+      get("help").textContent =
+        "Select a cell, then Across run or Down run to follow its walls. Choose Apply to place the clue.";
+    if (g.runs && mode === "wall") drawRuns();
     const i = g.index.get(selected),
       m = i === undefined ? 0 : result?.masks?.[i];
     get("frequency").innerHTML = active()
@@ -394,10 +480,189 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
           : `${gridName(selected)} · ${value >= cap ? "≥" : ""}${value} solutions use this box${result?.masks?.[box.index] === box.mask ? " · forced" : ""}`;
     }
   }
+  let stroke: ReturnType<typeof startStroke> | undefined;
+  function drawRuns() {
+    const runs = g.runs!,
+      pos = g.index.get(selected);
+    const h = runs.horizontal,
+      v = runs.vertical;
+    const mismatch = h.lengths.findIndex((c, i) => c !== v.lengths[i]);
+    get("runs").textContent =
+      mismatch >= 0
+        ? `Length ${mismatch} · ${h.lengths[mismatch]} across, ${v.lengths[mismatch]} down`
+        : pos === undefined
+          ? "Choose a cell"
+          : `${h.member[pos].length} across · ${v.member[pos].length} down`;
+    get("runs").className = mismatch >= 0 ? "danger" : "";
+    button("map").textContent = runs.balanced ? "Find pairs" : "Find fixes";
+    pressed("map", mapWalls);
+    const m = mapWalls && result?.walls;
+    let text = "Tap a border or drag along it. ";
+    if (m) {
+      if (!m.options.length) text += m.pairs ? "No pairs found." : "No single wall repair found.";
+      else
+        text += m.pairs
+          ? "Purple dots start a valid pair. Choose one to see its partners."
+          : "Numbers show solutions after a wall change. Green leaves one.";
+      if (m.options.some((o) => o.intended === false)) text += " Amber breaks an intention.";
+      if (!m.complete) text += " Partial check. Other walls or intentions may still work.";
+    } else text += "Shift + arrow toggles a wall beside the selected cell.";
+    get("help").textContent = text;
+  }
+  function linkText(m: Omit<Link, "value">) {
+    return m.edge
+      .map((i) => (m.layer === "cells" ? gridName(i) : "V" + (rowOf(i) + 1) + "." + (colOf(i) + 1)))
+      .join("–");
+  }
+  function drawLoops() {
+    const game = p.loops!,
+      graph = g.loops!;
+    pressed("intend", privatePen);
+    get("intend").hidden = active();
+    button("undo").disabled = active() ? !playPast.length : !workspace.canUndo;
+    for (const b of host.querySelectorAll<HTMLElement>("[data-layer],[data-pen],[data-scope],[data-count]")) {
+      const d = b.dataset;
+      if (d.pen === "inspect") b.hidden = active();
+      b.setAttribute(
+        "aria-pressed",
+        String(
+          d.layer === layer ||
+            d.pen === pen ||
+            d.scope === (scope ?? "all") ||
+            (d.count !== undefined && +d.count === game.numbers[selected]),
+        ),
+      );
+    }
+    const link = chosen ? graph.slots[chosen.layer].get(pairKey(...chosen.edge)) : undefined;
+    if (mode === "track" || active()) get("cell").textContent = chosen ? linkText(chosen) : loopNames[layer];
+    if (mode === "portal")
+      get("cell").textContent = portalStart === undefined ? "Choose a pair" : gridName(portalStart);
+    get("help").textContent = answer
+      ? "Each example shows both complete loops. Choose Clues to return to setting."
+      : mode === "number"
+        ? "Tap a square, then 0–4 to count its borders. Use ⌫ to remove the clue."
+        : mode === "portal"
+          ? "Tap two nonadjacent centers. Tap a paired center to remove its portal."
+          : mode === "hole"
+            ? "Drag to cut or restore squares. Clear attached marks first."
+            : pen === "inspect"
+              ? "Tap a segment for counts with and without it."
+              : (privatePen ? "Private intention. " : "") +
+                (layer === "cells"
+                  ? "Draw between centers. Tap a letter for a portal."
+                  : "Draw along the edges between teal dots.") +
+                (candidates
+                  ? " Dashed lines are possible. Faint × means impossible."
+                  : " Tap again to erase.");
+    get("frequency").textContent = "";
+    if (link !== undefined && result?.frequency && candidates) {
+      const freq = result.frequency;
+      const count = (i: number) => (freq[link * 16 + i] >= cap ? "≥" + cap : String(freq[link * 16 + i]));
+      get("frequency").textContent =
+        `With ${count(0)} · Without ${count(1)} · ${scope ? loopNames[scope].toLowerCase() : "full solutions"}`;
+    } else if (sample >= 0 && answer)
+      get("frequency").textContent = `Example ${sample + 1} of ${result?.examples.length}`;
+  }
+  function countClue(n: number) {
+    if (n > 4 || !g.index.has(selected)) return;
+    edit((q) => {
+      const values = q.loops!.numbers;
+      if (n < 0 || values[selected] === n) delete values[selected];
+      else values[selected] = n;
+    });
+  }
+  function portal(i: number) {
+    const paired = p.loops!.portals.findIndex((e) => e.includes(i));
+    if (paired >= 0) {
+      const game = p.loops!;
+      const key = pairKey(...game.portals[paired]);
+      const attached = (m: Link) => m.layer === "cells" && pairKey(...m.edge) === key;
+      if (game.marks.some(attached) || game.intentions.some(attached)) {
+        say("Clear the portal’s line, block or intention before removing it.");
+        return;
+      }
+      edit((q) => q.loops!.portals.splice(paired, 1));
+    } else if (portalStart === undefined || portalStart === i) {
+      portalStart = portalStart === i ? undefined : i;
+      draw();
+    } else {
+      const start = portalStart;
+      edit((q) => q.loops!.portals.push([Math.min(start, i), Math.max(start, i)]));
+    }
+  }
+  function applyStroke({ brush, positions, segments }: StrokePath) {
+    if (brush === "hole") {
+      const holes = new Set(p.holes);
+      const removing = !holes.has(positions.values().next().value!);
+      for (const id of positions)
+        if (removing) holes.add(id);
+        else holes.delete(id);
+      try {
+        edit((q) => (q.holes = [...holes]));
+      } catch {
+        say("Keep a playable area. Clear attached clues, walls, marks and intentions before cutting.");
+      }
+      return;
+    }
+    const first = segments.values().next().value!;
+    if (brush === "wall") {
+      const add = !g.runs!.blocked.has(pairKey(...first));
+      edit((q) => {
+        for (const key of segments.keys()) setWall(q.runs!.walls, g.mesh!.sides.get(key)!, add);
+      });
+      return;
+    }
+    const game = p.loops!,
+      graph = g.loops!;
+    chosen = { edge: first, layer: brush };
+    if (pen === "inspect") {
+      if (!active() && !candidates) {
+        candidates = true;
+        run();
+      } else draw();
+      return;
+    }
+    const list = active() ? playLinks : privatePen ? game.intentions : game.marks;
+    const current = list.find((m) => graph.slot(m) === graph.slot({ ...chosen!, value: 1 }));
+    const next = pen === "line" ? 1 : 2;
+    const marks = list.slice();
+    for (const edge of segments.values()) {
+      const link = { edge, layer: brush };
+      if (active() && game.marks.some((m) => m.layer === brush && pairKey(...m.edge) === pairKey(...edge)))
+        continue;
+      setLink(marks, link, current?.value === next ? undefined : next);
+    }
+    if (active()) {
+      playPast.push(playLinks);
+      playLinks = marks;
+      run();
+    } else
+      edit((q) => {
+        q.loops![privatePen ? "intentions" : "marks"] = marks;
+      });
+  }
+
   function findings() {
     get("goal").innerHTML = "";
     get("options").innerHTML = "";
     if (active() || !result) return;
+    if (p.loops) {
+      if (result.goals.length) {
+        get("goal").innerHTML =
+          `<strong>Intended segments · ${result.goals.filter((t) => t.status === "forced").length}/${result.goals.length} forced</strong>` +
+          (result.privateAnswer?.length
+            ? ' <button class="link" id="cg-want">Intended answer</button>'
+            : " · No joint answer") +
+          result.goals
+            .map((t, i) => {
+              const m = p.loops!.intentions[t.id];
+              return `<div class="spread"><button class="link" data-link="${i}">${loopNames[m.layer]} · ${linkText(m)}</button><span>${t.status}</span>${t.witness ? `<button class="link" data-other="${i}">Show why</button>` : ""}</div>`;
+            })
+            .join("");
+        if (get("want")) on("want", () => show(result!.privateAnswer));
+      }
+      return;
+    }
     const goals = result.goals;
     if (goals.length) {
       get("goal").innerHTML =
@@ -452,8 +717,11 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     cap = input("cap").valueAsNumber;
     if (!Number.isInteger(cap) || cap < 1 || cap > 10000) return status("Use a cap from 1 to 10,000.", true);
     const grid = active() ? { ...publicGrid(p), givens: { ...p.givens, ...entries } } : p;
+    if (active() && grid.loops) grid.loops.marks.push(...playLinks);
     const request = {
       grid,
+      layer: !active() && p.loops ? scope : undefined,
+      wallMap: !!p.runs && mode === "wall" && mapWalls,
       cap: checking ? 1 : cap,
       candidates,
       trial,
@@ -469,13 +737,19 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
             result = data;
             const { count: n, capped } = result;
             if (checking) {
-              const done = g.packing
-                ? g.active.filter((i) => grid.givens[i] && grid.givens[i] <= p.n).length === p.n * p.n
-                : g.active.every((i) => grid.givens[i]);
+              const done = g.loops
+                ? !!data.examples[0] &&
+                  data.examples[0].every(
+                    (d, i) =>
+                      d !== 1 || grid.loops!.marks.some((m) => g.loops!.slot(m) === i && m.value === 1),
+                  )
+                : g.packing
+                  ? g.active.filter((i) => grid.givens[i] && grid.givens[i] <= p.n).length === p.n * p.n
+                  : g.active.every((i) => grid.givens[i]);
               status(!n ? "These entries conflict." : done ? "Solved" : "Still possible", !n);
             } else {
               status(
-                `${n}${capped ? "+" : ""} solution${n === 1 && !capped ? "" : "s"} · ${Math.round(ms)} ms`,
+                `${n}${capped ? "+" : ""} ${scope && p.loops ? (scope === "cells" ? "center loop" : "border loop") : "solution"}${n === 1 && !capped ? "" : "s"} · ${Math.round(ms)} ms`,
                 !n,
               );
               if (trial && !result.trials.length) say("No straight lines of this length fit here.");
@@ -496,8 +770,21 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     inspect = 0;
     entries = {};
     attempts = [];
+    playLinks = [];
+    playPast = [];
+    portalStart = undefined;
+    if (chosen && !g.loops?.slots[chosen.layer].has(pairKey(...chosen.edge))) chosen = undefined;
     if (reset) {
-      mode = "given";
+      mode = defaultMode(p);
+      chosen = undefined;
+      scope = undefined;
+      layer = "cells";
+      pen = "line";
+      privatePen = false;
+      mapWalls = !!p.runs && g.active.length <= 36;
+      if (p.frame) input("shape").value = p.loops ? "loops" : p.runs ? "runs" : "rectangle";
+      else if (usesFrame(input("shape").value))
+        input("shape").value = p.hex ? "hex" : p.deconstruction ? "deconstruction" : "square";
       zoom = 0;
       selected = g.active[0];
       candidates = false;
@@ -512,9 +799,24 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     edited();
   }
   function choose(next: Mode) {
+    say();
     const boxes = !!g.packing && next === "hole";
-    const changed = active() !== (next === "play") || boxes || (!!g.packing && mode === "hole");
+    const changed =
+      (!!p.runs && mapWalls && next === "wall" && !result?.walls) ||
+      active() !== (next === "play") ||
+      boxes ||
+      (!!g.packing && mode === "hole");
     mode = next;
+    if (p.loops) {
+      answer = undefined;
+      sample = -1;
+    }
+    portalStart = undefined;
+    chosen = undefined;
+    if (mode === "play") {
+      pen = "line";
+      privatePen = false;
+    }
     path = [];
     preview = undefined;
     if (mode !== "hole" && g.holes.has(selected)) selected = g.active[0];
@@ -525,6 +827,10 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     } else draw();
   }
   function enter(d: number) {
+    if (p.loops) {
+      if (mode === "number") countClue(d);
+      return;
+    }
     if (d > g.symbols + (g.packing ? 2 : 0) || !g.index.has(selected) || mode === "clue" || mode === "hole")
       return;
     if (active()) {
@@ -578,6 +884,13 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
   }
   function undo(redo = false) {
     if (active()) {
+      if (p.loops) {
+        if (playPast.length && !redo) {
+          playLinks = playPast.pop()!;
+          run();
+        }
+        return;
+      }
       if (attempts.length && !redo) {
         entries = attempts.pop()!;
         run();
@@ -599,6 +912,10 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
   }
   function selectCell(i: number) {
     selected = i;
+    if (mode === "portal") {
+      portal(i);
+      return;
+    }
     if (mode === "hole" && g.packing) {
       const k = input("box-tool").value as "inspect" | "fixed" | "excluded" | "goals";
       if (k === "inspect") {
@@ -654,7 +971,16 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
   svg.onpointerdown = (e) => {
     if (!e.isPrimary || e.button !== 0) return;
     const i = hit(e);
-    if (i < 0) return;
+    const brush =
+      mode === "wall"
+        ? "wall"
+        : mode === "hole" && p.frame
+          ? "hole"
+          : p.loops && (mode === "track" || active())
+            ? layer
+            : undefined;
+    if (i < 0 && !brush) return;
+    if (brush) stroke = startStroke(svg, g, brush, e);
     say();
     pointer = e.pointerId;
     moved = false;
@@ -663,6 +989,10 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     svg.focus({ preventScroll: true });
   };
   svg.onpointermove = (e) => {
+    if (e.pointerId === pointer && stroke) {
+      stroke.move(e);
+      return;
+    }
     if (e.pointerId !== pointer || mode !== "clue") return;
     const i = hit(e);
     if (i < 0 || i === (moved ? path.at(-1) : first)) return;
@@ -691,6 +1021,16 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     if (e.pointerId !== pointer) return;
     pointer = -1;
     guard(() => {
+      if (stroke) {
+        const current = stroke;
+        stroke = undefined;
+        current.finish(e);
+        if (current.path.segments.size || current.path.positions.size) {
+          applyStroke(current.path);
+          return;
+        }
+        if (first < 0) return;
+      }
       if (moved) {
         if (path.length > 1) place();
       } else if (hit(e) === first) {
@@ -711,6 +1051,8 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     });
   };
   svg.onlostpointercapture = svg.onpointercancel = () => {
+    stroke?.remove();
+    stroke = undefined;
     pointer = -1;
   };
 
@@ -736,6 +1078,12 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     if (d) {
       e.preventDefault();
       e.stopPropagation();
+      if (e.shiftKey && mode === "wall") {
+        const side = g.mesh!.around.get(selected)?.[[-64, 1, 64, -1].indexOf(d)];
+        if (side?.cells.length === 2)
+          guard(() => edit((q) => setWall(q.runs!.walls, side, !g.runs!.blocked.has(side.key))));
+        return;
+      }
       for (let i = selected + d; i >= 0 && i < 64 * 48; i += d) {
         if (Math.abs(d) === 1 && Math.floor(i / 64) !== Math.floor(selected / 64)) break;
         if (g.index.has(i) || (mode === "hole" && g.holes.has(i))) {
@@ -752,7 +1100,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     } else if (/^[0-9a-g]$/.test(k) || k === "delete" || k === "backspace") {
       e.preventDefault();
       e.stopPropagation();
-      guard(() => enter(k.length === 1 ? parseInt(k, 17) : 0));
+      guard(() => enter(k.length === 1 ? parseInt(k, 17) : mode === "number" ? -1 : 0));
     }
   };
   host.onclick = (e) => {
@@ -761,6 +1109,30 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     const a = b.dataset;
     guard(() => {
       if (a.mode) choose(a.mode as Mode);
+      if (a.layer) {
+        layer = a.layer as Layer;
+        chosen = undefined;
+        draw();
+      }
+      if (a.pen) {
+        pen = a.pen as typeof pen;
+        if (pen === "inspect" && !active() && !candidates) {
+          candidates = true;
+          run();
+        } else draw();
+      }
+      if (a.count !== undefined) countClue(+a.count);
+      if (a.scope) {
+        scope = a.scope === "all" ? undefined : (a.scope as Layer);
+        run();
+      }
+      if (a.link !== undefined) {
+        layer = p.loops!.intentions[+a.link].layer;
+        pen = "inspect";
+        choose("track");
+        chosen = p.loops!.intentions[+a.link];
+        draw();
+      }
       if (a.gridDigit) enter(+a.gridDigit);
       if (a.probe) {
         inspect = inspect === +a.probe ? 0 : +a.probe;
@@ -773,7 +1145,10 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       }
       if (a.other) {
         const t = result!.goals[+a.other];
-        focus(t.id);
+        if (p.loops) {
+          chosen = p.loops.intentions[t.id];
+          layer = chosen.layer;
+        } else focus(t.id);
         show(t.witness);
       }
       if (a.delBoard) {
@@ -845,7 +1220,8 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     input(k).onchange = () => guard(() => edit((q) => (q[k] = input(k).checked)));
   input("cap").oninput = () => run();
   on("create", () => {
-    workspace.add(newGrid(input("shape").value as Preset, +input("size").value));
+    const shape = input("shape").value as Preset;
+    workspace.add(newGrid(shape, +input("size").value, +input("height").value));
     edited(true);
   });
   on("copy", () => {
@@ -865,6 +1241,13 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       const a = path[0] ?? selected,
         z = path.at(-1) ?? selected;
       if (id === "rect" && path.length < 2) throw Error("Tap opposite corners first.");
+      if (g.runs && id !== "rect") {
+        const axis = id === "row-group" ? g.runs.horizontal : g.runs.vertical;
+        path = axis.member[g.index.get(a)!].map((slot) => g.active[slot]);
+        preview = undefined;
+        draw();
+        return;
+      }
       const board = zoom > 0 ? zoom - 1 : g.sets.get(a)![0];
       const between = (i: number, x: number, y: number) => i >= Math.min(x, y) && i <= Math.max(x, y);
       path = g.active.filter((i) =>
@@ -914,7 +1297,10 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     run({ kind, start, length: input("length").valueAsNumber, value: parameter() });
   });
   on("clear", () => {
-    attempts.push({ ...entries });
+    if (p.loops) {
+      playPast.push(playLinks);
+      playLinks = [];
+    } else attempts.push({ ...entries });
     entries = {};
     run();
   });
@@ -944,6 +1330,17 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       say((e as Error).message);
     }
   };
+  on("map", () => {
+    mapWalls = !mapWalls;
+    run();
+  });
+  on("intend", () => {
+    privatePen = !privatePen;
+    if (pen === "inspect") pen = "line";
+    draw();
+  });
+  input("separate").onchange = () =>
+    guard(() => edit((q) => (q.loops!.separate = input("separate").checked)));
   lists();
   run();
   return cancel;
