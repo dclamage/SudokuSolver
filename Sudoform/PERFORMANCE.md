@@ -29,6 +29,8 @@ The following paired run compared the prior editor at 0152436 and the placement 
 
 The comparison also included three-cell thermometers, Renbans, black dots and three-cell 10 cages. All 80 results across these eight boards and caps 8 and 100 agreed, including order, overflow flags and private goal filtering. The 86,272 paths include repeated placements across caps. The checked-in benchmark covers the blank, anti-knight, clues-only and negative ratio arrow cases.
 
+A harder placement check used a 9×9 nonconsecutive board with r1c2 = 4, r2c1 = 6 and r3c6 = 3. Across those same five clue types and two caps, all 10,784 path results matched. The ten scans took 3,656 seconds in bb3f096 and 41.5 seconds at fe8952d. The cap-100 arrow scan alone went from 1,983 seconds to 4.09 seconds. It tried 3,328 paths and accepted 3,095. These are single runs on a deliberately sparse puzzle. The original long scans were allowed up to 45 minutes each. Several seconds for a complete scan still warrant progress feedback.
+
 The scanner can finish a nearly exhausted search after the public 1,000-answer limit, within a second visit budget. On broader boards it samples disjoint branches and looks up short clue tuples. Renaming unused digits on a grid with a complete house can prove many distinct answers from one. Overlapping samples never add together. The solver separately checks unresolved placements and any change that can relax a rule. Private intentions require a concrete witness satisfying every goal together.
 
 ### Area totals and adjacent segment sums
@@ -38,6 +40,29 @@ For an OR or threshold comparing several totals on the same cells, evaluate the 
 Three open edits from the pinned ISS sample illustrate the effect at candidate cap 8. All three completed in under 150 ms with the area solver at fea88c0. The comparison used one worker, a 45-second per-run limit and the median of three completed runs. The earlier version exceeded that limit on both `9QQxjYMh0E8` and `4fGVhKyx5HQ`. The latter was checked independently by explicitly adding the two implied sum-10 pairs to the earlier engine at caps 1, 8 and 32. Across 59 open and contradictory edits with alternative totals, all 171 completed comparisons matched and the new version finished the six missing checks. The third example was `Go4KrWZuma8`.
 
 At f39743b, consecutive totals share their possible values and overlapping windows cancel common cells. On `i9aCxaCKJoo`, entering 1 in r1c1 exposed a contradiction in a single search visit. At cap 8 the median fell from 4,709 to 1.25 ms on that edit, and from 3,813 to 197 ms with the clue removed. Both edits matched the reference candidate masks and capped counts at caps 1 and 8. These are targeted cases selected for their previous high cost.
+
+### State machines on open boards
+
+These edits previously exceeded the 30-second guard at cap 8. Each used the same removal as the comparison below. The table shows individual spot checks during development with other experiments running. Repeated measurements use the middle run, or the slower run of two. Timings include search setup and exclude puzzle translation. Each row identifies the build that introduced the relevant change.
+
+| Open edit | Build | Sudoform ms | ISS ms | Change |
+| --- | --- | ---: | ---: | --- |
+| `8zMOLRb5aYg` | fa38f52 | 96 | >30,000 | Count matches outside an area covered by three rows |
+| `ObWwXbJiV_8` | e4d8adc | 110 | 66 | Remove transitions needing repeated digits in the same house |
+| `bMlMnsKH4zs` | 1b13a5b | 72 | 5,651 | Split on a digit that controls many conditional clues when search stalls |
+| `guBRvJk2RYY` | 95a8272 | 38,129 | 15,691 | Look up forbidden digits on short paths |
+| `pJzIaZXDjkQ` | eb0d3fb | 438 | 1,546 | Compare pairs of unordered digit sets |
+| `vgKt7Q0HdzI` | 03b784cf | 5,538 | 10,778 | Project alternative digit counts onto the six missing cells in two boxes |
+
+The five completed ISS checks matched every candidate and capped frequency. For `8zMOLRb5aYg`, an independent run with the implied 9 and six odd cells made explicit agreed. One Sudoform result needed a longer run after the 30-second guard. These selected cases show specific changes. They cannot estimate the typical speed of either solver.
+
+The compiler examines actual transitions and accepting states. For a negative rule of length three to five, it tries every word within a fixed per-solver budget. If fixing all but one position can forbid two digits in that position, it keeps the ordinary machine. Otherwise, with two or more cells open, every candidate has support in the machine. When only one position remains open, a table gives the excluded digit. For comparisons between two groups, every ordering of a set must reach the same state and each group must be independently distinct. A shared house can also forbid a digit in both groups. Projecting a count onto missing cells requires complete disjoint houses and distinct clue positions.
+
+### Choosing how long to share answers
+
+At 53b3b80 an ordinary digit board with a count cap of 2–128 can keep sharing solutions after the initial 128. If any open cell still has just one observed digit at the next witness, the search switches to individual probes. An unresolved selected cell also gets priority. Otherwise, continue for up to 768 shared answers and skip branches that cannot improve any capped count. A skipped branch disqualifies the answer list from reuse as a complete solution index, even when the counts are exact.
+
+In a pilot on 32 open edits where every initially unsettled cell varied early, 31 finished both versions under 30 seconds at cap 8. Their median fell from 123 to 29 ms. The remaining edit took 12.1 seconds with the new strategy. In 250 controls, both versions hit five timeouts, and the 245 completed cases visited the same number of search nodes. All completed pairs agreed. The pilot used a fixed sample with no selected cell and preceded the added priority check.
 
 ### Variant edits against ISS
 
