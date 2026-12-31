@@ -5,6 +5,7 @@ import { Engine } from "../dist/engine.js";
 import { newOneUp, runLayout } from "../dist/one-up.js";
 import { nearestWalls } from "../dist/wall-repairs.js";
 import { surveyWalls } from "../dist/wall-analysis.js";
+import { prepareWallDigits } from "../dist/wall-digits.js";
 
 const checkEdits = process.argv.includes("--edits");
 const p = newOneUp(4);
@@ -176,8 +177,9 @@ for (let h = 0; h < 4096; h++) {
       continue;
     }
     balanced++;
-    const engine = new Engine(p),
-      result = engine.search(10000, 10000);
+    const engine = new Engine(p);
+    prepareWallDigits(p, engine);
+    const result = engine.search(10000, 10000);
     if (!want) {
       if (result.count) throw Error("False positive at " + key);
       continue;

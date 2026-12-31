@@ -1,4 +1,5 @@
 import { surveyTapa, type TapaRequest } from "./tapa-analysis.js";
+import { prepareWallDigits } from "./wall-digits.js";
 import { surveyWalls, type WallRequest } from "./wall-analysis.js";
 import { surveyBlocks, type LoopRequest } from "./loop-analysis.js";
 import { loopCounts } from "./simple-loop.js";
@@ -147,16 +148,20 @@ function run(p: Puzzle, job: Job, id: number) {
       const fast = loopCounts(p, limit, "count", samples) ?? starSearch(p, limit, samples);
       if (fast) return fast;
       const engine = new Engine(p);
+      if (p.oneUp) prepareWallDigits(p, engine);
       if (p.field?.kind === "stars" && !p.field.digits && p.n >= 9) {
         const early = engine.boundedSearch(limit, samples, 3000) ?? starSearch(p, limit, samples, true);
         if (early) return early;
       }
       return engine.search(limit, samples);
     }
-    case "partition":
-      return new Engine(p).countPart(job.cap, job.index, job.workers, (result) =>
+    case "partition": {
+      const engine = new Engine(p);
+      if (p.oneUp) prepareWallDigits(p, engine);
+      return engine.countPart(job.cap, job.index, job.workers, (result) =>
         self.postMessage({ id, result, progress: true }),
       );
+    }
     case "unique":
       return makeUnique(p);
     case "estimate":
@@ -168,6 +173,7 @@ function run(p: Puzzle, job: Job, id: number) {
       const stars = starCounts(p, job.cap, [], false, 0);
       if (stars) return { masks: stars.masks, frequency: stars.frequency };
       const engine = new Engine(p);
+      if (p.oneUp) prepareWallDigits(p, engine);
       const first = job.exteriorOnly ? afterRoute(p) : job.layoutOnly && p.field?.digits ? p.n * p.n : 0;
       // Binary layouts and paths have their own forced-state visuals.
       // Only digit grids can display a separate pending mark per value.

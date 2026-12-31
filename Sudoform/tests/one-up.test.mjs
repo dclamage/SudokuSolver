@@ -11,6 +11,7 @@ import { newOneUp, runLayout, toggleWall, wallRuns } from "../dist/one-up.js";
 import { bit } from "../dist/rules.js";
 import { scl } from "../dist/scene.js";
 import { applyRepair } from "../dist/wall-repairs.js";
+import { prepareWallDigits } from "../dist/wall-digits.js";
 import { surveyWalls, balancingWalls } from "../dist/wall-analysis.js";
 
 const walls = [
@@ -241,6 +242,70 @@ test("layouts with more than 32 runs keep each crossing separate", () => {
     ],
   );
   assert.equal(report.options.filter((r) => r.status === "none").length, 28);
+});
+
+test("high digits can run out of crossings even when individual runs and their lengths agree", () => {
+  const p = newOneUp(5);
+  p.oneUp.walls = [
+    [17, 18],
+    [6, 11],
+    [11, 12],
+    [10, 15],
+    [21, 22],
+    [8, 13],
+  ];
+  const e = new Engine(validate(p));
+  assert.ok(runLayout(p.n, p.oneUp.walls).balanced);
+  assert.ok(e.propagate(e.root.slice()));
+  assert.equal(e.search(1).count, 0);
+  prepareWallDigits(p, e);
+  assert.equal(e.search(1).visits, 0);
+  assert.deepEqual(e.partition(8), []);
+  assert.deepEqual(e.trueCandidates(8).masks, Array(25).fill(0));
+
+  // Removing a wall pair restores 144 answers. Preserve every digit
+  // frequency, including under a further center-mark restriction.
+  p.oneUp.walls.splice(2, 2);
+  for (const restricted of [false, true]) {
+    if (restricted) {
+      p.givenMarks = emptyMarks(p);
+      p.givenMarks.center[12] = bit(1) | bit(2);
+    }
+    const baseline = new Engine(p);
+    const expected = baseline.search(1000, 1000);
+    assert.equal(expected.count, restricted ? 64 : 144);
+    const tightened = new Engine(p);
+    prepareWallDigits(p, tightened);
+    for (const answer of expected.samples) assert.ok(answer.every((d, i) => tightened.root[i] & bit(d)));
+    assert.deepEqual(tightened.trueCandidates(1000), baseline.trueCandidates(1000));
+  }
+});
+
+test("a late impossible partner is excluded during the One Up preview", () => {
+  const p = newOneUp(11);
+  p.oneUp.walls = [
+    [115, 116],
+    [45, 56],
+    [102, 103],
+    [35, 46],
+    [1, 2],
+    [97, 108],
+    [69, 70],
+    [40, 51],
+    [63, 64],
+    [11, 22],
+    [113, 114],
+    [75, 86],
+    [26, 27],
+    [47, 58],
+  ];
+  p.givenMarks = emptyMarks(p);
+  p.givenMarks.center[51] = bit(3) | bit(6) | bit(8) | bit(9);
+  const request = { mode: "pair", first: [42, 53], cap: 8 };
+  const preview = surveyWalls(validate(p), request);
+  assert.equal(preview.options.length, 4);
+  assert.ok(preview.options.every((row) => row.status === "none"));
+  assert.deepEqual(surveyWalls(p, { ...request, prove: true }), preview);
 });
 
 test("One Up logic and note cleanup respect walls and avoid revealing a hidden split", () => {

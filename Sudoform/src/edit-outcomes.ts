@@ -2,6 +2,7 @@ import { Engine, type Search } from "./engine.js";
 import { intentionRule } from "./intentions.js";
 import type { Puzzle } from "./model.js";
 import { bit } from "./rules.js";
+import { prepareWallDigits } from "./wall-digits.js";
 
 export type Tally = Pick<Search, "count" | "capped">;
 export interface Outcome {
@@ -20,12 +21,24 @@ export interface Turnover {
 export const exact = (count: number): Tally => ({ count, capped: false });
 export const tally = (s: Search | undefined): Tally | undefined => s && { count: s.count, capped: s.capped };
 
+function editSearch(p: Puzzle, engine: Engine, cap: number, samples: number, budget: number) {
+  // A wall map can contain thousands of easy trials. Give them a
+  // short ordinary search before checking global high-digit quotas.
+  if (p.oneUp?.walls.length && budget > 512) {
+    const quick = engine.boundedSearch(cap, samples, 512);
+    if (quick) return quick;
+    prepareWallDigits(p, engine);
+    budget -= 512;
+  }
+  return engine.boundedSearch(cap, samples, budget);
+}
+
 // Retain the answers only in the worker, and only for a detailed preview.
 // An exhausted budget is distinct from a proof that no answer exists.
 export function measureEdit(p: Puzzle, cap: number, budget: number, preview = true, jointSamples = 1) {
   if (!Number.isInteger(cap) || cap < 1 || cap > 1000) throw Error("Use a count limit from 1 to 1,000.");
   const base = new Engine(p);
-  const search = base.boundedSearch(cap, preview ? cap : 0, budget);
+  const search = editSearch(p, base, cap, preview ? cap : 0, budget);
   const outcome: Outcome = { public: tally(search) };
   if (search && preview) {
     outcome.answer = search.solution;
@@ -40,7 +53,8 @@ export function measureEdit(p: Puzzle, cap: number, budget: number, preview = tr
     if (search?.count === 0) outcome.joint = exact(0);
     else {
       const goals = p.intentions.map((t) => intentionRule(p, t));
-      joint = new Engine(p, [...goals, ...base.rules]).boundedSearch(cap, preview ? jointSamples : 0, budget);
+      const engine = new Engine(p, [...goals, ...base.rules]);
+      joint = editSearch(p, engine, cap, preview ? jointSamples : 0, budget);
       outcome.joint = tally(joint);
       if (joint && preview) outcome.jointAnswer = joint.solution;
     }
