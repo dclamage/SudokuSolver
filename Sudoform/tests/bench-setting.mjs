@@ -191,14 +191,35 @@ if (process.argv.includes("--live")) {
     Number,
   );
   assert.equal(new Engine(limited).search(100, 0).count, 50);
-  for (const [puzzle, cell, label] of [
-    [many, 9, "Ripple Effect without givens"],
-    [limited, 40, "50 nonconsecutive solutions"],
+  function givens(puzzle, cell) {
+    return Array.from({ length: 9 }, (_, d) => {
+      const child = structuredClone(puzzle);
+      child.givens[cell] = d + 1;
+      return child;
+    });
+  }
+  // Try both a valid placement and a contradiction for each tool. The
+  // killer total 14 leaves a single grid. A white dot conflicts with NC.
+  const clues = [
+    [17, { kind: "arrow", cells: [15, 16, 17] }],
+    [0, { kind: "arrow", cells: [17, 16, 15] }],
+    [12, { kind: "thermo", cells: [4, 5, 6] }],
+    [0, { kind: "thermo", cells: [6, 5, 4] }],
+    [8, { kind: "dot", cells: [42, 43], value: 2 }],
+    [0, { kind: "dot", cells: [42, 43], value: 1 }],
+    [1, { kind: "killer", cells: [42, 43, 44], value: 14 }],
+    [0, { kind: "killer", cells: [42, 43, 44], value: 13 }],
+    [2, { kind: "renban", cells: [6, 16, 26] }],
+    [0, { kind: "renban", cells: [6, 7, 8] }],
+  ];
+  const placements = clues.map(([, clue]) => ({ ...limited, elements: [...limited.elements, clue] }));
+  for (const [puzzle, children, label] of [
+    [many, givens(many, 9), "Ripple Effect without givens"],
+    [limited, givens(limited, 40), "50 nonconsecutive solutions"],
+    [limited, placements, "Draw clues on the 50-solution board"],
   ]) {
     const times = { valid: [], blocked: [] };
-    for (let d = 1; d <= 9; d++) {
-      const child = structuredClone(puzzle);
-      child.givens[cell] = d;
+    for (const [index, child] of children.entries()) {
       const fresh = [],
         live = [];
       let group;
@@ -208,7 +229,13 @@ if (process.argv.includes("--live")) {
         const edit = request(child, true);
         const { masks, frequency, check } = edit.result;
         assert.deepEqual({ masks, frequency }, baseline.result);
-        group = masks[cell] ? "valid" : "blocked";
+        group = masks[0] ? "valid" : "blocked";
+        if (children === placements) {
+          const [count] = clues[index];
+          assert.equal(check.result.count, Math.min(2, count));
+          assert.equal(check.result.capped, count > 2);
+          assert.equal(frequency[16 + 6], Math.min(8, count)); // Given 7 in r1c2.
+        }
         assert.equal(check.result.count > 0, group === "valid");
         if (puzzle === limited || group === "blocked") assert.equal(check.result.visits, 0);
         if (j >= 2) {
