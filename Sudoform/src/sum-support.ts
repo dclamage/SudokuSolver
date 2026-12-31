@@ -193,6 +193,46 @@ export function equalTotals(
   };
 }
 
+// The segments are disjoint after canceling a shared window. Mark both
+// projections together so either orientation of an absolute gap survives.
+export function compareTotals(
+  n: number,
+  left: number[],
+  right: number[],
+  difference: number,
+  absolute: boolean,
+  distinct: boolean,
+): Rule {
+  const a = segment(n, left, distinct);
+  const b = segment(n, right, distinct);
+  const keepA = new Uint8Array(a.possible.length);
+  const keepB = new Uint8Array(b.possible.length);
+  return {
+    cells: [...left, ...right],
+    comparison: { left, right, difference, absolute },
+    filter(board) {
+      if (!a.forward(board, keepA.length - 1) || !b.forward(board, keepB.length - 1)) return false;
+      keepA.fill(0);
+      keepB.fill(0);
+      let any = false;
+      for (let s = left.length; s < keepA.length; s++) {
+        if (!a.possible[s]) continue;
+        const up = s + difference;
+        if (up < keepB.length && b.possible[up]) {
+          keepA[s] = keepB[up] = 1;
+          any = true;
+        }
+        const down = s - difference;
+        if (absolute && down >= right.length && down < keepB.length && b.possible[down]) {
+          keepA[s] = keepB[down] = 1;
+          any = true;
+        }
+      }
+      return any && a.back(board, keepA) && b.back(board, keepB);
+    },
+  };
+}
+
 // A cheap interval is often enough to fail an open sum. With only two
 // or three variables left, exact support pays for the holes it removes.
 // The public filter stays exact for deductions and individual clue tests.

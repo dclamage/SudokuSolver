@@ -424,3 +424,47 @@ test("a digit selecting a cage total can use a separate unconditional no-repeat 
     assert.deepEqual(engine.search(300, 300).samples.map(String).sort(), valid.map(String).sort());
   }
 });
+
+test("shared segment totals preserve solutions, partitions and counts on overlapping paths", () => {
+  const p = blank(4);
+  const samples = new Engine(p).search(300, 300).samples;
+  const groups = [[0, 1], [5, 9], [12, 13, 14], [10, 11], [8, 9], [5, 6], [3]];
+  let seed = 79;
+  const next = (n) => (seed = (seed * 16807) % 2147483647) % n;
+  const sum = (row, g) => g.reduce((a, i) => a + row[i], 0);
+  for (let trial = 0; trial < 100; trial++) {
+    const witness = samples[next(samples.length)];
+    const tests = [];
+    const start = next(groups.length);
+    p.elements = [];
+    for (let k = 0; k < 4; k++) {
+      let a = groups[(start + k) % groups.length];
+      let b = groups[(start + k + 1) % groups.length];
+      if (a.some((i) => b.includes(i))) continue;
+      if (sum(witness, a) > sum(witness, b)) [a, b] = [b, a];
+      const v = sum(witness, b) - sum(witness, a) + +(trial % 4 === 0);
+      const absolute = next(2) === 0;
+      tests.push((row) => {
+        const diff = sum(row, b) - sum(row, a);
+        return (absolute ? Math.abs(diff) : diff) === v;
+      });
+      p.elements.push({
+        kind: "recipe", label: "Compare totals", value: v, cells: [...a.toReversed(), ...b], cuts: [a.length],
+        recipe: {
+          type: "groups", shape: "line", split: "dots", calc: "sum", span: 2,
+          distinct: false, compare: absolute ? "gap" : "rise",
+        },
+      });
+    }
+    const valid = samples.filter((v) => tests.every((test) => test(v)));
+    const engine = new Engine(validate(p));
+    assert.deepEqual(engine.search(300, 300).samples.map(String).sort(), valid.map(String).sort());
+    const parts = engine.partition(8);
+    assert.ok(parts.every((b) => b.length === 16));
+    assert.equal(parts.reduce((n, b) => n + engine.search(300, 0, b).count, 0), valid.length);
+    const answer = engine.trueCandidates(8);
+    for (let i = 0; i < 16; i++)
+      for (let d = 1; d <= 4; d++)
+        assert.equal(answer.frequency[i * 16 + d - 1], Math.min(8, valid.filter((v) => v[i] === d).length));
+  }
+});

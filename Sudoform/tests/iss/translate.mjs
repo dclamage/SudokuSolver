@@ -104,9 +104,41 @@ export function translate(parsed, api) {
       cuts,
     });
   }
+  // A unit-weight equation is a comparison between two segment sums.
+  // Negating the target swaps the segments. An OR of both orientations
+  // is the same absolute gap that setters can build with a segment dot.
+  function signedSegments(t) {
+    if (t.type !== "Sum" || !t.coeffs || Math.abs(t.sum) > n ** 3) return;
+    if (t.cells.includes("LOOP") || !t.coeffs.every((w) => Math.abs(w) === 1)) return;
+    const first = t.sum < 0 ? 1 : -1;
+    const left = t.cells.filter((_, i) => t.coeffs[i] === first).map(index);
+    const right = t.cells.filter((_, i) => t.coeffs[i] !== first).map(index);
+    if (!left.length || !right.length || new Set([...left, ...right]).size !== t.cells.length) return;
+    return { left, right };
+  }
+  function segmentComparison(t, other) {
+    const parts = signedSegments(t);
+    if (!parts) return false;
+    const { left, right } = parts;
+    if (other) {
+      const reversed = signedSegments(other);
+      if (!reversed || Math.abs(t.sum) !== Math.abs(other.sum)) return false;
+      const same = (a, b) => a.length === b.length && a.every((i) => b.includes(i));
+      if (!same(left, reversed.right) || !same(right, reversed.left)) return false;
+    }
+    const e = preset("steps", n);
+    e.value = Math.abs(t.sum);
+    e.label = other ? "Segment sum gap" : "Segment sum increase";
+    e.recipe.compare = other ? "gap" : "rise";
+    e.cells = [...left, ...right];
+    e.cuts = [left.length];
+    p.elements.push(e);
+    return true;
+  }
   function convert(t) {
     const type = t.type;
     if (type === "Or") {
+      if (t.constraints.length === 2 && segmentComparison(...t.constraints)) return;
       if (!t.constraints.length || ++conditional > 16) gap("Empty or deeply nested choice");
       const children = t.constraints.map((child) => {
         const start = p.elements.length;
@@ -192,6 +224,7 @@ export function translate(parsed, api) {
         return;
       case "Sum":
         if (t.coeffs) {
+          if (segmentComparison(t)) return;
           named(cells, weighted(t.coeffs, t.sum, n));
           return;
         }

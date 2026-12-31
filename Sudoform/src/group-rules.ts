@@ -1,6 +1,7 @@
 import { type Puzzle, type ElementSpec, range } from "./model.js";
 import { type GroupRecipe } from "./recipe.js";
-import { type Rule, type Board, bit, low, digit, size, distinct, equation, compileElement } from "./rules.js";
+import { type Rule, type Board, bit, low, digit, size, distinct, binary, equation, compileElement } from "./rules.js";
+import { compareTotals } from "./sum-support.js";
 import { splitAt, regionCuts } from "./segments.js";
 
 function advance(r: GroupRecipe, total: number, d: number) {
@@ -217,13 +218,14 @@ export function groupRules(
       rules.push(r.calc === "sum" ? equation(run, [], v, r.distinct) : accumulated(run, r, v));
     else if (j) {
       const prev = runs[j - 1];
-      if (r.calc === "sum" && r.compare !== "gap") {
-        const sum = equation(
-          run.filter((i) => !prev.includes(i)),
-          prev.filter((i) => !run.includes(i)),
-          r.compare === "same" ? 0 : v,
-        );
-        rules.push(sum);
+      if (r.calc === "sum") {
+        const left = prev.filter((i) => !run.includes(i));
+        const right = run.filter((i) => !prev.includes(i));
+        const delta = r.compare === "same" ? 0 : v;
+        const absolute = r.compare === "gap";
+        if (left.length === 1 && right.length === 1)
+          rules.push(binary(p.n, (a, b) => (absolute ? Math.abs(b - a) : b - a) === delta)(left[0], right[0]));
+        else rules.push(compareTotals(p.n, left, right, delta, absolute, r.distinct));
       } else rules.push(compareRuns(prev, run, r, v));
     }
   }

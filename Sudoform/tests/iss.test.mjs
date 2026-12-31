@@ -135,3 +135,42 @@ test("OR keeps candidate restrictions local and preserves AND subtrees", () => {
     new Set(expected.map(String)),
   );
 });
+
+test("opposite weighted sums use the same visual rule as consecutive segment sums", () => {
+  const sum = (target, coeffs = [1, -1, 1, -1, 1]) => ({
+    type: "Sum", cells: ["c1", "c3", "c6", "c8", "c11"], coeffs, sum: target,
+  });
+  const all = new Engine(blank(4)).search(300, 300).samples;
+  for (const choices of [[1, -1], [-2, 2], [1], [-1], [0], [-1, 3]]) {
+    const terms = choices.map((d) => sum(d));
+    const p = translate(parsed(terms.length === 1 ? terms[0] : { type: "Or", constraints: terms }));
+    const [rule] = p.elements;
+    if (choices.length === 2 && choices[0] === -choices[1]) {
+      assert.equal(rule.recipe?.compare, "gap");
+      assert.equal(rule.value, Math.abs(choices[0]));
+    } else if (choices.length === 1) assert.equal(rule.recipe?.compare, "rise");
+    else assert.equal(rule.kind, "group");
+    const expected = all.filter((v) => choices.includes(v[1] + v[6] + v[11] - v[3] - v[8]));
+    assert.deepEqual(new Engine(p).search(300, 300).samples.map(String).sort(), expected.map(String).sort());
+  }
+  const mixed = translate(parsed({ type: "Or", constraints: [sum(1), sum(-1, [1, -1, -1, 1, 1])] }));
+  assert.equal(mixed.elements[0].kind, "group");
+});
+
+test("reordered complementary weighted sums can also form a single gap", () => {
+  const cells = ["c0", "c1", "c7", "c11"];
+  const compare = (sum, second) => translate(parsed({
+    type: "Or",
+    constraints: [
+      { type: "Sum", sum: 2, cells, coeffs: [1, 1, -1, -1] },
+      { type: "Sum", sum, cells: second, coeffs: [1, 1, -1, -1] },
+    ],
+  })).elements[0];
+  const reversed = ["c11", "c7", "c0", "c1"];
+  const gap = compare(2, reversed);
+  assert.equal(gap.recipe?.compare, "gap");
+  assert.equal(gap.value, 2);
+  assert.equal(compare(1, reversed).kind, "group");
+  assert.equal(compare(-2, reversed).kind, "group");
+  assert.equal(compare(2, cells).kind, "group");
+});

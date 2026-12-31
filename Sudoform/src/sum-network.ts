@@ -209,8 +209,68 @@ function exact(runs: number[][], total: Total): Rule {
   };
 }
 
+// Project a relation between two exact sum domains. Internal totals can
+// exceed the board alphabet, so this is separate from digit weak links.
+function compare(a: Total, b: Total, delta: number, absolute: boolean): Rule {
+  const support = new Uint16Array(16);
+  for (let s = a.min; s <= a.max; s++)
+    for (let t = b.min; t <= b.max; t++)
+      if ((absolute ? Math.abs(t - s) : t - s) === delta) support[s - a.min] |= 1 << (t - b.min);
+  return {
+    cells: [a.index, b.index],
+    filter(board) {
+      let left = 0, right = 0;
+      for (let m = board[a.index]; m; m &= m - 1) {
+        const d = low(m);
+        const allowed = support[digit(d) - 1] & board[b.index];
+        if (!allowed) continue;
+        left |= d;
+        right |= allowed;
+      }
+      board[a.index] = left;
+      board[b.index] = right;
+      return !!left;
+    },
+  };
+}
+
+function sharedTotals(n: number, rules: Rule[], groups: number[][]) {
+  const runs = new Map<string, Total>();
+  function find(cells: number[]) {
+    const key = cells.slice().sort((a, b) => a - b).join();
+    const k = cells.length;
+    if (!runs.has(key))
+      runs.set(key, { index: -1, min: (k * (k + 1)) / 2, max: (k * (2 * n + 1 - k)) / 2 });
+    return runs.get(key)!;
+  }
+  const pairs = [];
+  for (const rule of rules) {
+    if (!rule.comparison) continue;
+    const { left, right, difference, absolute } = rule.comparison;
+    if (![left, right].every((g) => g.length && groups.some((h) => g.every((i) => h.includes(i))))) continue;
+    pairs.push({ rule, a: find(left), b: find(right), difference, absolute });
+  }
+  // A short run can bound a longer neighbor before the first digit is
+  // known. Limit the passes and leave wider comparisons on their own rule.
+  for (let pass = 0; pass < n; pass++) {
+    let changed = false;
+    for (const { a, b, difference, absolute } of pairs) {
+      const width = a.max - a.min + b.max - b.min;
+      const lower = absolute ? -difference : difference;
+      a.min = Math.max(a.min, b.min - difference);
+      a.max = Math.min(a.max, b.max - lower);
+      b.min = Math.max(b.min, a.min + lower);
+      b.max = Math.min(b.max, a.max + difference);
+      if (a.min > a.max || b.min > b.max) return [];
+      if (a.max - a.min + b.max - b.min < width) changed = true;
+    }
+    if (!changed) break;
+  }
+  return pairs.filter(({ a, b }) => a.max - a.min < 16 && b.max - b.min < 16);
+}
+
 export function sumNetwork(p: Puzzle, rules: Rule[], offset: number) {
-  if (p.n > 9 || p.chaos || p.fill || p.field || p.route || !rules.some((r) => r.runs)) return;
+  if (p.n > 9 || p.chaos || p.fill || p.field || p.route || !rules.some((r) => r.runs || r.comparison)) return;
   const houses = rules.filter((r) => r.house && r.cells.length === p.n).map((r) => r.cells);
   // A short AllDifferent also guarantees a distinct run. Only complete
   // houses can supply the fixed total used by balance and connect.
@@ -221,11 +281,26 @@ export function sumNetwork(p: Puzzle, rules: Rule[], offset: number) {
       r.runs.length >= 2 &&
       r.runs.every((g) => new Set(g).size === g.length && groups.some((h) => g.every((i) => h.includes(i)))),
   );
-  if (lines.length < 2) return;
+  const pairs = sharedTotals(p.n, rules, groups);
+  if (lines.length < 2 && pairs.length < 2) return;
   const t = table(p.n);
   const slots: number[] = [],
     parts: Run[] = [];
-  const schedule = rules.filter((r) => !lines.includes(r));
+  const replaced = new Set([...lines, ...pairs.map((pair) => pair.rule)]);
+  const schedule = rules.filter((r) => !replaced.has(r));
+  function install(total: Total, cells: number[]) {
+    if (total.index >= 0) return;
+    total.index = offset + slots.length;
+    slots.push((1 << (total.max - total.min + 1)) - 1);
+    const run = { cells, total };
+    parts.push(run);
+    schedule.push(connect(run, houses, t));
+  }
+  for (const { rule, a, b, difference, absolute } of pairs) {
+    install(a, rule.comparison!.left);
+    install(b, rule.comparison!.right);
+    schedule.push(compare(a, b, difference, absolute));
+  }
   for (const r of lines) {
     const min = Math.max(...r.runs!.map((g) => (g.length * (g.length + 1)) / 2));
     const max = Math.min(...r.runs!.map((g) => (g.length * (2 * p.n + 1 - g.length)) / 2));

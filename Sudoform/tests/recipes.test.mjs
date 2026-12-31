@@ -332,3 +332,56 @@ test("long inferred paths compare totals larger than the formula encoding limit"
   assert.ok(sums.slice(1).every((v, i) => Math.abs(v - sums[i]) === 1));
   assert.equal(scene(9, [e]).overlays.length, 0);
 });
+
+test("sliding sum comparisons cancel every shared cell before testing the gap", () => {
+  for (const compare of ["gap", "rise", "same"]) {
+    const e = recipe("steps", [0, 1, 6, 9], { split: "window", compare, span: 3 }, { value: 1 });
+    const [rule] = compileElement(blank(4), e);
+    assert.deepEqual(rule.cells.slice().sort(), [0, 9]);
+    for (let left = 1; left < 16; left++) {
+      for (let right = 1; right < 16; right++) {
+        const b = new Uint16Array(16).fill(15);
+        b[0] = left;
+        b[9] = right;
+        let a = 0, z = 0;
+        for (let i = 1; i <= 4; i++)
+          for (let j = 1; j <= 4; j++) {
+            if (!(left & bit(i)) || !(right & bit(j))) continue;
+            if (compare === "gap" ? Math.abs(i - j) === 1 : j - i === +(compare === "rise")) {
+              a |= bit(i);
+              z |= bit(j);
+            }
+          }
+        assert.equal(rule.filter(b), !!a);
+        if (a) assert.deepEqual([b[0], b[9]], [a, z]);
+      }
+    }
+  }
+});
+
+test("adjacent segment sum differences project exact support for uneven runs and both orders", () => {
+  const p = blank(4);
+  const cells = [0, 6, 9, 11, 13];
+  const seqs = [];
+  each([], 5, (ds) => seqs.push(ds));
+  for (const compare of ["gap", "rise"]) {
+    for (const cut of [1, 2, 3, 4]) {
+      for (const value of [0, 1, 4, 15, 30]) {
+        const e = recipe("steps", cells, { compare }, { value, cuts: [cut] });
+        const [rule] = compileElement(p, e);
+        const valid = seqs.filter((ds) => {
+          const d = total(ds.slice(cut)) - total(ds.slice(0, cut));
+          return (compare === "gap" ? Math.abs(d) : d) === value;
+        });
+        for (let k = 0; k < 25; k++) {
+          const board = Uint16Array.from({ length: 16 }, (_, i) => 1 + ((k * (i + 9) + i * i) % 15));
+          const support = valid.filter((ds) => ds.every((d, j) => board[cells[j]] & bit(d)));
+          assert.equal(rule.filter(board), !!support.length);
+          if (support.length)
+            for (let j = 0; j < cells.length; j++)
+              assert.equal(board[cells[j]], support.reduce((m, ds) => m | bit(ds[j]), 0));
+        }
+      }
+    }
+  }
+});
