@@ -1,4 +1,5 @@
 import { prepareClasses } from "./class-table.js";
+import { prepareHouseMachines } from "./house-machines.js";
 import { machineSearch } from "./machine-search.js";
 import type { ElementSpec } from "./model.js";
 import { DigitQueue } from "./digit-queue.js";
@@ -67,7 +68,10 @@ export class DigitSearch {
     // Preserve specialized house and counter rules. Only replace the
     // transition filter on deterministic paths left after those rewrites.
     const search = machineSearch(n, rules);
-    if (search !== rules) this.classes = prepareClasses(n, search);
+    if (search !== rules) {
+      this.classes = prepareClasses(n, search);
+      prepareHouseMachines(n, search);
+    }
     this.extraDepth = this.classes ? this.classes.cells.length * (this.classes.k - 1) : 0;
     this.queue = new DigitQueue(n, length, search);
     this.trigger = triggerDigit(n, rules);
