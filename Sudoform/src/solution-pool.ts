@@ -5,15 +5,19 @@ import { digit, type Board } from "./rules.js";
 // Once the pool is full, each probe still counts its own subtree exactly.
 export class SolutionPool {
   private readonly slots: Uint16Array;
-  private readonly boards: Board;
+  private readonly boards: Uint32Array;
+  private readonly key: Uint32Array;
   private used = 0;
 
   constructor(
     private readonly length: number,
-    private readonly capacity: 1024 | 4096 = 1024,
+    private readonly capacity: 1024 | 4096 | 16384 = 1024,
   ) {
+    // A solved cell holds exactly one symbol. Its zero-based index fits
+    // in four bits, even on a 16x16 board. Ignore auxiliary sum slots.
     this.slots = new Uint16Array(capacity * 2);
-    this.boards = new Uint16Array(length * capacity);
+    this.key = new Uint32Array(Math.ceil(length / 8));
+    this.boards = new Uint32Array(this.key.length * capacity);
   }
 
   // The callback may apply additional filters to the borrowed scratch
@@ -21,9 +25,10 @@ export class SolutionPool {
   forEachMatch(domains: Board, visit: (b: Board) => void) {
     const { length, boards } = this;
     const b = new Uint16Array(length);
-    next: for (let offset = 0; offset < this.used * length; offset += length) {
+    const stride = this.key.length;
+    next: for (let offset = 0; offset < this.used * stride; offset += stride) {
       for (let i = 0; i < length; i++) {
-        const d = boards[offset + i];
+        const d = 1 << ((boards[offset + (i >>> 3)] >>> ((i & 7) * 4)) & 15);
         if (!(domains[i] & d)) continue next;
         b[i] = d;
       }
@@ -33,20 +38,23 @@ export class SolutionPool {
 
   add(b: Board) {
     if (this.used === this.capacity) return false;
-    const { length, boards, slots } = this;
+    const { length, boards, slots, key } = this;
+    key.fill(0);
     let hash = 0;
-    for (let i = 0; i < length; i++) hash = Math.imul(hash, 31) + digit(b[i]);
+    for (let i = 0; i < length; i++) {
+      const d = digit(b[i]) - 1;
+      hash = Math.imul(hash, 31) + d;
+      key[i >>> 3] |= d << ((i & 7) * 4);
+    }
     let slot = (hash ^ (hash >>> 16)) & (slots.length - 1);
     while (slots[slot]) {
-      const from = (slots[slot] - 1) * length;
+      const from = (slots[slot] - 1) * key.length;
       let i = 0;
-      while (i < length && boards[from + i] === b[i]) i++;
-      if (i === length) return false;
+      while (i < key.length && boards[from + i] === key[i]) i++;
+      if (i === key.length) return false;
       slot = (slot + 1) & (slots.length - 1);
     }
-    // Auxiliary sums are determined by the digits and are not part of the key.
-    const start = this.used * length;
-    for (let i = 0; i < length; i++) boards[start + i] = b[i];
+    boards.set(key, this.used * key.length);
     slots[slot] = ++this.used;
     return true;
   }

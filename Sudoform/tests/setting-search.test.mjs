@@ -158,20 +158,39 @@ test("search-only contradictions settle every candidate with one exhaustive trav
 });
 
 test("witness keys survive board reuse, hash collisions, auxiliary sums and pool saturation", () => {
-  for (const capacity of [1024, 4096]) {
-    const pool = new SolutionPool(13, capacity);
-    const board = new Uint16Array(14);
+  for (const capacity of [1024, 4096, 16384]) {
+    const pool = new SolutionPool(15, capacity);
+    const board = new Uint16Array(16);
     let saved = 0;
-    for (let code = 0; code <= 4096; code++) {
-      for (let i = 0; i < 13; i++) board[i] = 1 + ((code >> i) & 1);
+    for (let code = 0; code <= 16384; code++) {
+      for (let i = 0; i < 15; i++) board[i] = 1 + ((code >> i) & 1);
       const stored = pool.add(board);
       assert.equal(stored, code < capacity);
       if (stored) saved++;
-      board[13]++;
+      board[15]++;
       assert.equal(pool.add(board), false);
     }
     assert.equal(saved, capacity);
+    let read = 0;
+    pool.forEachMatch(new Uint16Array(15).fill(3), (b) => {
+      for (let i = 0; i < 15; i++) assert.equal(b[i], 1 + ((read >> i) & 1));
+      b.fill(0);
+      read++;
+    });
+    assert.equal(read, capacity);
   }
+});
+
+test("packed solutions preserve all sixteen symbols across word boundaries", () => {
+  const pool = new SolutionPool(17);
+  const row = Uint16Array.from([8, 7, 6, 5, 4, 3, 2, 16, 1, 9, 10, 11, 12, 13, 14, 15, 16], bit);
+  assert.ok(pool.add(row));
+  const other = row.slice();
+  other[16] = bit(1);
+  assert.ok(pool.add(other));
+  const matches = [];
+  pool.forEachMatch(row, (b) => matches.push(b.slice()));
+  assert.deepEqual(matches, [row]);
 });
 
 test("counts from overlapping probes stay exact for rare digits on large solution sets", () => {
@@ -197,6 +216,50 @@ test("counts from overlapping probes stay exact for rare digits on large solutio
     for (let i = 0; i < 16; i++)
       for (let d = 1; d <= 4; d++)
         assert.equal(frequency[i * 16 + d - 1], i === 0 && d === 4 ? Math.min(cap, 24) : cap);
+  }
+});
+
+test("a deferred probe stays open while other cells finish and cannot double-count an answer", () => {
+  const p = blank(4);
+  p.houses = { rows: false, columns: false, regions: false };
+  p.givens.fill(1, 8);
+  // Require an exhaustive search for the 4 in the first cell. Exactly
+  // four assignments survive when enabled, one per last free digit.
+  for (const enabled of [true, false]) {
+    let leaves = 0;
+    const rule = {
+      cells: [0, 1, 2, 3, 4, 5, 6, 7],
+      filter(b) {
+        if (b[0] !== bit(4)) return true;
+        for (let i = 1; i < 8; i++) if (size[b[i]] !== 1) return true;
+        leaves++;
+        for (let i = 1; i < 7; i++) if (b[i] !== bit(1)) return false;
+        return enabled;
+      },
+    };
+    const engine = new Engine(p, [rule]);
+    for (const cap of [8, 1, 32]) {
+      const expected = enabled ? Math.min(cap, 4) : 0;
+      leaves = 0;
+      let advanced = false;
+      const result = engine.trueCandidates(cap, 0, {
+        priority: 0,
+        preview(possible, confirmed, frequency, settled) {
+          assert.ok(frequency[3] <= expected);
+          if (settled?.[0] & bit(4)) assert.equal(frequency[3], expected);
+          if (leaves && leaves < 4 ** 7) {
+            assert.ok(possible[0] & bit(4));
+            if (confirmed[2] === 15 && !(settled?.[0] & bit(4))) advanced = true;
+          }
+        },
+      });
+      if (cap > 1) assert.ok(advanced);
+      assert.equal(result.masks[0], enabled ? 15 : 7);
+      assert.equal(result.frequency[3], expected);
+      assert.ok(result.masks.slice(1, 8).every((m) => m === 15));
+      assert.equal(engine.root[0], 15);
+    }
+    assert.equal(engine.search(4).count, 4);
   }
 });
 

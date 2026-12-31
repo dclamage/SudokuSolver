@@ -691,9 +691,9 @@ export class Engine {
       };
       const record = (sol: Board) => {
         if (share || seed || complete) {
-          // Repeating a digit placement search costs more than retaining
-          // extra witnesses at high caps. Keep the small pool for live edits.
-          pool ??= new SolutionPool(this.answerLength, cover && cap > 16 ? 4096 : 1024);
+          // High caps can reuse thousands of witnesses across probes.
+          // Keep the small pool when only sharing an initial traversal.
+          pool ??= new SolutionPool(this.answerLength, !share || cap <= 16 ? 1024 : cap <= 48 ? 4096 : 16384);
           if (!pool.add(sol)) return;
         }
         if (checked && !first) first = this.sample(sol);
@@ -755,37 +755,60 @@ export class Engine {
         for (let j = 0; j < this.answerLength; j++)
           result[j] |= sol[j] & this.interchangeable ? this.interchangeable : sol[j];
       };
+      // A long probe can hold up every later cell. Give the other probes
+      // a chance to cover it, then revisit only the unfinished digits.
+      // The last pass has no cutoff, including for impossible candidates.
+      let pass = 0,
+        retry = false,
+        state = 10567;
+      let pending: Board | undefined,
+        preferences: Board | undefined;
+      const countDigit = (i: number, d: number, collect: (sol: Board) => void) => {
+        if (cover) return cover.search(test, cap, collect);
+        if (!ordinary) return this.walk(test, 0, cap, collect, saturated);
+        if (pass) {
+          // A different deterministic digit order avoids repeatedly
+          // exploring the same unproductive subtree on an open board.
+          preferences ??= new Uint16Array(test.length);
+          for (let j = 0; j < test.length; j++) {
+            state = (state * 16807) % 2147483647;
+            preferences[j] = state;
+          }
+        }
+        if (pass < 3) this.maxVisits = this.visits + (256 << (pass * 2));
+        try {
+          return this.walk(test, 0, cap, collect, preferences ?? saturated);
+        } catch (error) {
+          if (error !== exhausted) throw error;
+          pending ??= new Uint16Array(this.answerLength);
+          pending[i] |= d;
+          retry = true;
+          // The shared pool remembers distinct witnesses from this attempt.
+          // A partial count cannot settle the digit or rule it out.
+          return undefined;
+        } finally {
+          this.maxVisits = Infinity;
+        }
+      };
       const probe = (i: number, d: number, collect: (sol: Board) => void) => {
         test.set(b);
         test[i] = d;
         const valid =
           b[i] === d ||
           (this.digits ? this.digits.queue.propagate(test, i, b[i] ^ d) : this.propagate(test, i));
-        const count = !valid
-          ? 0
-          : cover
-            ? cover.search(test, cap, collect)
-            : this.walk(test, 0, cap, collect, saturated);
+        const count = valid ? countDigit(i, d, collect) : 0;
         // A failed probe has exhausted this digit across the entire puzzle.
         // Propagate that proof once on this request's private root. For
         // ordinary boards we already have witnesses, so it must stay viable.
-        if (!count && ordinary) {
+        if (count === 0 && ordinary) {
           b[i] &= ~d;
           const ok = this.digits ? this.digits.queue.propagate(b, i, d) : this.propagate(b, i);
           if (!ok) throw Error("A candidate elimination contradicts a verified solution.");
         }
         return count;
       };
-      // The shared traversal has no preferred cell. Once individual proofs
-      // are needed, finish the setter's active cell before the rest.
-      const requested = observers?.priority ?? firstCell;
-      const focus =
-        Number.isInteger(requested) && requested >= firstCell && requested < this.answerLength
-          ? requested
-          : firstCell;
-      for (let order = firstCell; order < this.answerLength; order++) {
-        const i = order === firstCell ? focus : order <= focus ? order - 1 : order;
-        for (let m = b[i]; m; m &= (m - 1) & b[i]) {
+      const inspect = (i: number, mask: number) => {
+        for (let m = mask; m; m &= (m - 1) & b[i]) {
           const d = low(m);
           if (cap === 1 && result[i] & d) {
             frequency[i * 16 + digit(d) - 1] = 1;
@@ -801,7 +824,9 @@ export class Engine {
             let count = frequency[i * 16 + digit(d) - 1];
             if (count < cap) {
               common.fill(65535);
-              count = probe(i, d, intersect);
+              const found = probe(i, d, intersect);
+              if (found === undefined) continue;
+              count = found;
               // The witnesses in one probe are distinct. A digit shared
               // by every witness also reaches the cap, even if we stopped
               // storing individual boards or cannot compare hidden layouts.
@@ -827,13 +852,34 @@ export class Engine {
             }
             continue;
           }
-          frequency[i * 16 + digit(d) - 1] = probe(i, d, witness);
+          const count = probe(i, d, witness);
+          if (count === undefined) continue;
+          frequency[i * 16 + digit(d) - 1] = count;
           if (possible) {
             if (!(result[i] & d)) possible[i] &= ~d;
             progress();
           }
         }
-      }
+      };
+      // Start each pass with the setter's active cell.
+      const requested = observers?.priority ?? firstCell;
+      const focus =
+        Number.isInteger(requested) && requested >= firstCell && requested < this.answerLength
+          ? requested
+          : firstCell;
+      do {
+        retry = false;
+        for (let order = firstCell; order < this.answerLength; order++) {
+          const i = order === firstCell ? focus : order <= focus ? order - 1 : order;
+          let mask = b[i];
+          if (pass) {
+            mask &= pending![i];
+            pending![i] = 0;
+          }
+          if (mask) inspect(i, mask);
+        }
+        pass++;
+      } while (retry);
     } else observers?.checked?.({ count: 0, capped: false, visits: 0, solution: [], samples: [] });
     return { masks: Array.from(result), frequency: Array.from(frequency) };
   }

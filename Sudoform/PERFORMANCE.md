@@ -19,13 +19,21 @@ Two outliers illustrate the difference between checking an individual clue and u
 
 The threshold shortcut applies only to disjoint branches with a lower bound. If the number of viable branches equals that bound, all of them are required. If there is one spare, no single branch is required. Overlaps and upper bounds retain the general counting filter. Compiling an equal-sum conjunction requires an enabled house and falls back after 100,000 nodes or 128 accepted arrangements. The candidate split changes only search order.
 
+### Returning to expensive candidates
+
+In a partially set puzzle one tentative digit can lead to a long search even when thousands of other completions are easy. After the shared search, give each probe a short turn. A witness found while checking a different cell can help finish it. Return to any unfinished digits with a different deterministic order. A budget hit never eliminates a candidate. The final pass has no visit limit. A completed proof counts the answers in that pass alone. Previews use distinct answers seen across passes.
+
+The pool stores eight digit indexes per 32-bit word, compares the full key on a hash hit and omits internal sum slots. Space for 1,024, 4,096 and 16,384 answers on a 9×9 board is 48, 192 and 768 KiB respectively for keys and hash slots, plus 44 bytes of reusable scratch. The two larger sizes apply to shared searches at caps 17–48 and 49–128.
+
+A selected sample of 205 open edits at cap 100 includes fast controls, slow edits and timeouts. In one Node pass the median fell from 406 ms at 7b5b01d to 117 ms with retries and the packed pool. The 90th percentile went from 9,475 to 2,348 ms. Twenty edits exceeded 12 seconds before and five after. At 30 seconds the numbers were five and two. All 200 jointly completed count arrays agreed. The same retry experiment with uncompressed 16,384-answer storage took 109 ms at the median and 2,215 ms at the 90th percentile. The smaller representation saves about 1.84 MiB per high-cap request.
+
 ### Matching a digit at a distance
 
 For a rule like “this digit has an equal neighbor a knight's move away,” a complete placement of that digit settles the rule. Nested AND and OR branches may also allow or forbid the match based on the digit. On a grid with full rows and columns, build a list of placements per digit, enforce extra distinct groups and cover the board with disjoint placements. A cell reachable by just one remaining digit must be covered by that digit. Probes reuse the placement lists and per-depth work arrays.
 
-This applies to digit-only True Candidates at orders 4 through 9 and caps through 128. It requires at least twice the order in different marked cells. Other rules, missing row or column uniqueness and lists exceeding 36,000 placements in total use the ordinary search. Only this path uses a larger pool at caps above 16. Four times as many witnesses adds 498 KiB on a 9×9 grid, including the hash slots.
+This applies to digit-only True Candidates at orders 4 through 9 and caps through 128. It requires at least twice the order in different marked cells. Other rules, missing row or column uniqueness and lists exceeding 36,000 placements in total use the ordinary search. The initial version at e0022c8 used a larger answer pool only on this path. The later packed pool also benefits ordinary digit probes.
 
-Two open edits exceeded 30 seconds at all five caps with the ordinary solver. Times below are medians of three Node worker calls in milliseconds, including setup under concurrent load. Separate full traversals completed all 15,696 and 877,534 answers respectively. Their histograms matched every capped frequency. The full traversals used the same placement generator. An additional check verified each of the first 200,000 answers or the entire smaller set against the original rules and checked for duplicates.
+Two open edits exceeded 30 seconds at all five caps with the ordinary solver. Extended cap-8 runs at 7b5b01d took 2,589 and 1,635 seconds respectively and matched the counts from e0022c8. Times below are medians of three Node worker calls in milliseconds, including setup under concurrent load. Separate full traversals completed all 15,696 and 877,534 answers respectively. Their histograms matched every capped frequency. The full traversals used the same placement generator. An additional check verified each of the first 200,000 answers or the entire smaller set against the original rules and checked for duplicates.
 
 | Edited puzzle | Cap 1 | Cap 2 | Cap 8 | Cap 32 | Cap 100 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -137,6 +145,23 @@ These edits previously exceeded the 30-second guard at cap 8. Each used the same
 The five completed ISS checks matched every candidate and capped frequency. For `8zMOLRb5aYg`, an independent run with the implied 9 and six odd cells made explicit agreed. One Sudoform result needed a longer run after the 30-second guard. These selected cases show specific changes. They cannot estimate the typical speed of either solver.
 
 The compiler examines actual transitions and accepting states. For a negative rule of length three to five, it tries every word within a fixed per-solver budget. If fixing all but one position can forbid two digits in that position, it keeps the ordinary machine. Otherwise, with two or more cells open, every candidate has support in the machine. When only one position remains open, a table gives the excluded digit. For comparisons between two groups, every ordering of a set must reach the same state and each group must be independently distinct. A shared house can also forbid a digit in both groups. Projecting a count onto missing cells requires complete disjoint houses and distinct clue positions.
+
+### Machines inside distinct groups
+
+If a machine's entire sequence lies inside one unconditional distinct group, its accepted paths cannot reuse a digit. The compiler counts viable suffixes by state and used-digit mask. On the 512th filter call it can index up to 20,000 accepting paths. Ambiguous paths may coincide on one digit sequence. The index supplies support only, so duplicates never increase a count.
+
+The table compares 8451d27 with the prototype for 01698c9 on 228 selected open edits and 212 contradictions involving machines. Runs alternated between separate Node workers, three attempts per edit and cap with a 30-second guard. A timeout stopped further attempts for that build on that case. Times are medians and 90th percentiles across jointly completed cases using the median time for each case.
+
+| Edit and cap | Both complete | Timeouts before / after | Median ms before / after | p90 ms before / after |
+| --- | ---: | ---: | ---: | ---: |
+| Open 1 | 223 | 5 / 3 | 12.6 / 14.1 | 283 / 146 |
+| Open 2 | 222 | 6 / 4 | 13.3 / 15.1 | 224 / 116 |
+| Open 8 | 221 | 7 / 5 | 18.6 / 20.4 | 352 / 198 |
+| Open 32 | 221 | 7 / 5 | 20.8 / 22.1 | 443 / 253 |
+| Open 100 | 220 | 8 / 7 | 73.9 / 79.3 | 1,582 / 1,091 |
+| Contradiction 8 | 212 | 0 / 0 | 2.44 / 2.51 | 16.2 / 15.1 |
+
+The median increased at every cap. The slower tail improved, nine previously timed-out runs finished, and there were no new timeouts. All completed candidate results agreed. At cap 100, `38oCNZVIBYY` took about 1.4 seconds longer. The open edit of `76WIK0uMoP4` went from timing out at all five caps to 121–399 ms.
 
 ### Short paths and interchangeable digits
 
