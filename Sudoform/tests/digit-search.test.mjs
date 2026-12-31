@@ -6,6 +6,7 @@ import { bit, compile, compileElement } from "../dist/rules.js";
 import { renban } from "../dist/renban.js";
 import { sandwich } from "../dist/sandwich.js";
 import { equalTotals, searchSum } from "../dist/sum-support.js";
+import { countingCircles } from "../dist/counting-circles.js";
 import { machineSearch } from "../dist/machine-search.js";
 
 const classic = new Engine(blank(4)).search(300, 300).samples;
@@ -222,4 +223,43 @@ test("overlapping Boolean alternatives include unconstrained cells in every surv
   const branch = ruleGroup("all", [is(0, 1), ruleGroup("any", [is(0, 2), is(6, 3)])]);
   p.elements = [ruleGroup("any", [branch, ruleGroup("all", [is(0, 3), is(7, 4)])])];
   check(p, (a) => (a[0] === 1 && a[6] === 3) || (a[0] === 3 && a[7] === 4));
+});
+
+test("counting circles lock required occurrences across full houses only", () => {
+  const cells = [0, 1, 2, 4, 5, 6, 8, 9, 12, 13];
+  const rows = compile(blank(4)).slice(0, 4);
+  const r = countingCircles(4, cells, rows);
+  // Ten circles need every digit. Each row must use its 4 inside.
+  const b = new Uint16Array(16).fill(15);
+  assert.ok(r.filter(b));
+  for (const i of [3, 7, 10, 11, 14, 15]) assert.equal(b[i] & bit(4), 0);
+  // Two rows requiring a circled 1 cannot both be satisfied.
+  b[3] &= ~bit(1);
+  b[7] &= ~bit(1);
+  assert.equal(r.filter(b), false);
+  // A missing row does not justify any of those locks.
+  const partial = countingCircles(4, cells, rows.slice(0, 3));
+  b.fill(15);
+  assert.ok(partial.filter(b));
+  assert.ok(b.every((m) => m === 15));
+});
+
+test("house bounds on counting circles preserve every witnessed digit", () => {
+  const houses = compile(blank(4)).filter((r) => r.house);
+  let seed = 353;
+  const random = () => (seed = (seed * 16807) % 2147483647);
+  for (let j = 0; j < 100; j++) {
+    const a = classic[random() % classic.length];
+    const cells = [];
+    for (let d = 1; d <= 4; d++) {
+      const places = range(16).filter((i) => a[i] === d);
+      for (let k = 0; k < d; k++) cells.push(places.splice(random() % places.length, 1)[0]);
+    }
+    const r = countingCircles(4, cells, houses);
+    for (let round = 0; round < 6; round++) {
+      const b = Uint16Array.from(a, (d) => (random() & 15) | bit(d));
+      assert.ok(r.filter(b));
+      for (let i = 0; i < 16; i++) assert.ok(b[i] & bit(a[i]));
+    }
+  }
 });

@@ -3,16 +3,26 @@ import { digit, low, size, type Rule } from "./rules.js";
 // Each selected digit d needs d cells. For any partition of the circles
 // into distinct groups it also needs d different groups. A partition
 // missing even one circle cannot bound its occurrences and is discarded.
-function partitions(cells: number[], houses: Rule[]) {
-  const covers: Uint16Array[] = [];
+function partitions(n: number, cells: number[], houses: Rule[]) {
+  const covers = [];
+  let rest: number[][] = [];
   let covered = new Uint16Array(cells.length);
   let count = 0;
   for (const h of houses) {
+    if (!h.house || h.cells.length !== n) continue;
     const part = cells.map((i) => h.cells.includes(i));
     if (!part.some(Boolean) || part.some((member, j) => member && covered[j])) continue;
     for (let j = 0; j < cells.length; j++) if (part[j]) covered[j] = 1 << count;
+    rest.push(h.cells.filter((i) => !cells.includes(i)));
     if (++count === 16 || !covered.includes(0)) {
-      if (!covered.includes(0)) covers.push(covered);
+      if (!covered.includes(0))
+        covers.push({
+          covered,
+          rest,
+          homes: new Uint16Array(n + 1),
+          required: new Uint16Array(n + 1),
+        });
+      rest = [];
       covered = new Uint16Array(cells.length);
       count = 0;
     }
@@ -21,7 +31,7 @@ function partitions(cells: number[], houses: Rule[]) {
 }
 
 export function countingCircles(n: number, cells: number[], houses: Rule[]): Rule {
-  const covers = partitions(cells, houses);
+  const covers = partitions(n, cells, houses);
   const sets: number[] = [];
   for (let m = 1; m < 1 << n; m++) {
     let total = 0;
@@ -30,14 +40,26 @@ export function countingCircles(n: number, cells: number[], houses: Rule[]): Rul
   }
   const possible = new Uint16Array(n + 1),
     fixed = possible.slice();
-  const homes = covers.map(() => possible.slice());
   return {
-    cells,
+    cells: [...new Set([...cells, ...covers.flatMap((c) => c.rest.flat())])],
     filter(b) {
       possible.fill(0);
       fixed.fill(0);
-      for (let k = 0; k < homes.length; k++) homes[k].fill(0);
       let required = 0;
+      // A house with no uncircled home for a digit needs one of its
+      // occurrences inside. Every circle belongs to one house per cover.
+      for (let k = 0; k < covers.length; k++) {
+        const c = covers[k];
+        c.homes.fill(0);
+        c.required.fill(0);
+        for (let j = 0; j < c.rest.length; j++) {
+          const rest = c.rest[j];
+          let inside = (1 << n) - 1;
+          for (let t = 0; t < rest.length; t++) inside &= ~b[rest[t]];
+          required |= inside;
+          for (let ds = inside; ds; ds &= ds - 1) c.required[digit(low(ds))] |= 1 << j;
+        }
+      }
       for (let j = 0; j < cells.length; j++) {
         const m = b[cells[j]];
         if (size[m] === 1) {
@@ -47,7 +69,7 @@ export function countingCircles(n: number, cells: number[], houses: Rule[]): Rul
         for (let ds = m; ds; ds &= ds - 1) {
           const d = digit(low(ds));
           possible[d]++;
-          for (let k = 0; k < covers.length; k++) homes[k][d] |= covers[k][j];
+          for (let k = 0; k < covers.length; k++) covers[k].homes[d] |= covers[k].covered[j];
         }
       }
       let available = 0,
@@ -57,7 +79,11 @@ export function countingCircles(n: number, cells: number[], houses: Rule[]): Rul
         if (fixed[d] > d) return false;
         const mask = 1 << (d - 1);
         let max = possible[d];
-        for (let k = 0; k < covers.length; k++) max = Math.min(max, size[homes[k][d]]);
+        for (let k = 0; k < covers.length; k++) {
+          const c = covers[k];
+          if (size[c.required[d]] > d) return false;
+          max = Math.min(max, size[c.homes[d]]);
+        }
         if (max >= d) available |= mask;
         if (fixed[d] === d) full |= mask;
         if (possible[d] === d) must |= mask;
@@ -71,6 +97,20 @@ export function countingCircles(n: number, cells: number[], houses: Rule[]): Rul
         common &= m;
       }
       if (!any) return false;
+      // If a required digit has d houses left, none of those houses
+      // may place it outside the circles.
+      for (let k = 0; k < covers.length; k++) {
+        const c = covers[k];
+        for (let ds = common; ds; ds &= ds - 1) {
+          const value = low(ds),
+            d = digit(value);
+          if (size[c.homes[d]] !== d) continue;
+          for (let bits = c.homes[d]; bits; bits &= bits - 1) {
+            const rest = c.rest[digit(low(bits)) - 1];
+            for (let j = 0; j < rest.length; j++) if (!(b[rest[j]] &= ~value)) return false;
+          }
+        }
+      }
       for (let j = 0; j < cells.length; j++) {
         const i = cells[j];
         if (size[b[i]] === 1) continue;
