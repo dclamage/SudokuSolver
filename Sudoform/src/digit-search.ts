@@ -1,4 +1,4 @@
-import { prepareClasses } from "./class-table.js";
+import { prepareClasses, preparePairClasses } from "./class-table.js";
 import { prepareHouseMachines } from "./house-machines.js";
 import { machineSearch } from "./machine-search.js";
 import type { ElementSpec } from "./model.js";
@@ -59,6 +59,7 @@ export class DigitSearch {
   private readonly trigger: number;
   private readonly pivots: Rule["pivots"];
   private readonly classes?: ReturnType<typeof prepareClasses>;
+  private readonly pairClasses?: { active: boolean };
   readonly extraDepth: number;
   private failures = 0;
   split = 0;
@@ -67,10 +68,17 @@ export class DigitSearch {
   constructor(n: number, length: number, rules: Rule[]) {
     // Preserve specialized house and counter rules. Only replace the
     // transition filter on deterministic paths left after those rewrites.
-    const search = machineSearch(n, rules);
+    let search = machineSearch(n, rules);
     if (search !== rules) {
       this.classes = prepareClasses(n, search);
       prepareHouseMachines(n, search);
+    }
+    if (!this.classes) {
+      const pairs = preparePairClasses(n, search);
+      if (pairs) {
+        this.classes = this.pairClasses = pairs.plan;
+        search = search.concat(pairs.quotas);
+      }
     }
     this.extraDepth = this.classes ? this.classes.cells.length * (this.classes.k - 1) : 0;
     this.queue = new DigitQueue(n, length, search);
@@ -87,6 +95,12 @@ export class DigitSearch {
   reset() {
     this.weights.set(this.initial);
     this.failures = 0;
+    if (this.pairClasses) this.pairClasses.active = false;
+  }
+
+  // Leave the initial solution and contradiction searches in digit order.
+  markMultiple() {
+    if (this.pairClasses) this.pairClasses.active = true;
   }
 
   failed(i: number, seekingCandidates = false) {
@@ -151,7 +165,7 @@ export class DigitSearch {
     let best = -1,
       score = 0,
       count = 17;
-    if (this.classes && this.failures >= 64) {
+    if (this.classes && this.failures >= 64 && this.pairClasses?.active !== false) {
       const { cells, compact, expand } = this.classes;
       for (let j = 0; j < cells.length; j++) {
         const i = cells[j],

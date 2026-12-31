@@ -1,4 +1,4 @@
-import { classTables, prepareClasses } from "../dist/class-table.js";
+import { classTables, prepareClasses, preparePairClasses } from "../dist/class-table.js";
 import { neighborCounts } from "../dist/neighbor-counts.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -805,6 +805,76 @@ test("class splits preserve both sides and full houses require the right number 
   p.elements.push(last);
   p.elements.push({ kind: "sum", cells: range(5), value: 13 });
   assert.equal(new DigitSearch(4, 16, compile(p)).extraDepth, 0);
+});
+
+test("mixed parity edges split only after multiple answers and reset before reusing the search", () => {
+  const p = blank(4);
+  p.elements = range(8).map((i) => ({
+    kind: "custom",
+    cells: [2 * i, 2 * i + 1],
+    table: i < 4 ? [10, 5, 10, 5] : [5, 10, 5, 10],
+  }));
+  const valid = (g) =>
+    p.elements.every(({ cells: [x, y] }, i) => ((g[x] ^ g[y]) & 1) === Number(i < 4));
+  check(p, valid);
+  const answers = classic.filter(valid);
+  assert.equal(answers.length, 32);
+  const e = new Engine(p);
+  for (const cap of [1, 8, 100]) {
+    const { masks, frequency } = e.trueCandidates(cap);
+    for (let i = 0; i < 16; i++) {
+      assert.equal(masks[i], answers.reduce((m, g) => m | bit(g[i]), 0));
+      for (let d = 1; d <= 4; d++)
+        assert.equal(frequency[i * 16 + d - 1], Math.min(cap, answers.filter((g) => g[i] === d).length));
+    }
+    assert.equal(e.search(40).count, answers.length);
+  }
+  const rules = compile(p);
+  const original = rules.slice();
+  const search = new DigitSearch(4, 16, rules);
+  assert.deepEqual(rules, original);
+  const board = new Uint16Array(16).fill(15);
+  const failures = () => {
+    for (let i = 0; i < 64; i++) search.failed(3, true);
+    search.pick(board);
+    assert.equal(search.split, 0);
+  };
+  failures();
+  search.markMultiple();
+  assert.equal(search.pick(board), 3);
+  assert.equal(search.split, 5);
+  search.reset();
+  failures();
+
+  // Same support rows, but a different column for 1 and 3.
+  p.elements[0].table = [11, 5, 11, 5];
+  assert.equal(preparePairClasses(4, compile(p)), undefined);
+  for (const table of [[5, 10, 5, 10], [10, 5, 10, 5]]) {
+    for (const edge of p.elements) edge.table = table;
+    assert.equal(preparePairClasses(4, compile(p)), undefined);
+  }
+});
+
+test("directed residue tables share the full-house quota for each residue", () => {
+  const p = blank(6);
+  const groups = [9, 18, 36];
+  p.elements = range(12).map((i) => ({
+    kind: "custom",
+    cells: [2 * i, 2 * i + 1],
+    table: range(6).map((j) => groups[(j + (i % 2)) % 3]),
+  }));
+  const { plan, quotas } = preparePairClasses(6, compile(p));
+  assert.equal(plan.k, 3);
+  const row = quotas.find((r) => r.cells.join() === "0,1,2,3,4,5");
+  const b = Uint16Array.of(9, 9, 63, 63, 63, 63);
+  assert.ok(row.filter(b));
+  assert.equal(b[2], 63);
+  plan.active = true;
+  assert.ok(row.filter(b));
+  assert.deepEqual([...b], [9, 9, 54, 54, 54, 54]);
+  assert.equal(row.filter(Uint16Array.of(9, 9, 9, 63, 63, 63)), false);
+  p.elements.pop();
+  assert.equal(preparePairClasses(6, compile(p)), undefined);
 });
 
 test("Two-set machine alternatives can share digits only where houses allow it", () => {

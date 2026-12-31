@@ -30,12 +30,17 @@ function partition(a: DFA, n: number, length: number) {
   if (reps.length > 1 && reps.length < n) return { reps, classes };
 }
 
-function build(a: DFA, n: number, length: number, reps: number[], classes: Uint16Array) {
-  const k = reps.length;
+function classMasks(n: number, k: number, classes: Uint16Array) {
   const compact = new Uint16Array(1 << n);
   const expand = new Uint16Array(1 << k);
   for (let m = 1; m < compact.length; m++) compact[m] = compact[m & (m - 1)] | classes[digit(low(m)) - 1];
   for (let m = 1; m < expand.length; m++) for (let d = 0; d < n; d++) if (classes[d] & m) expand[m] |= 1 << d;
+  return { compact, expand };
+}
+
+function build(a: DFA, n: number, length: number, reps: number[], classes: Uint16Array) {
+  const k = reps.length;
+  const { compact, expand } = classMasks(n, k, classes);
 
   // Use k bits per position. Each accepted word contributes one bit
   // per position. Union over all subsets to get the supported classes
@@ -102,10 +107,11 @@ export function classTables(n: number) {
 
 // In a full house each digit occurs once. A group of three digits must
 // therefore occupy exactly three cells even before we know their order.
-function quota(cells: number[], groups: number[]): Rule {
+function quota(cells: number[], groups: number[], gate?: { active: boolean }): Rule {
   return {
     cells,
     filter(b) {
+      if (gate?.active === false) return true;
       for (let j = 0; j < groups.length; j++) {
         const group = groups[j],
           need = size[group];
@@ -154,4 +160,43 @@ export function prepareClasses(n: number, rules: Rule[]): (Partition & { cells: 
   for (const house of houses) rules.push(quota(house.cells, groups));
   const cells = [...new Set(paths.flatMap((p) => p.cells))].sort((a, b) => a - b);
   return { compact, expand, k, cells };
+}
+
+// A custom edge can be directional. Two digits must agree both as the
+// first and the second endpoint in every table to share a class.
+function sameEndpoints(table: Uint16Array, x: number, y: number) {
+  if (table[x + 1] !== table[y + 1]) return false;
+  for (let i = 1; i < table.length; i++)
+    if (((table[i] >>> x) & 1) !== ((table[i] >>> y) & 1)) return false;
+  return true;
+}
+
+export function preparePairClasses(n: number, rules: Rule[]) {
+  if (n > 9 || !rules.some((r) => r.source?.kind === "custom")) return;
+  const edges = rules.filter((r) => r.source?.kind === "custom" && r.allowed);
+  if (edges.length < 2 * n) return;
+  const representatives: number[] = [];
+  const classes = new Uint16Array(n);
+  for (let d = 0; d < n; d++) {
+    let j = representatives.findIndex((v) => edges.every((r) => sameEndpoints(r.allowed!, d, v)));
+    if (j < 0) {
+      if (representatives.length === 3) return;
+      j = representatives.length;
+      representatives.push(d);
+    }
+    classes[d] = 1 << j;
+  }
+  const k = representatives.length;
+  if (k < 2 || k === n) return;
+  const { compact, expand } = classMasks(n, k, classes);
+  // Branching on classes pays on dense networks that mix same-class
+  // edges with other relations on those classes, e.g. parity or residues.
+  const same = (r: Rule) => r.allowed!.every((mask, d) => !d || mask === expand[classes[d - 1]]);
+  if (!edges.some(same) || edges.every(same)) return;
+  const houses = rules.filter((r) => r.house && r.distinct && r.cells.length === n);
+  if (houses.length < n) return;
+  const groups = Array.from({ length: k }, (_, j) => expand[1 << j]);
+  const cells = [...new Set(edges.flatMap((r) => r.cells))].sort((a, b) => a - b);
+  const plan = { compact, expand, k, cells, active: false };
+  return { plan, quotas: houses.map((h) => quota(h.cells, groups, plan)) };
 }

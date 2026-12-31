@@ -27,6 +27,16 @@ The pool stores eight digit indexes per 32-bit word, compares the full key on a 
 
 A selected sample of 205 open edits at cap 100 includes fast controls, slow edits and timeouts. In one Node pass the median fell from 406 ms at 7b5b01d to 117 ms with retries and the packed pool. The 90th percentile went from 9,475 to 2,348 ms. Twenty edits exceeded 12 seconds before and five after. At 30 seconds the numbers were five and two. All 200 jointly completed count arrays agreed. The same retry experiment with uncompressed 16,384-answer storage took 109 ms at the median and 2,215 ms at the 90th percentile. The smaller representation saves about 1.84 MiB per high-cap request.
 
+### Pair clues that use digit groups
+
+Some custom edges use only parity or residues. Group digits only when their rows and columns agree in every custom edge table, including directional ones. Each full distinct house needs as many cells from a group as the group has digits. A group split tries the first available group and then its complement. The original constraints still see every digit.
+
+On boards through order nine, try this ordering for dense networks with two or three groups, a same-group relation and at least one other relation. Enable house quotas after finding three solutions and delay the first split until 64 failed branches. Applying the ordering indiscriminately made a previously easy contradiction in `d7BhfgTXQrc` exceed 30 seconds. With the guards it took 6 ms.
+
+In one Node worker run, 75 open edits at caps 1, 2, 8, 32 and 100 plus 81 contradictions at cap 8 all finished inside 30 seconds. The 442 paired completions with ISS and 454 with 7b5b01d agreed on every mask and frequency. The open `ika9jUPtyRA` edit at cap 8 took 6.7 seconds at 7b5b01d, 19 seconds with retries alone and 80 ms with group splits. Across all five caps it now took 54–138 ms. The open `uc9joXnUbjY` edit took 1.5–5.7 seconds.
+
+An independent check fixed the first row to 123456 and enumerated all 39,168 standard 6×6 completions with 2×3 boxes. Filtering that list by 2,000 generated edge networks gave 1,926 multi-solution states and 74 contradictions. The ten thousand results at the same five caps agreed with the filtered counts, including when reusing an engine across caps.
+
 ### Matching a digit at a distance
 
 For a rule like “this digit has an equal neighbor a knight's move away,” a complete placement of that digit settles the rule. Nested AND and OR branches may also allow or forbid the match based on the digit. On a grid with full rows and columns, build a list of placements per digit, enforce extra distinct groups and cover the board with disjoint placements. A cell reachable by just one remaining digit must be covered by that digit. Probes reuse the placement lists and per-depth work arrays.

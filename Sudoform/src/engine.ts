@@ -697,7 +697,10 @@ export class Engine {
           if (!pool.add(sol)) return;
         }
         if (checked && !first) first = this.sample(sol);
-        if (++samples === 3) report(samples);
+        if (++samples === 3) {
+          if (ordinary) this.digits?.markMultiple();
+          report(samples);
+        }
         for (let j = 0; j < this.answerLength; j++) {
           result[j] |= sol[j];
           const idx = j * 16 + digit(sol[j]) - 1;
