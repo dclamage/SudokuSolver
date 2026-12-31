@@ -51,3 +51,36 @@ export function paintGrid(
   };
   return buttons;
 }
+
+export function gridKeys(grid: HTMLElement, buttons: HTMLButtonElement[], n: number, cancel: () => boolean) {
+  buttons.forEach((b, i) => {
+    b.tabIndex = i ? -1 : 0;
+    b.onfocus = () => {
+      const prior = grid.querySelector<HTMLButtonElement>('[tabindex="0"]');
+      if (prior) prior.tabIndex = -1;
+      b.tabIndex = 0;
+    };
+  });
+  grid.onkeydown = (ev) => {
+    const i = buttons.indexOf(ev.target as HTMLButtonElement);
+    if (i < 0) return;
+    if (ev.key === "Escape" && cancel()) {
+      ev.preventDefault();
+      return;
+    }
+    const offset =
+      ev.key === "ArrowUp"
+        ? -n
+        : ev.key === "ArrowDown"
+          ? n
+          : ev.key === "ArrowLeft" && i % n
+            ? -1
+            : ev.key === "ArrowRight" && i % n < n - 1
+              ? 1
+              : 0;
+    if (offset) {
+      ev.preventDefault();
+      buttons[i + offset]?.focus();
+    }
+  };
+}

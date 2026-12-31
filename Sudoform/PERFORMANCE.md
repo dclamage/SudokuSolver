@@ -10,6 +10,22 @@ node tests/bench-setting.mjs --details
 node tests/bench-setting.mjs --hard --live --placements
 ```
 
+### Star Battle region edits
+
+The worker can reuse a single index of star placements across a series of changes to clues, shapes and intentions. It counts occupancy for 32 layouts in parallel. It supports standalone orders up to 10, the minimum feasible width of four times the quota, and three stars on order 13. Narrower grids fail immediately. Larger searches, hybrids and linked clues use the general solver.
+
+In a development run, both counters agreed on all masks and capped frequencies for 448 generated positions at cap 8. Each run used one Node worker with one query per edit. The medians include the first query for each configuration. Timing excludes message delivery, worker startup and rendering.
+
+| Grid | Stars | Queries | General median ms | Indexed median ms | Indexed maximum ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 10×10 | 1 | 16 | 11.67 | 6.68 | 67.6 |
+| 10×10 | 2 | 16 | 38.82 | 0.74 | 62.0 |
+| 13×13 | 3 | 16 | 2,486.42 | 0.61 | 155.8 |
+
+The initial index build can cost more than a single general search. The largest supported set holds 479,306 placements on a 10×10 with one star. Changing order or quota invalidates the cache.
+
+After building, run `node tests/star-regions-exhaustive.mjs` to check 62,741 connected partitions of the 4×4 grid and 2,017,712 individual edits. The check compares shared, lost and gained layouts, including 107,328 repairs. It also tests 1,040 equal-size swaps in Sudoku hybrids.
+
 ### Whole-grid placement scans
 
 A scan asks where a new clue will fit and how many solutions will remain. For the three-cell arrow, the bulb and both shaft cells can each connect diagonally. The scanner scores 3,328 ordered paths on a 9×9 grid.

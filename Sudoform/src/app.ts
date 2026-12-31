@@ -48,6 +48,8 @@ import {
 } from "./route.js";
 import { exteriorEditor } from "./exterior-editor.js";
 import { spot, locationOf, squareName, variable } from "./exterior.js";
+import { starEditor } from "./star-editor.js";
+import { starBorders } from "./star-analysis.js";
 import { loopEditor } from "./loop-editor.js";
 import { newLoop } from "./loop-analysis.js";
 import { simpleLoop } from "./simple-loop.js";
@@ -384,7 +386,8 @@ function renderLeft() {
     get("left").innerHTML =
       `<div class="spread"><h2>${fieldTitles[p.field.kind]}</h2>${button("tool:grid", "New grid", "plus", "link")}${ib("close-drawer", "Close tools", "close", "mobile")}</div>
     <div class="stack">${button("tool:" + p.field.kind, "Edit clues and rules", p.field.kind, "primary")}
-    ${p.field.kind === "stars" ? button("tool:region", "Edit regions", "grid") : ""}
+    ${starBorders(p) ? button("tool:star-regions", "Region impact", "stars") : ""}
+    ${p.field.kind === "stars" ? button("tool:region", "Paint regions", "grid") : ""}
     ${button("tool:route", p.route ? "Edit route" : "Add a path or loop", "route")}${layerLinks()}
     ${button("tool:cosmetics", "Cosmetics", "cosmetics")}
     <h3>Rules</h3><p class="help">${esc(rulesText(p))}</p>
@@ -458,7 +461,7 @@ function toolbar() {
         button("play-check", "Check") +
         (p.route ? button("route-notes", "Route") : button("restart", "Reset"))
       : button("tool:" + f.kind, "Clues & rules", f.kind) +
-        (f.kind === "stars" ? button("tool:region", "Regions", "grid") : "");
+        (starBorders(p) ? button("tool:star-regions", "Region impact", "stars") : f.kind === "stars" ? button("tool:region", "Regions", "grid") : "");
     return;
   }
   let hint = "";
@@ -799,7 +802,7 @@ function renderRight(reset = false) {
           ? `<div class="stack field-card">${play ? button("region-notes", "Draw regions", "chaos") : button("tool:chaos", "Region candidates", "chaos")}${button("compare", "Compare digits and regions", "analyze")}<small>Solutions include region boundaries. Logical moves cover digits.</small></div>`
           : "") +
         (p.field
-          ? `<div class="stack field-card">${play ? "" : button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind)}${p.field.digits && !p.chaos && !p.route ? button("compare", "Check digits and layout", "analyze") : ""}<small>${p.field.digits ? "Counts include digits and layouts. Logical steps cover digits only." : "Each solution is one layout."}${showCandidates ? " Forced states are marked. Blank cells allow both." : ""}</small></div>`
+          ? `<div class="stack field-card">${play ? "" : button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind)}${!play && starBorders(p) ? button("tool:star-regions", "Region impact", "stars") : ""}${p.field.digits && !p.chaos && !p.route ? button("compare", "Check digits and layout", "analyze") : ""}<small>${p.field.digits ? "Counts include digits and layouts. Logical steps cover digits only." : "Each solution is one layout."}${showCandidates ? " Forced states are marked. Blank cells allow both." : ""}</small></div>`
           : "") +
         (tasks.pending ? cancel : "") +
         '<hr style="margin-bottom:1.2rem">' +
@@ -1314,6 +1317,15 @@ function selectTool(k: string) {
   if (k === "library") return openLibrary();
   if (k === "suggest") return findClues();
   if (k === "review") return findClues(undefined, true);
+  if (k === "star-regions" && starBorders(p)) {
+    dialog('<div id="star-editor" class="lab"></div>');
+    closeEditor = starEditor(get("star-editor"), p, candidateCap, (next) => {
+      if (p !== next) commit((q) => (q.regions = next.regions));
+      modal.close();
+      drawer();
+    });
+    return;
+  }
   if (k === "simple-loop") {
     dialog('<div id="loop-editor" class="lab"></div>');
     closeEditor = loopEditor(get("loop-editor"), p, candidateCap, (next, fresh) => {

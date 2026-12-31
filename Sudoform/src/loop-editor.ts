@@ -3,7 +3,7 @@ import { edgesOf } from "./chaos.js";
 import type { Tally } from "./edit-outcomes.js";
 import { newLoop, toggleBlock, type BlockOption, type LoopReport } from "./loop-analysis.js";
 import { range, rc, type Puzzle } from "./model.js";
-import { paintGrid } from "./paint-grid.js";
+import { gridKeys, paintGrid } from "./paint-grid.js";
 import { Tasks } from "./session.js";
 import { balance, simpleLoop } from "./simple-loop.js";
 import { heading, options } from "./ui.js";
@@ -450,37 +450,11 @@ export function loopEditor(
       };
     input("cap").onchange = () => run();
     if (privateGoals) input("protect").onchange = () => run();
-    buttons.forEach((b, i) => {
-      b.tabIndex = i ? -1 : 0;
-      b.onfocus = () => {
-        const prior = grid.querySelector<HTMLButtonElement>('[tabindex="0"]');
-        if (prior) prior.tabIndex = -1;
-        b.tabIndex = 0;
-      };
+    gridKeys(grid, buttons, n, () => {
+      if (first === undefined) return false;
+      btn("cancel").click();
+      return true;
     });
-    grid.onkeydown = (ev) => {
-      const i = buttons.indexOf(ev.target as HTMLButtonElement);
-      if (i < 0) return;
-      if (ev.key === "Escape" && first !== undefined) {
-        ev.preventDefault();
-        btn("cancel").click();
-        return;
-      }
-      const offset =
-        ev.key === "ArrowUp"
-          ? -n
-          : ev.key === "ArrowDown"
-            ? n
-            : ev.key === "ArrowLeft" && i % n
-              ? -1
-              : ev.key === "ArrowRight" && i % n < n - 1
-                ? 1
-                : 0;
-      if (offset) {
-        ev.preventDefault();
-        buttons[i + offset]?.focus();
-      }
-    };
     run();
   }
   open(fresh ? newLoop(6) : p);

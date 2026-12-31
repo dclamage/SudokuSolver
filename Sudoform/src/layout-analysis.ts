@@ -2,6 +2,7 @@ import { type Puzzle, range } from "./model.js";
 import { afterExterior, afterRoute, edgeOffset, routeEdges, hasDigits } from "./route.js";
 import { unplaced } from "./region-plan.js";
 import { Engine } from "./engine.js";
+import { starCounts } from "./star-counts.js";
 import { type Board, type Rule, bit } from "./rules.js";
 
 // Block a projection of one answer. A different assignment in the other
@@ -86,6 +87,9 @@ export function survey(p: Puzzle, brush: number, cap: number): Survey {
     cap > 10000
   )
     throw Error("Invalid layout survey.");
+  const stars = starCounts(p, cap, [], false, 0);
+  if (stars)
+    return { cells: range(n * n).map((i) => stars.frequency[i * 16 + brush - 1]), edges: [] };
   const offset = f.digits ? n * n : 0,
     all = range(n * n),
     engine = new Engine(p);

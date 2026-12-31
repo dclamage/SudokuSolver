@@ -1,6 +1,8 @@
 import { surveyWalls, type WallRequest } from "./wall-analysis.js";
 import { surveyBlocks, type LoopRequest } from "./loop-analysis.js";
 import { loopCounts } from "./simple-loop.js";
+import { starSearch, starCounts } from "./star-counts.js";
+import { surveyStarRegions, type StarRequest } from "./star-analysis.js";
 import { testLinked } from "./linked.js";
 import { analyzeGrid, type GridRequest } from "./grid-analysis.js";
 import type { BypassOptions } from "./bypass.js";
@@ -38,6 +40,7 @@ export type Job =
   | { op: "review"; target: number; area: number[] }
   | { op: "walls"; request: WallRequest }
   | { op: "loop-blocks"; request: LoopRequest }
+  | { op: "star-regions"; request: StarRequest }
   | { op: "edge"; request: EdgeRequest }
   | { op: "survey-edges"; kind: MarkerKind; value: number; protect: boolean }
   | { op: "suggest"; request: Request }
@@ -89,6 +92,8 @@ function run(p: Puzzle, job: Job, id: number) {
       return surveyWalls(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
     case "loop-blocks":
       return surveyBlocks(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
+    case "star-regions":
+      return surveyStarRegions(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
     case "edge":
       return compareEdge(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
     case "survey-edges":
@@ -128,13 +133,22 @@ function run(p: Puzzle, job: Job, id: number) {
       return { ...result, masks };
     }
     case "check":
-      return loopCounts(p, 2, "count", 2) ?? new Engine(p).search(2, 2);
+    case "count": {
+      const limit = job.op === "count" ? job.cap : 2;
+      const samples = job.op === "check" ? 2 : 10;
+      const fast = loopCounts(p, limit, "count", samples) ?? starSearch(p, limit, samples);
+      if (fast) return fast;
+      const engine = new Engine(p);
+      if (p.field?.kind === "stars" && !p.field.digits && p.n >= 9) {
+        const early = engine.boundedSearch(limit, samples, 3000) ?? starSearch(p, limit, samples, true);
+        if (early) return early;
+      }
+      return engine.search(limit, samples);
+    }
     case "partition":
       return new Engine(p).countPart(job.cap, job.index, job.workers, (result) =>
         self.postMessage({ id, result, progress: true }),
       );
-    case "count":
-      return loopCounts(p, job.cap, "count", 10) ?? new Engine(p).search(job.cap, 10);
     case "unique":
       return makeUnique(p);
     case "estimate":
@@ -143,6 +157,8 @@ function run(p: Puzzle, job: Job, id: number) {
       const start = performance.now();
       const loop = loopCounts(p, job.cap, "edges", 0);
       if (loop) return { masks: loop.masks, frequency: loop.frequency };
+      const stars = starCounts(p, job.cap, [], false, 0);
+      if (stars) return { masks: stars.masks, frequency: stars.frequency };
       const engine = new Engine(p);
       const first = job.exteriorOnly ? afterRoute(p) : job.layoutOnly && p.field?.digits ? p.n * p.n : 0;
       // Binary layouts and paths have their own forced-state visuals.

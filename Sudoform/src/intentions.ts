@@ -54,7 +54,7 @@ export function constraintTest(p: Puzzle, e: ElementSpec, positive: boolean, pri
   };
 }
 
-function bounds(t: Intention) {
+export function intentionBounds(t: Intention) {
   const n = t.cells.length - (t.layer === "steps" ? 1 : 0);
   switch (t.mode) {
     case "every":
@@ -77,7 +77,7 @@ function bounds(t: Intention) {
 export function intentionRule(p: Puzzle, t: Intention, negate = false): Rule {
   if (t.layer === "constraint") return constraintTest(p, t.constraint!, (t.mask === 1) !== negate, true);
   if (t.layer === "region") {
-    const [lo, hi] = bounds(t);
+    const [lo, hi] = intentionBounds(t);
     return regionQuantity(p, t.anchor!, t.cells, t.mask === 1, lo, hi, negate);
   }
   const cells =
@@ -90,7 +90,7 @@ export function intentionRule(p: Puzzle, t: Intention, negate = false): Rule {
           : t.layer === "digits" && p.exterior
             ? t.cells.map((id) => variable(p, id))
             : t.cells;
-  const [lo, hi] = bounds(t);
+  const [lo, hi] = intentionBounds(t);
   // A subset of a full house cannot contain more matches than the
   // number of matching digits, or miss more than its complement.
   const unique = t.layer === "digits" && groups(p).some((g) => cells.every((i) => g.includes(i)));
