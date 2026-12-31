@@ -11,7 +11,7 @@ import { renban } from "../dist/renban.js";
 import { sandwich } from "../dist/sandwich.js";
 import { equalTotals, searchSum } from "../dist/sum-support.js";
 import { countingCircles } from "../dist/counting-circles.js";
-import { machineSearch } from "../dist/machine-search.js";
+import { complementCounts, machineSearch } from "../dist/machine-search.js";
 
 const classic = new Engine(blank(4)).search(300, 300).samples;
 const total = (ds) => ds.reduce((a, b) => a + b, 0);
@@ -641,4 +641,24 @@ test("Two-set machine alternatives can share digits only where houses allow it",
     group.group.children[1].machine.transitions.find((t) => t.from === 0 && t.on === "1").to++;
     assert.equal(matches(compile(p)), true);
   }
+});
+
+test("Alternative multiplicities determine missing sets only with complete disjoint houses", () => {
+  const p = blank(4);
+  // The first and last boxes, excluding cells 5 and 10.
+  const cells = [0, 1, 4, 11, 14, 15];
+  const missing = (digits) =>
+    ruleGroup("all", [1, 2, 3, 4].map((d) => {
+      const count = digits.includes(d) ? 1 : 2;
+      return machine(cells.slice(), count + 1, (s) => s === count, (s, v) => s + Number(v === d));
+    }));
+  const group = ruleGroup("any", [missing([1, 4]), missing([2, 3])]);
+  p.elements = [group];
+  const projected = (q) => !complementCounts(4, compile(q)).some((r) => r.source === group);
+  assert.ok(projected(p));
+  check(p, (g) => g[5] + g[10] === 5);
+  assert.equal(projected({ ...p, houses: { rows: true, columns: true, regions: false } }), false);
+  const branch = group.group.children[0].group.children;
+  branch[1] = branch[0];
+  assert.equal(projected(p), false);
 });

@@ -1,4 +1,4 @@
-import { complementCounts } from "./neighbor-counts.js";
+import { complementCounts } from "./machine-search.js";
 import { DigitSearch } from "./digit-search.js";
 import { CandidateTargets } from "./candidate-targets.js";
 import { SolutionPool } from "./solution-pool.js";

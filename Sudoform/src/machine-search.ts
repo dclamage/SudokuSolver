@@ -1,3 +1,4 @@
+import { houseComplement } from "./house-sums.js";
 import { neighborCounts } from "./neighbor-counts.js";
 import { ForbiddenTuples } from "./forbidden-tuples.js";
 import { occurrences } from "./occurrences.js";
@@ -5,7 +6,7 @@ import { countingCircles } from "./counting-circles.js";
 import { deterministic } from "./deterministic.js";
 import { combineMultisets } from "./multiset.js";
 import type { ElementSpec } from "./model.js";
-import { bit, digit, low, size, type Rule } from "./rules.js";
+import { bit, digit, distinct, low, size, type Rule } from "./rules.js";
 import { sandwich } from "./sandwich.js";
 
 type DFA = NonNullable<ReturnType<typeof deterministic>>;
@@ -182,22 +183,82 @@ function combineCounts(n: number, rules: Rule[], units: Rule[]) {
 
 // Recognize machines whose state can change on just one digit. Trace
 // that digit through the actual automaton to get every accepted count.
-function repetition(e: ElementSpec, n: number) {
+function repetition(e: ElementSpec, n: number, limit = e.cells.length) {
   const a = deterministic(e, n);
-  if (!a || a.start < 0 || a.accept[a.start]) return;
+  if (!a || a.start < 0) return;
   let active = 0;
   for (let s = 0; s < a.accept.length; s++) {
     for (let d = 1; d <= n; d++) if (a.next[s * n + d - 1] !== s) active |= bit(d);
     if (size[active] > 1) return;
   }
   if (!active) return;
-  let mask = 0,
+  let mask = Number(a.accept[a.start]),
     state = a.start;
-  for (let j = 1; j <= e.cells.length; j++) {
+  for (let j = 1; j <= limit; j++) {
     state = a.next[state * n + digit(active) - 1];
     if (a.accept[state]) mask |= 1 << j;
   }
   return { d: active, mask };
+}
+
+// Each alternative specifies the multiplicity of every digit on the same
+// cells. Across k complete houses each digit occurs k times. If each is
+// used k or k - 1 times, the remaining cells form a distinct set.
+function missingSets(n: number, rule: Rule, houses: Rule[]) {
+  const { cells, source } = rule;
+  const group = source?.group;
+  if (
+    group?.join !== "any" ||
+    cells.length <= n ||
+    !group.children.every((e) => e.kind === "group" && e.group?.join === "all" && e.group.children.length === n)
+  )
+    return;
+  // Equal overlaps can hide a box cover behind a column with the same size.
+  const cover = houseComplement(n, cells, houses, n) ?? houseComplement(n, cells, houses.slice().reverse(), n);
+  if (!cover?.rest.length || cover.count > n) return;
+  const sets: number[] = [];
+  for (const branch of group.children) {
+    let seen = 0,
+      missing = 0;
+    for (const e of branch.group!.children) {
+      if (
+        e.kind !== "machine" ||
+        e.cells.length !== cells.length ||
+        new Set(e.cells).size !== cells.length ||
+        !e.cells.every((i) => cells.includes(i))
+      )
+        return;
+      const count = repetition(e, n, cover.count);
+      if (!count || seen & count.d) return;
+      seen |= count.d;
+      if (count.mask === 1 << (cover.count - 1)) missing |= count.d;
+      else if (count.mask !== 1 << cover.count) return;
+    }
+    if (size[missing] !== cover.rest.length) return;
+    sets.push(missing);
+  }
+  return [distinct(cover.rest, n), distinctSets(cover.rest, sets)];
+}
+
+// A complement changes which cells trigger a filter. Apply it before
+// the initial propagation. Otherwise its entire new footprint might be
+// fixed already, and no branch would ever wake the replacement rule.
+export function complementCounts(n: number, rules: Rule[]) {
+  if (!rules.some((r) => r.cells.length > n && (r.source?.kind === "machine" || r.source?.group))) return rules;
+  const units = rules.filter((r) => r.distinct);
+  const houses = units.filter((r) => r.house && r.cells.length === n);
+  const cache = new Map<string, Uint16Array>();
+  const result: Rule[] = [];
+  for (const r of rules) {
+    if (r.source?.kind === "machine" && r.cells.length > 9)
+      result.push(neighborCounts(r.source, n, units, cache) ?? r);
+    else {
+      const extra = r.source?.kind === "group" && missingSets(n, r, houses);
+      if (extra) result.push(...extra);
+      else result.push(r);
+    }
+  }
+  return result;
 }
 
 function mergeRepetitions(n: number, rules: Rule[], units: Rule[]) {
@@ -209,7 +270,7 @@ function mergeRepetitions(n: number, rules: Rule[], units: Rule[]) {
       e?.kind === "machine" && e.cells.length <= 9 && new Set(e.cells).size === e.cells.length
         ? repetition(e, n)
         : undefined;
-    if (!e || !count) {
+    if (!e || !count || count.mask & 1) {
       rest.push(r);
       continue;
     }

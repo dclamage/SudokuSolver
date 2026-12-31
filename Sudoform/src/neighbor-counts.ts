@@ -166,16 +166,3 @@ export function neighborCounts(
     },
   };
 }
-
-// A complement changes which cells trigger a filter. Apply it before
-// the initial propagation. Otherwise its entire new footprint might be
-// fixed already, and no branch would ever wake the replacement rule.
-export function complementCounts(n: number, rules: Rule[]) {
-  if (!rules.some((r) => r.source?.kind === "machine" && r.cells.length > 9)) return rules;
-  const units = rules.filter((r) => r.distinct);
-  const cache = new Map<string, Uint16Array>();
-  return rules.map((r) => {
-    if (r.source?.kind !== "machine" || r.cells.length <= 9) return r;
-    return neighborCounts(r.source, n, units, cache) ?? r;
-  });
-}
