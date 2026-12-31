@@ -1,3 +1,4 @@
+import { occurrences } from "./occurrences.js";
 import { countingCircles } from "./counting-circles.js";
 import { compileMachine } from "./machine.js";
 import type { ElementSpec } from "./model.js";
@@ -113,10 +114,53 @@ function combineCounts(n: number, rules: Rule[], units: Rule[]) {
   return rules;
 }
 
+// Recognize machines whose state can change on just one digit. Trace
+// that digit through the actual automaton to get every accepted count.
+function repetition(e: ElementSpec, n: number) {
+  const a = deterministic(e, n);
+  if (!a || a.start < 0 || a.accept[a.start]) return;
+  let active = 0;
+  for (let s = 0; s < a.accept.length; s++) {
+    for (let d = 1; d <= n; d++) if (a.next[s * n + d - 1] !== s) active |= bit(d);
+    if (size[active] > 1) return;
+  }
+  if (!active) return;
+  let mask = 0,
+    state = a.start;
+  for (let j = 1; j <= e.cells.length; j++) {
+    state = a.next[state * n + digit(active) - 1];
+    if (a.accept[state]) mask |= 1 << j;
+  }
+  return { d: active, mask };
+}
+
+function mergeRepetitions(n: number, rules: Rule[], units: Rule[]) {
+  const groups = new Map<string, { cells: number[]; counts: Map<number, number> }>();
+  const rest: Rule[] = [];
+  for (const r of rules) {
+    const e = r.source;
+    const count =
+      e?.kind === "machine" && e.cells.length <= 9 && new Set(e.cells).size === e.cells.length
+        ? repetition(e, n)
+        : undefined;
+    if (!e || !count) {
+      rest.push(r);
+      continue;
+    }
+    const key = e.cells.join();
+    if (!groups.has(key)) groups.set(key, { cells: e.cells, counts: new Map() });
+    const { counts } = groups.get(key)!;
+    counts.set(count.d, (counts.get(count.d) ?? count.mask) & count.mask);
+  }
+  for (const { cells, counts } of groups.values()) rest.push(occurrences(cells, counts, units));
+  return rest;
+}
+
 export function machineSearch(n: number, rules: Rule[]) {
   if (n > 9 || !rules.some((r) => r.source?.kind === "machine" || r.source?.kind === "group")) return rules;
   const units = rules.filter((r) => r.distinct);
-  return combineCounts(n, rules, units).map((r): Rule => {
+  const combined = combineCounts(n, rules, units);
+  return mergeRepetitions(n, combined, units).map((r): Rule => {
     const e = r.source;
     if (!e || !(e.kind === "machine" || (e.kind === "group" && e.group?.join === "any"))) return r;
     const variants = e.kind === "machine" ? [e] : e.group!.children;

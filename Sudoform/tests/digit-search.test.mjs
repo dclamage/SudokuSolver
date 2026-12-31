@@ -290,3 +290,73 @@ test("an OR keeps only shared eliminations across failed, partial and disjoint a
     if (valid) assert.deepEqual(board, union);
   }
 });
+
+function copies(cells, value, count, exact = false) {
+  return machine(
+    cells,
+    count + 1,
+    (s) => s === count,
+    (s, d) => (d === value && (exact || s < count) ? s + 1 : s),
+  );
+}
+
+test("independent digit counters share positions only when all minima fit", () => {
+  const p = blank(4);
+  const cells = [0, 1, 6, 15];
+  p.elements = [copies(cells, 1, 2), copies(cells, 2, 1), copies(cells, 3, 1)];
+  const rules = compile(p);
+  assert.equal(machineSearch(4, rules).length, rules.length - 2);
+  const count = (a, v) => cells.filter((i) => a[i] === v).length;
+  check(p, (a) => count(a, 1) === 2 && count(a, 2) === 1 && count(a, 3) === 1);
+  p.elements.pop();
+  check(p, (a) => count(a, 1) >= 2 && count(a, 2) >= 1);
+  p.elements.push(copies(cells, 1, 2, true));
+  check(p, (a) => count(a, 1) === 2 && count(a, 2) >= 1);
+  p.elements.push(copies(cells, 1, 1, true));
+  assert.equal(new Engine(p).search().count, 0);
+});
+
+test("counter rewrites preserve arbitrary accepted counts and require true self-loops", () => {
+  const p = blank(4);
+  const cells = [0, 6, 9, 15];
+  const odd = machine(cells, 2, (s) => s === 1, (s, d) => (d === 2 ? 1 - s : s));
+  p.elements = [odd];
+  const rewritten = () => {
+    const rules = compile(p);
+    return machineSearch(4, rules).at(-1) !== rules.at(-1);
+  };
+  assert.ok(rewritten());
+  check(p, (a) => cells.filter((i) => a[i] === 2).length % 2 === 1);
+  odd.machine.transitions = odd.machine.transitions.filter((t) => t.on !== "4" || t.from !== 0);
+  assert.ok(!rewritten());
+  p.elements = [copies(cells, 1, 1)];
+  p.elements[0].machine.boundary = "restart";
+  p.elements[0].cuts = [2];
+  assert.ok(!rewritten());
+  p.elements = [copies([0, 6, 9, 0], 1, 2)];
+  assert.ok(!rewritten());
+});
+
+test("counter placements respect only enabled peer groups and preserve all valid supports", () => {
+  const p = blank(4);
+  for (let k = 0; k < 120; k++) {
+    const cells = [];
+    while (cells.length < 6) {
+      const i = random(16);
+      if (!cells.includes(i)) cells.push(i);
+    }
+    const house = k % 2;
+    p.houses = { rows: !!house, columns: !!house, regions: !!house };
+    const row = classic[random(classic.length)];
+    const witness = house ? row : range(16).map(() => 1 + random(4));
+    p.elements = [];
+    for (let d = 1; d <= 4; d++) {
+      const count = cells.filter((i) => witness[i] === d).length;
+      if (count) p.elements.push(copies(cells, d, count, !!random(2)));
+    }
+    const rules = machineSearch(4, compile(p));
+    const b = Uint16Array.from(witness, (v) => bit(v) | random(16));
+    for (const r of rules) assert.ok(r.filter(b));
+    for (let i = 0; i < b.length; i++) assert.ok(b[i] & bit(witness[i]));
+  }
+});
