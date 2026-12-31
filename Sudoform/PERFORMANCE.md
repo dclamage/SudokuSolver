@@ -7,8 +7,37 @@ Start with open grids and contradictions. The setting benchmark builds the ten R
 ```sh
 npm run build
 node tests/bench-setting.mjs --details
-node tests/bench-setting.mjs --hard --live
+node tests/bench-setting.mjs --hard --live --placements
 ```
+
+### Whole-grid placement scans
+
+A scan asks where a new clue will fit and how many solutions will remain. For the three-cell arrow, the bulb and both shaft cells can each connect diagonally. The scanner scores 3,328 ordered paths on a 9×9 grid.
+
+The following paired run compared the prior editor at 0152436 and the placement algorithm in 59913c0. The measurement build preceded the final variable cleanup. Each side ran in a fresh Node 24.22.2 worker on the same Apple M6 with other benchmarks running. Runs alternated order. Times include setup and scoring, exclude worker startup and rendering, and give the median of five runs after one warm-up.
+
+| Three-cell arrow, cap 100 | Prior ms | Shared answers ms | Valid paths |
+| --- | ---: | ---: | ---: |
+| Blank | 1,475 | 14 | 3,328 |
+| Blank with anti-knight | 16,264 | 92 | 3,328 |
+| Ripple Effect clues without givens | 2,794 | 418 | 3,197 |
+| Same with three private digit intentions | 3,981 | 635 | 3,158 |
+| Same clues and first row given | 4,365 | 540 | 2,922 |
+| Ripple Effect reduced to 50 answers | 13 | 5 | 1,110 |
+| Blank with negative ratios | 14,669 | 520 | 3,328 |
+| Four givens | 1,464 | 248 | 3,258 |
+
+The comparison also included three-cell thermometers, Renbans, black dots and three-cell 10 cages. All 80 results across these eight boards and caps 8 and 100 agreed, including order, overflow flags and private goal filtering. The 86,272 paths include repeated placements across caps. The checked-in benchmark covers the blank, anti-knight, clues-only and negative ratio arrow cases.
+
+The scanner can finish a nearly exhausted search after the public 1,000-answer limit, within a second visit budget. On broader boards it samples disjoint branches and looks up short clue tuples. Renaming unused digits on a grid with a complete house can prove many distinct answers from one. Overlapping samples never add together. The solver separately checks unresolved placements and any change that can relax a rule. Private intentions require a concrete witness satisfying every goal together.
+
+### Area totals and adjacent segment sums
+
+For an OR or threshold comparing several totals on the same cells, evaluate the number of matching branches at each possible total. Repeated branches still count. Subtract complete houses and derive bounds on one or two uncovered cells when several disjoint areas fit inside one or two houses. For example, four disjoint areas that each sum to 16 or 24 leave two cells in a pair of 9×9 rows. The two cells must total 2, 10 or 18. When they see each other, only 10 works.
+
+Three open edits from the pinned ISS sample illustrate the effect at candidate cap 8. All three completed in under 150 ms with the area solver at fea88c0. The comparison used one worker, a 45-second per-run limit and the median of three completed runs. The earlier version exceeded that limit on both `9QQxjYMh0E8` and `4fGVhKyx5HQ`. The latter was checked independently by explicitly adding the two implied sum-10 pairs to the earlier engine at caps 1, 8 and 32. Across 59 open and contradictory edits with alternative totals, all 171 completed comparisons matched and the new version finished the six missing checks. The third example was `Go4KrWZuma8`.
+
+At f39743b, consecutive totals share their possible values and overlapping windows cancel common cells. On `i9aCxaCKJoo`, entering 1 in r1c1 exposed a contradiction in a single search visit. At cap 8 the median fell from 4,709 to 1.25 ms on that edit, and from 3,813 to 197 ms with the clue removed. Both edits matched the reference candidate masks and capped counts at caps 1 and 8. These are targeted cases selected for their previous high cost.
 
 ### Variant edits against ISS
 
