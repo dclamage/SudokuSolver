@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { blank, validate, ambiguousLine, ruleGroup } from "../dist/model.js";
 import { Engine } from "../dist/engine.js";
-import { impact, movedClue } from "../dist/impact.js";
+import { impact, movedClue, placements } from "../dist/impact.js";
 import { linkedClue } from "../dist/link-presets.js";
 import { resolveInputs } from "../dist/linked.js";
 import { intendedAnswer } from "../dist/intentions.js";
@@ -158,4 +158,94 @@ test("Negative marks and independent shading stay compatible after rebuilding", 
   );
   for (const x of a.placements)
     assert.ok(intendedAnswer({ ...q, elements: [...q.elements, { ...xv, cells: x.cells }] }).length);
+});
+
+test("Counting renamed digits preserves givens and repeated values on a clue", () => {
+  const p = blank(4);
+  p.givens[0] = 3;
+  const all = grids.filter((g) => g[0] === 3);
+  const engine = new Engine(p);
+  assert.equal(engine.permutableDigits, 0b1011);
+  const kinds = [
+    ["arrow", ([a, b, c]) => a === b + c],
+    ["sum", ([a, b, c]) => a + b + c === 6, 6],
+    ["killer", ([a, b, c]) => a + b + c === 6 && new Set([a, b, c]).size === 3, 6],
+    ["renban", (d) => new Set(d).size === 3 && Math.max(...d) - Math.min(...d) === 2],
+    ["palindrome", ([a, , c]) => a === c],
+  ];
+  for (const [kind, matches, value] of kinds) {
+    const template = { kind, cells: [], value };
+    for (const trialCap of [1, 2, 6, 24]) {
+      const report = impact(p, template, 3, true, undefined, 1, { trialCap });
+      const expected = placements(4, kind, 3, true)
+        .map((cells) => {
+          const n = all.filter((g) => matches(cells.map((i) => g[i]))).length;
+          return { cells, count: Math.min(n, trialCap), capped: n > trialCap };
+        })
+        .filter((row) => row.count)
+        .sort((a, b) => a.count - b.count || a.capped - b.capped);
+      assert.deepEqual(report.placements, expected, kind);
+    }
+  }
+});
+
+test("A label permutation is not a new answer without a full house", () => {
+  const p = blank(4);
+  p.houses = { rows: false, columns: false, regions: false };
+  p.elements = [{ kind: "palindrome", cells: [0, 1] }];
+  for (let i = 1; i < 15; i++) p.elements.push({ kind: "palindrome", cells: [i, i + 1] });
+  const engine = new Engine(p);
+  assert.equal(engine.permutableDigits, 0);
+  assert.equal(engine.search(10).count, 4);
+  const r = impact(p, { kind: "odd", cells: [] }, 1, false, undefined, 1, { trialCap: 2 });
+  assert.equal(r.tested, 16);
+  assert.equal(r.placements.length, 16);
+  assert.ok(r.placements.every((row) => row.count === 2 && !row.capped));
+});
+
+test("Disjoint sampling never counts the same board twice or changes later exact searches", () => {
+  const p = blank(4);
+  const engine = new Engine(p);
+  const found = engine.variedSamples(8);
+  const actual = new Set(found.map((a) => a.join("")));
+  const valid = new Set(grids.map((a) => a.join("")));
+  assert.equal(actual.size, found.length);
+  assert.ok(actual.size >= 96);
+  assert.ok([...actual].every((a) => valid.has(a)));
+  assert.equal(engine.sampleSpace(2, 200).complete, false);
+  const all = engine.sampleSpace(2, 288);
+  assert.ok(all.complete);
+  assert.equal(all.samples.length, 288);
+  assert.deepEqual(new Set(all.samples.map((a) => a.join(""))), valid);
+  assert.equal(engine.search(300).count, 288);
+});
+
+test("Whole-board sampling honors the public trial cap when a longer search finishes", () => {
+  const p = blank(6);
+  const answer = new Engine(p).firstAnswer();
+  p.givens = answer.map((d) => (d > 2 ? d : 0));
+  p.elements = [{ kind: "odd", cells: [answer.indexOf(3)] }];
+  p.intentions = [goal(answer.indexOf(1), 1)];
+  const engine = new Engine(p);
+  const base = engine.search(5000, 5000);
+  assert.ok(base.count > 1 && !base.capped);
+  const r = impact(p, { kind: "odd", cells: [] }, 1, false, undefined, 1, {
+    intentions: true,
+    trialCap: 1,
+  });
+  assert.equal(r.base, 1);
+  assert.equal(r.capped, true);
+  const intended = base.samples.filter((s) => s[answer.indexOf(1)] === 1);
+  assert.equal(r.placements.length, answer.filter((_, i) => intended.some((s) => s[i] % 2)).length);
+  for (const {
+    cells: [i],
+    count,
+    capped,
+    compatible,
+  } of r.placements) {
+    assert.ok(intended.some((s) => s[i] % 2));
+    assert.equal(count, 1);
+    assert.equal(capped, base.samples.filter((s) => s[i] % 2).length > 1);
+    assert.equal(compatible, undefined);
+  }
 });

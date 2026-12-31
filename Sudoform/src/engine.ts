@@ -240,14 +240,14 @@ export class Engine {
     const parts = this.frontier(target, true);
     return this.sums ? parts.map((b) => b.slice(0, this.root.length)) : parts;
   }
-  private frontier(target: number, publicOnly = false): Board[] {
+  private frontier(target: number, publicOnly = false, steps = Infinity): Board[] {
     const b = this.expand(this.root);
     if (!this.propagate(b)) return [];
     if (this.plan) return [b];
     const queue = [b],
       solved: Board[] = [];
     let next = 0;
-    while (next < queue.length && queue.length - next + solved.length < target) {
+    while (next < steps && next < queue.length && queue.length - next + solved.length < target) {
       const current = queue[next++];
       const i = this.branch(current, publicOnly ? this.root.length : current.length);
       if (i < 0) {
@@ -398,9 +398,65 @@ export class Engine {
     }
   }
 
+  // Whole-grid placement scans can reuse a complete set of answers across
+  // thousands of clues. After proving the public count is capped, allow
+  // another search of comparable cost to finish a nearly exhausted tree.
+  sampleSpace(cap: number, limit: number) {
+    limit = Math.max(limit, cap);
+    const samples: number[][] = [];
+    const b = this.expand(this.root);
+    this.visits = 0;
+    this.digits?.reset();
+    if (!this.propagate(b)) return { samples, complete: true };
+    try {
+      const found = this.walk(b, 0, limit + 1, (solution) => {
+        samples.push(this.sample(solution));
+        if (samples.length === cap + 1) this.maxVisits = this.visits + Math.max(8192, this.visits);
+      });
+      return { samples, complete: found <= limit };
+    } catch (error) {
+      if (error !== exhausted) throw error;
+      return { samples, complete: false };
+    } finally {
+      this.maxVisits = Infinity;
+    }
+  }
+
+  // The first answers in depth-first order often agree on most of the
+  // grid. Sample disjoint subtrees with different, deterministic value
+  // preferences. Each returned answer is distinct, even on a budget hit.
+  variedSamples(cap: number) {
+    const samples: number[][] = [];
+    const preferences = new Uint16Array(this.root.length);
+    const take = this.fullSymmetry ? 4 : Math.min(100, cap);
+    let seed = 7505;
+    for (const b of this.frontier(96, true, 192)) {
+      for (let j = 0; j < preferences.length; j++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
+        preferences[j] = seed >>> 16;
+      }
+      this.maxVisits = 256;
+      this.visits = 0;
+      this.digits?.reset();
+      try {
+        this.walk(b, 0, take, (s) => samples.push(this.sample(s)), preferences);
+      } catch (error) {
+        if (error !== exhausted) throw error;
+      } finally {
+        this.maxVisits = Infinity;
+      }
+    }
+    return samples;
+  }
+
   firstAnswer() {
     // The search asks for one more witness than its count limit.
     return this.search(0).solution;
+  }
+
+  // Renamings count as separate answers only if every label occurs.
+  get permutableDigits() {
+    return this.interchangeable && this.rules.some((r) => r.house && r.distinct) ? this.interchangeable : 0;
   }
 
   // If every digit can be renamed freely, each cell has the same number

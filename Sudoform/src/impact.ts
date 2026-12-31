@@ -18,6 +18,7 @@ import { intentionRule, intendedAnswer } from "./intentions.js";
 import { stampAt } from "./library.js";
 import { validateCuts } from "./segments.js";
 import { Engine } from "./engine.js";
+import { placementTable } from "./placement-table.js";
 import { bit, compileElement, digit } from "./rules.js";
 
 export interface ScanOptions {
@@ -178,8 +179,8 @@ function* copies(
 }
 
 // On a small solution space score every placement against the same complete
-// set of witnesses. For large spaces independently solve each proposed puzzle
-// so a solution missing from the sample can never be misreported as impossible.
+// set of witnesses. A partial set can prove a lower bound for a placement.
+// Independently search any trial whose count is still unsettled.
 export function impact(
   p: Puzzle,
   template: ElementSpec,
@@ -208,8 +209,6 @@ export function impact(
   )
     throw Error("Choose enough cells for the required windows.");
   const engine = new Engine(p);
-  const { count, capped, samples } = engine.search(cap, cap);
-  const boards = samples.map((sol) => Uint16Array.from(sol, bit));
   const stamp = isStamp(template.recipe);
   const shape = template.recipe?.type === "groups" ? template.recipe.shape : "";
   const k = stamp
@@ -236,9 +235,26 @@ export function impact(
     template.kind === "min" ||
     template.kind === "max" ||
     p.elements.some((e) => coversNegative(p, e.kind, template));
-  // Evaluate private goals once per public witness when enumeration
-  // finished. A capped list cannot disprove compatibility.
-  const goals = protect && !rebuild && !capped ? p.intentions!.map((t) => intentionRule(p, t)) : [];
+  const width = k === "quad" ? 4 : singles.includes(k) ? 1 : edges.includes(k) ? 2 : length;
+  const bulk = !rebuild && anchor === undefined && p.n >= 6 && engine.root.length === p.n * p.n;
+  const free = engine.permutableDigits;
+  const space = engine.sampleSpace(cap, bulk && !free ? 4096 : cap);
+  const capped = space.samples.length > cap;
+  const count = Math.min(cap, space.samples.length);
+  const table =
+    !rebuild && !rigid && !template.group && (capped || count >= 8)
+      ? placementTable(p, template, width, capped ? free : 0)
+      : undefined;
+  const probe = bulk && !space.complete && table && trialCap <= 500;
+  const varied = probe ? engine.variedSamples(trialCap) : [];
+  // The two enumerations can overlap. Never sum their counts.
+  const samples = varied.length > trialCap || (varied.length && free) ? varied : space.samples;
+  const needBoards = !rebuild && (table ? protect : space.complete);
+  const boards = needBoards ? samples.map((sol) => Uint16Array.from(sol, bit)) : [];
+  // A shared set of joint witnesses can prove compatibility. Missing
+  // every sample calls for an exact check before rejecting a placement.
+  const goals = protect && needBoards ? p.intentions!.map((t) => intentionRule(p, t)) : [];
+  const joint = probe && goals.length ? new Engine(p, [...goals, ...engine.rules]).variedSamples(4) : [];
   const matches = goals.length
     ? boards.map((b) => {
         const copy = b.slice();
@@ -247,7 +263,22 @@ export function impact(
     : undefined;
   let tested = 0,
     incompatible = 0;
-  for (const location of paths) {
+  const copy = new Uint16Array(engine.root.length);
+  function record(location: Location, kept: number, compatible: number) {
+    if (!kept) return;
+    if (protect && !compatible) {
+      incompatible++;
+      return;
+    }
+    const over = capped && kept > trialCap;
+    placementsFound.push({
+      ...location,
+      count: over ? trialCap : kept,
+      capped: over,
+      ...(protect && !capped ? { compatible } : {}),
+    });
+  }
+  trialLoop: for (const location of paths) {
     const { cells } = location;
     if (
       template.recipe?.type === "groups" &&
@@ -257,6 +288,35 @@ export function impact(
       continue;
     if (stamp && template.marks?.some(([a, b]) => edgeKey(a, b) === edgeKey(cells[0], cells[1]))) continue;
     if (template.group?.shared && template.cells.join() === cells.join()) continue;
+    // A short local clue needs no trial puzzle until the sample fails
+    // to settle its count or compatibility.
+    if (table) {
+      tested++;
+      let kept = 0,
+        compatible = 0;
+      for (let i = 0; i < joint.length; i++)
+        if (table.legal[table.code(joint[i], cells)]) {
+          compatible = 1;
+          break;
+        }
+      for (let i = 0; i < samples.length; i++) {
+        const code = table.code(samples[i], cells);
+        if (table.legal[code]) {
+          kept++;
+          if (matches?.[i]) compatible++;
+        }
+        // A renaming may violate an intention. Only a concrete joint
+        // witness can prove the trial preserves the setter's goals.
+        if (capped && (!protect || compatible) && (kept > trialCap || table.copies[code] > trialCap)) {
+          placementsFound.push({ ...location, count: trialCap, capped: true });
+          continue trialLoop;
+        }
+      }
+      if (space.complete) {
+        record(location, kept, compatible);
+        continue;
+      }
+    }
     const e = stamp
       ? {
           ...template,
@@ -275,8 +335,8 @@ export function impact(
         continue;
       }
     }
-    tested++;
-    if (capped || rebuild) {
+    if (!table) tested++;
+    if (!space.complete || rebuild) {
       const rules = rebuild ? undefined : [...engine.rules, ...compileElement(trial, e)];
       const solver = new Engine(trial, rules);
       const check = solver.search(capped ? trialCap : cap, 0);
@@ -290,7 +350,6 @@ export function impact(
       const rules = compileElement(trial, e);
       let kept = 0,
         compatible = 0;
-      const copy = new Uint16Array(engine.root.length);
       for (let i = 0; i < boards.length; i++) {
         // A failing filter may have modified its board.
         copy.set(boards[i]);
@@ -299,12 +358,7 @@ export function impact(
           if (matches?.[i]) compatible++;
         }
       }
-      if (kept && protect && !compatible) {
-        incompatible++;
-        continue;
-      }
-      if (kept)
-        placementsFound.push({ ...location, count: kept, capped: false, ...(protect ? { compatible } : {}) });
+      record(location, kept, compatible);
     }
   }
   return {

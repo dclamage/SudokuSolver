@@ -252,3 +252,33 @@ if (process.argv.includes("--live")) {
     }
   }
 }
+
+if (process.argv.includes("--placements")) {
+  const { impact } = await import("../dist/impact.js");
+  const scenarios = [
+    ["Empty", blank(), 3328],
+    ["Anti-knight", { ...blank(), elements: [{ kind: "knight", cells: [] }] }, 3328],
+    ["Clues only", { ...blank(), elements: example.elements }, 3197],
+    ["Negative ratios", { ...blank(), elements: [{ kind: "negativeRatio", cells: [] }] }, 3328],
+  ];
+  for (const [name, puzzle, valid] of scenarios) {
+    let previous;
+    for (const trialCap of [8, 100]) {
+      const times = [];
+      let first;
+      for (let j = 0; j < 5; j++) {
+        const start = performance.now();
+        const result = impact(puzzle, { kind: "arrow", cells: [] }, 3, true, undefined, 1000, { trialCap });
+        if (j) times.push(performance.now() - start);
+        assert.equal(result.tested, 3328);
+        assert.equal(result.placements.length, valid);
+        if (first) assert.deepEqual(result, first);
+        else first = result;
+      }
+      const counts = new Map(first.placements.map((r) => [r.cells.join(), r.count + Number(r.capped)]));
+      if (previous) for (const [path, count] of counts) assert.equal(Math.min(count, 9), previous.get(path));
+      previous = counts;
+      console.log(`${name} · 3,328 bent arrows · cap ${trialCap} · median ${rank(times, 0.5).toFixed(2)} ms`);
+    }
+  }
+}
