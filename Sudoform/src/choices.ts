@@ -1,3 +1,4 @@
+import { combineMultisets } from "./multiset.js";
 import { acceptsCount } from "./blocks.js";
 import { type Puzzle, type ElementSpec } from "./model.js";
 import { type Rule, type Board, bit, low, size, digit, binary, compileElement } from "./rules.js";
@@ -111,7 +112,7 @@ export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>,
     const rules = compileElement(p, child, withHouses);
     return { rules, cells: [...new Set(rules.flatMap((r) => r.cells))] };
   });
-  if (group.join === "all") return branches.flatMap((b) => b.rules);
+  if (group.join === "all") return combineMultisets(p.n, branches.flatMap((b) => b.rules));
   const cells = [...new Set(branches.flatMap((b) => b.cells))];
   const scratch = new Uint16Array(Math.max(p.n * p.n, ...cells.map((i) => i + 1)));
   const allowed = Array.from({ length: branches.length + 1 }, (_, i) =>

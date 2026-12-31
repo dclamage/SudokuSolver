@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { generateMachine } from "../dist/formula.js";
 import { Engine } from "../dist/engine.js";
 import { blank, range, ruleGroup } from "../dist/model.js";
 import { bit, compile, compileElement } from "../dist/rules.js";
@@ -358,5 +359,80 @@ test("counter placements respect only enabled peer groups and preserve all valid
     const b = Uint16Array.from(witness, (v) => bit(v) | random(16));
     for (const r of rules) assert.ok(r.filter(b));
     for (let i = 0; i < b.length; i++) assert.ok(b[i] & bit(witness[i]));
+  }
+});
+
+function balanceCounters(n, cells) {
+  const k = cells.length / 2;
+  return range(n).map((i) => ({
+    kind: "machine",
+    cells,
+    machine: generateMachine(
+      {
+        start: String(k),
+        next: `s/20==${2 * k}?-1:s+20+(d!=${i + 1}?0:s/20<${k}?1:-1)`,
+        accept: `s==${41 * k}`,
+      },
+      n,
+    ),
+  }));
+}
+
+test("digit balances can become one matching only for a complete family of counters", () => {
+  const p = blank(4);
+  const cells = [0, 6, 9, 1, 7, 14];
+  const same = (a) => {
+    const values = (c) => c.map((i) => a[i]).sort().join();
+    return values(cells.slice(0, 3)) === values(cells.slice(3));
+  };
+  p.elements = balanceCounters(4, cells);
+  const rules = compile(p);
+  assert.equal(machineSearch(4, rules).length, rules.length - 3);
+  check(p, same);
+  const all = ruleGroup("all", p.elements);
+  assert.equal(compileElement(p, all).length, 1);
+  p.elements = [ruleGroup("any", [all, { kind: "values", cells: [6], numbers: [1] }])];
+  check(p, (a) => same(a) || a[6] === 1);
+
+  const reject = (elements) => {
+    p.elements = elements;
+    const original = compile(p);
+    assert.equal(machineSearch(4, original).length, original.length);
+  };
+  const counters = balanceCounters(4, cells);
+  reject(counters.slice(1));
+  reject([...counters.slice(1), counters[1]]);
+  reject(balanceCounters(4, [0, 6, 9, 0, 5, 10]));
+  counters[0].machine.transitions.shift();
+  reject(counters);
+});
+
+test("matching counter support agrees with every pairing, including repeated digits", () => {
+  for (const k of [2, 3, 4, 5, 6]) {
+    const p = blank(9);
+    const [rule] = compileElement(p, ruleGroup("all", balanceCounters(9, range(2 * k))));
+    for (let t = 0; t < 80; t++) {
+      const b = Uint16Array.from(range(2 * k), () => bit(1 + random(9)) | bit(1 + random(9)));
+      const support = new Uint16Array(b.length);
+      const pairs = new Uint16Array(k);
+      function visit(i, used) {
+        if (i === k) {
+          for (let j = 0; j < k; j++) {
+            const other = pairs[j];
+            support[j] |= b[j] & b[other];
+            support[other] |= b[j] & b[other];
+          }
+          return;
+        }
+        for (let j = 0; j < k; j++) {
+          if (used & (1 << j) || !(b[i] & b[k + j])) continue;
+          pairs[i] = k + j;
+          visit(i + 1, used | (1 << j));
+        }
+      }
+      visit(0, 0);
+      assert.equal(rule.filter(b), !!support[0]);
+      if (support[0]) assert.deepEqual(b, support);
+    }
   }
 });
