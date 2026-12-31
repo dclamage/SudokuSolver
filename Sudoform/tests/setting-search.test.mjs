@@ -328,3 +328,29 @@ test("a failed probe removes dependent candidates from the same preview without 
         assert.equal(actual.frequency[i * 16 + d - 1], Math.min(cap, valid.filter((a) => a[i] === d).length));
   }
 });
+
+test("edge scheduling considers every outgoing table for each source domain", () => {
+  const rules = [
+    binary(4, (a, b) => a === 4 || b < 3)(0, 1),
+    binary(4, (a, b) => b === 1 || a !== 4)(2, 0),
+  ];
+  const q = new DigitQueue(4, 3, rules);
+  for (let m = 1; m < 15; m++) {
+    const b = Uint16Array.of(m, 15, 15);
+    assert.ok(q.propagate(b, 0, 15 ^ m));
+    assert.equal(b[1], m & bit(4) ? 15 : 3);
+    assert.equal(b[2], m & bit(1) ? 15 : 7);
+  }
+});
+
+test("house locks keep both ends of the position mask for the largest digit", () => {
+  const full = Array.from({ length: 9 }, (_, i) => i);
+  const q = new DigitQueue(9, 10, [distinct(full, 9), distinct([0, 8, 9], 9)]);
+  const b = new Uint16Array(10).fill(255);
+  b[0] = b[8] = b[9] = 511;
+  assert.ok(q.propagate(b, 4, bit(9)));
+  assert.equal(b[9], 255);
+  b[1] = b[9] = 511;
+  assert.ok(q.propagate(b, 4, bit(9)));
+  assert.equal(b[9], 511);
+});

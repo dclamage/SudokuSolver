@@ -31,6 +31,7 @@ export class DigitQueue {
   private readonly previous: Board;
   private readonly singles: Uint16Array;
   private readonly edges: (Edge[] | undefined)[];
+  private readonly activeEdges: (Uint8Array | undefined)[];
   private readonly sources: Uint16Array;
   private readonly pending: Uint8Array;
   private readonly fast: Uint32Array;
@@ -99,6 +100,15 @@ export class DigitQueue {
       (this.edges[a] ??= []).push({ cell: b, support: right });
       (this.edges[b] ??= []).push({ cell: a, support: left });
     }
+    // A broad domain can still support every value on every outgoing
+    // edge. In that case changing the source cannot narrow a neighbor.
+    this.activeEdges = this.edges.map((edges) => {
+      if (!edges) return;
+      const active = new Uint8Array(full + 1);
+      for (const { support } of edges)
+        for (let m = 1; m <= full; m++) if (support[m] !== full) active[m] = 1;
+      return active;
+    });
     const masks = new Uint16Array(length);
     for (let id = 0; id < this.units.length; id++) {
       const { cells, locks } = this.units[id];
@@ -161,7 +171,7 @@ export class DigitQueue {
     if (size[mask] === 1) this.singles[this.ns++] = i;
     // All outgoing relations share one queue entry. A changed neighbor
     // schedules the reverse lookup only if it actually lost a candidate.
-    if (this.edges[i] && !this.pending[i]) {
+    if (this.activeEdges[i]?.[mask] && !this.pending[i]) {
       this.sources[this.ne++] = i;
       this.pending[i] = 1;
     }
@@ -192,7 +202,7 @@ export class DigitQueue {
       const mask = b[cells[j]];
       twice |= union & mask;
       union |= mask;
-      if (size[mask] === 1) fixed |= mask;
+      fixed |= mask * Number(size[mask] === 1);
       if (size[mask] === 2) {
         if (pairs[mask] >= epoch) {
           if (paired & mask) return false;
@@ -225,7 +235,10 @@ export class DigitQueue {
     for (let m = required; m; m &= m - 1) {
       const d = low(m);
       let positions = 0;
-      for (let j = 0; j < cells.length; j++) if (b[cells[j]] & d) positions |= 1 << j;
+      // Pack the same digit bit from every cell without a branch per
+      // position, then shift the whole set down to start at bit zero.
+      for (let j = 0; j < cells.length; j++) positions |= (b[cells[j]] & d) << j;
+      positions >>>= digit(d) - 1;
       const outside = locks[positions];
       if (!outside) continue;
       for (let j = 0; j < outside.length; j++) {
