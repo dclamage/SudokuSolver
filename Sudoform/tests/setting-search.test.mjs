@@ -254,6 +254,9 @@ test("a deferred probe stays open while other cells finish and cannot double-cou
         },
       });
       if (cap > 1) assert.ok(advanced);
+      // A failed cap-one search must retry and eventually exhaust the
+      // full 4^7 subtree, even when no witness ever enters the preview.
+      if (!enabled && cap === 1) assert.ok(leaves > 4 ** 7);
       assert.equal(result.masks[0], enabled ? 15 : 7);
       assert.equal(result.frequency[3], expected);
       assert.ok(result.masks.slice(1, 8).every((m) => m === 15));

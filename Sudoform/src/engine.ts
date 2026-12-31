@@ -778,7 +778,11 @@ export class Engine {
             preferences[j] = state;
           }
         }
-        if (pass < 3) this.maxVisits = this.visits + (256 << (pass * 2));
+        // A single witness can settle many cap-one probes at once.
+        // Double the budget for those, quadruple it for counts, then
+        // finish without a limit after the 4,096-visit pass.
+        const shift = cap === 1 ? pass : 2 * pass;
+        if (shift <= 4) this.maxVisits = this.visits + (256 << shift);
         try {
           return this.walk(test, 0, cap, collect, preferences ?? saturated);
         } catch (error) {
