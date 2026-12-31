@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DigitQueue } from "../dist/digit-queue.js";
 import { Engine } from "../dist/engine.js";
-import { blank } from "../dist/model.js";
-import { binary, bit, compileElement, distinct } from "../dist/rules.js";
+import { blank, ruleGroup } from "../dist/model.js";
+import { binary, bit, compileElement, distinct, size } from "../dist/rules.js";
+import { cyclicWitnesses } from "../dist/cyclic.js";
+import { SolutionPool } from "../dist/solution-pool.js";
 
 test("a newly required Renban digit locks outside its holders without losing a position", () => {
   const p = blank(4);
@@ -43,13 +45,7 @@ test("pair support includes all exclusions on that edge and respects direction a
 const boards = new Engine(blank(4)).search(300, 300).samples;
 test("nonconsecutive locks include the two possible homes and their common neighbors", () => {
   const nc = binary(5, (a, b) => Math.abs(a - b) !== 1);
-  const queue = new DigitQueue(5, 7, [
-    distinct([0, 1, 2, 3, 4], 5),
-    nc(0, 1),
-    nc(0, 5),
-    nc(5, 1),
-    nc(6, 0),
-  ]);
+  const queue = new DigitQueue(5, 7, [distinct([0, 1, 2, 3, 4], 5), nc(0, 1), nc(0, 5), nc(5, 1), nc(6, 0)]);
   // The 3 can only go in cell 0 or 1. Cell 5 touches both, but shares
   // no house with them, so 3 itself must remain an option there.
   const b = Uint16Array.of(31, 31, 27, 27, 27, 31, 31);
@@ -159,4 +155,73 @@ test("search-only contradictions settle every candidate with one exhaustive trav
     assert.equal(engine.visits, original.visits);
     assert.ok(!r.masks.some(Boolean) && !r.frequency.some(Boolean));
   }
+});
+
+test("witness keys survive board reuse, hash collisions, auxiliary sums and pool saturation", () => {
+  const pool = new SolutionPool(12);
+  const board = new Uint16Array(13);
+  let saved = 0;
+  for (let code = 0; code < 4096; code++) {
+    for (let i = 0; i < 12; i++) board[i] = 1 + ((code >> i) & 1);
+    const stored = pool.add(board);
+    assert.equal(stored, code < 1024);
+    if (stored) saved++;
+    board[12]++;
+    assert.equal(pool.add(board), false);
+  }
+  assert.equal(saved, 1024);
+});
+
+test("counts from overlapping probes stay exact for rare digits on large solution sets", () => {
+  const p = blank(4);
+  p.houses = { rows: true, columns: false, regions: false };
+  // With 4 in the first cell the first three rows are fixed. The last
+  // row still has 24 orders. With another digit all four rows are free.
+  const fixed = { kind: "thermo", cells: [3, 2, 1, 0] };
+  p.elements = [
+    ruleGroup("any", [
+      { kind: "values", cells: [0], numbers: [1, 2, 3] },
+      ruleGroup("all", [
+        fixed,
+        { kind: "thermo", cells: [4, 5, 6, 7] },
+        { kind: "thermo", cells: [8, 9, 10, 11] },
+      ]),
+    ]),
+  ];
+  const engine = new Engine(p);
+  for (const cap of [1, 8, 24, 25, 128, 129]) {
+    const { masks, frequency } = engine.trueCandidates(cap);
+    assert.ok(masks.every((m) => m === 15));
+    for (let i = 0; i < 16; i++)
+      for (let d = 1; d <= 4; d++)
+        assert.equal(frequency[i * 16 + d - 1], i === 0 && d === 4 ? Math.min(cap, 24) : cap);
+  }
+});
+
+test("cyclic proposals respect Sudoku and nonconsecutive, and must still pass every extra rule", () => {
+  const p = blank();
+  p.elements = [{ kind: "nc", cells: [] }];
+  const engine = new Engine(p);
+  const proposed = [];
+  cyclicWitnesses(engine.root, new Uint16Array(81), (b) => {
+    assert.ok(b.every((m) => size[m] === 1));
+    assert.ok(engine.propagate(b.slice()));
+    proposed.push(b.slice());
+    return proposed.length === 72;
+  });
+  assert.equal(proposed.length, 72);
+  const result = engine.trueCandidates(8);
+  assert.ok(result.masks.every((m) => m === 511));
+  assert.ok(result.frequency.every((v, i) => v === (i % 16 < 9 ? 8 : 0)));
+
+  // Leave two cyclic solutions in the domains, then enforce a rule
+  // that only rejects boards at completion. Every proposal must fail.
+  const impossible = new Engine(p, [
+    ...engine.rules,
+    { cells: p.givens.map((_, i) => i), filter: (b) => b.some((m) => size[m] > 1) },
+  ]);
+  impossible.root.set(proposed[0].map((m, i) => m | proposed[1][i]));
+  assert.ok(impossible.propagate(impossible.root.slice()));
+  const none = impossible.trueCandidates(8, 0, { preview: () => assert.fail("Unverified witness") });
+  assert.ok(!none.masks.some(Boolean) && !none.frequency.some(Boolean));
 });

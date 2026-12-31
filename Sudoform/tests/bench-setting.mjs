@@ -72,28 +72,86 @@ for (const cap of [1, 8]) {
     );
 }
 
-// C# setting workloads from benchmarks/corpus.json at f53df88. Keep the
-// expensive cases opt-in and check the expected number of proven digits.
+// The blank and three-given NC boards come from the C# setting corpus
+// at f53df88. Exercise edits in both directions, including a contradiction
+// that needs search. Histograms of positive frequencies are from ISS.
 if (process.argv.includes("--hard")) {
-  for (const [name, givens, expected] of [
-    ["Blank NC", "0".repeat(81), 729],
+  const three = [
+    [1, 4],
+    [9, 6],
+    [23, 3],
+  ];
+  const edits = [
+    ["Blank NC", [], [0, 0, 0, 0, 0, 0, 0, 729]],
+    ["One given", three.slice(0, 1), [0, 0, 0, 0, 0, 0, 0, 695]],
+    ["Two givens", three.slice(0, 2), [0, 0, 0, 0, 0, 0, 0, 665]],
+    ["NC with three givens", three, [4, 3, 0, 3, 3, 2, 0, 583]],
+    ["Add center", [...three, [40, 5]], [13, 23, 16, 15, 14, 17, 10, 426]],
+    ["Add corner instead", [...three, [0, 2]], [12, 22, 22, 25, 34, 49, 34, 355]],
+    ["Center only", [[40, 5]], [0, 0, 0, 0, 0, 0, 0, 693]],
     [
-      "NC with three givens",
-      "040000000600000000000003000000000000000000000000000000000000000000000000000000000",
-      598,
+      "Middle row",
+      [
+        [39, 6],
+        [40, 2],
+        [41, 4],
+      ],
+      [0, 0, 0, 0, 0, 0, 0, 623],
     ],
-  ]) {
+    [
+      "Contradiction",
+      [
+        [14, 6],
+        [36, 1],
+        [42, 9],
+        [47, 5],
+        [48, 7],
+        [72, 9],
+        [75, 3],
+      ],
+      [],
+    ],
+  ];
+  for (const [name, givens, histogram] of edits) {
     const q = blank();
-    q.givens = Array.from(givens, Number);
+    for (const [i, d] of givens) q.givens[i] = d;
     q.elements.push({ kind: "nc", cells: [] });
-    const start = performance.now();
-    const e = new Engine(q);
-    const { masks } = e.trueCandidates(1);
-    const ms = performance.now() - start;
-    assert.equal(
-      masks.reduce((sum, mask) => sum + size[mask], 0),
-      expected,
-    );
-    console.log(name, expected, "candidates ·", e.visits, "visits ·", ms.toFixed(1), "ms");
+    const expected = histogram.reduce((a, b) => a + b, 0);
+    let prior;
+    for (const cap of [1, 8]) {
+      const start = performance.now();
+      let first;
+      const e = new Engine(q);
+      const { masks, frequency } = e.trueCandidates(cap, 0, {
+        preview() {
+          first ??= performance.now() - start;
+        },
+      });
+      const ms = performance.now() - start;
+      assert.equal(
+        masks.reduce((sum, mask) => sum + size[mask], 0),
+        expected,
+      );
+      assert.equal(frequency.filter(Boolean).length, expected);
+      if (prior) assert.deepEqual(masks, prior);
+      if (cap === 8)
+        histogram.forEach((n, i) => assert.equal(frequency.filter((f) => f === i + 1).length, n));
+      if (!expected) assert.ok(e.visits > 1 && first === undefined);
+      prior = masks;
+      console.log(
+        name,
+        "· cap",
+        cap,
+        "·",
+        expected,
+        "candidates ·",
+        e.visits,
+        "visits · first proof",
+        first === undefined ? "—" : first.toFixed(1) + " ms",
+        "·",
+        ms.toFixed(1),
+        "ms",
+      );
+    }
   }
 }

@@ -1,4 +1,6 @@
 import { DigitSearch } from "./digit-search.js";
+import { SolutionPool } from "./solution-pool.js";
+import { cyclicWitnesses } from "./cyclic.js";
 import { cageSchedule } from "./cage-support.js";
 import { sumNetwork } from "./sum-network.js";
 import { fillRules } from "./fillomino.js";
@@ -342,7 +344,7 @@ export class Engine {
       first = split ? m : 0;
       if (digits ? digits.queue.propagate(next, i, b[i] ^ next[i]) : this.propagate(next, i))
         found += this.walk(next, depth + 1, remaining - found, visit, covered);
-      else digits?.failed(i);
+      else digits?.failed(i, !!covered);
     }
     return found;
   }
@@ -416,39 +418,81 @@ export class Engine {
       }
       const preview = observers?.preview;
       const possible = preview ? b.slice(0, this.answerLength) : undefined;
-      if (cap > 1 || this.plan || this.pickRoute || this.sums || (!firstCell && !this.fullSymmetry)) {
-        // One short enumeration can settle the entire grid, including
-        // impossible candidates. On an open grid, switch to targeted
-        // searches before the first subtree keeps repeating the same digits.
-        const budget = Math.max(this.plan ? 8 : cap === 1 ? 16 : 128, cap);
-        let first: number[] | undefined;
-        const found = this.walk(b, 0, budget + 1, (sol) => {
-          if (observers?.checked && !first) first = this.sample(sol);
-          for (let j = 0; j < this.answerLength; j++) {
-            result[j] |= sol[j];
-            const idx = j * 16 + digit(sol[j]) - 1;
-            if (frequency[idx] < cap) frequency[idx]++;
-          }
-          if (possible) preview!(possible, result);
-        });
-        observers?.checked?.({
+      // With small count caps a few hundred distinct witnesses can settle
+      // most digits on an open board. Keep the single-probe method for
+      // high caps, interchangeable labels, and puzzles with hidden layouts.
+      const ordinary = !!this.digitSize && !this.interchangeable && !firstCell && cap <= 128;
+      const seed =
+        ordinary &&
+        this.digitSize === 9 &&
+        !this.sums &&
+        cap <= 32 &&
+        this.rules.some((r) => r.source?.kind === "nc");
+      const share = ordinary && cap > 1;
+      const saturated = share ? new Uint16Array(this.answerLength) : result;
+      let first: number[] | undefined;
+      let pool: SolutionPool | undefined;
+      let samples = 0;
+      let checked = observers?.checked;
+      const report = (found: number) => {
+        checked?.({
           count: Math.min(2, found),
           capped: found > 2,
           visits: this.visits,
           solution: first ?? [],
           samples: first ? [first] : [],
         });
+        checked = undefined;
+      };
+      const record = (sol: Board) => {
+        if ((share || seed) && !(pool ??= new SolutionPool(this.answerLength)).add(sol)) return;
+        if (checked && !first) first = this.sample(sol);
+        if (++samples === 3) report(samples);
+        for (let j = 0; j < this.answerLength; j++) {
+          result[j] |= sol[j];
+          const idx = j * 16 + digit(sol[j]) - 1;
+          if (frequency[idx] < cap && ++frequency[idx] === cap) saturated[j] |= sol[j];
+        }
+        if (possible) preview!(possible, result);
+      };
+      if (seed) {
+        let misses = 0;
+        cyclicWitnesses(b, saturated, (sol) => {
+          if (!this.propagate(sol)) return ++misses === 64;
+          record(sol);
+          for (let i = 0; i < b.length; i++) if (b[i] & ~saturated[i]) return false;
+          return true;
+        });
+      }
+      const enumerate =
+        cap > 1 || this.plan || this.pickRoute || this.sums || (!firstCell && !this.fullSymmetry);
+      if (samples < 3 && enumerate) {
+        // One short enumeration can settle the entire grid, including
+        // impossible candidates. On an open grid, switch to targeted
+        // searches before the first subtree keeps repeating the same digits.
+        const budget = Math.max(this.plan ? 8 : seed ? 256 : ordinary || cap > 1 ? 128 : 16, cap);
+        const found = this.walk(b, 0, budget + 1, record, ordinary ? saturated : undefined);
+        report(found);
         if (found <= budget) return { masks: Array.from(result), frequency: Array.from(frequency) };
       }
       // A layout preview does not need a witness for every digit.
       const test = b.slice();
       const common = new Uint16Array(this.answerLength);
       const intersect = (sol: Board) => {
+        if (share) record(sol);
         for (let j = 0; j < common.length; j++) common[j] &= sol[j];
       };
       const witness = (sol: Board) => {
         for (let j = 0; j < this.answerLength; j++)
           result[j] |= sol[j] & this.interchangeable ? this.interchangeable : sol[j];
+      };
+      const probe = (i: number, d: number, collect: (sol: Board) => void) => {
+        test.set(b);
+        test[i] = d;
+        const valid =
+          b[i] === d ||
+          (this.digits ? this.digits.queue.propagate(test, i, b[i] ^ d) : this.propagate(test, i));
+        return valid ? this.walk(test, 0, cap, collect, saturated) : 0;
       };
       for (let i = firstCell; i < this.answerLength; i++) {
         for (let m = b[i]; m; m &= m - 1) {
@@ -466,18 +510,17 @@ export class Engine {
             m &= ~equivalent | d;
             let count = frequency[i * 16 + digit(d) - 1];
             if (count < cap) {
-              test.set(b);
-              test[i] = d;
               common.fill(65535);
-              count = this.propagate(test, i) ? this.walk(test, 0, cap, intersect, result) : 0;
+              count = probe(i, d, intersect);
               // The witnesses in one probe are distinct. A digit shared
-              // by every witness also reaches the cap. Never sum counts
-              // across probes, which can rediscover the same solutions.
+              // by every witness also reaches the cap, even if we stopped
+              // storing individual boards or cannot compare hidden layouts.
               if (count === cap)
                 for (let j = i + 1; j < common.length; j++) {
                   const value = common[j];
                   if (!value) continue;
                   result[j] |= value;
+                  saturated[j] |= value;
                   frequency[j * 16 + digit(value) - 1] = cap;
                 }
             }
@@ -492,10 +535,7 @@ export class Engine {
             }
             continue;
           }
-          test.set(b);
-          test[i] = d;
-          if (this.propagate(test, i))
-            frequency[i * 16 + digit(d) - 1] = this.walk(test, 0, cap, witness, result);
+          frequency[i * 16 + digit(d) - 1] = probe(i, d, witness);
           if (possible) {
             if (!(result[i] & d)) possible[i] &= ~d;
             preview!(possible, result);

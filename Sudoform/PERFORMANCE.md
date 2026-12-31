@@ -27,6 +27,16 @@ done
 
 Preparation is untimed. Each timed call constructs a new engine and computes the full grid. There is one warm-up and three measured trials per engine, alternating order. The runner compares every capped frequency and checks that the Sudoform masks agree with its frequencies. It fails on a discrepancy. The timing summary uses the median per position, then the median and nearest-rank p90 across matched positions. Timeouts count separately for each engine and can overlap. Keep these files separate from the uniqueness chart.
 
+### Reusing solutions across candidate probes
+
+The targeted search can revisit a grid when testing a different digit. On ordinary variant grids up to 9×9 and caps through 128, Sudoform saves up to 1,024 distinct witnesses in a typed array. The hash locates a slot. An exact digit comparison detects duplicates. This pool is local to a request. When it fills, probes continue to count their own solutions, including any they found earlier. They also establish the cap for every digit shared by all their witnesses.
+
+A live check can report multiple solutions as soon as the third distinct board is verified. Candidate searches shorten the history of failed guesses as they move between different targets. A short shared traversal still settles contradictions, unique grids and many small solution sets in one pass.
+
+For sparse 9×9 nonconsecutive puzzles, the engine also tries cyclic Latin squares with compatible row offsets, column offsets and digit orders. It verifies each proposed grid against the full puzzle. Only a successful assignment can contribute to a count. Unresolved digits still require search. The shortcut applies to count caps through 32. On a board with more than three fixed cells the engine skips generating these squares.
+
+The extended `--hard` benchmark checks the cap-8 frequency histogram for each nonconsecutive edit against ISS, and checks agreement between the two modes on every candidate mask. It reports first verified solution and completion separately. Zero search visits means the generated solutions settled all candidates without branching. Time still includes generation and validation.
+
 ### Observations on the Mac mini
 
 These are milliseconds for one complete True Candidates request on Node 24.22.2, including engine construction. Each state contributes the median after two warm-ups and seven timed passes. The reported p90 is the nearest rank across states. Times exclude worker messaging and rendering. All 60 combinations of state and cap returned identical masks and per-digit frequencies before and after.

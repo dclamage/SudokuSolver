@@ -27,9 +27,11 @@ export class DigitSearch {
     this.failures = 0;
   }
 
-  failed(i: number) {
+  failed(i: number, seekingCandidates = false) {
     this.weights[i] += 2;
-    if (++this.failures % 256 === 0) {
+    // Candidate probes change the fixed digit frequently. A hot spot in
+    // one subtree is less predictive by the time the next probe starts.
+    if (++this.failures % (seekingCandidates ? 16 : 256) === 0) {
       for (let j = 0; j < this.weights.length; j++)
         this.weights[j] = (this.weights[j] + this.initial[j]) >>> 1;
     }
