@@ -3,14 +3,16 @@ import { digit, type Board } from "./rules.js";
 // A complete board proves one occurrence in every cell. Probes for different
 // candidates can find the same board, so compare the digits on a hash hit.
 // Once the pool is full, each probe still counts its own subtree exactly.
-const capacity = 1024;
-
 export class SolutionPool {
-  private readonly slots = new Uint16Array(capacity * 2);
+  private readonly slots: Uint16Array;
   private readonly boards: Board;
   private used = 0;
 
-  constructor(private readonly length: number) {
+  constructor(
+    private readonly length: number,
+    private readonly capacity: 1024 | 4096 = 1024,
+  ) {
+    this.slots = new Uint16Array(capacity * 2);
     this.boards = new Uint16Array(length * capacity);
   }
 
@@ -30,7 +32,7 @@ export class SolutionPool {
   }
 
   add(b: Board) {
-    if (this.used === capacity) return false;
+    if (this.used === this.capacity) return false;
     const { length, boards, slots } = this;
     let hash = 0;
     for (let i = 0; i < length; i++) hash = Math.imul(hash, 31) + digit(b[i]);

@@ -1,5 +1,6 @@
 import { complementCounts } from "./machine-search.js";
 import { DigitSearch } from "./digit-search.js";
+import { digitCover } from "./digit-cover.js";
 import { CandidateTargets } from "./candidate-targets.js";
 import { SolutionPool } from "./solution-pool.js";
 import { cyclicWitnesses } from "./cyclic.js";
@@ -651,6 +652,9 @@ export class Engine {
       // most digits on an open board. Keep the single-probe method for
       // high caps, interchangeable labels, and puzzles with hidden layouts.
       const ordinary = !!this.digitSize && !this.interchangeable && !firstCell && cap <= 128;
+      // Dense same-digit requirements can be solved one digit at a time.
+      // Build the placement lists once for this request's propagated root.
+      const cover = ordinary && !this.sums ? digitCover(this.digitSize, b, this.schedule, this) : undefined;
       const preview = observers?.preview;
       const possible = preview
         ? ordinary
@@ -686,7 +690,12 @@ export class Engine {
         checked = undefined;
       };
       const record = (sol: Board) => {
-        if ((share || seed || complete) && !(pool ??= new SolutionPool(this.answerLength)).add(sol)) return;
+        if (share || seed || complete) {
+          // Repeating a digit placement search costs more than retaining
+          // extra witnesses at high caps. Keep the small pool for live edits.
+          pool ??= new SolutionPool(this.answerLength, cover && cap > 16 ? 4096 : 1024);
+          if (!pool.add(sol)) return;
+        }
         if (checked && !first) first = this.sample(sol);
         if (++samples === 3) report(samples);
         for (let j = 0; j < this.answerLength; j++) {
@@ -723,7 +732,9 @@ export class Engine {
         if (share) targets = new CandidateTargets(b.subarray(0, this.answerLength), saturated);
         const quota = targets ? 768 : seed ? 256 : ordinary || cap > 1 ? 128 : 16;
         const budget = Math.max(this.plan ? 8 : quota, cap);
-        const found = this.walk(b, 0, budget + 1, record, ordinary ? saturated : undefined, targets);
+        const found = cover
+          ? cover.search(b, budget + 1, record, targets)
+          : this.walk(b, 0, budget + 1, record, ordinary ? saturated : undefined, targets);
         report(found);
         if (found <= budget && !targets?.switchToProbes) {
           // Capped frequencies can be complete even when some of the
@@ -750,7 +761,11 @@ export class Engine {
         const valid =
           b[i] === d ||
           (this.digits ? this.digits.queue.propagate(test, i, b[i] ^ d) : this.propagate(test, i));
-        const count = valid ? this.walk(test, 0, cap, collect, saturated) : 0;
+        const count = !valid
+          ? 0
+          : cover
+            ? cover.search(test, cap, collect)
+            : this.walk(test, 0, cap, collect, saturated);
         // A failed probe has exhausted this digit across the entire puzzle.
         // Propagate that proof once on this request's private root. For
         // ordinary boards we already have witnesses, so it must stay viable.

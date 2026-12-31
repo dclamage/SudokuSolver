@@ -19,6 +19,21 @@ Two outliers illustrate the difference between checking an individual clue and u
 
 The threshold shortcut applies only to disjoint branches with a lower bound. If the number of viable branches equals that bound, all of them are required. If there is one spare, no single branch is required. Overlaps and upper bounds retain the general counting filter. Compiling an equal-sum conjunction requires an enabled house and falls back after 100,000 nodes or 128 accepted arrangements. The candidate split changes only search order.
 
+### Matching a digit at a distance
+
+For a rule like “this digit has an equal neighbor a knight's move away,” a complete placement of that digit settles the rule. Nested AND and OR branches may also allow or forbid the match based on the digit. On a grid with full rows and columns, build a list of placements per digit, enforce extra distinct groups and cover the board with disjoint placements. A cell reachable by just one remaining digit must be covered by that digit. Probes reuse the placement lists and per-depth work arrays.
+
+This applies to digit-only True Candidates at orders 4 through 9 and caps through 128. It requires at least twice the order in different marked cells. Other rules, missing row or column uniqueness and lists exceeding 36,000 placements in total use the ordinary search. Only this path uses a larger pool at caps above 16. Four times as many witnesses adds 498 KiB on a 9×9 grid, including the hash slots.
+
+Two open edits exceeded 30 seconds at all five caps with the ordinary solver. Times below are medians of three Node worker calls in milliseconds, including setup under concurrent load. Separate full traversals completed all 15,696 and 877,534 answers respectively. Their histograms matched every capped frequency. The full traversals used the same placement generator. An additional check verified each of the first 200,000 answers or the entire smaller set against the original rules and checked for duplicates.
+
+| Edited puzzle | Cap 1 | Cap 2 | Cap 8 | Cap 32 | Cap 100 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `-iNGf1PJaUA` | 2,162 | 1,992 | 2,344 | 3,275 | 6,603 |
+| `gjg2yl-cTGM` | 663 | 481 | 847 | 2,014 | 3,641 |
+
+Run `node tests/digit-cover-exhaustive.mjs` after building. It independently enumerates all 576 Latin squares of order four and checks every arrangement of conditional knight clues with three house configurations. The 196,608 comparisons include 712 feasible boards and 195,896 contradictions.
+
 ### Tapa shading
 
 Run `node tests/bench-tapa.mjs 8` after building. The fixed seed makes 12,096 standalone drafts at orders 6, 8, 9, 10, 12, 14 and 16. It grows a connected shading while excluding solid dark squares, reveals six fractions of its clues and tries replacing a single number group for each draft. There are 7,876 multi-solution, 3,937 impossible and 283 unique drafts. A replacement can still be solvable. One timed pass per cap in Node 24.22.2 on Apple M6 included engine construction with other validation jobs active.

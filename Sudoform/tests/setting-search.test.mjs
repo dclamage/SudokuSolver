@@ -158,18 +158,20 @@ test("search-only contradictions settle every candidate with one exhaustive trav
 });
 
 test("witness keys survive board reuse, hash collisions, auxiliary sums and pool saturation", () => {
-  const pool = new SolutionPool(12);
-  const board = new Uint16Array(13);
-  let saved = 0;
-  for (let code = 0; code < 4096; code++) {
-    for (let i = 0; i < 12; i++) board[i] = 1 + ((code >> i) & 1);
-    const stored = pool.add(board);
-    assert.equal(stored, code < 1024);
-    if (stored) saved++;
-    board[12]++;
-    assert.equal(pool.add(board), false);
+  for (const capacity of [1024, 4096]) {
+    const pool = new SolutionPool(13, capacity);
+    const board = new Uint16Array(14);
+    let saved = 0;
+    for (let code = 0; code <= 4096; code++) {
+      for (let i = 0; i < 13; i++) board[i] = 1 + ((code >> i) & 1);
+      const stored = pool.add(board);
+      assert.equal(stored, code < capacity);
+      if (stored) saved++;
+      board[13]++;
+      assert.equal(pool.add(board), false);
+    }
+    assert.equal(saved, capacity);
   }
-  assert.equal(saved, 1024);
 });
 
 test("counts from overlapping probes stay exact for rare digits on large solution sets", () => {
