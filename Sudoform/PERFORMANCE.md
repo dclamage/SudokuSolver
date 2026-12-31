@@ -41,6 +41,16 @@ Three open edits from the pinned ISS sample illustrate the effect at candidate c
 
 At f39743b, consecutive totals share their possible values and overlapping windows cancel common cells. On `i9aCxaCKJoo`, entering 1 in r1c1 exposed a contradiction in a single search visit. At cap 8 the median fell from 4,709 to 1.25 ms on that edit, and from 3,813 to 197 ms with the clue removed. Both edits matched the reference candidate masks and capped counts at caps 1 and 8. These are targeted cases selected for their previous high cost.
 
+For an OR of linked totals, 7a91bab evaluates each branch with its own house bounds, including deductions in the remainder of the affected houses. Each long sum uses one compact cover to limit the number of cells waking the whole OR. An impossible branch can then reject its other totals together.
+
+On the open edit of `qvfBBhhCLxo`, there are 36 alternatives of six sums. These spot checks include initialization. The older build ran once per cap with an extended guard. Each new result is the median of three runs. Other tests ran concurrently. All masks and frequencies agreed, including the 653 possible candidates at cap 8. ISS took 3,491 ms at cap 8 on the same edit.
+
+| Cap | 03b784cf ms | 7a91bab ms |
+| ---: | ---: | ---: |
+| 1 | 199,952 | 1,195 |
+| 8 | 194,846 | 1,466 |
+| 32 | 181,262 | 1,720 |
+
 ### State machines on open boards
 
 These edits previously exceeded the 30-second guard at cap 8. Each used the same removal as the comparison below. The table shows individual spot checks during development with other experiments running. Repeated measurements use the middle run, or the slower run of two. Timings include search setup and exclude puzzle translation. Each row identifies the build that introduced the relevant change.
