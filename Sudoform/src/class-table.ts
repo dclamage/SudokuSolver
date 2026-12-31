@@ -1,8 +1,13 @@
 import { deterministic } from "./deterministic.js";
 import type { ElementSpec } from "./model.js";
-import { digit, low, type Rule } from "./rules.js";
+import { digit, low, size, type Rule } from "./rules.js";
 
 type DFA = NonNullable<ReturnType<typeof deterministic>>;
+interface Partition {
+  compact: Uint16Array;
+  expand: Uint16Array;
+  k: number;
+}
 
 // Two digits are interchangeable inside this machine only if every
 // possible state, including the rejecting sink, sends them to the same
@@ -54,7 +59,7 @@ export function classTables(n: number) {
   const cache = new Map<string, ReturnType<typeof build>>();
   // Bound table storage per search even for a large authored rule library.
   let remaining = 1 << 19;
-  return (e: ElementSpec): Rule | undefined => {
+  return (e: ElementSpec): (Rule & Partition) | undefined => {
     const cells = e.cells,
       length = cells.length;
     if (n > 9 || e.kind !== "machine" || length < 4 || length > 8 || new Set(cells).size !== length) return;
@@ -75,6 +80,9 @@ export function classTables(n: number) {
     const mask = (1 << k) - 1;
     return {
       cells,
+      compact,
+      expand,
+      k,
       filter(b) {
         let index = 0;
         for (let j = 0; j < length; j++) index |= compact[b[cells[j]]] << (j * k);
@@ -90,4 +98,60 @@ export function classTables(n: number) {
       },
     };
   };
+}
+
+// In a full house each digit occurs once. A group of three digits must
+// therefore occupy exactly three cells even before we know their order.
+function quota(cells: number[], groups: number[]): Rule {
+  return {
+    cells,
+    filter(b) {
+      for (let j = 0; j < groups.length; j++) {
+        const group = groups[j],
+          need = size[group];
+        let forced = 0,
+          possible = 0;
+        for (let t = 0; t < cells.length; t++) {
+          const mask = b[cells[t]];
+          if (mask & group) {
+            possible++;
+            if (!(mask & ~group)) forced++;
+          }
+        }
+        if (forced > need || possible < need) return false;
+        if (forced === possible) continue;
+        if (forced === need) {
+          for (let t = 0; t < cells.length; t++) if (b[cells[t]] & ~group) b[cells[t]] &= ~group;
+        } else if (possible === need) {
+          for (let t = 0; t < cells.length; t++) if (b[cells[t]] & group) b[cells[t]] &= group;
+        }
+      }
+      return true;
+    },
+  };
+}
+
+export function prepareClasses(n: number, rules: Rule[]): (Partition & { cells: number[] }) | undefined {
+  const compile = classTables(n);
+  const paths: (Rule & Partition)[] = [];
+  let other = 0;
+  for (let i = 0; i < rules.length; i++) {
+    const r = rules[i];
+    const path = r.source?.kind === "machine" && compile(r.source);
+    if (path) {
+      rules[i] = path;
+      paths.push(path);
+    } else if (!r.distinct && r.cells.length > 1) other += r.cells.length;
+  }
+  // Class-first branching pays when most clues see the same partition.
+  // Keep the compact filters independently of this ordering heuristic.
+  if (paths.length <= n || other > n) return;
+  const { compact, expand, k } = paths[0];
+  if (paths.some((p) => p.k !== k || p.expand.some((m, j) => m !== expand[j]))) return;
+  const houses = rules.filter((r) => r.house && r.distinct && r.cells.length === n);
+  if (houses.length < n) return;
+  const groups = Array.from({ length: k }, (_, j) => expand[1 << j]);
+  for (const house of houses) rules.push(quota(house.cells, groups));
+  const cells = [...new Set(paths.flatMap((p) => p.cells))].sort((a, b) => a - b);
+  return { compact, expand, k, cells };
 }

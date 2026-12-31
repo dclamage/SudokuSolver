@@ -296,14 +296,16 @@ export class Engine {
   }
 
   // Delay the additional tables until propagation actually needs a guess.
-  // Each choice fixes at least one variable, including a two-home split.
+  // A class split can leave both sides unresolved. Budget one extra
+  // level per class a cell can lose before reverting to digit choices.
   // Views share one allocation. Keep lazy growth for unusually large inputs.
   private prepareDigits(b: Board) {
     if (!this.digitSize || this.digits || this.branch(b) < 0) return;
     this.digits = new DigitSearch(this.digitSize, b.length, this.schedule);
     if (b.length > 256) return;
-    const pool = new Uint16Array(b.length * b.length);
-    for (let i = 0; i < b.length; i++) this.stack[i] = pool.subarray(i * b.length, (i + 1) * b.length);
+    const levels = b.length + this.digits.extraDepth;
+    const pool = new Uint16Array(b.length * levels);
+    for (let i = 0; i < levels; i++) this.stack[i] = pool.subarray(i * b.length, (i + 1) * b.length);
   }
 
   private sample(b: Board) {

@@ -1,4 +1,4 @@
-import { classTables } from "../dist/class-table.js";
+import { classTables, prepareClasses } from "../dist/class-table.js";
 import { neighborCounts } from "../dist/neighbor-counts.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -750,6 +750,61 @@ test("packed class tables handle bit 15 and fall back for wider or non-determini
   assert.equal(compile(machine(range(6), 3, () => true, (s, d) => (s + d) % 3)), undefined);
   parity.machine.transitions.push({ from: 0, to: 0, on: "1" });
   assert.equal(compile(parity), undefined);
+});
+
+test("class splits preserve both sides and full houses require the right number from each class", () => {
+  const p = blank(4);
+  const paths = [
+    [0, 5, 13, 11],
+    [1, 4, 12, 10],
+    [2, 7, 15, 9],
+    [3, 6, 14, 8],
+    [1, 11, 7, 0],
+  ];
+  const step = (s, d) => (2 * s + d) % 3;
+  const totals = (g) => paths.map((cells) => cells.map((i) => g[i]).reduce(step, 0)).join();
+  p.elements = paths.map((cells) => {
+    const goal = cells.map((i) => classic[0][i]).reduce(step, 0);
+    return machine(cells, 3, (s) => s === goal, step);
+  });
+  check(p, (g) => totals(g) === totals(classic[0]));
+  const search = new DigitSearch(4, 16, compile(p));
+  assert.equal(search.extraDepth, 32);
+  const board = new Uint16Array(16).fill(15);
+  search.pick(board);
+  assert.equal(search.split, 0);
+  for (let t = 0; t < 64; t++) search.failed(3, true);
+  assert.equal(search.pick(board), 3);
+  assert.equal(search.split, bit(1) | bit(4));
+  board[3] &= ~bit(1);
+  assert.equal(search.pick(board), 3);
+  assert.equal(search.split, bit(4));
+  search.reset();
+  search.pick(board.fill(15));
+  assert.equal(search.split, 0);
+
+  const rules = machineSearch(4, compile(p));
+  const start = rules.length;
+  assert.ok(prepareClasses(4, rules));
+  const row = rules.slice(start).find((r) => r.cells.join() === "0,1,2,3");
+  for (const [masks, expected] of [
+    [[9, 9, 15, 15], [9, 9, 6, 6]],
+    [[6, 6, 15, 15], [6, 6, 9, 9]],
+    [[9, 9, 9, 15], null],
+    [[6, 6, 6, 15], null],
+  ]) {
+    const b = Uint16Array.from(masks);
+    assert.equal(row.filter(b), !!expected);
+    if (expected) assert.deepEqual([...b], expected);
+  }
+  p.elements.push(machine([1, 3, 5, 7], 3, (s) => !s, (s, d) => step(s, d === 4 ? 2 : d)));
+  assert.equal(new DigitSearch(4, 16, compile(p)).extraDepth, 0);
+  p.elements.pop();
+  const last = p.elements.pop();
+  assert.equal(new DigitSearch(4, 16, compile(p)).extraDepth, 0);
+  p.elements.push(last);
+  p.elements.push({ kind: "sum", cells: range(5), value: 13 });
+  assert.equal(new DigitSearch(4, 16, compile(p)).extraDepth, 0);
 });
 
 test("Two-set machine alternatives can share digits only where houses allow it", () => {

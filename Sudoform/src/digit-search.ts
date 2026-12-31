@@ -1,4 +1,4 @@
-import { classTables } from "./class-table.js";
+import { prepareClasses } from "./class-table.js";
 import { machineSearch } from "./machine-search.js";
 import type { ElementSpec } from "./model.js";
 import { DigitQueue } from "./digit-queue.js";
@@ -56,6 +56,8 @@ export class DigitSearch {
   private readonly initial: Uint32Array;
   private readonly houses: number[][] = [];
   private readonly trigger: number;
+  private readonly classes?: ReturnType<typeof prepareClasses>;
+  readonly extraDepth: number;
   private failures = 0;
   split = 0;
 
@@ -64,13 +66,8 @@ export class DigitSearch {
     // Preserve specialized house and counter rules. Only replace the
     // transition filter on deterministic paths left after those rewrites.
     const search = machineSearch(n, rules);
-    if (search !== rules) {
-      const classes = classTables(n);
-      for (let i = 0; i < search.length; i++) {
-        const e = search[i].source;
-        if (e?.kind === "machine") search[i] = classes(e) ?? search[i];
-      }
-    }
+    if (search !== rules) this.classes = prepareClasses(n, search);
+    this.extraDepth = this.classes ? this.classes.cells.length * (this.classes.k - 1) : 0;
     this.queue = new DigitQueue(n, length, search);
     this.trigger = triggerDigit(n, rules);
     this.weights = new Uint32Array(length).fill(1);
@@ -137,6 +134,24 @@ export class DigitSearch {
     let best = -1,
       score = 0,
       count = 17;
+    if (this.classes && this.failures >= 64) {
+      const { cells, compact, expand } = this.classes;
+      for (let j = 0; j < cells.length; j++) {
+        const i = cells[j],
+          n = size[compact[b[i]]];
+        if (n <= 1) continue;
+        const s = this.weights[i];
+        if (s * count > score * n || (s * count === score * n && n < count)) {
+          best = i;
+          score = s;
+          count = n;
+        }
+      }
+      if (best >= 0) {
+        this.split = b[best] & expand[low(compact[b[best]])];
+        return best;
+      }
+    }
     for (let i = 0; i < b.length; i++) {
       const n = size[b[i]];
       if (n <= 1) continue;
