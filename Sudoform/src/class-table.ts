@@ -1,0 +1,93 @@
+import { deterministic } from "./deterministic.js";
+import type { ElementSpec } from "./model.js";
+import { digit, low, type Rule } from "./rules.js";
+
+type DFA = NonNullable<ReturnType<typeof deterministic>>;
+
+// Two digits are interchangeable inside this machine only if every
+// possible state, including the rejecting sink, sends them to the same
+// destination. Missing transitions therefore cannot create a witness.
+function partition(a: DFA, n: number, length: number) {
+  const reps: number[] = [];
+  const classes = new Uint16Array(n);
+  for (let d = 0; d < n; d++) {
+    let index = reps.findIndex((v) => {
+      for (let s = 0; s < a.next.length; s += n) if (a.next[s + d] !== a.next[s + v]) return false;
+      return true;
+    });
+    if (index < 0) {
+      index = reps.length;
+      reps.push(d);
+      if (length * reps.length > 16) return;
+    }
+    classes[d] = 1 << index;
+  }
+  if (reps.length > 1 && reps.length < n) return { reps, classes };
+}
+
+function build(a: DFA, n: number, length: number, reps: number[], classes: Uint16Array) {
+  const k = reps.length;
+  const compact = new Uint16Array(1 << n);
+  const expand = new Uint16Array(1 << k);
+  for (let m = 1; m < compact.length; m++) compact[m] = compact[m & (m - 1)] | classes[digit(low(m)) - 1];
+  for (let m = 1; m < expand.length; m++) for (let d = 0; d < n; d++) if (classes[d] & m) expand[m] |= 1 << d;
+
+  // Use k bits per position. Each accepted word contributes one bit
+  // per position. Union over all subsets to get the supported classes
+  // for every possible combination of input domains in a single lookup.
+  const table = new Uint16Array(1 << (k * length));
+  function visit(pos: number, state: number, code: number) {
+    if (pos === length) {
+      if (a.accept[state]) table[code] = code;
+      return;
+    }
+    for (let j = 0; j < k; j++) visit(pos + 1, a.next[state * n + reps[j]], code | (1 << (pos * k + j)));
+  }
+  visit(0, a.start, 0);
+  for (let step = 1; step < table.length; step *= 2)
+    for (let pos = step; pos < table.length; pos += 2 * step)
+      for (let i = pos; i < pos + step; i++) table[i] |= table[i - step];
+  return { compact, expand, table, k };
+}
+
+export function classTables(n: number) {
+  const cache = new Map<string, ReturnType<typeof build>>();
+  // Bound table storage per search even for a large authored rule library.
+  let remaining = 1 << 19;
+  return (e: ElementSpec): Rule | undefined => {
+    const cells = e.cells,
+      length = cells.length;
+    if (n > 9 || e.kind !== "machine" || length < 4 || length > 8 || new Set(cells).size !== length) return;
+    const a = deterministic(e, n);
+    if (!a) return;
+    const parts = partition(a, n, length);
+    if (!parts) return;
+    const key = [length, a.start, a.accept.join(""), a.next.join()].join("/");
+    let cached = cache.get(key);
+    if (!cached) {
+      const size = 1 << (length * parts.reps.length);
+      if (remaining < size) return;
+      remaining -= size;
+      cached = build(a, n, length, parts.reps, parts.classes);
+      cache.set(key, cached);
+    }
+    const { compact, expand, table, k } = cached;
+    const mask = (1 << k) - 1;
+    return {
+      cells,
+      filter(b) {
+        let index = 0;
+        for (let j = 0; j < length; j++) index |= compact[b[cells[j]]] << (j * k);
+        let keep = table[index];
+        if (!keep) return false;
+        if (keep !== index) {
+          for (let j = 0; j < length; j++) {
+            b[cells[j]] &= expand[keep & mask];
+            keep >>>= k;
+          }
+        }
+        return true;
+      },
+    };
+  };
+}

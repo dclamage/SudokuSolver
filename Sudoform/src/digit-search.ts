@@ -1,3 +1,4 @@
+import { classTables } from "./class-table.js";
 import { machineSearch } from "./machine-search.js";
 import { DigitQueue } from "./digit-queue.js";
 import { bit, digit, low, size, type Board, type Rule } from "./rules.js";
@@ -40,7 +41,17 @@ export class DigitSearch {
 
   readonly queue: DigitQueue;
   constructor(n: number, length: number, rules: Rule[]) {
-    this.queue = new DigitQueue(n, length, machineSearch(n, rules));
+    // Preserve specialized house and counter rules. Only replace the
+    // transition filter on deterministic paths left after those rewrites.
+    const search = machineSearch(n, rules);
+    if (search !== rules) {
+      const classes = classTables(n);
+      for (let i = 0; i < search.length; i++) {
+        const e = search[i].source;
+        if (e?.kind === "machine") search[i] = classes(e) ?? search[i];
+      }
+    }
+    this.queue = new DigitQueue(n, length, search);
     this.trigger = triggerDigit(n, rules);
     this.weights = new Uint32Array(length).fill(1);
     for (const rule of rules) {

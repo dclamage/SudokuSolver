@@ -1,3 +1,4 @@
+import { classTables } from "../dist/class-table.js";
 import { neighborCounts } from "../dist/neighbor-counts.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -661,6 +662,62 @@ test("three-cell machine options on different paths share only their common elim
   assert.equal(compileTriple(ruleGroup("one", options)), undefined);
   options[1].machine.transitions.push({ from: 0, to: 0, on: "1" });
   assert.equal(compileTriple(p.elements[0]), undefined);
+});
+
+test("equivalent digits keep support in their own input domains, even with missing transitions", () => {
+  const p = blank(4);
+  const cells = [0, 5, 13, 11];
+  const step = (s, d) => (s === 2 && d % 3 === 0 ? 5 : (2 * s + d % 3) % 5);
+  const e = machine(cells, 5, (s) => s === 1 || s === 4, step);
+  const table = classTables(4)(e);
+  const accepts = (ds) => {
+    let state = 0;
+    for (const d of ds) {
+      state = step(state, d);
+      if (state === 5) return false;
+    }
+    return state === 1 || state === 4;
+  };
+  const allowed = range(256)
+    .map((v) => range(4).map((j) => 1 + ((v >> (2 * j)) & 3)))
+    .filter(accepts);
+  assert.ok(table);
+  const board = new Uint16Array(16);
+  for (let word = 0; word < 15 ** cells.length; word++) {
+    let index = word;
+    for (const i of cells) {
+      board[i] = 1 + (index % 15);
+      index = Math.floor(index / 15);
+    }
+    const keep = [0, 0, 0, 0];
+    for (const ds of allowed)
+      if (ds.every((d, j) => bit(d) & board[cells[j]]))
+        for (let j = 0; j < 4; j++) keep[j] |= bit(ds[j]);
+    assert.equal(table.filter(board), !!keep[0]);
+    if (keep[0]) for (let j = 0; j < 4; j++) assert.equal(board[cells[j]], keep[j]);
+  }
+  p.elements = [e];
+  check(p, (g) => accepts(cells.map((i) => g[i])));
+});
+
+test("packed class tables handle bit 15 and fall back for wider or non-deterministic rules", () => {
+  const compile = classTables(4);
+  const parity = machine(range(8), 2, (s) => !s, (s, d) => (s + d) % 2);
+  const even = compile(parity);
+  const b = new Uint16Array(8).fill(10);
+  b[7] = 15;
+  assert.ok(even.filter(b));
+  assert.equal(b[7], 10);
+  b[0] = b[7] = 5;
+  assert.ok(even.filter(b));
+  b[7] = 10;
+  assert.equal(even.filter(b), false);
+  assert.equal(compile({ ...parity, cells: range(9) }), undefined);
+  assert.equal(compile({ ...parity, cells: [0, 1, 0, 2] }), undefined);
+  assert.equal(compile({ ...parity, cuts: [2] }), undefined);
+  assert.equal(compile(machine(range(6), 3, () => true, (s, d) => (s + d) % 3)), undefined);
+  parity.machine.transitions.push({ from: 0, to: 0, on: "1" });
+  assert.equal(compile(parity), undefined);
 });
 
 test("Two-set machine alternatives can share digits only where houses allow it", () => {
