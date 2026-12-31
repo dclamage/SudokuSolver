@@ -591,6 +591,38 @@ test("Repeated conditional digits break ties after a stall without excluding oth
   assert.equal(stalled().split, 0);
 });
 
+test("positions shared across nested branches prioritize a required digit only after a stall", () => {
+  const p = blank(4);
+  const at = (i, d) => ({ kind: "values", cells: [i], numbers: [d] });
+  const cells = [6, 7, 8, 9];
+  const clue = (i, last) =>
+    ruleGroup(
+      "any",
+      range(4).map((j) =>
+        ruleGroup("all", [
+          at(i, j + 1),
+          ruleGroup("any", [at(i - (i % 4) + j, 3), at((i % 4) + j * 4, last)]),
+        ]),
+      ),
+    );
+  p.elements = cells.map((i) => clue(i, 3));
+  check(p, (g) =>
+    cells.every((i) => g[i - (i % 4) + g[i] - 1] === 3 || g[(i % 4) + 4 * (g[i] - 1)] === 3),
+  );
+  const board = new Uint16Array(16).fill(15);
+  function stalled() {
+    const search = new DigitSearch(4, 16, compile(p));
+    search.pick(board);
+    assert.equal(search.split, 0);
+    for (let i = 0; i < 1024; i++) search.failed(i % 16, true);
+    search.pick(board);
+    return search.split;
+  }
+  assert.equal(stalled(), bit(3));
+  p.elements = cells.map((i) => clue(i, 2));
+  assert.equal(stalled(), 0);
+});
+
 test("Short negative machines check every missing position and fully fixed words", () => {
   const tables = new ForbiddenTuples(4);
   const p = blank(4);

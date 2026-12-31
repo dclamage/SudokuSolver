@@ -1,7 +1,27 @@
 import { classTables } from "./class-table.js";
 import { machineSearch } from "./machine-search.js";
+import type { ElementSpec } from "./model.js";
 import { DigitQueue } from "./digit-queue.js";
 import { bit, digit, low, size, type Board, type Rule } from "./rules.js";
+
+// In a clue such as "position A or position B contains a 5", the digit
+// is common to both branches even though its position is undecided.
+function requiredDigits(e: ElementSpec): number {
+  if (e.kind === "values") return e.numbers!.length === 1 ? bit(e.numbers![0]) : 0;
+  const group = e.group;
+  if (!group || (group.join !== "any" && group.join !== "all")) return 0;
+  if (group.join === "all") {
+    let any = 0;
+    for (const child of group.children) any |= requiredDigits(child);
+    return any;
+  }
+  let common = 65535;
+  for (const child of group.children) {
+    common &= requiredDigits(child);
+    if (!common) break;
+  }
+  return common;
+}
 
 // "If this cell is D, require X" is an OR with a branch allowing
 // everything but D. When most choices use the same trigger, placing that
@@ -12,7 +32,7 @@ function triggerDigit(n: number, rules: Rule[]) {
   for (const { source } of rules) {
     if (source?.kind !== "group" || source.group?.join !== "any") continue;
     choices++;
-    let triggers = 0;
+    let triggers = requiredDigits(source);
     for (const e of source.group.children) {
       if (e.kind !== "values" || e.cells.length !== 1 || e.numbers!.length !== n - 1) continue;
       let omitted = (1 << n) - 1;
