@@ -55,7 +55,7 @@ let families: ReturnType<typeof family>[] | undefined;
 
 // These are suggestions only. The caller checks each one against the full
 // puzzle. Failing to find a witness says nothing about the missing digits.
-export function cyclicWitnesses(b: Board, saturated: Board, accept: (sol: Board) => boolean) {
+export function cyclicWitnesses(b: Board, saturated: Board, accept: (sol: Board) => boolean, limit = 16384) {
   let anchor = -1;
   const fixed: number[] = [];
   for (let i = 0; i < b.length; i++) {
@@ -66,7 +66,7 @@ export function cyclicWitnesses(b: Board, saturated: Board, accept: (sol: Board)
   if (fixed.length > 2) return;
   families ??= [family(1), family(2)];
   const sol = new Uint16Array(81);
-  for (let t = 0; t < 16384; t++) {
+  for (let t = 0; t < limit; t++) {
     const { rows, columns, orders } = families[(t >> 1) & 1];
     // Visit different permutations early. The stride is coprime to the
     // family sizes. Try both orientations and alternate the two gaps.

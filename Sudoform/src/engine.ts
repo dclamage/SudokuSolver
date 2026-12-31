@@ -1,4 +1,5 @@
 import { DigitSearch } from "./digit-search.js";
+import { CandidateTargets } from "./candidate-targets.js";
 import { SolutionPool } from "./solution-pool.js";
 import { cyclicWitnesses } from "./cyclic.js";
 import { cageSchedule } from "./cage-support.js";
@@ -313,8 +314,10 @@ export class Engine {
     remaining: number,
     visit?: (b: Board) => void,
     covered?: Board,
+    targets?: CandidateTargets,
   ): number {
     if (++this.visits > this.maxVisits) throw exhausted;
+    if (depth && targets && !targets.restrict(b, this.digits!.queue)) return 0;
     const region = this.plan?.choices(b, this.probe);
     if (region) {
       const next = (this.stack[depth] ??= new Uint16Array(b.length));
@@ -322,7 +325,8 @@ export class Engine {
       for (const shape of region.options) {
         next.set(b);
         this.plan!.place(next, region.label, shape);
-        if (this.propagate(next)) found += this.walk(next, depth + 1, remaining - found, visit, covered);
+        if (this.propagate(next))
+          found += this.walk(next, depth + 1, remaining - found, visit, covered, targets);
         if (found >= remaining) break;
       }
       return found;
@@ -347,7 +351,7 @@ export class Engine {
       m ^= next[i];
       first = split ? m : 0;
       if (digits ? digits.queue.propagate(next, i, b[i] ^ next[i]) : this.propagate(next, i))
-        found += this.walk(next, depth + 1, remaining - found, visit, covered);
+        found += this.walk(next, depth + 1, remaining - found, visit, covered, targets);
       else digits?.failed(i, !!covered);
     }
     return found;
@@ -444,6 +448,7 @@ export class Engine {
       const saturated = share ? new Uint16Array(this.answerLength) : result;
       let first: number[] | undefined;
       let pool: SolutionPool | undefined;
+      let targets: CandidateTargets | undefined;
       let samples = 0;
       let checked = observers?.checked;
       const report = (found: number) => {
@@ -468,16 +473,22 @@ export class Engine {
             if (settled) settled[j] |= sol[j];
           }
         }
+        if (targets && samples >= 3) targets.refresh();
         progress();
       };
       if (seed) {
         let misses = 0;
-        cyclicWitnesses(b, saturated, (sol) => {
-          if (!this.propagate(sol)) return ++misses === 64;
-          record(sol);
-          for (let i = 0; i < b.length; i++) if (b[i] & ~saturated[i]) return false;
-          return true;
-        });
+        cyclicWitnesses(
+          b,
+          saturated,
+          (sol) => {
+            if (!this.propagate(sol)) return ++misses === 64;
+            record(sol);
+            for (let i = 0; i < b.length; i++) if (b[i] & ~saturated[i]) return false;
+            return true;
+          },
+          cap > 1 ? 65536 : 16384,
+        );
       }
       const enumerate =
         cap > 1 || this.plan || this.pickRoute || this.sums || (!firstCell && !this.fullSymmetry);
@@ -485,8 +496,14 @@ export class Engine {
         // One short enumeration can settle the entire grid, including
         // impossible candidates. On an open grid, switch to targeted
         // searches before the first subtree keeps repeating the same digits.
-        const budget = Math.max(this.plan ? 8 : seed ? 256 : ordinary || cap > 1 ? 128 : 16, cap);
-        const found = this.walk(b, 0, budget + 1, record, ordinary ? saturated : undefined);
+        // Sparse nonconsecutive boards can have hundreds of solutions,
+        // yet some candidates occur just a few times. Continue sharing
+        // proofs there while the distinct boards still fit in the pool.
+        if (seed && share) targets = new CandidateTargets(b, saturated);
+        const quota = targets ? 768 : seed ? 256 : ordinary || cap > 1 ? 128 : 16;
+        const budget = Math.max(this.plan ? 8 : quota, cap);
+        const found = this.walk(b, 0, budget + 1, record, ordinary ? saturated : undefined, targets);
+        targets = undefined;
         report(found);
         if (found <= budget) return { masks: Array.from(result), frequency: Array.from(frequency) };
       }

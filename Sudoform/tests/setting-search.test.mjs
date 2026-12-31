@@ -354,3 +354,35 @@ test("house locks keep both ends of the position mask for the largest digit", ()
   assert.ok(q.propagate(b, 4, bit(9)));
   assert.equal(b[9], 511);
 });
+
+test("skipping branches whose counts are already saturated preserves rare nonconsecutive candidates", () => {
+  const p = blank(9);
+  p.elements = [{ kind: "nc", cells: [] }];
+  p.givens = Array.from(
+    "010000000000000000000000000000009000000000040805000000000000000000000000000000000",
+    Number,
+  );
+  const e = new Engine(p);
+  const { samples, capped } = e.search(300, 300);
+  assert.equal(capped, false);
+  assert.equal(samples.length, 206);
+  for (const cap of [2, 8]) {
+    let reports = 0;
+    const actual = e.trueCandidates(cap, 0, {
+      checked(r) {
+        reports++;
+        assert.equal(r.count, 2);
+        assert.equal(r.capped, true);
+      },
+    });
+    assert.equal(reports, 1);
+    assert.equal(actual.frequency.filter(Boolean).length, 458);
+    for (let i = 0; i < 81; i++)
+      for (let d = 1; d <= 9; d++) {
+        const count = samples.filter((s) => s[i] === d).length;
+        assert.equal(actual.frequency[16 * i + d - 1], Math.min(cap, count));
+        assert.equal(!!(actual.masks[i] & bit(d)), count > 0);
+      }
+  }
+  assert.equal(e.search(300, 0).count, 206);
+});
