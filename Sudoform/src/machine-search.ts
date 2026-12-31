@@ -1,6 +1,7 @@
 import { houseComplement } from "./house-sums.js";
 import { neighborCounts } from "./neighbor-counts.js";
 import { ForbiddenTuples } from "./forbidden-tuples.js";
+import { threeCellMachines } from "./three-cell-machines.js";
 import { occurrences } from "./occurrences.js";
 import { countingCircles } from "./counting-circles.js";
 import { deterministic } from "./deterministic.js";
@@ -289,6 +290,7 @@ export function machineSearch(n: number, rules: Rule[]) {
   const combined = combineMultisets(n, combineCounts(n, rules, units));
   const tables = new Map<string, Uint16Array>();
   const forbidden = new ForbiddenTuples(n);
+  const triple = threeCellMachines(n, units);
   return mergeRepetitions(n, combined, units).map((r): Rule => {
     const e = r.source;
     if (!e || !(e.kind === "machine" || (e.kind === "group" && e.group?.join === "any"))) return r;
@@ -298,6 +300,8 @@ export function machineSearch(n: number, rules: Rule[]) {
       const negative = forbidden.rule(e);
       if (negative) return negative;
     }
+    const short = triple(e);
+    if (short) return short;
     const variants = e.kind === "machine" ? [e] : e.group!.children;
     if (variants.length > 1) {
       const relation = pairedSets(n, variants, units);

@@ -5,6 +5,7 @@ import { generateMachine } from "../dist/formula.js";
 import { Engine } from "../dist/engine.js";
 import { DigitSearch } from "../dist/digit-search.js";
 import { ForbiddenTuples } from "../dist/forbidden-tuples.js";
+import { threeCellMachines } from "../dist/three-cell-machines.js";
 import { blank, range, ruleGroup } from "../dist/model.js";
 import { bit, compile, compileElement } from "../dist/rules.js";
 import { renban } from "../dist/renban.js";
@@ -616,6 +617,50 @@ test("Short negative machines check every missing position and fully fixed words
     assert.equal(tables.rule({ ...e, cells: [0, 5, 0] }), undefined);
     assert.equal(tables.rule(machine(cells, 4, (s) => s > 1, step)), undefined);
   }
+});
+
+test("three-cell lookups keep exact support for each arrangement of shared houses", () => {
+  const p = blank(4);
+  const units = compile(p).filter((r) => r.distinct);
+  const compileTriple = threeCellMachines(4, units);
+  const step = (s, d) => (3 * s + d) % 5;
+  const triples = range(64).map((v) => [1 + (v & 3), 1 + ((v >> 2) & 3), 1 + (v >> 4)]);
+  for (const cells of [[0, 1, 2], [0, 6, 11], [1, 0, 8], [0, 1, 10], [0, 10, 1], [10, 0, 1]]) {
+    const e = machine(cells, 5, (s) => s < 2, step);
+    const rule = compileTriple(e);
+    const valid = triples.filter(
+      (v) => v.reduce(step, 0) < 2 && units.every((u) => {
+        const digits = v.filter((_, j) => u.cells.includes(cells[j]));
+        return new Set(digits).size === digits.length;
+      }),
+    );
+    const b = new Uint16Array(16);
+    for (let code = 0; code < 15 ** 3; code++) {
+      cells.forEach((i, j) => (b[i] = 1 + (Math.floor(code / 15 ** j) % 15)));
+      const masks = [0, 0, 0];
+      for (const v of valid)
+        if (v.every((d, j) => bit(d) & b[cells[j]]))
+          for (let j = 0; j < 3; j++) masks[j] |= bit(v[j]);
+      assert.equal(rule.filter(b), !!masks[0]);
+      if (masks[0]) assert.deepEqual(cells.map((i) => b[i]), masks);
+    }
+    assert.equal(compileTriple({ ...e, cuts: [1] }), undefined);
+    assert.equal(compileTriple({ ...e, cells: [0, 1, 0] }), undefined);
+  }
+});
+
+test("three-cell machine options on different paths share only their common eliminations", () => {
+  const p = blank(4);
+  const step = (s, d) => (s * 2 + d) % 7;
+  const options = [[0, 2, 1], [5, 9, 1]].map((cells) => machine(cells, 7, (s) => s === 0, step));
+  p.elements = [ruleGroup("any", options)];
+  const rules = compile(p);
+  assert.notEqual(machineSearch(4, rules).at(-1), rules.at(-1));
+  check(p, (g) => options.some((e) => e.cells.map((i) => g[i]).reduce(step, 0) === 0));
+  const compileTriple = threeCellMachines(4, []);
+  assert.equal(compileTriple(ruleGroup("one", options)), undefined);
+  options[1].machine.transitions.push({ from: 0, to: 0, on: "1" });
+  assert.equal(compileTriple(p.elements[0]), undefined);
 });
 
 test("Two-set machine alternatives can share digits only where houses allow it", () => {
