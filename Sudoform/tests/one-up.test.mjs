@@ -10,6 +10,7 @@ import { groups, validate } from "../dist/model.js";
 import { newOneUp, runLayout, toggleWall, wallRuns } from "../dist/one-up.js";
 import { bit } from "../dist/rules.js";
 import { scl } from "../dist/scene.js";
+import { applyRepair } from "../dist/wall-repairs.js";
 import { surveyWalls, balancingWalls } from "../dist/wall-analysis.js";
 
 const walls = [
@@ -220,4 +221,60 @@ test("draft comparisons count candidates gained as well as lost, even at equal c
     diff.highlight,
     answer.flatMap((d, i) => (old[i] === bit(d) ? [] : [i])),
   );
+});
+
+test("Nearest repairs can keep existing walls and never alter the draft", () => {
+  const p = newOneUp(4);
+  p.oneUp.walls = [[0, 1], [4, 5], [8, 9]];
+  const before = structuredClone(p);
+  const req = { mode: "repair", nearby: true, cap: 8, protect: false };
+  for (const keep of [false, true]) {
+    const { repairs, current } = surveyWalls(p, { ...req, keep });
+    assert.equal(current.public.count, 0);
+    assert.ok(!repairs.incomplete && repairs.layouts.length > 1);
+    assert.equal(repairs.distance, keep ? 5 : 3);
+    for (const { changes, total, answer } of repairs.layouts) {
+      const q = applyRepair(p, changes);
+      assert.equal(changes.length, repairs.distance);
+      if (keep) for (const wall of p.oneUp.walls) assert.ok(q.oneUp.walls.includes(wall));
+      const actual = new Engine(q).search(8, 1);
+      assert.deepEqual(total, { count: actual.count, capped: actual.capped });
+      assert.deepEqual(answer, actual.solution);
+    }
+  }
+  assert.deepEqual(p, before);
+  p.givens[0] = 2;
+  const { repairs } = surveyWalls(p, { ...req, keep: true });
+  assert.equal(repairs.incomplete, false);
+  assert.equal(repairs.layouts.length, 0);
+  assert.ok(surveyWalls(p, req).repairs.layouts.every((fix) => fix.answer[0] === 2));
+});
+
+test("A balanced public grid can need multiple wall edits to meet private intentions together", () => {
+  const p = newOneUp(4);
+  p.intentions = [wanted(0, 1), wanted(1, 1), wanted(6, 2)];
+  const req = { mode: "repair", nearby: true, cap: 1000, keep: true };
+  assert.equal(surveyWalls(p, { ...req, protect: false }).repairs, undefined);
+  const r = surveyWalls(validate(p), { ...req, protect: true });
+  assert.equal(r.current.public.count, 576);
+  assert.equal(r.current.joint.count, 0);
+  assert.equal(r.repairs.distance, 2);
+  assert.ok(r.repairs.layouts.length);
+  for (const { changes, answer, total } of r.repairs.layouts) {
+    assert.deepEqual([answer[0], answer[1], answer[6]], [1, 1, 2]);
+    const actual = new Engine(applyRepair(p, changes)).search(1000, 1000);
+    assert.equal(total.count, actual.count);
+    assert.ok(actual.samples.some((a) => a[0] !== 1 || a[1] !== 1 || a[6] !== 2));
+  }
+});
+
+test("One-wall repairs remain directly selectable and limited searches report incompleteness", () => {
+  const req = { mode: "repair", nearby: true, cap: 1, keep: true, protect: false };
+  const p = puzzle(5);
+  const r = surveyWalls(p, req);
+  assert.equal(r.repairs, undefined);
+  assert.ok(r.options.every((row) => !p.oneUp.walls.some((e) => String(e) === String(row.cells))));
+  const q = newOneUp(9);
+  q.oneUp.walls = [[0, 1], [9, 10], [18, 19], [27, 28], [36, 37]];
+  assert.equal(surveyWalls(q, req).repairs.incomplete, true);
 });

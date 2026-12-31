@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { Engine } from "../dist/engine.js";
 import { newOneUp, runLayout } from "../dist/one-up.js";
+import { nearestWalls } from "../dist/wall-repairs.js";
 import { surveyWalls } from "../dist/wall-analysis.js";
 
 const checkEdits = process.argv.includes("--edits");
@@ -83,6 +84,59 @@ let balanced = 0,
   pairs = 0;
 const counts = new Uint16Array(1 << 24);
 for (const [key, answers] of solutions) counts[key] = answers.length;
+
+// --nearby computes exact distances from every possible wall layout to
+// a solvable one. Each pass allows one more bit to change. For pinned
+// walls only the zero-to-one direction is available.
+function distances() {
+  const free = new Uint8Array(1 << 24).fill(25);
+  for (const key of solutions.keys()) free[key] = 0;
+  const pinned = free.slice();
+  for (let bit = 1; bit < free.length; bit <<= 1) {
+    for (let start = 0; start < free.length; start += 2 * bit) {
+      for (let i = start; i < start + bit; i++) {
+        const j = i + bit;
+        const a = free[i], b = free[j];
+        free[i] = Math.min(a, b + 1);
+        free[j] = Math.min(b, a + 1);
+        pinned[i] = Math.min(pinned[i], pinned[j] + 1);
+      }
+    }
+  }
+  return [free, pinned];
+}
+
+if (process.argv.includes("--nearby")) {
+  const tables = distances();
+  let checked = 0, previews = 0;
+  for (let key = 0; key < 1 << 24; key++) {
+    // Sample one of every 128 layouts across both axes, including the
+    // empty grid and the grid with all possible walls.
+    if (((key ^ (key >>> 7) ^ (key >>> 14) ^ (key >>> 21)) & 127) && key !== (1 << 24) - 1) continue;
+    p.oneUp.walls = across[key & 4095].concat(down[key >>> 12]);
+    for (const keep of [false, true]) {
+      const want = tables[Number(keep)][key];
+      const result = nearestWalls(p, 8, keep, true);
+      assert.equal(result.distance, want, "Distance at layout " + key);
+      assert.ok(result.layouts.length && !result.incomplete);
+      const outputs = new Set();
+      for (const { changes, answer, total } of result.layouts) {
+        let candidate = key;
+        assert.equal(changes.length, want);
+        for (const edge of changes) candidate ^= bitForEdge.get(String(edge));
+        if (keep) assert.equal(candidate & key, key);
+        assert.ok(!outputs.has(candidate));
+        outputs.add(candidate);
+        assert.ok(solutions.get(candidate)?.includes(encode(answer)));
+        assert.equal(total.count, Math.min(8, counts[candidate]));
+        assert.equal(total.capped, counts[candidate] > 8);
+        previews++;
+      }
+      checked++;
+    }
+  }
+  console.log({ checked, previews });
+}
 
 function verifyMap(key, pair) {
   const status = new Map();

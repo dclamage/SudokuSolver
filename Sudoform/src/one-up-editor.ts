@@ -1,5 +1,6 @@
 import type { Edge } from "./chaos.js";
-import { edgeBoard, mapArt, candidateChanges } from "./edge-board.js";
+import { applyRepair } from "./wall-repairs.js";
+import { edgeBoard, mapArt, candidateChanges, midpoint } from "./edge-board.js";
 import type { Tally } from "./edit-outcomes.js";
 import { range, rc, type Puzzle } from "./model.js";
 import { hasWall, newOneUp, oneUpRules, runLayout, toggleWall } from "./one-up.js";
@@ -47,6 +48,10 @@ export function oneUpEditor(
       starts = false,
       view = "walls",
       message = "";
+    let index = 0,
+      comparison = "changes";
+    const preview = () =>
+      !busy && !message && tool === "repair" ? report?.repairs?.layouts[index] : undefined;
     const proven = new WeakMap<Puzzle, number[]>();
     const location = (edge: Edge) => edge.map((i) => rc(i, n)).join("–");
     host.innerHTML =
@@ -58,6 +63,9 @@ export function oneUpEditor(
  <div class="spread"><b id="ou-label"></b><button class="link" id="ou-undo">Undo</button><button class="link" id="ou-redo">Redo</button><button class="link" id="ou-clear">Clear</button></div>
  <small id="ou-hint"></small>
  <div class="brushes" id="ou-view"><button class="btn" id="ou-walls">Walls</button><button class="btn" id="ou-digits">Candidates</button><button class="btn" id="ou-example">Example</button></div>
+ <div class="brushes" id="ou-compare" hidden>
+ <button class="btn" id="ou-original">Original</button><button class="btn" id="ou-changes">Changes</button><button class="btn" id="ou-witness">Example</button>
+ </div>
  <small id="ou-caption"></small>
  </section>
  <section class="lab-controls">
@@ -66,6 +74,13 @@ export function oneUpEditor(
  <div class="spread" id="ou-action"><button class="outline" id="ou-scan">Map first walls</button><button class="link" id="ou-reset">Cancel pair</button></div>
  <div id="ou-legend"><span><b>1</b> Unique</span><span><b>+</b> Multiple</span><span><b>?</b> Unchecked</span></div>
  <small id="ou-progress" role="status"></small>
+ <div id="ou-step" class="brushes" role="group" aria-label="Suggested repairs" hidden>
+ ${range(4)
+   .map((i) => `<button class="btn" id="ou-fix${i}">Repair ${"ABCD"[i]}<span></span></button>`)
+   .join("")}
+ </div>
+ <details id="ou-detail" hidden><summary>Walls to change</summary><div id="ou-edges"></div></details>
+ <label class="flex" id="ou-pinned" hidden><input type="checkbox" id="ou-keep">Keep drawn walls</label>
  <div id="ou-list"></div>
  <div id="ou-balance"></div>
  <div class="lab-line">
@@ -83,12 +98,46 @@ export function oneUpEditor(
  <details><summary>How wall pairs work</summary>
  <small>${oneUpRules}</small>
  <p class="help">For each digit, count the runs long enough to hold it. The totals must match across and down. A single wall changes just one direction. Wall pairs can add two walls, erase two or move one.</p>
+ <p class="help">Repair checks single walls first. If none work, it looks for up to four layouts with the fewest changes. Keep drawn walls allows additions only. Preview a repair before accepting it, then save when ready.</p>
  <small>Tap a border, select two cells, or focus a cell and press an arrow key. Shift + arrow moves focus only.</small>
  </details>
  </section>
  </div><div class="lab-foot"><small id="ou-summary"></small><button class="btn" id="ou-close">Cancel</button><button class="primary" id="ou-save">${fresh ? "Create puzzle" : "Save walls"}</button></div>`;
     const art = edgeBoard(get("grid"), draft, choose, draw);
     function draw() {
+      const repair = preview();
+      get("compare").hidden = !repair;
+      get("grid").inert = !!repair;
+      if (repair) {
+        get("view").hidden = true;
+        const edits = repair.changes;
+        const next = applyRepair(draft, edits);
+        const original = comparison === "original";
+        const example = comparison === "witness";
+        const marks = edits
+          .map((edge) => {
+            const [x, y] = midpoint(edge, n);
+            const remove = hasWall(draft.oneUp!.walls, edge);
+            const color = remove ? "#b33c11" : "#087631";
+            return `<g transform="translate(${x} ${y})"><circle r=".2" fill="${color}" stroke="white" stroke-width=".025"/><path d="M-.09 0H.09${remove ? "" : " M0 -.09V.09"}" stroke="white" stroke-width=".04" stroke-linecap="round"/></g>`;
+          })
+          .join("");
+        art(original ? draft : next, undefined, comparison === "changes" ? marks : "", {
+          solution: example ? repair.answer : undefined,
+        });
+        for (const k of ["original", "changes", "witness"])
+          btn(k).setAttribute("aria-pressed", String(comparison === k));
+        const removed = edits.filter((e) => hasWall(draft.oneUp!.walls, e)).length;
+        get("hint").textContent = original
+          ? "Original walls before repair."
+          : example
+            ? intentions && input("protect").checked
+              ? "This solution meets every intention."
+              : "One solution after repair."
+            : `+ Add ${edits.length - removed}   ·   − Erase ${removed}`;
+        get("caption").textContent = "";
+        return;
+      }
       const trial = first ? toggleWall(draft, first) : draft;
       const current = report?.current;
       const example = view === "example" && !first;
@@ -129,12 +178,15 @@ export function oneUpEditor(
     }
     function render() {
       const rows = report?.options ?? [];
+      const repairs = report?.repairs;
+      const fix = preview();
       const current = report?.current;
       const { balanced, horizontal, vertical } = layout();
       const map = !!first || tool === "repair" || starts;
       const size = draft.oneUp!.walls.length;
       const unique = current?.public?.count === 1 && !current.public.capped;
       const unknown =
+        repairs?.incomplete ||
         !current?.public ||
         (intentions && !current.joint) ||
         (report && report.done < report.total) ||
@@ -149,12 +201,32 @@ export function oneUpEditor(
         ? (hasWall(draft.oneUp!.walls, first) ? "Remove" : "Add") + " " + location(first)
         : "";
       const walls = size + " wall" + (size === 1 ? "" : "s");
-      get("label").textContent = first ? runChange : walls;
+      get("label").textContent =
+        fix && comparison !== "original" ? "Repair preview" : first ? runChange : walls;
+      get("pinned").hidden = tool !== "repair" || !size;
+      get("step").hidden = !fix || repairs!.layouts.length <= 1;
+      get("detail").hidden = !fix;
+      if (fix && repairs) {
+        get("edges").innerHTML = fix.changes
+          .map((e) => `<div>${hasWall(draft.oneUp!.walls, e) ? "Erase" : "Add"} ${location(e)}</div>`)
+          .join("");
+        for (let j = 0; j < 4; j++) {
+          const button = btn("fix" + j);
+          const item = repairs.layouts[j];
+          button.hidden = !item;
+          if (!item) continue;
+          button.setAttribute("aria-pressed", String(index === j));
+          const total = item.total;
+          button.querySelector("span")!.textContent =
+            total.count === 1 && !total.capped ? "Unique" : count(total) + " solutions";
+        }
+      }
+      btn("save").textContent = fix ? "Use repair" : fresh ? "Create puzzle" : "Save walls";
       for (const k of ["pair", "draw", "repair"]) btn(k).setAttribute("aria-pressed", String(tool === k));
       btn("undo").disabled = !undo.length && !first;
       btn("redo").disabled = !redo.length || !!first;
       btn("clear").disabled = !size || !!first;
-      btn("save").disabled = !!first;
+      btn("save").disabled = !!first || (!!fix && comparison === "original");
       get("status").textContent = !balanced
         ? "Run lengths differ"
         : !report && busy
@@ -179,7 +251,7 @@ export function oneUpEditor(
             : starts
               ? "Choose a marked start to see its partners."
               : "Tap a border or two neighboring cells to find a matching wall.";
-      get("legend").hidden = !map || view !== "walls";
+      get("legend").hidden = !map || view !== "walls" || !!repairs;
       get("progress").textContent =
         message ||
         (map
@@ -193,6 +265,31 @@ export function oneUpEditor(
               (goalMiss ? ` · ${goalMiss} ${goalMiss === 1 ? "misses" : "miss"} intentions` : "") +
               (rows.some((r) => r.status === "unknown") ? " · Some checks unfinished" : "")
           : "");
+      if (repairs && !message) {
+        const length = repairs.distance;
+        const change = length + " change" + (length === 1 ? "" : "s");
+        if (fix) {
+          const total = fix.total;
+          get("status").textContent =
+            (total.count === 1 && !total.capped ? "Unique solution" : count(total) + " solutions") +
+            " after repair";
+          get("private").textContent = intentions && input("protect").checked ? "Fits all intentions" : "";
+          get("progress").textContent = repairs.incomplete
+            ? change + " · A closer repair may exist"
+            : change + " · Fewest possible";
+        } else {
+          get("hint").textContent = busy
+            ? "Checking combinations of walls."
+            : "Try Free draw or change the repair options.";
+          get("progress").textContent = busy
+            ? `Checking ${change} · ${repairs.checked} layouts tested`
+            : repairs.incomplete
+              ? "Search unfinished. Finish the check to keep looking."
+              : input("keep").checked
+                ? "No solution keeps all drawn walls."
+                : "No wall layout fits these clues and settings.";
+        }
+      }
       btn("more").hidden = !busy && !unknown;
       btn("more").textContent = busy ? "Stop" : "Finish check";
       btn("scan").hidden = tool !== "pair" || !!first;
@@ -210,7 +307,7 @@ export function oneUpEditor(
                 return `<button class="btn" data-wall="${a},${b}"><span>${hasWall(draft.oneUp!.walls, row.cells) ? "Erase" : "Add"} ${location(row.cells)}</span><b>${count(row.total)}</b></button>`;
               })
               .join("");
-      get("balance").hidden = !!first;
+      get("balance").hidden = !!first || !!fix;
       get("balance").innerHTML = balanced
         ? "<small>Across and down runs match in length.</small>"
         : "<strong>Runs by length</strong><div><span>Length</span><span>Across</span><span>Down</span></div>" +
@@ -219,16 +316,20 @@ export function oneUpEditor(
               c === vertical[i] ? "" : `<div><b>${i}</b><b>${c}</b><b>${vertical[i]}</b></div>`,
             )
             .join("");
-      get("summary").textContent = first
-        ? "Choose a partner"
-        : fresh
-          ? "New puzzle · " + n + " × " + n
-          : "Changes stay here until saved";
+      get("summary").textContent = fix
+        ? "Preview only"
+        : first
+          ? "Choose a partner"
+          : fresh
+            ? "New puzzle · " + n + " × " + n
+            : "Changes stay here until saved";
       draw();
     }
     function check(prove = false, delay = 0) {
       stop();
       view = "walls";
+      index = 0;
+      comparison = "changes";
       message = "";
       busy = true;
       report = undefined;
@@ -239,6 +340,8 @@ export function oneUpEditor(
         mode: tool === "repair" ? "repair" : first || starts ? "pair" : "check",
         first,
         protect: intentions && input("protect").checked,
+        nearby: tool === "repair",
+        keep: tool === "repair" && input("keep").checked,
         prove,
       };
       render();
@@ -286,6 +389,7 @@ export function oneUpEditor(
       check(false, tool === "draw" ? 72 : 0);
     }
     function choose(pair: Edge, start: boolean) {
+      if (preview()) return;
       if (tool === "draw") {
         const exists = hasWall(draft.oneUp!.walls, pair);
         if (start) stroke = !exists;
@@ -356,10 +460,27 @@ export function oneUpEditor(
       if (busy) {
         view = "walls";
         stop();
+        if (report?.repairs) report.repairs.incomplete = true;
         fail("Stopped. Only checked edits are shown.");
       } else check(true);
     };
-    btn("save").onclick = () => save(draft, fresh);
+    input("keep").onchange = () => check();
+    for (const k of ["original", "changes", "witness"])
+      btn(k).onclick = () => {
+        comparison = k;
+        render();
+      };
+    for (let j = 0; j < 4; j++)
+      btn("fix" + j).onclick = () => {
+        index = j;
+        if (comparison === "original") comparison = "changes";
+        render();
+      };
+    btn("save").onclick = () => {
+      const fix = preview();
+      if (fix) change(applyRepair(draft, fix.changes));
+      else save(draft, fresh);
+    };
     btn("close").onclick = () => host.closest("dialog")!.close();
     get("list").onclick = (ev) => {
       const str = (ev.target as Element).closest<HTMLButtonElement>("[data-wall]")?.dataset.wall;

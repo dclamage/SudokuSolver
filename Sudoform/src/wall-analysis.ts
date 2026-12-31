@@ -1,7 +1,8 @@
 import { edgesOf, type Edge } from "./chaos.js";
 import { classifyEdit, measureEdit, type Outcome, type EditStatus } from "./edit-outcomes.js";
 import type { Puzzle } from "./model.js";
-import { runLayout, toggleWall } from "./one-up.js";
+import { nearestWalls, type RepairSearch } from "./wall-repairs.js";
+import { hasWall, runLayout, toggleWall } from "./one-up.js";
 
 export interface WallRequest {
   mode: "check" | "repair" | "pair";
@@ -9,6 +10,8 @@ export interface WallRequest {
   protect: boolean;
   first?: Edge;
   prove?: boolean;
+  nearby?: boolean;
+  keep?: boolean;
 }
 export interface WallOption {
   cells: Edge;
@@ -17,6 +20,7 @@ export interface WallOption {
 }
 export interface WallReport {
   current: Outcome;
+  repairs?: RepairSearch;
   options: WallOption[];
   done: number;
   total: number;
@@ -58,7 +62,9 @@ export function balancingWalls(p: Puzzle) {
 function trials(p: Puzzle, req: WallRequest) {
   const choices: { first?: Edge; second: Edge }[] = [];
   if (req.mode === "check") return choices;
-  if (req.mode === "repair") return balancingWalls(p).map((second) => ({ second, first: undefined }));
+  if (req.mode === "repair") return balancingWalls(p)
+    .filter((edge) => !req.keep || !hasWall(p.oneUp!.walls, edge))
+    .map((second) => ({ second, first: undefined }));
   const id = ([a, b]: Edge) => a * p.n * p.n + b;
   const edges = edgesOf(p.n);
   if (req.first && !edges.some((e) => id(e) === id(req.first!)))
@@ -108,6 +114,19 @@ export function surveyWalls(
     if (all) record(edit.first!, status, outcome.public);
     record(edit.second, status, outcome.public);
     if (++report.done % 16 === 0) progress?.(report);
+  }
+  if (
+    mode === "repair" &&
+    req.nearby &&
+    (report.current.public?.count === 0 || (protect && report.current.joint?.count === 0)) &&
+    !report.options.some((r) => r.status === "unique" || r.status === "multiple")
+  ) {
+    let nextUpdate = 0;
+    report.repairs = nearestWalls(board, cap, !!req.keep, !!req.prove, (repairs) => {
+      if (!progress || performance.now() < nextUpdate) return;
+      nextUpdate = performance.now() + 64;
+      progress({ ...report, repairs });
+    });
   }
   return report;
 }

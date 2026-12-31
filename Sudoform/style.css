@@ -4153,6 +4153,23 @@ button.ec-line {
 }
 #ou-legend span:nth-child(2) b { background: var(--accent) }
 #ou-legend span:last-child b { background: #656578 }
+#ou-step button {
+  flex: 1;
+  flex-direction: column;
+  gap: .1rem;
+  padding-block: .35rem;
+}
+#ou-step span {
+  font-size: .8rem;
+  font-weight: 500;
+  line-height: 1.12;
+  white-space: normal;
+}
+#ou-edges { font-size: .88rem; line-height: 1.6 }
+@media (max-width: 420px) {
+  #ou-step { gap: .25rem }
+  #ou-step span { font-size: clamp(.69rem, 3vw, .78rem) }
+}
 #ou-list {
   display: grid;
   gap: .3rem;
