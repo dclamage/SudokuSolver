@@ -198,6 +198,34 @@ test("counts from overlapping probes stay exact for rare digits on large solutio
   }
 });
 
+test("jigsaws without drawn clues respect irregular regions during search and counting", () => {
+  const p = blank(4);
+  p.regions = Array.from("0001011122232333", Number);
+  p.givens[0] = 1;
+  const latin = new Engine(blank(4, 1)).search(576, 576).samples;
+  const valid = latin.filter(
+    (a) =>
+      a[0] === 1 &&
+      [0, 1, 2, 3].every((r) => new Set(a.filter((_, i) => p.regions[i] === r)).size === 4),
+  );
+  assert.equal(valid.length, 36);
+  const engine = new Engine(p);
+  assert.deepEqual(engine.search(576, 576).samples.map(String).sort(), valid.map(String).sort());
+  for (const cap of [1, 8, 40]) {
+    const { frequency } = engine.trueCandidates(cap);
+    for (let i = 0; i < 16; i++)
+      for (let d = 1; d <= 4; d++)
+        assert.equal(frequency[i * 16 + d - 1], Math.min(cap, valid.filter((a) => a[i] === d).length));
+  }
+});
+
+test("an anonymous filter can distinguish digits even on an otherwise empty grid", () => {
+  const p = blank(4);
+  const odd = { cells: [0], filter: (b) => !!(b[0] &= bit(1) | bit(3)) };
+  const engine = new Engine(p, [...new Engine(p).rules, odd]);
+  for (const cap of [1, 8]) assert.equal(engine.trueCandidates(cap).masks[0], bit(1) | bit(3));
+});
+
 test("cyclic proposals respect Sudoku and nonconsecutive, and must still pass every extra rule", () => {
   const p = blank();
   p.elements = [{ kind: "nc", cells: [] }];

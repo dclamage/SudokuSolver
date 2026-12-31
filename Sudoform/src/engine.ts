@@ -116,10 +116,11 @@ export class Engine {
         !p.givenMarks?.center.some(Boolean) &&
         rules.every(
           (r) =>
-            !r.source ||
-            ["diag", "antiDiag", "king", "knight", "palindrome", "unique", "disjoint"].includes(
-              r.source.kind,
-            ),
+            r.distinct ||
+            (r.source &&
+              ["diag", "antiDiag", "king", "knight", "palindrome", "unique", "disjoint"].includes(
+                r.source.kind,
+              )),
         )
           ? free
           : 0;
@@ -136,7 +137,9 @@ export class Engine {
     if (
       !("domains" in input) &&
       input.n <= 9 &&
-      input.elements.length &&
+      // A jigsaw can have givens and irregular houses without any added
+      // elements. Keep the low-setup path for empty symmetric boards.
+      (input.elements.length || !this.fullSymmetry) &&
       !input.chaos &&
       !input.field &&
       !input.fill &&
