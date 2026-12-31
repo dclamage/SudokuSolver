@@ -231,6 +231,8 @@ The three most common first blockers in the original run were board or alphabet 
 
 The [performance guide](PERFORMANCE.md#variant-edits-against-iss) shows how to compare the same puzzles after removing clues and after adding a wrong given. Supply the four edited runs to the report to enable the task and solution filters.
 
+Under **Solver speed** in the generated report, choose **Remove clues · Counts to 8** and filter to **Multiple** for open grids with count colors. Switch to **Wrong given · Counts to 8** for contradiction proofs. Unsupported inputs, unavailable edits and timeouts have separate totals.
+
 ### Compare uniqueness speed
 
 ```sh
@@ -311,6 +313,7 @@ For a quadruple, tap the top left cell and enter the required digits separated b
 
 - **Live** checks for zero, one, or multiple solutions. **True candidates** shows digits that occur in at least one full solution. With candidates enabled, **Color by solution count** shows unique choices in green. Darker blues mean more solutions. Under **Count cap**, choose 2–10,000 and press **Apply**. Select a cell to inspect its counts. At the cap the number is a lower bound, so 8+ means at least eight. The default is eight. The frequency view shares this setting. Turning color off uses existence checks alone.
 - Leave True candidates on while editing to refresh after each change. During slow digit checks, gray digits are pending and dark digits have a confirmed solution. With count coloring on, **…** means the digit is still being checked and **+** marks a lower bound. Green appears only after proving exactly one solution. Blue appears when the count is known or reaches the cap. Individual checks start with the cell selected when the request began. The next edit cancels the old request. Undo, redo and lowering the cap can reuse a recent completed result in this tab.
+- Try drawing a clue, undoing it, then trying the other direction or color. On digit grids through 9×9, Sudoform can reuse a fully enumerated list of solutions or carry proven eliminations into a stricter edit. It searches again when changing the rules could restore a candidate, such as placing a dot that exempts an edge from a negative rule. These shortcuts stay in memory and add nothing to your puzzle file.
 - **Analyze → Find placements** ranks candidate clues by solutions left. Purple numbers count valid paths beginning at each cell. Select a start to filter, then preview and apply a path in one undoable edit. For example, the default three-cell arrow survey on Ripple Effect examines 3,328 paths and finds 193 valid ones. Remove some givens to compare reductions on a less constrained board.
 - For **Linked clues** and eligible **Rule groups**, open the element layer and choose **Find placements**. Compare translations, rotations and reflections of the complete clue. A shared line can instead be redrawn on each trial path. The original stays in place. Enable **Keep all intentions possible together** to require a joint witness for every proposed placement. The public count still includes answers that violate a goal. When the original set is fully enumerated and a new clue only restricts it, the separate intended count shows how many satisfy all goals together.
 - With at most 1,000 starting solutions, the survey checks every complete solution against each new clue. Above that limit it searches each trial independently, counting to the selected trial cap (1–10,000, default 100) and reporting overflow as a lower bound. It never classifies a placement as impossible just because a sample missed it. Minima, maxima and edges affected by negative rules require fresh searches because adding a marker can restore solutions.
@@ -337,7 +340,7 @@ node tests/bench-setting.mjs
 npm run bench
 ```
 
-Start performance work with the [live setting benchmark](PERFORMANCE.md#live-setting-with-true-candidates). It covers open and contradictory grids, both with and without solution-count colors. Use `--hard` to include the two nonconsecutive True Candidates cases from the C# benchmarks.
+Start performance work with the [live setting benchmark](PERFORMANCE.md#live-setting-with-true-candidates). It covers open and contradictory grids, both with and without solution-count colors. Add `--hard` for sparse nonconsecutive and anti-knight edits, including the two C# nonconsecutive benchmarks. Add `--live` to compare a fresh search with repeated worker requests after placing givens, arrows, thermometers, dots, killers and Renbans.
 
 The tests include independent enumeration of all 288 standard 4×4 boards, solution and candidate comparisons, selected classic cases from the repository benchmark corpus, move soundness, fog and placement checks. The benchmark measures local Node execution with setup included and reports median and p95 after three warm-ups. Browser startup, worker messaging, and rendering are outside those timings.
 

@@ -2,12 +2,12 @@
 
 ## Live setting with True Candidates
 
-For the December 30 follow-up, use the setting benchmark first. It builds the ten Ripple Effect clues one at a time on an empty grid, then adds givens until two solutions remain. It checks that each of those 25 states has multiple answers. Five more states have zero answers, including four contradictions that require search. This is a reproducible edit sequence on one variant plus classic contradictions. It does not represent the distribution of all setter workloads.
+Start with open grids and contradictions. The setting benchmark builds the ten Ripple Effect clues one at a time on an empty grid, then adds givens until two solutions remain. It checks that each of those 25 states has multiple answers. Five more states have zero answers, including four contradictions that require search. This is a reproducible edit sequence on one variant plus classic contradictions. It does not represent the distribution of all setter workloads.
 
 ```sh
 npm run build
 node tests/bench-setting.mjs --details
-node tests/bench-setting.mjs --hard
+node tests/bench-setting.mjs --hard --live
 ```
 
 ### Variant edits against ISS
@@ -37,15 +37,61 @@ Open `dist/iss-coverage.html?task=remove-8#speed` and choose a task or filter by
 
 ### Reusing solutions across candidate probes
 
-The targeted search can revisit a grid when testing a different digit. On ordinary variant grids up to 9×9 and caps through 128, Sudoform saves up to 1,024 distinct witnesses in a typed array. The hash locates a slot. An exact digit comparison detects duplicates. This pool is local to a request. When it fills, probes continue to count their own solutions, including any they found earlier. They also establish the cap for every digit shared by all their witnesses.
+The targeted search can revisit a grid when testing a different digit. On ordinary variant grids up to 9×9 and caps through 128, Sudoform saves up to 1,024 distinct solutions in a typed array. The hash locates a slot. An exact digit comparison detects duplicates. When the pool fills, probes continue to count their own solutions, including any they found earlier. They also establish the cap for every digit shared by all their witnesses.
 
 A live check can report multiple solutions as soon as the third distinct board is verified. Candidate searches shorten the history of failed guesses as they move between different targets. A short shared traversal still settles contradictions, unique grids and many small solution sets in one pass.
 
 For sparse 9×9 nonconsecutive puzzles, the engine also tries cyclic Latin squares with compatible row offsets, column offsets and digit orders. It verifies each proposed grid against the full puzzle. Only a successful assignment can contribute to a count. Unresolved digits still require search. The shortcut applies to count caps through 32. On a board with more than three fixed cells the engine skips generating these squares.
 
-The extended `--hard` benchmark checks the cap-8 frequency histogram for each nonconsecutive edit against ISS, and checks agreement between the two modes on every candidate mask. It reports first verified solution and completion separately. Zero search visits means the generated solutions settled all candidates without branching. Time still includes generation and validation.
+When all digits are interchangeable, fix the order in one complete house. Its n! permutations produce equal numbers of solutions. Each representative contributes (n−1)! solutions to every cell and digit. A grid without a complete house can still fix one cell and count that digit. Both methods provide the live solution status with the candidate result.
 
-### Observations on the Mac mini
+With givens, only unused labels remain interchangeable. If a complete house guarantees that all k free labels occur, a witness proves at least (k−1)! solutions per free digit in any cell containing a free label. When that covers the cap and k ≥ 3, the search reserves space for the free digits to occur in order in one house. It tests them together at each cell. The public preview always includes all equivalent labels. This shortcut only proves existence up to the cap. The worker never saves these representatives as an exhaustive solution set.
+
+The extended `--hard` benchmark checks cap-8 histograms against ISS for nonconsecutive and anti-knight, and compares the two modes on every candidate mask. It reports first verified solution and completion separately. Zero visits on a sparse nonconsecutive grid means generated solutions settled all candidates without branching. Time includes generation and validation.
+
+### Reusing a completed edit
+
+Each tab keeps up to 12 completed results for undo, redo and cap changes. Keys include the whole puzzle document. A lower cap can reuse a higher one by clipping each frequency. A new edit interrupts the previous worker. Partial results never enter the cache.
+
+A warm worker also retains one solvable parent for digit grids through 9×9. A stricter edit can filter an exhaustive solution list. If only the candidate masks are known, the next search starts with the previous eliminations and proves the new frequencies independently. A contradiction leaves the solvable parent available for the next attempt. Both caches skip documents over 65,536 serialized characters.
+
+Reusing a parent requires matching settings, unchanged earlier clues and equal or narrower given domains. Appended rules must be independent of the other markings. For example, adding a dot may exempt an edge from a negative rule. Such an edit starts a fresh search. Removing a clue or widening a domain also requires a fresh proof unless the exact document is already cached.
+
+`--live` runs the worker message handler with each parent puzzle before each edit, checking every candidate and frequency against a fresh search. The worker measurements include engine setup and exclude transport and rendering. The table sums seven-run medians for each set of alternatives after two warm-ups, in milliseconds on the Mac mini at `1062cf7`, cap 8.
+
+| Starting position and edit | Alternatives | Fresh | With prior result |
+| --- | ---: | ---: | ---: |
+| Ripple Effect without givens, legal givens | 4 | 32.50 | 30.25 |
+| Same position, impossible givens | 5 | 0.51 | 0.37 |
+| 50 nonconsecutive solutions, legal givens | 2 | 11.14 | 0.13 |
+| Same position, impossible givens | 7 | 11.86 | 0.26 |
+| Same position, legal drawn clues | 5 | 36.51 | 0.32 |
+| Same position, impossible drawn clues | 5 | 12.82 | 0.23 |
+
+The drawn clues use both directions of an arrow and thermometer, both dot colors, two killer totals and two Renban paths. The 50-solution parent can answer all of them by filtering. A broader grid such as Ripple Effect usually still needs a search.
+
+### Sparse grids and slow proofs
+
+The solver at `cc43a0f` matched ISS on all 729 per-digit counts in each of eight nonconsecutive positions at caps 1 and 8. The table compares the previous private build with this one on the same Mac mini. These are individual Node 24.22.2 processes with engine construction included, in milliseconds. The machine also ran other benchmarks. The first proof column measures when the solver first verified a solution, before sending a preview to the UI.
+
+| Nonconsecutive | Cap | Total at 28b3d07 | Total at cc43a0f | First proof at cc43a0f | Search visits before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Blank | 1 | 1,510 | 3.3 | 2.6 | 208,552 → 0 |
+| Blank | 8 | 43,658 | 3.3 | 2.0 | 5,837,201 → 0 |
+| Three givens | 1 | 2,119 | 1,154 | 53.6 | 299,399 → 121,849 |
+| Three givens | 8 | 26,987 | 1,928 | 45.7 | 3,626,675 → 203,720 |
+
+The three givens are r1c2 = 4, r2c1 = 6 and r3c6 = 3. On 48 additional sparse nonconsecutive grids at cap 8, all frequencies agreed with ISS. Median completion was 46.5 ms, with a slowest case of 7.86 seconds. The long tail matters when placing a third or fourth given.
+
+On the four anti-knight states in `--hard`, the warm solver needed 24, 680, 650 and 596 visits respectively at both caps. Complete cap-8 times were 0.4, 3.8, 3.5 and 2.8 ms. The anti-knight rule treats labels alike. Nonconsecutive depends on their numeric values, so it cannot use that permutation shortcut.
+
+### Regression checks at cc43a0f
+
+All 307 translated positions from the 400-puzzle uniqueness sample matched within one second per trial. The other 93 were unsupported. Sudoform took 0.605 ms at the median and 16.557 ms at p90. ISS took 0.520 and 5.194 ms. Sudoform was faster on 145 pairs. The full one-second audit matched 4,167 solution sets, with 75 timeouts during Sudoform search, 32 in ISS or translation, 1,481 unsupported inputs and 590 without an eligible reference. No completed comparison disagreed.
+
+Replaying the original 17 proofs with a 10,000,000-visit ceiling matched all 17. V8 reported 410,016 allocated bytes in total and zero intermediate collections. The replay measures complete search calls on warmed engines. It cannot establish that every constraint runs allocation-free.
+
+### Earlier observations on the Mac mini
 
 These are milliseconds for one complete True Candidates request on Node 24.22.2, including engine construction. Each state contributes the median after two warm-ups and seven timed passes. The reported p90 is the nearest rank across states. Times exclude worker messaging and rendering. All 60 combinations of state and cap returned identical masks and per-digit frequencies before and after.
 
@@ -59,8 +105,6 @@ These are milliseconds for one complete True Candidates request on Node 24.22.2,
 Individual edits can regress when the next guess changes. For example, checking existence with all ten clues and no givens took about 10 ms after the change, up from about 7 ms. Count coloring of that same position dropped from about 80 to 9 ms.
 
 The opt-in hard cases come from the [C# setting corpus](https://github.com/dclamage/SudokuSolver/blob/f53df884e6bd73140e125c78bdb7043232b557ce/benchmarks/corpus.json). In a separate serial before/after run the blank nonconsecutive board took 51.98 s and then 1.53 s. The three-given board took 23.83 s and then 2.18 s. Both builds agreed on every mask and frequency, with 729 and 598 candidates respectively. These single-run observations are still well outside one frame. A slow digit request shows unresolved digits in gray. The worker sends lower bounds for confirmed candidates, with the selected cell first in the individual probe order. A candidate gets a count color only when its count is exact or at the cap. The worker can report after 24 ms, then at intervals of at least 80 ms when progress is available. These are reporting intervals, not solver deadlines.
-
-New edits cancel the previous worker request. Each tab keeps up to 12 completed live candidate results in memory, keyed by the whole puzzle document. Documents larger than 65,536 serialized characters bypass this cache. A smaller cap can reuse the answer by clipping each frequency. Canceled requests and partial reports never populate the cache.
 
 ### What carried over from C#
 
