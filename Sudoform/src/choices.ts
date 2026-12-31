@@ -79,6 +79,7 @@ export function anyBranch(cells: number[], branches: Rule[][], scratch: Board): 
   const common = new Uint16Array(cells.length);
   return {
     cells,
+    pivots: branches.flatMap((branch) => branch.flatMap((rule) => rule.pivots ?? [])),
     filter(b) {
       let count = -1;
       next: for (let j = 0; j < branches.length; j++) {
@@ -160,9 +161,14 @@ function thresholdChoice(group: NonNullable<ElementSpec["group"]>) {
 // and no tentative eliminations may escape into another branch.
 export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>, withHouses = false): Rule[] {
   group = thresholdChoice(group) ?? group;
-  if (withHouses && group.join === "all") {
-    const table = houseBundle(p, group.children);
-    if (table) return [table];
+  if (withHouses && group.join === "all" && group.children.length >= 3) {
+    const sums = group.children.filter((e) => e.kind === "segmentSum");
+    const table = houseBundle(p, sums);
+    if (table) {
+      // Other requirements still have to hold in this same branch.
+      const rest = group.children.filter((e) => e.kind !== "segmentSum");
+      return rest.length ? [table, ...choiceRules(p, { join: "all", children: rest }, withHouses)] : [table];
+    }
   }
   // A digit can select which cage receives a total. Reject that digit
   // when the sum requires a repeat. Only unconditional uniqueness applies
