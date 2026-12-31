@@ -54,6 +54,20 @@ Two open edits exceeded 30 seconds at all five caps with the ordinary solver. Ex
 
 Run `node tests/digit-cover-exhaustive.mjs` after building. It independently enumerates all 576 Latin squares of order four and checks every arrangement of conditional knight clues with three house configurations. The 196,608 comparisons include 712 feasible boards and 195,896 contradictions.
 
+### Restoring answers under negative rules
+
+After building, run the integration check with the same trusted checkouts used for the ISS comparison.
+
+```sh
+node tests/iss/marker-edits.mjs /path/to/iss-sudoku-index /path/to/Interactive-Sudoku-Solver
+```
+
+The December 25 index included 50 validated, unique puzzles tagged StrictXV or StrictKropki. After the same alternating clue removal as the setting benchmark, 45 puzzles were supported. Five could not be translated. Thirteen of the 45 drafts had no answers. The global negatives remained in force.
+
+- On each erased marker edge that was now blank, try both marker types. All 390 comparisons matched ISS. Five changes preserved an exact positive solution count while replacing every answer. On the 13 impossible drafts none of the 252 single additions on these edges restored a solution.
+- **Complete dots** and **Complete XV** at `2079abf` found a working set on all 13 broken drafts. Eleven had a unique repair among the suggestions. Each proposal can also include marks elsewhere on the board. This experiment does not establish the smallest repair.
+- Across the 45 drafts, ISS verified 514 proposed sets. Of these, 280 had a unique answer. All 505 counts through eight had identical complete answer sets. For the remaining nine the solvers agreed on more than eight answers and ISS independently accepted the proposed example with every digit fixed.
+
 ### Tapa shading
 
 Run `node tests/bench-tapa.mjs 8` after building. The fixed seed makes 12,096 standalone drafts at orders 6, 8, 9, 10, 12, 14 and 16. It grows a connected shading while excluding solid dark squares, reveals six fractions of its clues and tries replacing a single number group for each draft. There are 7,876 multi-solution, 3,937 impossible and 283 unique drafts. A replacement can still be solvable. One timed pass per cap in Node 24.22.2 on Apple M6 included engine construction with other validation jobs active.

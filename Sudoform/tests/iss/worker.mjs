@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Engine } from "../../dist/engine.js";
+import { removeAlternating } from "./removal.mjs";
 import { translate, Unsupported } from "./translate.mjs";
 
 // Only the explicitly supplied, trusted solver checkout is executable.
@@ -25,16 +26,9 @@ function prepare(id, edit) {
   const parsed = SudokuParser.parseText(src);
   const p = translate(parsed, api);
   if (edit === "remove") {
-    // Keep geometry and globals. Remove alternating whole top-level clues,
-    // never individual terms of an alternative or a repeated pattern.
-    const keep = new Set([
-      "Shape", "NoBoxes", "Jigsaw", "StrictXV", "StrictKropki", "DisjointSets",
-      "AntiConsecutive", "AntiKing", "AntiKnight", "AntiTaxicab",
-    ]);
-    let index = 0;
-    const list = parsed.constraints.filter((c) => keep.has(c.type) || index++ % 2);
-    if (!index) return;
-    const q = new SudokuConstraint.Container(list);
+    const { retained, removed } = removeAlternating(parsed.constraints);
+    if (!removed.length) return;
+    const q = new SudokuConstraint.Container(retained);
     return { parsed: q, p: translate(q, api) };
   }
   if (edit === "contradict") {
