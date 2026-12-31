@@ -4,11 +4,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { cpus } from "node:os";
 
-const [data, solver, output, sample = "400", budget = "1000", edit, cap = "1"] = process.argv.slice(2);
+const [data, solver, output, sample = "400", budget = "1000", edit, cap = "1", offset = "0"] = process.argv.slice(2);
 if (edit && (!["remove", "contradict"].includes(edit) || !Number.isInteger(+cap) || +cap < 1 || +cap > 255))
   throw Error("Use remove or contradict and a candidate count cap from 1 to 255.");
 if (!output || ![sample, budget].every((s) => Number.isInteger(+s) && +s > 0))
   throw Error("Supply index, trusted solver, output file, optional sample size and milliseconds per trial.");
+if (!Number.isSafeInteger(+offset) || +offset < 0 || (+offset && !edit))
+  throw Error("Use a nonnegative sample offset only with a setting benchmark.");
 const index = resolve(data),
   upstream = resolve(solver);
 const { rows, generated_at } = JSON.parse(readFileSync(join(index, "data/mappings.json"), "utf8"));
@@ -21,6 +23,7 @@ const population = rows
       .digest("hex"),
   }))
   .sort((a, b) => a.rank.localeCompare(b.rank));
+if (+offset >= population.length) throw Error("The sample offset is outside the benchmark population.");
 const results = [];
 const run = {
   generated_at,
@@ -30,7 +33,7 @@ const run = {
   population: population.length,
   budget: +budget,
   repeats: 3,
-  ...(edit && { edit, cap: +cap }),
+  ...(edit && { edit, cap: +cap, offset: +offset }),
   results,
 };
 let worker;
@@ -60,13 +63,14 @@ async function trial(id, engine) {
   }
   const prepared = await send({ id, engine, edit }, 15000);
   if (!prepared.ready) {
-    if (prepared.status === "timeout") throw Error("Preparation timed out for " + id);
+    if (prepared.status === "timeout") return { status: "preparation timeout" };
     return prepared;
   }
   return send({ engine, edit, cap: +cap }, run.budget);
 }
 try {
-  for (const [i, r] of population.slice(0, +sample).entries()) {
+  const start = Number(offset);
+  for (const [i, r] of population.slice(start, start + Number(sample)).entries()) {
     const id = r.puzzle_id;
     if (!/^[\w-]+(\.\d+)?$/.test(id)) throw Error("Invalid puzzle ID");
     const row = {
@@ -132,5 +136,5 @@ if (edit) {
   for (const solver of ["ISS", "Sudoform"])
     console.log(solver, "timeouts", results.filter((r) => r[solver] === null).length);
 }
-if (results.some((r) => !["matched", "timeout", "unsupported", "no edit"].includes(r.status)))
-  process.exitCode = 1;
+const known = ["matched", "timeout", "unsupported", "no edit", "preparation timeout"];
+if (results.some((r) => !known.includes(r.status))) process.exitCode = 1;

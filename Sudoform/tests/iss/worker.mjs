@@ -17,6 +17,9 @@ const { NFASerializer, regexToNFA } = await load("nfa_builder.js");
 const { Base64Codec } = await load("util.js");
 const key = (values) => Array.from(values).join(",");
 const api = { NFASerializer, regexToNFA, Base64Codec };
+// A contradiction trial needs the original solution only to choose an
+// incorrect given. Reuse that answer across untimed setup for this ID.
+let original;
 function prepare(id, edit) {
   const src = readFileSync(join(workerData.index, "data", "puzzles", id, "puzzle.iss"), "utf8");
   const parsed = SudokuParser.parseText(src);
@@ -37,7 +40,8 @@ function prepare(id, edit) {
   if (edit === "contradict") {
     // Use a known wrong placement which survives initial propagation.
     // Both solvers must still independently prove the contradiction.
-    const solution = SudokuBuilder.build(parsed).nthSolution(0);
+    if (original?.id !== id) original = { id, solution: SudokuBuilder.build(parsed).nthSolution(0) };
+    const { solution } = original;
     if (!solution) throw Error("Missing original solution");
     const engine = new Engine(p);
     const root = engine.root.slice();

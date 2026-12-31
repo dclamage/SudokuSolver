@@ -25,7 +25,9 @@ done
 - **remove** omits alternating top-level clues, starting with the first. It keeps geometry, global negative rules, chess rules, disjoint groups, taxicab and nonconsecutive. The resulting grid can still be unique. The summary separates multiple, unique and empty solution sets.
 - **contradict** tries an incorrect given on the original unique grid. It picks the first unrestricted cell and wrong digit in reading and numeric order that survive Sudoform's initial propagation. Results marked `no edit` had no eligible change. Both engines have to prove zero solutions.
 
-Preparation is untimed. Each timed call constructs a new engine and computes the full grid. There is one warm-up and three measured trials per engine, alternating order. The runner compares every capped frequency and checks that the Sudoform masks agree with its frequencies. It fails on a discrepancy. The timing summary uses the median per position, then the median and nearest-rank p90 across matched positions. Timeouts count separately for each engine and can overlap. Keep these files separate from the uniqueness chart.
+Append an optional sample offset after the cap to exercise a different slice of the same deterministic order. For example, `5351 1500 remove 8 400` samples up to 5,351 IDs after the first 400.
+
+Preparation is untimed. A 15-second guard on setup, including finding the original solution for a wrong given, records a separate `preparation timeout`. This leaves that edit untested and does not count against either engine's timed calls. Each timed call constructs a new engine and computes the full grid. There is one warm-up and three measured trials per engine, alternating order. The runner compares every capped frequency and checks that the Sudoform masks agree with its frequencies. It fails on a discrepancy. The timing summary uses the median per position, then the median and nearest-rank p90 across matched positions. Timeouts count separately for each engine and can overlap. Keep these files separate from the uniqueness chart.
 
 ### Reusing solutions across candidate probes
 
