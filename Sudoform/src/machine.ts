@@ -141,20 +141,41 @@ type Compiled = ReturnType<typeof compileMachine>;
 
 // Preselect transitions that can occur at each position on a stream of
 // this length. Separators occupy a real input position but never a cell.
-function activeEdges(a: Compiled, stream: number[]) {
+function activeEdges(a: Compiled, stream: number[], distinct = 0, n = 0) {
   const { on, from, to, count } = a;
   const reach = new Uint8Array(count * (stream.length + 1));
   reach.set(a.start);
   const edges: number[][] = [];
+  // While the line stays in a single house, track which sets of digits
+  // can reach each state. Drop arcs requiring repeated digits at compile
+  // time. The search loop still uses ordinary state reachability.
+  const used = distinct ? new Uint8Array(count << n) : undefined;
+  if (used) used.set(a.start);
+  let sets = used ? [0] : undefined;
   for (let j = 0; j < stream.length; j++) {
     const pos = j * count;
     const layer: number[] = [];
     const dot = stream[j] < 0;
+    const next = used && j < distinct ? new Set<number>() : undefined;
     for (let k = 0; k < on.length; k++)
       if (dot === (on[k] === separator) && reach[pos + from[k]]) {
+        if (used && next && sets) {
+          let possible = false;
+          for (const set of sets) {
+            if (!used[set * count + from[k]]) continue;
+            for (let m = on[k] & ~set; m; m &= m - 1) {
+              const mask = set | (m & -m);
+              used[mask * count + to[k]] = 1;
+              next.add(mask);
+              possible = true;
+            }
+          }
+          if (!possible) continue;
+        }
         reach[pos + count + to[k]] = 1;
         layer.push(k);
       }
+    if (next) sets = [...next];
     edges.push(layer);
   }
   reach.fill(0);
@@ -233,9 +254,9 @@ function smallMachine(a: Compiled, cells: number[], stream: number[], edges: num
 // A digit is supported exactly when a prefix can reach its transition and
 // its destination can still reach an accepting state in the remaining cells.
 // Shared scratch space belongs to this rule, never to the puzzle document.
-function bind(a: Compiled, cells: number[], stream = cells) {
+function bind(a: Compiled, cells: number[], stream = cells, distinct = 0, n = 0) {
   const { count, start, accept, from, to, on } = a;
-  const sliced = stream.length * on.length <= 100000 ? activeEdges(a, stream) : undefined;
+  const sliced = stream.length * on.length <= 100000 ? activeEdges(a, stream, distinct, n) : undefined;
   if (sliced && count <= 32) return smallMachine(a, cells, stream, sliced);
   const prefix = new Uint8Array(count * (stream.length + 1));
   prefix.set(start);
@@ -305,8 +326,10 @@ function lineRule(a: Compiled, cells: number[], cuts: number[]): Rule {
   );
 }
 
-export function machineRule(m: Machine, n: number, cells: number[], cuts: number[] = []) {
-  return lineRule(compileMachine(m, n), cells, cuts);
+export function machineRule(m: Machine, n: number, cells: number[], cuts: number[] = [], distinct = 0) {
+  const a = compileMachine(m, n);
+  if (distinct >= 3 && n <= 9 && !cuts.length) return bind(a, cells, cells, distinct, n);
+  return lineRule(a, cells, cuts);
 }
 
 // The live tester uses the same filter as search. A second, forward-only

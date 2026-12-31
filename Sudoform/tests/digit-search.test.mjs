@@ -538,3 +538,26 @@ test("A projected count with an already fixed key runs before the first guess", 
   assert.equal(engine.search(1).count, 0);
   assert.ok(engine.trueCandidates(8).masks.every((v) => v === 0));
 });
+
+test("A machine leaving a house can exclude paths that repeat digits before leaving", () => {
+  // End in 4 if the first three positions contain two or more 1s, else 2.
+  const p = blank(4);
+  const e = machine([0, 1, 2, 6], 13, (s) => s === 12, (s, d) => {
+    if (s < 9) return s + 3 + Number(s % 3 < 2 && d === 1);
+    return d === (s === 11 ? 4 : 2) ? 12 : 13;
+  });
+  p.elements = [e];
+  check(p, (g) => g[6] === 2);
+  const last = (rule) => {
+    const b = new Uint16Array(16).fill(15);
+    assert.ok(rule.filter(b));
+    return b[6];
+  };
+  const both = bit(2) | bit(4);
+  assert.equal(last(compile(p).at(-1)), bit(2));
+  assert.equal(last(compileElement(p, e)[0]), both);
+  assert.equal(last(compile({ ...p, houses: { rows: false, columns: true, regions: true } }).at(-1)), both);
+  e.cells = [0, 1, 0, 6];
+  assert.equal(last(compile(p).at(-1)), both);
+  check(p, (g) => g[6] === (g[0] === 1 ? 4 : 2));
+});

@@ -224,7 +224,7 @@ export function lineClue(e: ElementSpec, unique: boolean): Rule {
   };
 }
 
-export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false): Rule[] {
+export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, prefix = 0): Rule[] {
   // These rules are compiled against each actual partition by RegionPlan.
   if (p.chaos && followsRegions(e)) return [];
   const { n } = p,
@@ -484,7 +484,7 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false): R
       chain((a, b) => a + b === (e.value === 5 ? 5 : 10));
       break;
     case "machine":
-      add(machineRule(e.machine!, n, c, e.cuts));
+      add(machineRule(e.machine!, n, c, e.cuts, prefix));
       break;
     case "pattern":
       add(patternRule(e.pattern!, n, c));
@@ -562,9 +562,32 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false): R
   return rules;
 }
 
+// Only do the extra set analysis for standalone machines that leave a
+// house. Whole-house machines have their own specialization. A choice can
+// contain thousands of alternative paths that never become active.
+function machinePrefix(p: Puzzle, e: ElementSpec) {
+  const c = e.cells;
+  if (
+    e.kind !== "machine" ||
+    p.n > 9 ||
+    p.chaos ||
+    e.cuts?.length ||
+    c.length < 4 ||
+    sharedHouse(p, c)
+  )
+    return 0;
+  let length = 0;
+  for (let j = 3; j <= Math.min(p.n, c.length); j++) {
+    const run = c.slice(0, j);
+    if (run.some((i) => i >= p.n * p.n) || new Set(run).size !== j || !sharedHouse(p, run)) break;
+    length = j;
+  }
+  return length;
+}
+
 export function compile(p: Puzzle): Rule[] {
   return [
     ...groups(p).map((g) => (p.chaos ? matching(g) : distinct(g, p.n))),
-    ...p.elements.flatMap((e) => compileElement(p, e, true)),
+    ...p.elements.flatMap((e) => compileElement(p, e, true, machinePrefix(p, e))),
   ];
 }
