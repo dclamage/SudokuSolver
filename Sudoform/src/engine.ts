@@ -420,16 +420,20 @@ export class Engine {
         }
         return { masks: Array.from(result), frequency: Array.from(frequency) };
       }
-      const preview = observers?.preview;
-      const possible = preview ? b.slice(0, this.answerLength) : undefined;
-      const settled = preview && cap > 1 ? new Uint16Array(this.answerLength) : undefined;
-      const progress = () => {
-        if (possible) preview!(possible, result, frequency, settled);
-      };
       // With small count caps a few hundred distinct witnesses can settle
       // most digits on an open board. Keep the single-probe method for
       // high caps, interchangeable labels, and puzzles with hidden layouts.
       const ordinary = !!this.digitSize && !this.interchangeable && !firstCell && cap <= 128;
+      const preview = observers?.preview;
+      const possible = preview
+        ? ordinary
+          ? b.subarray(0, this.answerLength)
+          : b.slice(0, this.answerLength)
+        : undefined;
+      const settled = preview && cap > 1 ? new Uint16Array(this.answerLength) : undefined;
+      const progress = () => {
+        if (possible) preview!(possible, result, frequency, settled);
+      };
       const seed =
         ordinary &&
         this.digitSize === 9 &&
@@ -503,7 +507,16 @@ export class Engine {
         const valid =
           b[i] === d ||
           (this.digits ? this.digits.queue.propagate(test, i, b[i] ^ d) : this.propagate(test, i));
-        return valid ? this.walk(test, 0, cap, collect, saturated) : 0;
+        const count = valid ? this.walk(test, 0, cap, collect, saturated) : 0;
+        // A failed probe has exhausted this digit across the entire puzzle.
+        // Propagate that proof once on this request's private root. For
+        // ordinary boards we already have witnesses, so it must stay viable.
+        if (!count && ordinary) {
+          b[i] &= ~d;
+          const ok = this.digits ? this.digits.queue.propagate(b, i, d) : this.propagate(b, i);
+          if (!ok) throw Error("A candidate elimination contradicts a verified solution.");
+        }
+        return count;
       };
       // The shared traversal has no preferred cell. Once individual proofs
       // are needed, finish the setter's active cell before the rest.
@@ -514,7 +527,7 @@ export class Engine {
           : firstCell;
       for (let order = firstCell; order < this.answerLength; order++) {
         const i = order === firstCell ? focus : order <= focus ? order - 1 : order;
-        for (let m = b[i]; m; m &= m - 1) {
+        for (let m = b[i]; m; m &= (m - 1) & b[i]) {
           const d = low(m);
           if (cap === 1 && result[i] & d) {
             frequency[i * 16 + digit(d) - 1] = 1;

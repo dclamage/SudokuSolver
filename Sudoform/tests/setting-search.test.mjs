@@ -293,3 +293,38 @@ test("a selected cell gets its exact counts first without ever overstating a pre
   assert.ok(finish(15) < normal);
   assert.equal(finish(99), normal);
 });
+
+test("a failed probe removes dependent candidates from the same preview without changing later queries", () => {
+  const p = blank(4, 1);
+  p.elements = [
+    { kind: "values", cells: [2, 3], numbers: [2, 3, 4] },
+    ...[0, 1].map((i) => ({ kind: "custom", cells: [6, i], table: [14, 15, 15, 15] })),
+    { kind: "custom", cells: [6, 7], table: [15, 7, 7, 7] },
+  ];
+  // The first row needs a 1 in cell 0 or 1. Neither allows a 1 in
+  // cell 6, which is the only support for a 4 in cell 7.
+  const valid = new Engine(blank(4, 1))
+    .search(576, 576)
+    .samples.filter((a) => a[2] !== 1 && a[3] !== 1 && a[6] !== 1 && a[7] !== 4);
+  assert.equal(valid.length, 160);
+  const e = new Engine(p);
+  const root = e.root.slice();
+  for (const cap of [1, 8, 128]) {
+    let seen = false;
+    const actual = e.trueCandidates(cap, 0, {
+      priority: 6,
+      preview(possible) {
+        if (!(possible[6] & bit(1))) {
+          assert.equal(possible[7] & bit(4), 0);
+          seen = true;
+        }
+      },
+    });
+    assert.ok(seen);
+    assert.deepEqual(e.root, root);
+    assert.deepEqual(actual, e.trueCandidates(cap));
+    for (let i = 0; i < 16; i++)
+      for (let d = 1; d <= 4; d++)
+        assert.equal(actual.frequency[i * 16 + d - 1], Math.min(cap, valid.filter((a) => a[i] === d).length));
+  }
+});
