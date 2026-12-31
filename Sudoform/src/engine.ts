@@ -27,6 +27,7 @@ interface CandidateObservers {
   priority?: number;
   preview?: (possible: Board, confirmed: Board, frequency: Uint32Array, settled?: Board) => void;
   checked?: (result: Search) => void;
+  complete?: (solutions: SolutionPool) => void;
 }
 
 // Geometry-specific compilers can supply their own compact domain vector
@@ -445,6 +446,7 @@ export class Engine {
         cap <= 32 &&
         this.rules.some((r) => r.source?.kind === "nc");
       const share = ordinary && cap > 1;
+      const complete = this.digitSize && !firstCell && cap <= 128 ? observers?.complete : undefined;
       const saturated = share ? new Uint16Array(this.answerLength) : result;
       let first: number[] | undefined;
       let pool: SolutionPool | undefined;
@@ -462,7 +464,7 @@ export class Engine {
         checked = undefined;
       };
       const record = (sol: Board) => {
-        if ((share || seed) && !(pool ??= new SolutionPool(this.answerLength)).add(sol)) return;
+        if ((share || seed || complete) && !(pool ??= new SolutionPool(this.answerLength)).add(sol)) return;
         if (checked && !first) first = this.sample(sol);
         if (++samples === 3) report(samples);
         for (let j = 0; j < this.answerLength; j++) {
@@ -503,9 +505,14 @@ export class Engine {
         const quota = targets ? 768 : seed ? 256 : ordinary || cap > 1 ? 128 : 16;
         const budget = Math.max(this.plan ? 8 : quota, cap);
         const found = this.walk(b, 0, budget + 1, record, ordinary ? saturated : undefined, targets);
-        targets = undefined;
         report(found);
-        if (found <= budget) return { masks: Array.from(result), frequency: Array.from(frequency) };
+        if (found <= budget) {
+          // Capped frequencies can be complete even when some of the
+          // underlying assignments were skipped. Never index those.
+          if (pool && samples === found && !targets?.pruned) complete?.(pool);
+          return { masks: Array.from(result), frequency: Array.from(frequency) };
+        }
+        targets = undefined;
       }
       // A layout preview does not need a witness for every digit.
       const test = b.slice();

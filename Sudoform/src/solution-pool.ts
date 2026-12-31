@@ -14,6 +14,21 @@ export class SolutionPool {
     this.boards = new Uint16Array(length * capacity);
   }
 
+  // The callback may apply additional filters to the borrowed scratch
+  // board. Failed constraints cannot mutate the stored assignments.
+  forEachMatch(domains: Board, visit: (b: Board) => void) {
+    const { length, boards } = this;
+    const b = new Uint16Array(length);
+    next: for (let offset = 0; offset < this.used * length; offset += length) {
+      for (let i = 0; i < length; i++) {
+        const d = boards[offset + i];
+        if (!(domains[i] & d)) continue next;
+        b[i] = d;
+      }
+      visit(b);
+    }
+  }
+
   add(b: Board) {
     if (this.used === capacity) return false;
     const { length, boards, slots } = this;

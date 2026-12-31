@@ -15,6 +15,7 @@ import { shadeRule } from "./shading.js";
 import { survey, alternatives } from "./layout-analysis.js";
 import { checkIntentions, intendedAnswer } from "./intentions.js";
 import { analyzeRegions, type RegionRequest } from "./region-analysis.js";
+import { CandidateIndex } from "./candidate-index.js";
 import { Engine, type Search } from "./engine.js";
 import { impact, makeUnique, type ScanOptions } from "./impact.js";
 import { movesFor, startLogic, trace, type Move, type Position } from "./logic.js";
@@ -60,6 +61,8 @@ export type Job =
       bend: boolean;
       anchor?: number;
     };
+
+let completions: CandidateIndex | undefined;
 
 function run(p: Puzzle, job: Job, id: number) {
   if (!hasDigits(p) && ["moves", "path", "impact", "unique"].includes(job.op))
@@ -125,10 +128,19 @@ function run(p: Puzzle, job: Job, id: number) {
       // Only digit grids can display a separate pending mark per value.
       if (!job.preview || p.field || p.route || p.chaos || p.fill || p.exterior)
         return engine.trueCandidates(job.cap, first);
+      const indexed = !first && completions?.restrict(p, engine, job.cap);
+      if (indexed) {
+        const { masks, frequency, result } = indexed;
+        const check = job.check ? { result, ms: performance.now() - start } : undefined;
+        return { masks, frequency, check };
+      }
       let check: CandidateUpdate["check"];
       let next = start + 24;
       const answer = engine.trueCandidates(job.cap, first, {
         priority: job.priority,
+        complete(solutions) {
+          completions = new CandidateIndex(p, engine, solutions);
+        },
         checked: job.check
           ? (result) => {
               check = { result, ms: performance.now() - start };
