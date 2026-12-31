@@ -1,0 +1,120 @@
+import { digit, low, size, type Rule } from "./rules.js";
+
+// Up to nine symbols. For each (count, available digits) look up the
+// smallest and largest subsets of that size. No assignment search.
+const sums = new Uint8Array(512);
+const smallest = new Uint16Array(10 * 512);
+const largest = new Uint16Array(10 * 512);
+for (let mask = 1; mask < 512; mask++) {
+  const first = low(mask);
+  const last = 1 << (digit(mask) - 1);
+  sums[mask] = sums[mask ^ first] + digit(first);
+  for (let k = 1; k <= size[mask]; k++) {
+    smallest[k * 512 + mask] = first | smallest[(k - 1) * 512 + (mask ^ first)];
+    largest[k * 512 + mask] = last | largest[(k - 1) * 512 + (mask ^ last)];
+  }
+}
+
+function partition(cells: number[], houses: Rule[], n: number) {
+  const inside = new Set(cells);
+  if (inside.size !== cells.length) return;
+  const ordered = houses.map(({ cells: unit }) => ({
+    unit,
+    width: unit.filter((i) => inside.has(i)).length,
+  }));
+
+  // Rows, columns and regions come in batches of n. Also try mixing
+  // houses, taking the largest intersections first. A clue cell is
+  // counted once even when its row and box are both used.
+  function cover(batch: typeof ordered) {
+    const available = new Set(cells);
+    const parts = [];
+    let minimum = 0;
+    for (const { unit } of batch) {
+      const group = unit.filter((i) => available.delete(i));
+      if (!group.length) continue;
+      const rest = unit.filter((i) => !group.includes(i));
+      minimum += (group.length * (group.length + 1)) / 2;
+      parts.push({ group, rest, forced: 0, optional: 0, min: 0, max: 0 });
+      if (!available.size) return { parts, minimum };
+    }
+  }
+
+  // The largest lower bound also gives the smallest upper bound by
+  // reflecting every digit d to n+1-d. Only schedule the best cover.
+  let best;
+  for (let offset = 0; offset + n <= ordered.length; offset += n) {
+    const choice = cover(ordered.slice(offset, offset + n));
+    if (choice && (!best || choice.minimum > best.minimum)) best = choice;
+  }
+  const mixed = cover(ordered.sort((a, b) => b.width - a.width));
+  if (mixed && (!best || mixed.minimum > best.minimum)) best = mixed;
+  return best?.parts;
+}
+
+// Including a digit above the largest member of the minimum set costs
+// at least that difference. The maximum set gives the symmetric cutoff.
+function allowed(n: number, min: number, max: number, lowerSlack: number, upperSlack: number) {
+  if (!min) return 0;
+  const upper = Math.min(n, digit(min) + lowerSlack);
+  const lower = Math.max(0, digit(low(max)) - 1 - upperSlack);
+  return (1 << upper) - (1 << lower);
+}
+
+export function houseSums(n: number, rule: Rule, houses: Rule[]): Rule[] {
+  const { source, cells } = rule;
+  if (source?.kind !== "sum" || cells.length <= n || n > 9) return [];
+  const parts = partition(cells, houses, n);
+  if (!parts) return [];
+  const target = source.value!;
+  const full = (1 << n) - 1;
+  // The original sum rule remains responsible for the exact total.
+  return [
+    {
+      cells: [...new Set(parts.flatMap((p) => [...p.group, ...p.rest]))],
+      filter(b) {
+        let lower = 0,
+          upper = 0;
+        for (let t = 0; t < parts.length; t++) {
+          const p = parts[t];
+          let pool = 0,
+            fixed = 0;
+          for (let j = 0; j < p.group.length; j++) {
+            const mask = b[p.group[j]];
+            pool |= mask;
+            if (size[mask] === 1) fixed |= mask;
+          }
+          // A digit with no home elsewhere in the house must go inside.
+          let required = full;
+          for (let j = 0; j < p.rest.length; j++) required &= ~b[p.rest[j]];
+          if (required & ~pool) return false;
+          p.forced = fixed | required;
+          p.optional = pool & ~p.forced;
+          const k = p.group.length - size[p.forced];
+          if (k < 0 || size[p.optional] < k) return false;
+          const index = k * 512 + p.optional;
+          p.min = smallest[index];
+          p.max = largest[index];
+          lower += sums[p.forced] + sums[p.min];
+          upper += sums[p.forced] + sums[p.max];
+        }
+        if (target < lower || target > upper) return false;
+        const lowSlack = target - lower,
+          highSlack = upper - target;
+        if (Math.min(lowSlack, highSlack) >= n - 1) return true;
+        for (let t = 0; t < parts.length; t++) {
+          const p = parts[t];
+          // The rest of the house gets the complementary set. Raising
+          // its sum lowers the clue's sum by the same amount.
+          const outside =
+            (full ^ (p.forced | p.optional)) |
+            (p.optional & allowed(n, p.optional ^ p.max, p.optional ^ p.min, highSlack, lowSlack));
+          const inside = p.forced | (p.optional & allowed(n, p.min, p.max, lowSlack, highSlack));
+          for (let j = 0; j < p.rest.length; j++) if (!(b[p.rest[j]] &= outside)) return false;
+          for (let j = 0; j < p.group.length; j++) if (!(b[p.group[j]] &= inside)) return false;
+        }
+        return true;
+      },
+    },
+  ];
+}

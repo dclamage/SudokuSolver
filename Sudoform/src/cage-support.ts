@@ -1,3 +1,4 @@
+import { houseSums } from "./house-sums.js";
 import { cageChoices, equalTotals } from "./sum-support.js";
 import type { Rule } from "./rules.js";
 import { type Puzzle } from "./model.js";
@@ -87,7 +88,8 @@ export function cageSchedule(p: Puzzle, rules: Rule[]) {
   if (rules.some((r) => r.source?.kind === "sum" || r.source?.kind === "little")) {
     const groups = rules.filter((r) => r.distinct);
     const houses = groups.filter((r) => r.house && r.cells.length === n);
-    rules = rules.map((r) => groupBounds(n, shorterSum(p, r, houses), groups));
+    const limits = rules.flatMap((r) => houseSums(n, r, houses));
+    rules = rules.map((r) => groupBounds(n, shorterSum(p, r, houses), groups)).concat(limits);
   }
   const cages = rules.filter((r) => r.source?.kind === "killer" && !r.distinct);
   // A choice of totals on exactly the same killer cage always enforces

@@ -321,3 +321,53 @@ test("ambiguous cages can share a digit set only when every branch requires the 
     }
   }
 });
+
+test("a long sum one away from its limit also constrains digits outside the clue", () => {
+  const p = blank(4);
+  p.houses = { rows: true, columns: false, regions: false };
+  p.elements = [{ kind: "sum", cells: [0, 1, 4, 5, 6, 8], value: 11 }];
+  for (const [value, outside] of [[11, [14, 14, 12]], [19, [7, 7, 3]]]) {
+    p.elements[0].value = value;
+    const engine = new Engine(p);
+    const b = engine.root.slice();
+    assert.ok(engine.propagate(b));
+    assert.deepEqual([b[2], b[3], b[7]], outside);
+  }
+  p.houses.rows = false;
+  const engine = new Engine(p);
+  const b = engine.root.slice();
+  assert.ok(engine.propagate(b));
+  assert.deepEqual([b[2], b[3], b[7]], [15, 15, 15]);
+});
+
+test("long sum bounds keep every valid solution across changing candidates and house partitions", () => {
+  let seed = 4281;
+  const next = () => (seed = (seed * 16807) % 2147483647);
+  for (const regions of [true, false]) {
+    const p = blank(4);
+    p.houses = { rows: true, columns: true, regions };
+    const all = new Engine(p).search(600, 600).samples;
+    assert.equal(all.length, regions ? 288 : 576);
+    for (let j = 0; j < 48; j++) {
+      const cells = range(16);
+      for (let t = 15; t > 0; t--) {
+        const i = next() % (t + 1);
+        [cells[t], cells[i]] = [cells[i], cells[t]];
+      }
+      cells.length = 5 + (next() % 10);
+      const sum = (a) => cells.reduce((s, i) => s + a[i], 0);
+      const value = sum(all[next() % all.length]) + (next() % 3) - 1;
+      const valid = all.filter((a) => sum(a) === value);
+      p.elements = [{ kind: "sum", cells, value }];
+      const engine = new Engine(p);
+      const answer = engine.search(600, 600);
+      assert.deepEqual(answer.samples.map(String).sort(), valid.map(String).sort());
+      for (let trial = 0; trial < 4 && valid.length; trial++) {
+        const witness = valid[next() % valid.length];
+        const b = Uint16Array.from(witness, (v) => bit(v) | (next() & 15));
+        assert.ok(engine.propagate(b));
+        for (let i = 0; i < b.length; i++) assert.ok(b[i] & bit(witness[i]));
+      }
+    }
+  }
+});
