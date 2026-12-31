@@ -69,6 +69,41 @@ function valueAlternatives(group: NonNullable<ElementSpec["group"]>, cells: numb
   };
 }
 
+// For an inclusive OR, only eliminations shared by every surviving
+// branch are justified. Stop as soon as their intersection is empty.
+function anyBranch(cells: number[], branches: Rule[][], scratch: Board): Rule {
+  const lost = new Uint16Array(scratch.length);
+  const common = new Uint16Array(cells.length);
+  return {
+    cells,
+    filter(b) {
+      let count = -1;
+      next: for (let j = 0; j < branches.length; j++) {
+        // Include untouched cells. An alternative mentioning only part of
+        // the grid allows all candidates in every other cell.
+        if (b.length <= scratch.length) scratch.set(b);
+        else for (let k = 0; k < cells.length; k++) scratch[cells[k]] = b[cells[k]];
+        const branch = branches[j];
+        for (let k = 0; k < branch.length; k++) if (!branch[k].filter(scratch)) continue next;
+        const first = count < 0;
+        let end = 0;
+        for (let k = 0; k < (first ? cells.length : count); k++) {
+          const i = first ? cells[k] : common[k];
+          const mask = (first ? b[i] : lost[i]) & ~scratch[i];
+          if (mask) {
+            lost[i] = mask;
+            common[end++] = i;
+          }
+        }
+        if (!end) return true;
+        count = end;
+      }
+      for (let j = 0; j < count; j++) b[common[j]] &= ~lost[common[j]];
+      return count >= 0;
+    },
+  };
+}
+
 // A branch can expand to several propagators. They must succeed together,
 // and no tentative eliminations may escape into another branch.
 export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>, withHouses = false): Rule[] {
@@ -126,6 +161,7 @@ export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>,
   if (group.join === "any") {
     const flat = valueAlternatives(group, cells);
     if (flat) return [flat];
+    return [anyBranch(cells, branches.map((b) => b.rules), scratch)];
   }
   const lost = new Uint16Array(cells.length * 16);
   const base = new Uint16Array(scratch.length);
@@ -151,7 +187,6 @@ export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>,
             }
           if (!ok) continue;
           possible++;
-          if (fixed && group.join === "any") return true;
           if (fixed) required++;
           else
             for (const i of child.cells)

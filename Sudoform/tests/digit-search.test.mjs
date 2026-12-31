@@ -263,3 +263,30 @@ test("house bounds on counting circles preserve every witnessed digit", () => {
     }
   }
 });
+
+test("an OR keeps only shared eliminations across failed, partial and disjoint alternatives", () => {
+  const p = blank(4);
+  const options = [
+    { kind: "killer", cells: [0, 1], value: 4 },
+    { kind: "thermo", cells: [0, 4, 8] },
+    { kind: "sum", cells: [2, 3, 7], value: 8 },
+  ];
+  const r = compileElement(p, ruleGroup("any", options))[0];
+  const branches = options.map((e) => compileElement(p, e));
+  let seed = 214;
+  const random = () => (seed = (seed * 16807) % 2147483647);
+  for (let round = 0; round < 500; round++) {
+    // Longer boards include auxiliary variables that must be left alone.
+    const board = Uint16Array.from(range(16 + (round % 3)), () => 1 + (random() % 15));
+    const union = new Uint16Array(board.length);
+    let valid = false;
+    for (const branch of branches) {
+      const test = board.slice();
+      if (!branch.every((rule) => rule.filter(test))) continue;
+      valid = true;
+      for (let i = 0; i < board.length; i++) union[i] |= test[i];
+    }
+    assert.equal(r.filter(board), valid);
+    if (valid) assert.deepEqual(board, union);
+  }
+});
