@@ -371,3 +371,27 @@ test("long sum bounds keep every valid solution across changing candidates and h
     }
   }
 });
+
+test("only a complete set of required sums can restrict every cage in the alternatives", () => {
+  const p = blank(4);
+  const all = new Engine(p).search(300, 300).samples;
+  for (const cages of [
+    [[0, 1], [4, 5], [8, 9]],
+    [[0, 1], [0, 2], [2, 3]],
+    [[0, 6], [1, 10], [2, 15]],
+  ]) {
+    for (const totals of [[3, 4, 5], [3, 4], [4, 4, 5], [4, 5, 6], [3, 5, 7]]) {
+      p.elements = totals.map((value, j) => {
+        const choices = cages.map((cells) => ({ kind: "sum", value, cells: cells.slice() }));
+        return ruleGroup("any", j % 2 ? choices.reverse() : choices);
+      });
+      const valid = all.filter((a) => totals.every((s) => cages.some(([i, j]) => a[i] + a[j] === s)));
+      const e = new Engine(p);
+      assert.deepEqual(e.search(300, 300).samples.map(String).sort(), valid.map(String).sort());
+      const got = e.trueCandidates(8);
+      for (let i = 0; i < 16; i++)
+        for (let d = 1; d <= 4; d++)
+          assert.equal(got.frequency[i * 16 + d - 1], Math.min(8, valid.filter((a) => a[i] === d).length));
+    }
+  }
+});

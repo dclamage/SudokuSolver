@@ -436,3 +436,22 @@ test("matching counter support agrees with every pairing, including repeated dig
     }
   }
 });
+
+test("all k-way combinations reduce to a threshold without inventing missing choices", () => {
+  const p = blank(4);
+  const is = (i, d) => ({ kind: "values", cells: [i], numbers: [d] });
+  const parts = [
+    [is(0, 1), is(6, 2)],
+    [is(9, 2), is(10, 4)],
+    [is(2, 3), is(3, 4)],
+    [is(11, 3), is(15, 1)],
+  ];
+  const pairs = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
+  for (const ids of [pairs, pairs.slice(0, 5), [...pairs.slice(0, 5), pairs[0]], [...pairs, pairs[0]]]) {
+    const options = ids.map(([i, j]) => ruleGroup("all", [...parts[i], ...parts[j]].reverse()));
+    p.elements = [ruleGroup("any", options)];
+    const before = structuredClone(p);
+    check(p, (a) => ids.some(([i, j]) => [...parts[i], ...parts[j]].every((e) => a[e.cells[0]] === e.numbers[0])));
+    assert.deepEqual(p, before);
+  }
+});

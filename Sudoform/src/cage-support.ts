@@ -80,6 +80,33 @@ function groupBounds(n: number, rule: Rule, groups: Rule[]): Rule {
   };
 }
 
+// If three distinct totals must each occur on one of the same three
+// cages, every cage must use one of those totals. Keep the original
+// alternatives to enforce that all of them actually appear.
+function requiredTotals(n: number, rules: Rule[]): Rule[] {
+  const sets = new Map<string, { cages: number[][]; totals: Set<number> }>();
+  for (const { source } of rules) {
+    const group = source?.kind === "group" ? source.group : undefined;
+    if (group?.join !== "any" || group.children.length < 2) continue;
+    const target = group.children[0].value;
+    if (target === undefined || !group.children.every((e) => e.kind === "sum" && e.value === target)) continue;
+    const cages = group.children.map((e) => e.cells.slice().sort((a, b) => a - b));
+    const key = JSON.stringify(cages.slice().sort());
+    if (!sets.has(key)) sets.set(key, { cages, totals: new Set() });
+    sets.get(key)!.totals.add(target);
+  }
+  const extra: Rule[] = [];
+  for (const { cages, totals } of sets.values()) {
+    if (totals.size !== cages.length) continue;
+    for (const cells of cages) {
+      if (cells.length > n || new Set(cells).size !== cells.length) continue;
+      if (rules.some((r) => r.distinct && cells.every((i) => r.cells.includes(i))))
+        extra.push(cageChoices(n, cells, totals));
+    }
+  }
+  return extra;
+}
+
 // A cage's mandatory digits can be locked even when the cage crosses a
 // house boundary. Every possible position must see the eliminated cell.
 export function cageSchedule(p: Puzzle, rules: Rule[]) {
@@ -95,6 +122,8 @@ export function cageSchedule(p: Puzzle, rules: Rule[]) {
   // A choice of totals on exactly the same killer cage always enforces
   // distinctness. Compile one set of masks, even for repeated totals.
   if (!cages.length && !rules.some((r) => r.source?.kind === "group")) return rules;
+  const forced = requiredTotals(n, rules);
+  if (forced.length) rules = rules.concat(forced);
   const choices = new Map<Rule, Set<number>>();
   for (const r of rules) {
     if (r.source?.kind !== "group") continue;

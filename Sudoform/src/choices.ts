@@ -1,6 +1,6 @@
 import { combineMultisets } from "./multiset.js";
 import { acceptsCount } from "./blocks.js";
-import { type Puzzle, type ElementSpec } from "./model.js";
+import { ruleGroup, type Puzzle, type ElementSpec } from "./model.js";
 import { type Rule, type Board, bit, low, size, digit, binary, compileElement } from "./rules.js";
 
 // Flatten small AND/OR trees of digit tests at compile time. Each term
@@ -105,9 +105,59 @@ function anyBranch(cells: number[], branches: Rule[][], scratch: Board): Rule {
   };
 }
 
+// All k-way combinations of n requirements mean "at least k of n".
+// A requirement may itself be a conjunction. Group identical clues by
+// the alternatives they occur in, then verify the full combination set.
+function thresholdChoice(group: NonNullable<ElementSpec["group"]>) {
+  const branches = group.children;
+  if (group.join !== "any" || branches.length < 3) return;
+  const width = branches[0].group?.children.length;
+  if (
+    !width ||
+    width < 2 ||
+    !branches.every((e) => e.kind === "group" && e.group?.join === "all" && e.group.children.length === width)
+  )
+    return;
+  const clues = new Map<string, { clue: ElementSpec; terms: number[] }>();
+  for (let i = 0; i < branches.length; i++) {
+    for (const clue of branches[i].group!.children) {
+      const key = JSON.stringify(clue);
+      if (!clues.has(key)) clues.set(key, { clue, terms: [] });
+      const terms = clues.get(key)!.terms;
+      if (terms.at(-1) !== i) terms.push(i);
+    }
+  }
+  const bundles = new Map<string, ElementSpec[]>();
+  const choices = branches.map(() => [] as number[]);
+  for (const { clue, terms } of clues.values()) {
+    const key = terms.join();
+    if (!bundles.has(key)) {
+      for (const i of terms) choices[i].push(bundles.size);
+      bundles.set(key, []);
+    }
+    bundles.get(key)!.push(clue);
+  }
+  const k = choices[0].length;
+  const n = bundles.size;
+  if (k < 2 || k >= n || !choices.every((ids) => ids.length === k)) return;
+  let combinations = 1;
+  for (let i = 1; i <= Math.min(k, n - k); i++) {
+    combinations = (combinations * (n - i + 1)) / i;
+    if (combinations > choices.length) return;
+  }
+  if (new Set(choices.map((ids) => ids.join())).size !== combinations) return;
+  return {
+    join: "count" as const,
+    operator: "ge" as const,
+    threshold: k,
+    children: Array.from(bundles.values(), (parts) => parts.length === 1 ? parts[0] : ruleGroup("all", parts)),
+  };
+}
+
 // A branch can expand to several propagators. They must succeed together,
 // and no tentative eliminations may escape into another branch.
 export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>, withHouses = false): Rule[] {
+  group = thresholdChoice(group) ?? group;
   const branches = group.children.map((child) => {
     const rules = compileElement(p, child, withHouses);
     return { rules, cells: [...new Set(rules.flatMap((r) => r.cells))] };
