@@ -322,6 +322,50 @@ test("ambiguous cages can share a digit set only when every branch requires the 
   }
 });
 
+test("an impossible sum rejects its whole option and only enabled houses restrict outside cells", () => {
+  const p = blank(4);
+  p.houses = { rows: true, columns: false, regions: false };
+  const option = (value, marker) =>
+    ruleGroup("all", [
+      { kind: "sum", cells: [0, 1, 4, 5], value },
+      { kind: "sum", cells: [9], value: marker },
+    ]);
+  p.elements = [ruleGroup("any", [option(5, 3), option(6, 1)])];
+  for (const rows of [false, true]) {
+    p.houses.rows = rows;
+    const e = new Engine(p);
+    const b = e.root.slice();
+    assert.ok(e.propagate(b));
+    assert.equal(b[9], rows ? bit(1) : bit(1) | bit(3));
+    for (const i of [2, 3, 6, 7]) assert.equal(b[i], rows ? bit(3) | bit(4) : 15);
+  }
+});
+
+test("linked sum options preserve every solution and count a grid matching two options once", () => {
+  const p = blank(4);
+  const all = new Engine(p).search(300, 300).samples;
+  const total = (a, cells) => cells.reduce((s, i) => s + a[i], 0);
+  const option = (a, ...groups) =>
+    ruleGroup("all", groups.map((cells) => ({ kind: "sum", cells, value: total(a, cells) })));
+  for (let i = 0; i < 40; i++) {
+    const options = [
+      option(all[i], [0, 1, 6, 7], [2, 3]),
+      option(all[i * 5], [1, 4, 5, 9, 14], [4, 8, 12, 15]),
+      option(all[i], [0, 2, 8, 10, 12, 13], [15]),
+    ];
+    p.elements = [ruleGroup("any", options)];
+    const valid = all.filter((a) =>
+      options.some((e) => e.group.children.every((s) => total(a, s.cells) === s.value)),
+    );
+    const e = new Engine(p);
+    assert.deepEqual(e.search(300, 300).samples.map(String).sort(), valid.map(String).sort());
+    const got = e.trueCandidates(8);
+    for (let j = 0; j < 16; j++)
+      for (let d = 1; d <= 4; d++)
+        assert.equal(got.frequency[j * 16 + d - 1], Math.min(8, valid.filter((a) => a[j] === d).length));
+  }
+});
+
 test("a long sum one away from its limit also constrains digits outside the clue", () => {
   const p = blank(4);
   p.houses = { rows: true, columns: false, regions: false };

@@ -73,7 +73,7 @@ function valueAlternatives(group: NonNullable<ElementSpec["group"]>, cells: numb
 
 // For an inclusive OR, only eliminations shared by every surviving
 // branch are justified. Stop as soon as their intersection is empty.
-function anyBranch(cells: number[], branches: Rule[][], scratch: Board): Rule {
+export function anyBranch(cells: number[], branches: Rule[][], scratch: Board): Rule {
   const lost = new Uint16Array(scratch.length);
   const common = new Uint16Array(cells.length);
   return {

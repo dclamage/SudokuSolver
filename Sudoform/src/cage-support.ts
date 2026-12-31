@@ -1,9 +1,10 @@
 import { areaSums } from "./area-sums.js";
+import { anyBranch } from "./choices.js";
 import { houseComplement, houseSums } from "./house-sums.js";
-import { cageChoices, equalTotals } from "./sum-support.js";
+import { cageChoices, equalTotals, searchSum } from "./sum-support.js";
 import type { Rule } from "./rules.js";
 import { type Puzzle } from "./model.js";
-import { binary, distinct, size, low, digit } from "./rules.js";
+import { binary, compileElement, distinct, size, low, digit } from "./rules.js";
 
 function shorterSum(p: Puzzle, rule: Rule, houses: Rule[]) {
   const { n } = p,
@@ -92,6 +93,40 @@ function requiredTotals(n: number, rules: Rule[]): Rule[] {
   return extra;
 }
 
+// Each option binds several totals together. Check all of its sums on the
+// same scratch board. A bound from one house can rule out the whole option
+// or restrict cells outside a sum, so those cells must wake the OR too.
+function sumAlternatives(p: Puzzle, rule: Rule, houses: Rule[]): Rule {
+  const g = rule.source?.group;
+  if (
+    g?.join !== "any" ||
+    g.children.length < 2 ||
+    !g.children.every(
+      (e) => e.kind === "group" && e.group?.join === "all" && e.group.children.every((c) => c.kind === "sum"),
+    ) ||
+    !g.children.some((e) => e.group!.children.some((c) => c.cells.length > 3))
+  )
+    return rule;
+  const branches = g.children.map((e) =>
+    e.group!.children.flatMap((c): Rule[] => {
+      if (c.cells.length === 2) {
+        const [i, j] = c.cells;
+        if (i !== j && houses.some((h) => h.cells.includes(i) && h.cells.includes(j)))
+          return [binary(p.n, (a, b) => a !== b && a + b === c.value)(i, j)];
+      }
+      const [sum] = compileElement(p, c, true);
+      return [...houseSums(p.n, sum, houses, true), searchSum(sum)];
+    }),
+  );
+  const cells = [...new Set(branches.flat().flatMap((r) => r.cells))];
+  const scratch = new Uint16Array(Math.max(p.n * p.n, ...cells.map((i) => i + 1)));
+  const viable = branches.filter((branch) => {
+    scratch.fill((1 << p.n) - 1);
+    return branch.every((r) => r.filter(scratch));
+  });
+  return { ...anyBranch(cells, viable, scratch), source: rule.source };
+}
+
 // A cage's mandatory digits can be locked even when the cage crosses a
 // house boundary. Every possible position must see the eliminated cell.
 export function cageSchedule(p: Puzzle, rules: Rule[]) {
@@ -102,6 +137,10 @@ export function cageSchedule(p: Puzzle, rules: Rule[]) {
     const houses = groups.filter((r) => r.house && r.cells.length === n);
     const limits = rules.flatMap((r) => houseSums(n, r, houses));
     rules = rules.map((r) => groupBounds(n, shorterSum(p, r, houses), groups)).concat(limits);
+  }
+  if (rules.some((r) => r.source?.group?.children[0]?.kind === "group")) {
+    const houses = rules.filter((r) => r.house && r.cells.length === n);
+    if (houses.length) rules = rules.map((r) => sumAlternatives(p, r, houses));
   }
   if (rules.some((r) => r.source?.group?.children[0]?.kind === "sum")) {
     rules = areaSums(n, rules);

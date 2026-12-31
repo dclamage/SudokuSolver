@@ -15,7 +15,7 @@ for (let mask = 1; mask < 512; mask++) {
   }
 }
 
-function partition(cells: number[], houses: Rule[], n: number) {
+function partition(cells: number[], houses: Rule[], n: number, compact: boolean) {
   const inside = new Set(cells);
   if (inside.size !== cells.length) return;
   const ordered = houses.map(({ cells: unit }) => ({
@@ -40,13 +40,17 @@ function partition(cells: number[], houses: Rule[], n: number) {
     }
   }
 
-  // The largest lower bound also gives the smallest upper bound by
-  // reflecting every digit d to n+1-d. Only schedule the best cover.
+  // For a single sum the largest lower bound also gives the smallest
+  // upper bound by reflecting every digit d to n+1-d. Inside an OR,
+  // minimize the number of outside cells that can wake all branches.
   let best;
   for (let offset = 0; offset + n <= ordered.length; offset += n) {
     const choice = cover(ordered.slice(offset, offset + n));
-    if (choice && (!best || choice.minimum > best.minimum)) best = choice;
+    if (!choice) continue;
+    if (!best || (compact ? choice.parts.length <= best.parts.length : choice.minimum > best.minimum))
+      best = choice;
   }
+  if (compact && best) return best.parts;
   const mixed = cover(ordered.sort((a, b) => b.width - a.width));
   if (mixed && (!best || mixed.minimum > best.minimum)) best = mixed;
   return best?.parts;
@@ -61,10 +65,10 @@ function allowed(n: number, min: number, max: number, lowerSlack: number, upperS
   return (1 << upper) - (1 << lower);
 }
 
-export function houseSums(n: number, rule: Rule, houses: Rule[]): Rule[] {
+export function houseSums(n: number, rule: Rule, houses: Rule[], compact = false): Rule[] {
   const { source, cells } = rule;
-  if (source?.kind !== "sum" || cells.length <= n || n > 9) return [];
-  const parts = partition(cells, houses, n);
+  if (source?.kind !== "sum" || cells.length <= (compact ? 3 : n) || n > 9) return [];
+  const parts = partition(cells, houses, n, compact);
   if (!parts) return [];
   const target = source.value!;
   const full = (1 << n) - 1;
