@@ -142,8 +142,14 @@ parentPort.on("message", ({ id, expected, engine, edit, cap }) => {
     if (engine) {
       if (id) {
         trial = prepare(id, edit);
+        if (trial) trial.edit = edit;
         parentPort.postMessage(trial ? { ready: true } : { status: "no edit" });
-      } else parentPort.postMessage(edit ? candidates(engine, cap) : measure(engine));
+      } else {
+        // A missing edit on the timed message would silently switch a
+        // candidate benchmark to an ordinary uniqueness check.
+        if (!trial || edit !== trial.edit) throw Error("Measurement must match the prepared edit.");
+        parentPort.postMessage(edit ? candidates(engine, cap) : measure(engine));
+      }
       return;
     }
     parentPort.postMessage(compare(id, expected));

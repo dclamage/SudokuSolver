@@ -15,8 +15,14 @@ The second puzzle uses the leading digit to index a shared list of clue types. A
 
 For a complete house through size nine, search checks that a digit set can fill its positions and that every digit has a home. The house itself enforces distinctness. Skyscrapers track reachable heights by visibility count. Standalone tests retain the full permutation check. Tests exercise every permutation at sizes four through six and shuffled rows through nine, including partial masks.
 
-A separate single-pass comparison used the 214 supported references tagged XSum, Skyscraper or Sandwich, alternating which build went first. Both builds already had the cage change. On the 212 paired cap-eight removals the median fell from 1.84 to 0.74 ms and p90 from 24.05 to 7.71 ms. One more finished only with the new filters and `kpdSd4tyXao` exceeded 1,800 ms on both. On unedited puzzles 210 finished in both and four hit the cutoff on both. Every paired result agreed. Shared-machine timing varies and excludes translation.
+A separate single-pass comparison used the 214 supported references tagged XSum, Skyscraper or Sandwich. Both builds already had the cage change. A first version of the comparison prepared the edits but timed uniqueness checks. The following numbers replace that trial. They time True Candidates at cap eight on the prepared inputs, alternating which build went first. Every completed measurement had to return a candidate count vector. The budget was 1,800 ms per build and puzzle. Timings vary on the shared host.
 
+| Inputs | Matched vectors | Median before → after | p90 before → after | Only new finished | Neither finished |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original | 210 | 2.04 → 0.80 ms | 29.99 → 7.76 ms | 1 | 3 |
+| Alternating clues removed | 203 | 38.69 → 9.16 ms | 301.61 → 55.47 ms | 7 | 4 |
+
+All 413 paired vectors agreed, including counts on named positions. No case finished only on the older build. All 214 originals also passed the independent assignment audit against ISS, four with longer limits.
 
 ## Reusing cage and line totals · January 1, 2027
 
