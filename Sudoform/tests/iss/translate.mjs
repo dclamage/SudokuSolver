@@ -11,6 +11,8 @@ import { linkedClue } from "../../dist/link-presets.js";
 import { connectedValues } from "../../dist/connected.js";
 import { namedDigits } from "../../dist/named-digits.js";
 import { sharedDigits } from "../../dist/shared-digits.js";
+import { distinct } from "../../dist/rules.js";
+import { lunchbox } from "../../dist/lunchbox.js";
 import { shadeArea } from "../../dist/shading.js";
 import { boardEdges, boardHouses, boardProblem } from "./board.mjs";
 import { emptySegments } from "./empty-segments.mjs";
@@ -154,6 +156,14 @@ function adapt(parsed, api, search) {
     if (regions.length !== n || regions.some((g) => g.length !== n) || new Set(regions.flat()).size !== n * n)
       gap("Irregular units");
     regions.forEach((g, r) => g.forEach((i) => (p.regions[i] = r)));
+  }
+  function lunch(cells, target) {
+    if (cells.length < 2 || new Set(cells).size !== cells.length) gap("Lunchbox path");
+    if (!Number.isInteger(target) || target < 0 || target > n * n || cells.length > n) return false;
+    if (offset) {
+      if (conditional) gap("Conditional zero-based Lunchbox");
+      additional.push(distinct(cells, n), lunchbox(cells, n, target, 0));
+    } else add("lunchbox", cells, target);
   }
   function add(kind, cells = [], value, extra = {}) {
     if (kind !== "machine" && new Set(cells).size !== cells.length) gap("Repeated cell · " + kind);
@@ -690,6 +700,8 @@ function adapt(parsed, api, search) {
         if (t.value < 1 || t.value > 4 * n) return false;
         add("fullRank", t.getCells(geo).map(index), t.value);
         return;
+      case "Lunchbox":
+        return lunch(cells, +t.sum);
       case "Sandwich":
       case "Skyscraper":
       case "LittleKiller":
@@ -723,7 +735,7 @@ function adapt(parsed, api, search) {
             ),
           );
         }
-        if (board && type === "Sandwich") gap("Board ray · Sandwich");
+        if (board && type === "Sandwich") return lunch(t.getCells(geo).map(index), +t.value);
         if (type === "Sandwich" && t.value > (n * (n + 1)) / 2 - 1 - n) return false;
         if (type === "XSum" && t.value > n * n) return false;
         add(

@@ -478,6 +478,11 @@ function variants(p: Puzzle, s: Position, moves: Move[], all: Rule[], requiredDi
         const runs = rules[0].runs ?? splitAt(e.cells, e.cuts ?? []);
         const sums = runs.map((run) => run.map((i) => rc(i, p.n)).join(" + "));
         reason += ` ${sums.join(" = ")}. ${show(remove[0][0])}.`;
+      } else if (e.kind === "lunchbox") {
+        reason += e.value === 0
+          ? " A zero sum leaves no digit between the extremes, so they must be neighbors."
+          : ` The extremes must enclose distinct digits totaling ${e.value}. Neither 1 nor ${p.n} can be part of that sum.`;
+        reason += ` ${show(remove[0][0])}.`;
       } else if (e.kind === "lockout") {
         const last = e.cells.at(-1)!;
         if (size[b[a]] === 1 && size[b[last]] === 1) {

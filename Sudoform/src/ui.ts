@@ -26,6 +26,7 @@ import {
   nameOf,
   ruleFor,
   outside,
+  hasValueChoices,
   physical,
   range,
   rc,
@@ -331,6 +332,8 @@ export function parameterFields(e: ElementSpec, n: number) {
     return `<label>Rank (1–${4 * n})<input required id="value" type="number" min="1" max="${4 * n}" value="${e.value ?? ""}"></label>`;
   if (outside.includes(k))
     return `<label>Clue<input required id="value" type="number" min="${k === "sandwich" ? 0 : 1}" max="${n * n}" value="${e.value ?? ""}"></label>`;
+  if (k === "lunchbox")
+    return `<label>Sum between extremes<input required id="value" type="number" min="0" max="${n * n}" value="${e.value ?? ""}"></label>`;
   if (k === "whispers" || k === "lockout")
     return `<label>${k === "lockout" ? "Minimum difference between diamonds" : "Minimum difference"}<input required id="value" type="number" min="1" max="${n - 1}" value="${e.value ?? defaultGap(k, n)}"></label>`;
   if (k === "killer" || k === "sum")
@@ -390,6 +393,7 @@ export function editor(e: ElementSpec, n: number, index: number) {
       ].includes(k);
   const table = e.table ?? range(n).map(() => 0);
   const ray = outside.includes(k) && e.cells.length > 0;
+  const suggest = hasValueChoices(k) && e.cells.length > 0;
   const path = ray ? [e.cells[0], e.cells.at(-1)!] : e.cells;
   const color = `<label>Color<input id="color" type="color" value="${e.color ?? tools[k][2]}"></label>`;
   const help = ray && k === "fullRank"
@@ -399,7 +403,7 @@ export function editor(e: ElementSpec, n: number, index: number) {
     heading(custom ? "Custom line" : tools[k][0], "dismiss") +
     `<form class="stack" id="properties" data-index="${index}">
     <p class="help">${help} ${path.map((i) => rc(i, n)).join(" → ")}</p>
-    ${ray ? `<div class="ov-clue">${parameterFields(e, n)}${color}</div><div id="ov-panel"></div>` : parameterFields(e, n)}
+    ${suggest ? `<div class="ov-clue">${parameterFields(e, n)}${color}</div><div id="ov-panel"></div>` : parameterFields(e, n)}
     ${
       k === "pattern"
         ? `<label>Rule name<input required id="label" maxlength="60" value="${esc(e.label ?? "One before two")}"></label>
@@ -438,8 +442,8 @@ export function editor(e: ElementSpec, n: number, index: number) {
         : ""
     }
     ${
-      !ray && !globals.includes(k) && !fog.includes(k)
-        ? `<div class="pair">${color}
+      (!suggest || useWidth) && !globals.includes(k) && !fog.includes(k)
+        ? `<div class="pair">${suggest ? "" : color}
       ${useWidth ? `<label>${k === "text" ? "Font size" : "Stroke width"}<input id="width" type="number" min="1" max="48" value="${k === "text" ? (e.width ?? 14) : stroke(e)}"></label>` : ""}</div>`
         : ""
     }
@@ -642,11 +646,13 @@ export function scanFields(k: Kind, n: number, template?: ElementSpec) {
           template?.value ??
           (k === "whispers" || k === "lockout"
             ? defaultGap(k, n)
-            : k === "sky"
-              ? 2
-              : k === "sum" || k === "killer" || outside.includes(k)
-                ? n
-                : undefined),
+            : k === "lunchbox"
+              ? 0
+              : k === "sky"
+                ? 2
+                : k === "sum" || k === "killer" || outside.includes(k)
+                  ? n
+                  : undefined),
         numbers: template?.numbers,
       },
       n,

@@ -103,6 +103,9 @@ function clueArt(p: CustomGrid, g: GridGeometry, e: GridClue) {
         line([wing(v - 0.65), z, wing(v + 0.65)], ink, 0.067)
       );
     }
+    case "lunchbox":
+      return line(points, "#e9a65f", 0.18) +
+        label([a[0] - (p.hex ? 0.1 : 0.24), a[1] - 0.3], String(e.value ?? ""), "#352818", 0.24, true);
     case "lockout":
       return lockoutPaths(points).map((path) => line(path, "#9679cd", 0.055)).join("");
     case "palindrome":

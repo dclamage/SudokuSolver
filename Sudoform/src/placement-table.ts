@@ -25,6 +25,7 @@ const local = new Set<Kind>([
   "odd",
   "between",
   "lockout",
+  "lunchbox",
   "quad",
   "entropy",
   "modular",

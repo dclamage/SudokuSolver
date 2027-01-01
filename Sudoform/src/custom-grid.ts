@@ -1,3 +1,4 @@
+import { lunchbox } from "./lunchbox.js";
 import { emptyLoops, loopGeometry, loopProblem, publicLoops, type Loops, type Layer } from "./grid-loops.js";
 import { coordKey, rowOf, colOf, lattice, runGeometry, type Segment } from "./grid-geometry.js";
 import { pruneRunDigits } from "./wall-digits.js";
@@ -28,6 +29,7 @@ export const strokes = {
   renban: "Renban",
   whispers: "Whispers",
   lockout: "Lockout line",
+  lunchbox: "Lunchbox",
   palindrome: "Palindrome",
   dot: "White dot",
   ratio: "Black dot",
@@ -314,10 +316,15 @@ export function checkClue(p: CustomGrid, g: GridGeometry, e: GridClue) {
     throw Error("Choose two neighbors for a dot.");
   if (
     !p.deconstruction &&
-    ["unique", "renban", "thermo", "killer"].includes(kind) &&
+    ["unique", "renban", "thermo", "killer", "lunchbox"].includes(kind) &&
     cells.length > g.symbols
   )
     throw Error("This clue is longer than the digit range.");
+  if (kind === "lunchbox") {
+    if (g.packing) throw Error("A Lunchbox needs a digit in every cell.");
+    if (!integer(e.value!, 0, g.symbols ** 2)) throw Error("Choose a nonnegative sum.");
+    return;
+  }
   if (kind === "killer" || kind === "sum") {
     if (!integer(e.value!, g.firstDigit, (g.symbols + g.firstDigit - 1) * cells.length))
       throw Error("Enter a sum within the digit range.");
@@ -477,6 +484,8 @@ export function gridRule(e: GridClue, g: GridGeometry, n: number) {
     ];
   // With zero, each slot contributes one more than its displayed
   // digit. An arrow subtracts the bulb, canceling one shaft offset.
+  if (e.kind === "lunchbox")
+    return [distinct(cells, n), lunchbox(cells, n, e.value!, zero ? 0 : 1)];
   if (zero && e.kind === "arrow") return [equation(cells.slice(1), [cells[0]], cells.length - 2)];
   if (zero && e.kind === "ratio")
     return [binary(n, (a, b) => a - 1 === 2 * (b - 1) || b - 1 === 2 * (a - 1))(cells[0], cells[1])];

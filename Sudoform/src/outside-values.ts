@@ -1,8 +1,11 @@
+import { lunchboxPermutations } from "./lunchbox.js";
+import { distinct } from "./rules.js";
 import { Engine } from "./engine.js";
 import { intentionRule } from "./intentions.js";
-import { enabled, outside, validate, type ElementSpec, type Puzzle } from "./model.js";
+import { enabled, hasValueChoices, validate, type ElementSpec, type Puzzle } from "./model.js";
 import { rankOf } from "./full-rank.js";
-import { linePermutations } from "./line-permutations.js";
+import { distinctParts } from "./cage-support.js";
+import { linePermutations, sumPermutations } from "./line-permutations.js";
 
 export interface ValueRow {
   value: number;
@@ -27,11 +30,24 @@ function evaluate(e: ElementSpec, n: number, grid: number[]) {
         }
       return total;
     }
+    case "sum":
+    case "killer":
     case "little":
       return c.reduce((v, i) => v + grid[i], 0);
     case "xsum": {
       let sum = 0;
       for (let j = 0; j < grid[c[0]]; j++) sum += grid[c[j]];
+      return sum;
+    }
+    case "lunchbox": {
+      let min = 0,
+        max = 0;
+      for (let i = 1; i < c.length; i++) {
+        if (grid[c[i]] < grid[c[min]]) min = i;
+        if (grid[c[i]] > grid[c[max]]) max = i;
+      }
+      let sum = 0;
+      for (let i = Math.min(min, max) + 1; i < Math.max(min, max); i++) sum += grid[c[i]];
       return sum;
     }
     case "sandwich": {
@@ -60,8 +76,17 @@ function bounds(p: Puzzle, e: ElementSpec) {
   switch (e.kind) {
     case "sky":
       return [1, n];
+    case "sum":
     case "little":
       return [e.cells.length, n * e.cells.length];
+    case "killer": {
+      const k = e.cells.length;
+      return [(k * (k + 1)) / 2, (k * (2 * n - k + 1)) / 2];
+    }
+    case "lunchbox": {
+      const k = e.cells.length - 2;
+      return [0, (k * (2 * n - 1 - k)) / 2];
+    }
     case "sandwich":
       return [0, unique ? ((n + 1) * (n - 2)) / 2 : (n - 1) * (n - 2)];
     case "xsum":
@@ -69,12 +94,12 @@ function bounds(p: Puzzle, e: ElementSpec) {
     case "fullRank":
       return [1, 4 * n];
     default:
-      throw Error("Choose an outside clue.");
+      throw Error("Choose a numeric clue.");
   }
 }
 
 // Replacing a clue can restore answers, so first remove just the edited
-// instance. A complete histogram costs one solve for the whole ray.
+// instance. A complete histogram costs one solve for all totals.
 // Otherwise use marked examples as lower bounds and probe missing values.
 export function outsideValues(
   p: Puzzle,
@@ -83,19 +108,44 @@ export function outsideValues(
   protect = false,
   progress?: (r: OutsideValues) => void,
 ): OutsideValues {
-  if (!outside.includes(e.kind)) throw Error("Choose an outside clue.");
+  if (!hasValueChoices(e.kind)) throw Error("Choose a numeric clue.");
   const q = index < 0 ? p : { ...p, elements: p.elements.filter((_, i) => i !== index) };
   const withValue = (value: number) => ({ ...q, elements: q.elements.concat({ ...e, value }) });
   validate(withValue(1));
-  const [lo, hi] = bounds(q, e);
+  let [lo, hi] = bounds(q, e);
   const goals = protect ? q.intentions?.map((t) => intentionRule(q, t)) : undefined;
-  function engine(doc: Puzzle) {
+  function engine(doc: Puzzle, requireDistinct = false) {
     const base = new Engine(doc);
-    return goals?.length ? new Engine(doc, [...goals, ...base.rules]) : base;
+    if (!goals?.length && !requireDistinct) return base;
+    const rules = [...(goals ?? []), ...base.rules];
+    if (requireDistinct) rules.push(distinct(e.cells, p.n));
+    return new Engine(doc, rules);
   }
-  const base = engine(q);
+  const unique = e.kind === "lunchbox" || e.kind === "killer";
+  if (unique && e.cells.length > p.n) return { complete: true, rows: [] };
+  // The distinctness part of the proposed clue holds for every value.
+  // Impose it once, including on an arbitrary path crossing several houses.
+  const base = engine(q, unique);
+  const sum = e.kind === "sum" || e.kind === "killer" || e.kind === "little";
+  if (sum && !unique) {
+    const parts = distinctParts(
+      e.cells,
+      base.rules.filter((r) => r.distinct),
+    );
+    lo = parts?.min ?? lo;
+    hi = e.cells.length * (q.n + 1) - lo;
+    if (lo > hi) return { complete: true, rows: [] };
+  }
   const result = base.boundedSearch(512, 512, 4096);
   const free = base.permutableDigits;
+  if (result?.capped && free === (1 << q.n) - 1 && e.kind === "lunchbox") {
+    // A full house makes every relabeling a distinct answer.
+    const rows: ValueRow[] = [];
+    lunchboxPermutations(q.n, e.cells.length).forEach((count, value) => {
+      if (count) rows.push({ value, count: Math.min(512, count), exact: false });
+    });
+    return { complete: true, rows };
+  }
   if (
     result?.capped &&
     free === (1 << q.n) - 1 &&
@@ -124,8 +174,9 @@ export function outsideValues(
     settled.fill(1);
     return output();
   }
+  if (result?.capped && free && sum) sumPermutations(e.cells, free, result.samples, counts);
   if (counts.some(Boolean)) progress?.(output());
-  if (result?.capped && free && (e.kind === "fullRank" || e.kind === "little")) {
+  if (result?.capped && free && e.kind === "fullRank") {
     // Try distinct relabelings of a complete grid. Keep them separate
     // from the initial sample so overlapping witnesses never count twice.
     const extra = new Uint32Array(hi + 1);
@@ -155,18 +206,24 @@ export function outsideValues(
     progress?.(output());
   }
   if (q.n > 10 && (e.kind === "sandwich" || e.kind === "xsum")) return output();
+  // Very long sum regions can have thousands of totals. Keep their
+  // proven witnesses rather than repeatedly compiling a large puzzle.
+  if (hi - lo > 256) return output();
   // Get a quick existence proof first. A cutoff does not eliminate an option.
   let work = q.n > 10 ? 4000 : 12500;
   const probes = hi - lo + 1,
-    per = Math.min(1000, Math.max(100, Math.floor(work / probes)));
+    per = Math.min(1000, Math.max(sum ? q.n * q.n + 1 : 100, Math.floor(work / probes)));
   for (let v = lo; v <= hi && work > 0; v++) {
     if (counts[v]) continue;
     const trial = engine(withValue(v));
-    const proof = trial.boundedSearch(1, 0, per);
+    const proof = trial.boundedSearch(1, sum && free ? 1 : 0, per);
     work -= Math.max(trial.visits, 32);
     if (proof) {
       counts[v] = proof.count + Number(proof.capped);
       if (!proof.capped) settled[v] = 1;
+      // A probe can uncover a new pattern of repeats. Relabel its
+      // witness under the original rules to cover other totals too.
+      if (sum && free && proof.samples.length) sumPermutations(e.cells, free, proof.samples, counts);
     }
   }
   return output();

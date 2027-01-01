@@ -28,6 +28,7 @@ import {
   nameOf,
   leaves,
   outside,
+  hasValueChoices,
   range,
   ray,
   singles,
@@ -1407,7 +1408,7 @@ function editElement(e: ElementSpec, index = -1) {
     return;
   }
   dialog(editor(e, p.n, index));
-  if (outside.includes(e.kind) && e.cells.length)
+  if (hasValueChoices(e.kind) && e.cells.length)
     closeEditor = outsideValueEditor(get("ov-panel"), p, e, index);
   const first = modal.querySelector<HTMLInputElement | HTMLSelectElement>(
     "#properties input:not([type=color]), #properties select",
@@ -1730,7 +1731,11 @@ function finish(cells = selected) {
     } else addElement(e);
     return;
   }
-  if (e.library && ["killer", "sum", "values", "multi", "difference", "ratio", "quad"].includes(e.kind))
+  if (e.kind === "lunchbox" && cells.length > p.n) {
+    notify(`Use at most ${p.n} cells. Every digit on a Lunchbox must be different.`);
+    return;
+  }
+  if (e.library && ["killer", "sum", "lunchbox", "values", "multi", "difference", "ratio", "quad"].includes(e.kind))
     return addElement(e);
   if (e.kind === "whispers" || e.kind === "lockout") e.value ??= defaultGap(e.kind, p.n);
   if (e.kind === "clone") e.label = cloneLabel();
@@ -1741,7 +1746,7 @@ function finish(cells = selected) {
     return;
   }
   if (
-    ["killer", "sum", "ratio", "difference", "multi", "values", "quad", "segmentSum"].includes(tool) ||
+    ["killer", "sum", "lunchbox", "ratio", "difference", "multi", "values", "quad", "segmentSum"].includes(tool) ||
     (tool === "machine" && e.machine?.boundary) ||
     outside.includes(tool)
   )

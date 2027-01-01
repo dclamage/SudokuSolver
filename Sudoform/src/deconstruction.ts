@@ -243,6 +243,7 @@ export function optionalClue(e: GridClue, cells: number[], n: number): Rule[] {
     full = empty - 1,
     k = e.kind;
   switch (k) {
+    case "lunchbox":
     case "connected":
     case "quota":
     case "variety":

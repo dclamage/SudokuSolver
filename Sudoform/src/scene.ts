@@ -292,6 +292,21 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
         s.underlays.push(disk(a, 0.54, color));
         s.lines.push({ color, thickness, wayPoints: path });
         break;
+      case "lunchbox":
+        if (path.length > 1) s.lines.push({ color, thickness, wayPoints: path });
+        if (v !== undefined && a)
+          s.overlays.push({
+            center: [a[0] - 0.297, a[1] - 0.225],
+            width: 0.46,
+            height: 0.32,
+            rounded: false,
+            text: String(v),
+            fontSize: v >= 100 ? 14 : 17,
+            color: "#252136",
+            backgroundColor: "#ffffff",
+            borderColor: color,
+          });
+        break;
       case "lockout":
         for (const wayPoints of lockoutPaths(path)) s.lines.push({ color, thickness, wayPoints });
         break;

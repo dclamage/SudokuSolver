@@ -23,11 +23,9 @@ function shorterSum(p: Puzzle, rule: Rule, houses: Rule[]) {
 // Partition the sum into disjoint subsets of AllDifferent groups. A
 // group of k contributes at least 1+...+k. Even one high digit must fit
 // within the slack left by all other groups. The upper bound is symmetric.
-function groupBounds(n: number, rule: Rule, groups: Rule[]): Rule {
-  const { cells, source } = rule;
-  if (source?.kind !== "sum" || cells.length <= 3) return rule;
+export function distinctParts(cells: number[], groups: Rule[]) {
   const left = new Set(cells);
-  if (left.size !== cells.length) return rule;
+  if (left.size !== cells.length) return;
   // Prefer a whole marked group over an incidental overlap with a row.
   const choices = groups
     .map((g) => ({ part: g.cells.filter((i) => left.has(i)), length: g.cells.length }))
@@ -44,6 +42,15 @@ function groupBounds(n: number, rule: Rule, groups: Rule[]): Rule {
     min += (part.length * (part.length - 1)) / 2;
     for (const i of part) widths.set(i, part.length);
   }
+  return { min, widths };
+}
+
+function groupBounds(n: number, rule: Rule, groups: Rule[]): Rule {
+  const { cells, source } = rule;
+  if (source?.kind !== "sum" || cells.length <= 3) return rule;
+  const parts = distinctParts(cells, groups);
+  if (!parts) return rule;
+  const { min, widths } = parts;
   const lowerSlack = source.value! - min;
   const upperSlack = cells.length * (n + 1) - min - source.value!;
   if (lowerSlack < 0 || upperSlack < 0) return { cells, filter: () => false };

@@ -6,7 +6,7 @@ export function outsideValueEditor(host: HTMLElement, p: Puzzle, e: ElementSpec,
   const task = new Tasks();
   const input = host.closest("form")!.querySelector<HTMLInputElement>("#value")!;
   host.innerHTML = `<div class="spread wrap"><strong>Possible values</strong>${p.intentions?.length ? '<label class="ov-intent"><input type="checkbox">Keep all intentions</label>' : ""}</div>
- <p class="help">${index < 0 ? "" : "Without the old clue. "}Counts show solutions left. ≥ means at least.</p>
+ <p class="help">${index < 0 ? "" : "Without the old clue. "}Below each clue, see how many solutions remain. ≥ means at least.</p>
  <div class="ov-options" role="group" aria-label="Possible clue values"></div>
  <p class="help ov-message" role="status"></p>`;
   const protect = host.querySelector("input");

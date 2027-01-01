@@ -61,6 +61,11 @@ export const tools = {
     "#11815b",
   ],
   slow: ["Slow thermometer", "Digits never decrease from the bulb.", "#afc2ca"],
+  lunchbox: [
+    "Lunchbox",
+    "Digits on each Lunchbox line are distinct. In path order, the digits between the smallest and largest sum to the clue.",
+    "#e9a65f",
+  ],
   lockout: ["Lockout line", "Digits on the line are strictly outside the range of the two diamonds.", "#9679cd"],
   between: ["Between line", "Interior digits lie strictly between the two endpoints.", "#9999a1"],
   double: ["Double arrow", "The endpoints add to the sum of the interior.", "#888892"],
@@ -202,6 +207,8 @@ export const singles: Kind[] = [
   "circle",
   "text",
 ];
+export const hasValueChoices = (k: Kind) =>
+  outside.includes(k) || k === "killer" || k === "sum" || k === "lunchbox";
 export const cages: Kind[] = ["killer", "unique", "sum", "multi"];
 export const defaultGap = (k: "lockout" | "whispers", n: number) =>
   k === "lockout" ? Math.min(4, n - 1) : Math.ceil(n / 2);
@@ -630,6 +637,7 @@ function checkDocument(p: Puzzle, extra: number): Puzzle {
         (e.value !== undefined && !integer(e.value, 0, n * n * n)) ||
         (e.width !== undefined && !(typeof e.width === "number" && e.width >= 1 && e.width <= 48)) ||
         (e.label !== undefined && typeof e.label !== "string") ||
+        (k === "lunchbox" && (!integer(e.value!, 0, n * n) || len > n)) ||
         (["sum", "killer"].includes(k) && !integer(e.value!, 1, n * n * n)) ||
         (outside.includes(k) &&
           (!integer(e.value!, k === "sandwich" ? 0 : 1, k === "fullRank" ? 4 * n : n * n) ||

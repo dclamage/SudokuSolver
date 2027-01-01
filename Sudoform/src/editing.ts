@@ -80,6 +80,7 @@ export const categories: [string, string[]][] = [
       "segmentSum",
       "between",
       "lockout",
+      "lunchbox",
       "entropy",
       "modular",
       "zipper",
@@ -106,6 +107,7 @@ const synonyms: Record<string, string> = {
   regionSum: "rsl",
   segmentSum: "dotted segmented region sum line arbitrary equal sums",
   whispers: "german whispers",
+  lunchbox: "lunch box sandwich line sum ordered cage",
   lockout: "lock out diamonds minimum difference outside",
   unique: "different values",
   light: "fog lights",
@@ -191,8 +193,10 @@ export function toolHint(tool: Tool, template?: ElementSpec) {
   if (outside.includes(tool as Kind)) return "Start on the outer edge and drag inward in the clue direction.";
   if (tool === "quad") return "Tap the top left cell of a 2×2 block.";
   if (tool === "reveal") return "Start with the trigger, then tap the cells it reveals.";
+  if (tool === "lunchbox")
+    return "Draw from the clue cell or tap cells in order and apply. Choose a sum, including 0 for adjacent extremes.";
   if (tool === "killer" || tool === "sum")
-    return "Drag a cage, type the sum, then press Enter. Tap an existing cage to edit.";
+    return "Drag a cage, then choose a sum or type it and press Enter. Tap an existing cage to edit.";
   if (tool === "machine")
     return template?.machine?.boundary
       ? "Draw or tap in order, then add dots. Tap a cell again to revisit it."

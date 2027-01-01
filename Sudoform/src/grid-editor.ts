@@ -304,9 +304,9 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     get("quotanote").textContent = p.boardTypes
       ? `Use ${p.boardTypes} of the ${g.symbols} digits, ${amounts.map((c) => c / p.boardTypes!).join(" / ")} times each.`
       : "Use equal counts to choose a smaller set of digits independently for each board.";
-    for (const k of ["quota", "variety", "room", "connected"])
+    for (const k of ["quota", "variety", "room", "connected", "lunchbox"])
       host.querySelector<HTMLOptionElement>(`#cg-kind option[value="${k}"]`)!.hidden = !!g.packing;
-    if (g.packing && ["quota", "variety", "room", "connected"].includes(kind)) {
+    if (g.packing && ["quota", "variety", "room", "connected", "lunchbox"].includes(kind)) {
       kind = "thermo";
       input("kind").value = kind;
     }
@@ -467,11 +467,14 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     for (const k of ["setup", "limit", "files", "placed", "views", "goal"]) get(k).hidden = active();
     get("edit-digits").hidden = active() || !!g.packing || !!p.runs || !!p.loops;
     if (get("edit-digits").hidden) showAlphabet(false);
-    input("value").min = p.firstDigit === 0 && (kind === "killer" || kind === "sum") ? "0" : "1";
+    input("value").min =
+      kind === "lunchbox" || (p.firstDigit === 0 && (kind === "killer" || kind === "sum")) ? "0" : "1";
     get("play").hidden = !active();
     get("clue").hidden = mode !== "clue";
     get("trial").hidden = mode !== "clue" || connected;
     get("connect").hidden = mode !== "clue" || !connected;
+    if (mode === "clue" && kind === "lunchbox")
+      get("help").textContent = "Draw from the clue cell. Use distinct digits. Sum the cells between the smallest and largest, or use 0 for neighbors.";
     if (mode === "clue" && connected) {
       get("area").textContent = path.length ? path.length + " selected" : "Whole grid";
       input("size-limit").max = String(path.length || g.active.length);
@@ -500,7 +503,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
         .filter(Boolean)
         .join(" ");
     }
-    get("parameter").hidden = !["killer", "sum", "whispers", "lockout", "quota", "variety"].includes(kind);
+    get("parameter").hidden = !["killer", "sum", "lunchbox", "whispers", "lockout", "quota", "variety"].includes(kind);
     get("parameter").querySelector("span")!.textContent =
       kind === "lockout" ? "Min. endpoint gap" : kind === "whispers" ? "Difference" : kind === "quota" || kind === "variety" ? "Types" : "Sum";
     input("length").disabled = kind === "dot" || kind === "ratio";
@@ -945,7 +948,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       });
   }
   const parameter = () =>
-    ["killer", "sum", "whispers", "lockout", "quota", "variety"].includes(kind)
+    ["killer", "sum", "lunchbox", "whispers", "lockout", "quota", "variety"].includes(kind)
       ? input("value").valueAsNumber
       : undefined;
   function place(e: GridClue = { kind, cells: path, value: parameter() }) {
@@ -1361,6 +1364,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     editingArea = -1;
     if (kind === "connected") input("size-limit").value = "";
     if (kind === "quota" || kind === "variety") input("value").value = String(Math.min(3, g.symbols));
+    else if (kind === "lunchbox") input("value").value = "0";
     else if (kind === "lockout") input("value").value = String(defaultGap(kind, g.symbols));
     else if (kind === "whispers") input("value").value = String(Math.min(5, g.symbols - 1));
     else if (kind === "killer" || kind === "sum") input("value").value = "10";

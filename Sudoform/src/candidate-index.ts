@@ -16,6 +16,7 @@ const independent = new Set([
   "unique",
   "whispers",
   "lockout",
+  "lunchbox",
   "palindrome",
   "dot",
   "xv",

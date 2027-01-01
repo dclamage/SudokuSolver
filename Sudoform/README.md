@@ -49,9 +49,13 @@ Open the puzzle title and choose **Examples**, or append `#examples` to the edit
 4. Under **Fog of war**, paint initial lights. A correct digit clears its neighborhood by default. Adding a dynamic reveal switches to explicit links. Tap a trigger, tap its targets, and apply. Links may reveal distant cells. Include the trigger itself in the initial lights if it should start visible. **Playtest** uses separate entries, notes, and history. Correctness-dependent reveals require a unique solution.
 5. **Export** offers a SudokuPad link, SudokuPad JSON, SVG, and editable Pencilshire JSON. Sharing or opening a link discloses its puzzle and any embedded solution to the recipient or service. SudokuPad may shorten long links. The app itself stores drafts in this browser's local storage. Export an editable file before changing devices or clearing site data.
 
-### Choose an outside clue
+### Choose a clue value
 
 Select **Full Rank** (`#full-rank`), **Sandwich**, **X-sum** or **Skyscraper** and tap a margin to look inward. Tap an existing clue to replace it. For **Little killer**, drag diagonally from the edge. Tap a possible value to fill the input or type your own, then press Enter or save. Color and value stay independent.
+
+Draw a **Killer cage**, **Sum cage** or **Lunchbox** to see the same choices on the grid. Killer and Lunchbox require different digits. A Sum cage allows repeats where the other rules permit them.
+
+For **Lines and arrows → Lunchbox**, start at the cell that should carry the clue. The digits strictly between the smallest and largest digits in path order add to that clue. On 6 → 2 → 5 → 8 → 4 the clue is 5. The 6 and 4 are outside the summed section. A clue of 0 makes the smallest and largest digits neighbors. Lunchboxes can be used in rule groups and on custom grids with or without zero. They require a filled path and are unavailable on deconstruction grids.
 
 The small number under each choice counts solutions left. Green marks a proven unique answer. On a small solution set one pass counts all the choices. On open puzzles **≥** marks a lower bound. A bigger lower bound need not mean a less restrictive clue. **Found so far** leaves unlisted values open. When replacing a clue the worker first removes that instance. **Keep all intentions** previews only answers meeting every private goal. It changes neither the public rules nor what gets exported.
 

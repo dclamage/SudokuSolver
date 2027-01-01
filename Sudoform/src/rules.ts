@@ -1,6 +1,7 @@
 import { renban } from "./renban.js";
 import { undecidedEdges } from "./undecided.js";
 import { xSumHouse, skyHouse } from "./outside-house.js";
+import { lunchbox } from "./lunchbox.js";
 import { sandwich } from "./sandwich.js";
 import { signedHouses } from "./signed-houses.js";
 import { fullRank, noRankTies } from "./full-rank.js";
@@ -321,6 +322,10 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, pr
       break;
     case "noRankTies":
       add(noRankTies(n));
+      break;
+    case "lunchbox":
+      all(c);
+      add(lunchbox(c, n, e.value!));
       break;
     case "sandwich":
     case "sky":

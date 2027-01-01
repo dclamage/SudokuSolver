@@ -26,6 +26,7 @@ const sequences = new Set([
   "renban",
   "between",
   "lockout",
+  "lunchbox",
   "even",
   "odd",
 ]);

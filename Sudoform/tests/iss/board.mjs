@@ -18,6 +18,7 @@ const local = new Set([
   "double",
   "between",
   "lockout",
+  "lunchbox",
   "thermo",
   "renban",
   "segmentSum",

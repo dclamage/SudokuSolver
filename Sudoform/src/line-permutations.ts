@@ -51,3 +51,74 @@ export function linePermutations(e: ElementSpec, samples: number[][]) {
     }
   return { complete: true, rows };
 }
+
+// A relabeling assigns a digit to each original label. Labels with the
+// same multiplicity contribute identically, so the state only records how
+// many of each multiplicity have been assigned so far. For example, on
+// 2,2,4,7 we need one doubled label and two single labels. The other
+// labels are still free to permute elsewhere on the grid.
+export function sumPermutations(cells: number[], free: number, samples: number[][], counts: Uint32Array) {
+  const labels: number[] = [];
+  for (let m = free; m; m &= m - 1) labels.push(digit(low(m)));
+  const cache = new Map<string, Uint16Array>();
+  const seen = new Set<string>();
+  const weights = new Uint16Array(17);
+  const width = counts.length;
+  let budget = 65536;
+  for (const sample of samples) {
+    weights.fill(0);
+    let fixed = 0;
+    for (const i of cells) {
+      const d = sample[i];
+      if (free & (1 << (d - 1))) weights[d]++;
+      else fixed += d;
+    }
+    const values = labels.map((d) => weights[d]).sort((a, b) => a - b);
+    const key = values.join();
+    const signature = fixed + ":" + key;
+    if (seen.has(signature)) continue;
+    seen.add(signature);
+    let ways = cache.get(key);
+    if (!ways) {
+      const classes: { weight: number; count: number; stride: number }[] = [];
+      let states = 1,
+        unused = 1;
+      for (let j = 0; j < values.length;) {
+        const weight = values[j];
+        let k = j + 1;
+        while (k < values.length && values[k] === weight) k++;
+        if (!weight) {
+          for (let r = 2; r <= k; r++) unused *= r;
+        } else {
+          classes.push({ weight, count: k - j, stride: states });
+          states *= k - j + 1;
+        }
+        j = k;
+      }
+      // Leave oversized histograms to the bounded individual probes.
+      if (states * width > budget) continue;
+      budget -= states * width;
+      const dp = new Uint16Array(states * width);
+      dp[0] = Math.min(512, unused);
+      for (const d of labels) {
+        for (let state = states - 2; state >= 0; state--) {
+          for (const { weight, count, stride } of classes) {
+            const left = count - (Math.floor(state / stride) % (count + 1));
+            if (!left) continue;
+            const extra = weight * d;
+            const next = (state + stride) * width + extra;
+            for (let s = 0; s < width - extra; s++) {
+              const v = dp[state * width + s];
+              if (v) dp[next + s] = Math.min(512, dp[next + s] + left * v);
+            }
+          }
+        }
+      }
+      ways = dp.slice((states - 1) * width);
+      cache.set(key, ways);
+    }
+    // The samples can belong to the same orbit. Only the largest lower
+    // bound for a given total is guaranteed, never the sum of the bounds.
+    for (let i = 0; i < width - fixed; i++) counts[i + fixed] = Math.max(counts[i + fixed], ways[i]);
+  }
+}

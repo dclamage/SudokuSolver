@@ -48,6 +48,7 @@ const paths: Record<string, string> = {
   erase: "M3 13l10-10q1-1 2 0l6 6q1 1 0 2L11 21H8l-5-5q-1-1 0-3M8 9l8 8M11 21h10",
   thermo:
     '<path stroke="#a0a0a8" stroke-width="4" d="M6 18L20 4"/><circle fill="#a0a0a8" stroke="none" r="5" cx="6" cy="18"/>',
+  lunchbox: '<path d="M5 8V18H19V6" stroke="#e9a65f" stroke-width="4"/><path d="M2 3h4L3 9" stroke-width="2"/>',
   lockout: '<path d="M2 17 7 12 12 17 7 22 2 17ZM12 7 17 2 22 7 17 12 12 7ZM9.5 14.5 14.5 9.5" stroke="#9679cd" stroke-width="2.2"/>',
   arrow: "M12 17a5.3 5.3 0 1 1-10.6 0 5.3 5.3 0 1 1 10.6 0M11 13L22 3m-6 1 6-1-1 6",
   killer: '<rect x="1.5" y="2" width="21" height="20" rx="4" stroke-dasharray="3 3"/>',

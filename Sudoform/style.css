@@ -5100,7 +5100,7 @@ button.ec-line {
   #answer-editor #ag-toolbar { justify-content:space-between; }
 }
 
-/* Outside clue choices */
+/* Possible clue values */
 .ov-clue {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 4.75em;
@@ -5144,10 +5144,10 @@ button.ec-line {
   color: var(--ok);
   background: #e4f7eb;
 }
-.ov-options button:hover {
+.ov-options button:hover:not(:disabled) {
   background: var(--lavender);
 }
-.ov-options button[aria-pressed="true"] {
+.ov-options button[aria-pressed="true"]:not(:disabled) {
   color: white;
   background: var(--accent);
 }

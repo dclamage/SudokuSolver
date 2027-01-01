@@ -173,6 +173,8 @@ const cases = [
   ["dot", [0, 1], ([a, b]) => a === 2 * b || b === 2 * a, 2],
   ["between", path, ([a, b, c]) => (b - a) * (c - b) > 0],
   ["lockout", path, ([a, b, c]) => Math.abs(a - c) >= 2 && (b - a) * (c - b) < 0, 2],
+  ["lunchbox", path, (v) => separate(v) && v[1] === 2 && Math.min(...v) === 1, 2],
+  ["lunchbox", path, (v) => separate(v) && (v[1] === Math.min(...v) || v[1] === Math.max(...v)), 0],
   ["double", [0, 1, 6, 7], ([a, b, c, d]) => a + d === b + c],
   ["regionSum", path, ([a, b, c]) => a + b === c],
   ["segmentSum", path, ([a, b, c]) => a === b + c, undefined, { cuts: [1] }],
