@@ -90,6 +90,7 @@ import { setTip } from "./count-logic.js";
 import { colorView } from "./color-view.js";
 import { colorGroups } from "./color-facts.js";
 import { colorWalk } from "./color-walk.js";
+import { combineHouseMoves } from "./color-logic.js";
 import { bankSummary } from "./inventory-controls.js";
 import { pieceSize } from "./pieces.js";
 import { fieldName, fieldTitles, type Genre } from "./fields.js";
@@ -248,7 +249,10 @@ function filterMoves(mode: string, cell: number) {
   moves = allMoves.filter(
     (m) =>
       (!mode || m.title === mode) &&
-      (cell < 0 || m.place?.[0] === cell || m.remove.some(([i]) => i === cell)),
+      (cell < 0 ||
+        m.place?.[0] === cell ||
+        m.sides?.some((part) => part.includes(cell)) ||
+        m.remove.some(([i]) => i === cell)),
   );
   moveIndex = 0;
 }
@@ -786,6 +790,7 @@ function renderBoard() {
     v.highlight = move?.place ? [move.place[0]] : move?.remove.map(([i]) => i);
     v.eliminate = move?.remove;
     v.chain = move?.chain;
+    v.sides = move?.sides;
   }
   if (drag.length) v.selected = drag;
   if (drawingMachine() && get("visit-order")) {
@@ -2420,7 +2425,7 @@ function logical(keepMove = false) {
   logic ??= firstPosition();
   command<Move[]>({ op: "moves", position: logic, options: logicOptions }, (data) => {
     const old = moveIndex;
-    allMoves = data;
+    allMoves = combineHouseMoves(data);
     filterMoves(keepMove ? moveMode : "", keepMove ? moveCell : -1);
     if (keepMove && old < moves.length) moveIndex = old;
     panel = "logic";
@@ -3390,6 +3395,15 @@ document.addEventListener("input", (event) => {
 document.addEventListener("change", (event) => {
   const el = event.target as HTMLInputElement;
   if (el.id === "move-mode") showMoves(el.value, moveCell);
+  if (el.id === "move-house") {
+    const m = moves[moveIndex];
+    const witness = m?.justifications?.[+el.value];
+    if (witness) {
+      Object.assign(m, witness);
+      renderRight();
+      renderBoard();
+    }
+  }
   if (el.id === "logic-fog") {
     respectFog = el.checked;
     act("reset-logic");

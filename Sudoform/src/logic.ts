@@ -29,10 +29,13 @@ import { circleTotals } from "./circle-totals.js";
 import { renbanLocks, whisperParity } from "./variant-logic.js";
 import type { RequiredDigit } from "./grouped-links.js";
 import { chains, type LinkPoint } from "./chains.js";
+import { parityMoves } from "./color-logic.js";
 
 export interface Position {
   values: number[];
   masks: number[];
+  // Representatives of the parity components the user has proved.
+  parity?: number[];
   visible?: number[];
   triggers?: number[];
 }
@@ -41,6 +44,9 @@ export interface Move {
   reason: string;
   focus: number[];
   chain?: LinkPoint[];
+  sides?: [number[], number[]];
+  house?: string;
+  justifications?: { house: string; focus: number[]; reason: string }[];
   // A digit assignment or the masks removed by one deduction.
   place?: [number, number];
   remove: [number, number][];
@@ -184,7 +190,12 @@ export function applyMove(p: Puzzle, s: Position, move: Move): Position {
       }
   }
   for (const [i, remove] of move.remove) masks[i] &= ~remove;
-  if (!s.visible) return { values, masks };
+  if (!s.visible) {
+    const parity = move.sides
+      ? [...new Set([...(s.parity ?? []), move.sides[0][0]])].sort((a, b) => a - b)
+      : s.parity;
+    return parity ? { values, masks, parity } : { values, masks };
+  }
   const revealed = revealedBy(p, s, move);
   const next = {
     values,
@@ -212,6 +223,11 @@ export function applyMove(p: Puzzle, s: Position, move: Move): Position {
 
 export function describe(m: Move, n: number) {
   if (m.place) return `${squareName(n, m.place[0])} = ${m.place[1]}`;
+  if (m.sides)
+    return m.sides[1].length
+      ? "Blue (+) and gold (−) have opposite parity."
+      : "The blue cells share a parity.";
+  if (m.house && m.remove.length > 8) return `Narrow parity in ${m.remove.length} cells.`;
   return m.remove.map(([i, mask]) => `${squareName(n, i)} −${digits(mask).join(",")}`).join(" · ");
 }
 
@@ -677,12 +693,13 @@ function circleMoves(n: number, s: Position, rules: Rule[], moves: Move[]) {
   }
 }
 
-function basicMoves(p: Puzzle, s: Position, rules: Rule[], required: RequiredDigit[]) {
+function basicMoves(p: Puzzle, s: Position, rules: Rule[], required: RequiredDigit[], all = true) {
   if (s.masks.includes(0)) throw Error("An empty cell has no candidates.");
   const moves: Move[] = [];
   classic(p, s, moves);
   if (!p.chaos) circleMoves(p.n, s, rules, moves);
   variants(p, s, moves, rules, required);
+  if (all || !moves.length) moves.push(...parityMoves(p, s));
   if (p.exterior) exteriorMoves(p, s, moves);
   return moves;
 }
@@ -704,7 +721,7 @@ export function trace(p: Puzzle, start: Position, skip?: Move, options: BypassOp
       visible = key;
     }
     const required: RequiredDigit[] = [];
-    const moves = basicMoves(c.p, s, c.rules, required);
+    const moves = basicMoves(c.p, s, c.rules, required, all);
     if (options.chains === false || (!all && moves.length)) return moves;
     return moves.concat(chains(c.p, s, c.rules, required));
   };

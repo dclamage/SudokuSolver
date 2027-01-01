@@ -1,12 +1,13 @@
 import { cloneIndex, colorGroups, digitList, type Category } from "./color-facts.js";
 import { type Puzzle, type Kind, type ElementSpec, nameOf, enabled, geometry, rc, range } from "./model.js";
-import { startLogic } from "./logic.js";
+import type { Move, Position } from "./logic.js";
 import { hasDigits } from "./route.js";
 import { bit, compileElement, digits, size } from "./rules.js";
 
 export interface ColorStep {
   kind: "intersection" | "restriction" | "relation" | "transfer" | "quota" | "sum" | "pair";
   title: string;
+  house?: string;
   reason: string;
   focus: number[];
   // Opposite sides of one relative coloring. A relation can be useful
@@ -132,10 +133,13 @@ function totals(parts: Contribution[], skip = -1) {
 
 // This function has no solution input. Start with public entries, given
 // domains and solved peers. Never seed a derivation with True Candidates.
-export function deriveColors(p: Puzzle, groups = colorGroups(p.n, "parity")): ColorProof {
+export function deriveColors(p: Puzzle, position: Position, groups = colorGroups(p.n, "parity")): ColorProof {
+  return colorSteps(p, position, groups, false);
+}
+
+function colorSteps(p: Puzzle, position: Position, groups: Category[], oneStep: boolean): ColorProof {
   const { n } = p;
   if (!hasDigits(p) || p.fill || p.oneUp) throw Error("Choose a digit grid.");
-  const position = startLogic(p);
   if (position.visible) throw Error("Color reasoning is unavailable with fog.");
   const initial = position.masks.slice(0, n * n),
     masks = initial.slice();
@@ -151,7 +155,21 @@ export function deriveColors(p: Puzzle, groups = colorGroups(p.n, "parity")): Co
     ids = members.map((m) => m.cells[0]);
   const steps: ColorStep[] = [];
   const edges = edgesFor(p);
-  const { components, part, side } = orientations(edges, ids, groups);
+  // A walkthrough may immediately use its preceding steps. When listing
+  // parallel moves, each candidate must start with exactly the same facts.
+  function publish(step: ColorStep) {
+    steps.push(step);
+    if (oneStep) for (const [cell] of step.changes) masks[cell] = initial[cell];
+  }
+  const all = orientations(edges, ids, groups);
+  const learned = position.parity ?? [];
+  const { components, part, side } = oneStep
+    ? orientations(
+        all.components.flatMap((c) => (learned.includes(c.sides[0][0]) ? c.edges : [])),
+        ids,
+        groups,
+      )
+    : all;
   const name = (i: number) => members[i].labels.join("/") || rc(i, n);
   const list = (cells: number[]) => {
     const names = cells.map(name);
@@ -182,7 +200,7 @@ export function deriveColors(p: Puzzle, groups = colorGroups(p.n, "parity")): Co
     const common = cells.reduce((m, k) => m & masks[k], full);
     const changes = narrow([i], common);
     if (changes.length)
-      steps.push({
+      publish({
         kind: "intersection",
         title: "Shared candidates",
         focus: cells,
@@ -196,7 +214,7 @@ export function deriveColors(p: Puzzle, groups = colorGroups(p.n, "parity")): Co
       e.kind === "values" ? e.numbers!.reduce((m, d) => m | bit(d), 0) : e.kind === "odd" ? 0x5555 : 0xaaaa;
     const changes = narrow(e.cells, allowed);
     if (changes.length)
-      steps.push({
+      publish({
         kind: "restriction",
         title: nameOf(e),
         reason: `The clue allows only ${digitList(allowed & full)} here. Matching labels have the same restriction.`,
@@ -219,9 +237,10 @@ export function deriveColors(p: Puzzle, groups = colorGroups(p.n, "parity")): Co
     return c.sides.flatMap((cells, k) => narrow(cells, groups[axis ^ k].mask));
   }
   const focusOf = (c: Component) => [...new Set(c.edges.flatMap((e) => [e.left, e.right]))];
-  for (const c of components) {
+  for (const c of all.components) {
     if (!c.edges.length) continue;
     const [a, b] = c.sides;
+    if (oneStep && (learned.includes(a[0]) || a.concat(b).every((i) => groupOf(i) >= 0))) continue;
     const sources = [...new Set(c.edges.map((e) => e.via))];
     const intro =
       sources.length === 1 && sources[0] === "White dot" && isParity
@@ -230,7 +249,7 @@ export function deriveColors(p: Puzzle, groups = colorGroups(p.n, "parity")): Co
     const conclusion = b.length
       ? `${list(a)} ${a.length === 1 ? "is" : "are"} on one side. ${list(b)} ${b.length === 1 ? "is" : "are"} on the other.`
       : `${list(a)} must all be in the same group.`;
-    steps.push({
+    publish({
       kind: "relation",
       title: b.length ? "Opposite groups" : "Same group",
       reason: intro + " " + conclusion,
@@ -253,7 +272,7 @@ export function deriveColors(p: Puzzle, groups = colorGroups(p.n, "parity")): Co
       const seed = c.sides.flat().find((i) => groupOf(i) >= 0)!;
       const changes = fix(c, axis);
       if (changes.length)
-        steps.push({
+        publish({
           kind: "transfer",
           title: "Follow the links",
           focus: focusOf(c),
@@ -311,7 +330,7 @@ export function deriveColors(p: Puzzle, groups = colorGroups(p.n, "parity")): Co
       const group = involved.length <= 5 ? list(involved) : "The linked cells";
       const forced = c.sides[axis].length ? assignment(c.sides[axis], 0) : assignment(c.sides[axis ^ 1], 1);
       const reason = `${label} needs ${target} ${what}. ${source} can supply ${other}. ${group} can supply ${a} or ${b}, so ${qty} must come from this set. ${forced}`;
-      steps.push({ kind: "quota", title, reason, focus: cells, changes, sides: c.sides });
+      publish({ kind: "quota", title, house: label, reason, focus: cells, changes, sides: c.sides });
     }
   }
 
@@ -347,7 +366,7 @@ export function deriveColors(p: Puzzle, groups = colorGroups(p.n, "parity")): Co
     const counted = e.cells.map((i) => name(i)).join(" + ");
     const term = ids[e.cells.find((i) => part[ids[i]] === index)!];
     const reason = `${premise} In ${counted}, pairs of the same parity cancel. Opposite pairs count as one odd. This leaves ${name(term)} ${groupOf(term) === 0 ? "odd" : "even"}.`;
-    steps.push({
+    publish({
       kind: "sum",
       title: nameOf(e) + " parity",
       focus: e.cells,
@@ -374,7 +393,7 @@ export function deriveColors(p: Puzzle, groups = colorGroups(p.n, "parity")): Co
           .map((g) => g.name)
           .join(" or ");
       const why = edge.via === "Black dot" && isParity ? "Doubling a digit always gives an even digit. " : "";
-      steps.push({
+      publish({
         kind: "pair",
         title: edge.via + " groups",
         focus: [l, r],
@@ -399,9 +418,10 @@ export function deriveColors(p: Puzzle, groups = colorGroups(p.n, "parity")): Co
         filled ? full ^ g.mask : g.mask,
       );
       if (changes.length)
-        steps.push({
+        publish({
           kind: "quota",
           title: "Group quota",
+          house: label,
           focus: cells,
           changes,
           reason:
@@ -425,7 +445,7 @@ export function deriveColors(p: Puzzle, groups = colorGroups(p.n, "parity")): Co
     }
     for (const e of sums) sum(e);
     for (const e of edges) pair(e);
-  } while (previous < steps.length);
+  } while (!oneStep && previous < steps.length);
   return { initial, steps };
 }
 
@@ -442,4 +462,83 @@ export function replayColors(proof: ColorProof, count = proof.steps.length) {
       masks[cell] = next;
     }
   return masks;
+}
+
+// Surface one-step deductions to the ordinary logical solver. Only concrete
+// parity sides are stored on a move. The first cell is the stable representative
+// of its connected component for the lifetime of this puzzle's logic session.
+export function parityMoves(p: Puzzle, position: Position): Move[] {
+  if (
+    position.visible ||
+    p.fill ||
+    p.oneUp ||
+    !hasDigits(p) ||
+    !p.elements.some(
+      (e) =>
+        binaryKinds.includes(e.kind) ||
+        ["clone", "even", "odd", "values", "little", "sum", "killer", "arrow"].includes(e.kind),
+    )
+  )
+    return [];
+  const { steps } = colorSteps(p, position, colorGroups(p.n, "parity"), true);
+  const moves: Move[] = [];
+  let members: ReturnType<typeof cloneIndex> | undefined;
+  for (const step of steps) {
+    const { focus, reason } = step;
+    if (step.kind === "relation" && step.sides) {
+      members ??= cloneIndex(p);
+      const expand = (side: number[]) => side.flatMap((i) => members![i].cells);
+      const sides: [number[], number[]] = [expand(step.sides[0]), expand(step.sides[1])];
+      moves.push({
+        title: sides[1].length ? "Opposite parity" : "Same parity",
+        focus,
+        reason,
+        sides,
+        remove: [],
+      });
+      continue;
+    }
+    // Simple marked cells are already covered by the source rule.
+    if (step.kind === "restriction" && !step.changes.some(([i]) => !focus.includes(i))) continue;
+    if (!step.changes.length) continue;
+    moves.push({
+      title: step.title,
+      focus,
+      reason,
+      house: step.house,
+      remove: step.changes.map(([i, mask]) => [i, position.masks[i] & ~mask]),
+    });
+  }
+  return moves;
+}
+
+// Group identical eliminations only in the presentation. Bypass analysis
+// must still see other ways to reach the same result.
+export function combineHouseMoves(moves: Move[]) {
+  const seen = new Map<string, Move>();
+  const shown: Move[] = [];
+  for (const m of moves) {
+    if (!m.house) {
+      shown.push(m);
+      continue;
+    }
+    const signature =
+      m.title +
+      " " +
+      m.remove
+        .map(([i, mask]) => i + "=" + mask)
+        .sort()
+        .join(",");
+    const first = seen.get(signature);
+    if (!first) {
+      const copy = { ...m };
+      seen.set(signature, copy);
+      shown.push(copy);
+      continue;
+    }
+    first.justifications ??= [{ house: first.house!, focus: first.focus, reason: first.reason }];
+    if (!first.justifications.some((w) => w.house === m.house))
+      first.justifications.push({ house: m.house, focus: m.focus, reason: m.reason });
+  }
+  return shown;
 }

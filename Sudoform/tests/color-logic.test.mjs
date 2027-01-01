@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deriveColors, replayColors } from "../dist/color-logic.js";
+import { deriveColors as derive, replayColors, combineHouseMoves, parityMoves } from "../dist/color-logic.js";
+import { applyMove, startLogic, movesFor, trace } from "../dist/logic.js";
+import { reaches, excludes } from "../dist/bypass.js";
 import { colorGroups, colorFacts } from "../dist/color-facts.js";
 import { blank, range, validate } from "../dist/model.js";
 import { settingExamples } from "../dist/setting-examples.js";
 import { Engine } from "../dist/engine.js";
 import { bit } from "../dist/rules.js";
 
+const deriveColors = (p, groups) => derive(p, startLogic(p), groups);
 const example = () => settingExamples.find((e) => e.tool === "coloring").make();
 const stepColors = (trace, count) =>
   replayColors(trace, count).map((mask) => (mask & 0x5555 ? (mask & 0xaaaa ? "?" : "O") : "E"));
@@ -139,6 +142,26 @@ test("Replay of every prefix preserves all solutions on a seeded set of 4×4 boa
     const engine = new Engine(validate(p));
     const sols = engine.search(300, 300);
     assert.ok(sols.count >= 1);
+    // Each parallel suggestion must be sound on its own, including after
+    // an arbitrary subset of the other relationships has been learned.
+    let position = startLogic(p);
+    for (let i = 0; i < 6; i++) {
+      const list = parityMoves(p, position);
+      if (!list.length) break;
+      for (const move of list) {
+        assert.equal(reaches(position, move), false);
+        for (const row of sols.samples) {
+          for (const [cell, mask] of move.remove) assert.equal(mask & bit(row[cell]), 0);
+          if (move.sides) {
+            const [left, right] = move.sides;
+            const group = row[left[0]] % 2;
+            assert.ok(left.every((j) => row[j] % 2 === group));
+            assert.ok(right.every((j) => row[j] % 2 !== group));
+          }
+        }
+      }
+      position = applyMove(p, position, list[(trial + i) % list.length]);
+    }
     for (const groups of [
       colorGroups(4, "parity"),
       colorGroups(4, "custom", "12/34"),
@@ -161,4 +184,77 @@ test("Replay of every prefix preserves all solutions on a seeded set of 4×4 boa
       assert.ok(logical.known <= oracle.known);
     }
   }
+});
+
+test("A bypass must prove an unlearned relation, even when no digit was removed", () => {
+  const p = example(),
+    start = startLogic(p);
+  const initial = movesFor(p, start, false);
+  assert.equal(initial.length, 2);
+  const [first, second] = initial;
+  assert.ok(initial.every((m) => !!m.sides && !m.remove.length));
+  assert.equal(reaches(start, first), false);
+  assert.equal(excludes(first, second), false);
+  assert.equal(excludes(first, second, true), true);
+  const one = applyMove(p, start, first);
+  assert.deepEqual(one.masks, start.masks);
+  assert.equal(reaches(one, first), true);
+  assert.equal(reaches(one, second), false);
+  assert.deepEqual(movesFor(p, one, false), [second]);
+  const both = applyMove(p, one, second);
+  assert.deepEqual(both, applyMove(p, applyMove(p, start, second), first));
+  const choices = movesFor(p, both, false),
+    shown = combineHouseMoves(choices);
+  assert.equal(choices.length, 27);
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].justifications.length, 27);
+  assert.equal(shown[0].remove.length, 45);
+  assert.equal(choices[0].justifications, undefined);
+  const ruled = applyMove(p, both, shown[0]);
+  assert.deepEqual(ruled.parity, both.parity);
+  assert.deepEqual(ruled.masks, replayColors(deriveColors(p)));
+  const byRow = trace(p, start, first, { chains: false });
+  assert.equal(byRow.bypass, false);
+  assert.ok(byRow.examined >= 2);
+  const byHouse = trace(p, start, shown[0], { chains: false });
+  assert.equal(byHouse.bypass, true);
+  assert.equal(byHouse.steps.length, 3);
+  assert.notEqual(byHouse.steps.at(-1).house, shown[0].house);
+  assert.equal(trace(p, start, shown[0], { wholeTechnique: true, chains: false }).bypass, false);
+  assert.equal(trace(p, start, undefined, { chains: false }).steps.length, 3);
+});
+
+test("An alternate derivation can establish both sides without recording the relationship", () => {
+  const p = blank(4);
+  p.elements = [
+    { kind: "dot", value: 1, cells: [0, 1] },
+    { kind: "odd", cells: [0] },
+    { kind: "even", cells: [1] },
+  ];
+  const start = startLogic(p),
+    move = parityMoves(p, start).find((m) => m.sides);
+  const r = trace(p, start, move, { chains: false, wholeTechnique: true });
+  assert.equal(r.bypass, true);
+  assert.ok(r.steps.length > 0);
+  assert.equal(r.end.parity, undefined);
+  assert.equal(reaches(r.end, move), true);
+  const wrong = { ...r.end, masks: r.end.masks.slice() };
+  wrong.masks[0] = 10;
+  assert.equal(reaches(wrong, move), false);
+});
+
+test("Logical color proposals are independent, including steps based on incomplete clone intersections", () => {
+  const p = example();
+  p.elements.push({ kind: "little", value: 28, cells: [4, 12, 20, 28, 36] });
+  const s = startLogic(p),
+    before = structuredClone(s);
+  assert.ok(parityMoves(p, s).every((m) => m.sides));
+  assert.deepEqual(s, before);
+  const both = parityMoves(p, s).reduce((state, m) => applyMove(p, state, m), s);
+  const balance = parityMoves(p, both).find((m) => m.house);
+  const pos = applyMove(p, both, balance);
+  const last = parityMoves(p, pos).find((m) => m.title.includes("parity"));
+  assert.equal(last.remove.length, 36);
+  assert.deepEqual(applyMove(p, pos, last).masks, replayColors(deriveColors(p)));
+  assert.deepEqual(parityMoves(p, { ...pos, visible: range(81) }), []);
 });

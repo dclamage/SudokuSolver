@@ -82,6 +82,8 @@ Choose **Explain groups** in Color facts to replay deductions in the selected gr
 
 On `#coloring` the first two steps use consecutive pairs to establish two independent chains. Plus and minus indicate the two sides of the current chain. The signs have no fixed parity. A through D supply two odds either way. Row 1 needs five, so E, G and I must supply the other three. No digit placement is necessary.
 
+In **Solver → Logical steps**, apply the two **Opposite parity** moves in either order. **Count odd digits** now offers all 27 supporting houses in one picker. Change the house to inspect a different proof. **Check bypass** can find another house even when it gives the same eliminations. Withhold the whole technique in **Logic & bypass options** to test other methods. The solver remembers learned relations when you explore, undo or replay a path. Respecting fog disables color deductions.
+
 The derivation starts with entries, given domains, solved peers and unconditional clues. It intersects clone candidates, projects binary relations onto groups, checks complete house quotas and uses parity in sums and arrows. A separate consistency check can refuse an inconsistent or unfinished position. The trace can stop short of the full answer analysis. It never reads solution masks to fill in missing steps.
 
 ### Choose a clue value

@@ -228,7 +228,7 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" }>
         if (!witness) throw Error("The consistency check is unfinished. Try True candidates first.");
         if (!witness.capped) throw Error("These clues and entries cannot all be true.");
       }
-      return deriveColors(p, job.groups);
+      return deriveColors(p, startLogic(p), job.groups);
     }
     case "hint-consistency":
       return new Engine(p).boundedSearch(0, 0, 12000)?.capped;

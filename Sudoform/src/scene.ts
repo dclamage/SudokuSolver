@@ -106,6 +106,7 @@ export function lockoutPaths(points: Point[]): Point[][] {
 
 export function scene(n: number, elements: ElementSpec[]): Scene {
   const s: Scene = { underlays: [], overlays: [], lines: [], arrows: [], cages: [] };
+  let labels: Map<number, Shape[]> | undefined;
   for (const e of elements) {
     if (e.group) {
       if (e.group.shared) {
@@ -381,6 +382,24 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
         break;
       }
       case "clone":
+        labels ??= new Map();
+        for (const i of cells) {
+          const [y, x] = coord(i, n);
+          const shape: Shape = {
+            center: [y + 0.16, x + 0.72],
+            width: 0.01,
+            height: 0.01,
+            rounded: false,
+            color,
+            fontSize: 13,
+            text: e.label,
+          };
+          const other = labels.get(i);
+          if (other) other.push(shape);
+          else labels.set(i, [shape]);
+          s.overlays.push(shape);
+        }
+        break;
       case "rowIndex":
       case "colIndex":
       case "boxIndex":
@@ -392,7 +411,7 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
             rounded: false,
             color,
             fontSize: 12,
-            text: k === "clone" ? e.label : k[0].toUpperCase(),
+            text: k[0].toUpperCase(),
           });
         break;
       case "dot":
@@ -484,6 +503,21 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
         }
     }
   }
+  // Overlapping clones join identities. Keep both labels and their own
+  // colors above the pencilmarks in the editor and the SudokuPad scene.
+  if (labels)
+    for (const [i, shapes] of labels) {
+      if (shapes.length === 1) continue;
+      const units = shapes.reduce((sum, m) => sum + m.text!.length + 0.5, 0);
+      const width = Math.min(0.16, 0.9 / units);
+      let x = (i % n) + 0.96;
+      for (const shape of shapes.slice().reverse()) {
+        const w = (shape.text!.length + 0.5) * width;
+        shape.center[1] = x - w / 2;
+        shape.fontSize = Math.min(13, 80 * width);
+        x -= w;
+      }
+    }
   return s;
 }
 

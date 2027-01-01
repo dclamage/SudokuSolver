@@ -163,6 +163,7 @@ export interface View {
   preview?: ElementSpec;
   focus?: number[];
   chain?: LinkPoint[];
+  sides?: [number[], number[]];
   highlight?: number[];
   eliminate?: [number, number][];
   regions?: boolean;
@@ -250,6 +251,8 @@ export function board(p: Puzzle, v: View) {
   const colors =
     (v.focus ?? []).map((i) => fill(i, "#e2ebff")).join("") +
     (v.highlight ?? []).map((i) => fill(i, "#ffe4aa")).join("") +
+    (v.sides?.[0] ?? []).map((i) => fill(i, "#d3ebff")).join("") +
+    (v.sides?.[1] ?? []).map((i) => fill(i, "#ffe3ad")).join("") +
     v.selected.map((i) => fill(i, "#e9e2ff", 0.76)).join("");
   let thin = "",
     thick = "";
@@ -307,6 +310,9 @@ export function board(p: Puzzle, v: View) {
   }
   if (v.preview) contents += `<g opacity=".7">${art(scene(n, [v.preview]))}</g>`;
   const nodes = new Map<number, Point>();
+  const cloneLabels = v.mask && elements.some((e) => e.kind === "clone")
+    ? new Set(elements.filter((e) => e.kind === "clone").flatMap((e) => e.cells))
+    : undefined;
   for (const i of all) {
     const [y, x] = coord(i, n);
     const covered = v.visible && !v.visible.has(i);
@@ -371,11 +377,17 @@ export function board(p: Puzzle, v: View) {
           );
         }
       }
+    } else if (v.sides && v.mask?.[i] === (1 << n) - 1) {
+      // A full set of pencilmarks carries no information here. Leave
+      // corner labels legible and show the relation even without color.
+      const side = v.sides.findIndex((cells) => cells.includes(i));
+      if (side >= 0)
+        contents += label(x + 0.5, y + 0.52, side ? "−" : "+", 0.55, side ? "#854100" : "#12558b", 650, true);
     } else if (v.mask?.[i]) {
       const cols = Math.ceil(Math.sqrt(valueCount(p))),
         rows = Math.ceil(valueCount(p) / cols);
       const offset =
-        corner || p.field || s.cages.some((c) => c.value && c.cells.some(([r, j]) => r === y && j === x))
+        corner || p.field || cloneLabels?.has(i) || s.cages.some((c) => c.value && c.cells.some(([r, j]) => r === y && j === x))
           ? 0.25
           : 0;
       const remove = v.eliminate?.find(([j]) => j === i)?.[1] ?? 0;

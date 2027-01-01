@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { scene } from "../dist/scene.js";
 import test from "node:test";
 import { colorFacts, colorGroups, digitList } from "../dist/color-facts.js";
 import { Engine } from "../dist/engine.js";
@@ -59,6 +60,10 @@ test("Only explicit clone links merge labels, including transitive overlaps", ()
   const view = colorFacts(validate(p), data, groups);
   assert.equal(view.known, 3);
   assert.deepEqual(view.members[6], { cells: [0, 6, 9], labels: ["A", "B"], mask: 5 });
+  const shared = scene(4, p.elements).overlays.filter(({ center: [y, x] }) => Math.floor(y) === 1 && Math.floor(x) === 2);
+  assert.deepEqual(shared.map((m) => m.text), ["A", "B"]);
+  assert.ok(shared[0].center[1] < shared[1].center[1]);
+  assert.ok(shared.every((m) => m.center[0] < 1.25));
   assert.notEqual(view.members[1], view.members[0]);
   assert.equal(view.category[7], -1);
   assert.throws(() => colorFacts(p, { ...data, pending: [1] }, groups), /confirmed/);

@@ -15,10 +15,25 @@ interface Branch {
 
 function signature(s: Position) {
   // A singleton pencilmark and a placed digit are not interchangeable.
-  return String.fromCharCode(...s.masks, ...s.values, ...(s.visible ?? []));
+  return String.fromCharCode(...s.masks, ...s.values, ...(s.visible ?? []), ...(s.parity ?? []));
 }
 
 export function reaches(s: Position, goal: Move) {
+  if (goal.sides) {
+    if (s.parity?.includes(goal.sides[0][0])) return true;
+    // An independently resolved parity for every cell on both sides
+    // establishes the same relationship without using the named technique.
+    let first = -1;
+    for (const [side, cells] of goal.sides.entries())
+      for (const cell of cells) {
+        const m = s.masks[cell];
+        if (!m || ((m & 0x5555) && (m & 0xaaaa))) return false;
+        const axis = side ^ Number(!!(m & 0x5555));
+        if (first !== -1 && axis !== first) return false;
+        first = axis;
+      }
+    return first !== -1;
+  }
   return goal.place
     ? s.values[goal.place[0]] === goal.place[1]
     : goal.remove.every(([i, m]) => !(s.masks[i] & m));
@@ -27,6 +42,7 @@ export function reaches(s: Position, goal: Move) {
 export function excludes(goal: Move, move: Move, whole = false) {
   if (goal.title !== move.title) return false;
   if (whole) return true;
+  if (goal.sides) return goal.sides[0][0] === move.sides?.[0][0];
   if (move.focus.length !== goal.focus.length || !move.focus.every((i) => goal.focus.includes(i)))
     return false;
   return goal.place
@@ -44,7 +60,7 @@ export function searchBypass(
   advance: (s: Position, m: Move) => Position,
   available: (s: Position, all: boolean) => Move[],
 ) {
-  const targets = new Set(goal.place ? [goal.place[0]] : goal.remove.map(([i]) => i));
+  const targets = new Set(goal.sides?.flat() ?? (goal.place ? [goal.place[0]] : goal.remove.map(([i]) => i)));
   const budget = Math.max(1, Math.min(512, options.budget ?? 96));
   const seen = new Set([signature(start)]);
   let examined = 0,

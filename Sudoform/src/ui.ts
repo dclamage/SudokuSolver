@@ -826,7 +826,7 @@ export function logicalPanel(
   for (const step of allMoves) types.set(step.title, (types.get(step.title) ?? 0) + 1);
   return (
     heading("Logical steps") +
-    `<div class="stack"><div class="spread"><b>${moves.length} available</b><small>${step} applied</small></div>
+    `<div class="stack move-panel"><div class="spread"><b>${moves.length} available</b><small>${step} applied</small></div>
     ${
       allMoves.length
         ? `<div class="move-filters"><select id="move-mode" aria-label="Filter by technique"><option value="">All techniques (${allMoves.length})</option>${[...types].map(([t, count]) => `<option value="${esc(t)}" ${mode === t ? "selected" : ""}>${esc(t)} (${count})</option>`).join("")}</select>
@@ -836,14 +836,20 @@ export function logicalPanel(
     ${fogStatus(p, s, m)}
     ${
       m
-        ? `<h3>${esc(m.title)}</h3><p class="help">${esc(m.reason)}</p><b class="violet help">${describe(m, p.n)}</b>
-    <div class="pair">${button("apply", "Apply step", "", "primary")}${button("bypass", "Check bypass")}</div>`
+        ? `<h3>${esc(m.title)}</h3>${
+            m.justifications
+              ? `<label>Supporting house<select id="move-house">${m.justifications
+                  .map((w, i) => `<option value="${i}" ${w.house === m.house ? "selected" : ""}>${esc(w.house)}</option>`)
+                  .join("")}</select></label>`
+              : ""
+          }<p class="help">${esc(m.reason)}</p><b class="violet help">${describe(m, p.n)}</b>
+    <div class="pair move-actions">${button("apply", "Apply step", "", "primary")}${button("bypass", "Check bypass")}${step ? ib("undo-logic", "Undo step", "undo", "btn") : ""}</div>`
         : allMoves.length
           ? button("clear-filter", "No matches · Show all", "", "link")
           : "<p>No further moves found.</p>"
     }
     <div class="pair">${button("path", "Solve path")}${button("reset-logic", "Reset")}</div>
-    ${step ? button("undo-logic", "Undo step", "", "link") : ""}
+    ${step && !m ? button("undo-logic", "Undo step", "", "link") : ""}
     <details id="logic-options"><summary>Logic &amp; bypass options</summary>
     ${p.elements.some((e) => e.kind === "light" || e.kind === "reveal") ? `<label class="flex"><input id="logic-fog" type="checkbox" ${s.visible ? "checked" : ""}> Respect fog and restart</label>` : ""}
     <label class="flex"><input id="logic-chains" type="checkbox" ${options.chains === false ? "" : "checked"}> Include inference chains</label>
