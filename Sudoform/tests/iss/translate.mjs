@@ -1,7 +1,7 @@
 // Developer-only adapter. translate() returns ordinary editable puzzles.
 // translateForSearch() can also compile a solver-only digit layout.
 // Unknown constructs stop translation of the entire puzzle.
-import { ruleGroup, blank, validate, range, symbol } from "../../dist/model.js";
+import { ruleGroup, blank, checkExpandedRules, validate, range, symbol } from "../../dist/model.js";
 import { reduceVotes } from "../../dist/branch-truth.js";
 import { compileMachine, testMachine, maxMachineStates, maxMachineArcs } from "../../dist/machine.js";
 import { preset } from "../../dist/recipe-presets.js";
@@ -130,10 +130,22 @@ function adapt(parsed, api, search) {
   const regions = boxes.length ? boxes : jigsaw;
   const houses = board ? boardHouses(geo, boxes, jigsaw) : [];
   p.regions = range(gridLength).map((i) => Math.floor(i / width));
-  if (!board && regions.length) {
-    if (regions.length !== n || regions.some((g) => g.length !== n) || new Set(regions.flat()).size !== n * n)
-      gap("Irregular units");
-    regions.forEach((g, r) => g.forEach((i) => (p.regions[i] = r)));
+  // Only a complete partition can serve as the editor's regular houses.
+  // Uncovered cells do not belong to an implicit all-different group.
+  const partition = !board && regions.length === n && regions.every((g) => g.length === n) &&
+    new Set(regions.flat()).size === n * n;
+  if (!board) {
+    if (regions.some((g) => g.length !== n || g.some((i) => i >= gridLength))) gap("Irregular units");
+    if (partition) {
+      regions.forEach((g, r) => g.forEach((i) => (p.regions[i] = r)));
+    } else {
+      p.houses = { rows: true, columns: true, regions: false };
+      p.regions.fill(0);
+      // The empty background is one area for region-sum lines only.
+      if (regions.length < n)
+        regions.forEach((g, r) => g.forEach((i) => (p.regions[i] = r + 1)));
+      for (const cells of regions) add("unique", cells);
+    }
   }
   function lunch(cells, target) {
     if (cells.length < 2 || new Set(cells).size !== cells.length) gap("Lunchbox path");
@@ -145,7 +157,7 @@ function adapt(parsed, api, search) {
   }
   function add(kind, cells = [], value, extra = {}) {
     if (kind !== "machine" && new Set(cells).size !== cells.length) gap("Repeated cell · " + kind);
-    if (p.elements.length >= (groups.length ? 20000 : 2000)) gap("Element limit");
+    if (p.elements.length >= (search ? 20000 : 2000)) gap("Element limit");
     p.elements.push({ kind, cells, value, ...extra });
   }
   if (!board && boxes.length) for (const cells of jigsaw) add("unique", cells);
@@ -339,6 +351,13 @@ function adapt(parsed, api, search) {
       StrictXV: "negativeXV",
     };
     if (edges?.handle(type)) return;
+    if (type === "DisjointSets" && !board && !boxes.length) {
+      // These groups use rectangular box positions even on a jigsaw.
+      const standard = geo.constructor.boxRegions(geo, size);
+      if (!standard.length) return true;
+      for (let i = 0; i < n; i++) add("unique", standard.map((g) => g[i]));
+      return;
+    }
     if (Object.hasOwn(global, type)) {
       add(global[type]);
       return;
@@ -649,7 +668,7 @@ function adapt(parsed, api, search) {
         return;
       case "RegionSumLine":
         if (!regions.length || cells.length < 2) return true;
-        if (board) {
+        if (board || (!partition && regions.length >= n)) {
           const part = new Map();
           for (const g of regions) for (const i of g) part.set(i, g);
           const segments = [];
@@ -878,7 +897,8 @@ function adapt(parsed, api, search) {
   edges?.finish();
   try {
     if (board) return boardProblem(p, gridLength, houses, groups, additional, domains);
-    return groups.length ? namedDigits(p, groups, additional) : validate(p);
+    if (groups.length) return namedDigits(p, groups, additional);
+    return search ? checkExpandedRules(p) : validate(p);
   } catch (e) {
     gap("Document · " + e.message);
   }

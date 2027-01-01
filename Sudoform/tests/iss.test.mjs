@@ -1,9 +1,9 @@
-import { blank } from "../dist/model.js";
+import { blank, checkExpandedRules, validate } from "../dist/model.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Engine } from "../dist/engine.js";
 import { compileMachine, testMachine, readSequence } from "../dist/machine.js";
-import { translate, pairTable, convertNFA, Unsupported } from "./iss/translate.mjs";
+import { translate, translateForSearch, pairTable, convertNFA, Unsupported } from "./iss/translate.mjs";
 import { liveWidth } from "./iss/profile.mjs";
 import { weighted } from "./iss/weighted.mjs";
 
@@ -324,4 +324,42 @@ test("SameValues compares long repeated inputs inside a choice and cancels only 
     .filter((g) => g[0] === 2 || (g[0] === g[10] && g[1] === g[11]));
   assert(supported.length > 72 && supported.length < 288);
   assert.equal(new Engine(p).search(300).count, supported.length);
+});
+
+test("partial jigsaws use explicit houses and leave the background free to repeat", () => {
+  const noBoxes = { type: "NoBoxes" };
+  const ids = cells => cells.map(i => "c" + i);
+  const piece = { type: "Jigsaw", cells: ids([0, 1, 4, 5]) };
+  const short = { type: "AllDifferent", cells: ids([7, 10, 11]) };
+  const line = { type: "RegionSumLine", cells: ids([1, 2, 3]) };
+  const solve = p => new Engine(p).search(600, 600).samples;
+  const all = solve(translate(parsed(noBoxes)));
+  assert.equal(all.length, 576);
+  const p = translate(parsed(noBoxes, piece, short));
+  assert.equal(p.houses.regions, false);
+  assert.equal(p.elements.filter(e => e.kind === "unique").length, 2);
+  const subset = all.filter(g => [[0, 1, 4, 5], [7, 10, 11]].every(
+    a => new Set(a.map(i => g[i])).size === a.length));
+  assert(subset.length && subset.length < all.length);
+  assert.deepEqual(solve(p).map(String).sort(), subset.map(String).sort());
+  const split = translate(parsed(noBoxes, piece, short, line));
+  const expected = subset.filter(g => g[1] === g[2] + g[3]);
+  assert(expected.length && expected.length < subset.length);
+  assert.deepEqual(solve(split).map(String).sort(), expected.map(String).sort());
+  assert.throws(() => translate(parsed(noBoxes, { ...piece, cells: ids([0, 1, 2]) })), Unsupported);
+  const groups = translate(parsed(noBoxes, piece, { type: "DisjointSets" }));
+  assert.deepEqual(groups.elements.slice(1).map(e => e.cells), [
+    [0, 2, 8, 10], [1, 3, 9, 11], [4, 6, 12, 14], [5, 7, 13, 15],
+  ]);
+});
+
+test("solver-only replication preserves address checks and editable document limits", () => {
+  const rule = { type: "AllDifferent", cells: ["c1", "c4"] };
+  const spread = parsed(...Array(2001).fill(rule));
+  assert.throws(() => translate(spread), Unsupported);
+  const p = translateForSearch(spread);
+  assert.equal(p.elements.length, 2001);
+  assert.throws(() => validate(p));
+  assert.throws(() => translateForSearch(parsed({ ...rule, cells: ["c0", "c16"] })), Unsupported);
+  assert.throws(() => checkExpandedRules({ ...p, elements: [{ kind: "even", cells: [16] }] }));
 });

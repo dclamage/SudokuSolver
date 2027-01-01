@@ -560,7 +560,13 @@ export function checkDigitBindings(p: Puzzle, extra: number) {
   checkDocument(p, extra);
 }
 
-function checkDocument(p: Puzzle, extra: number): Puzzle {
+// Replication in a solver input can exceed the editor's rule count.
+// Keep normal cell bounds and all document checks on these expanded rules.
+export function checkExpandedRules(p: Puzzle) {
+  return checkDocument(p, 0, true);
+}
+
+function checkDocument(p: Puzzle, extra: number, expanded = extra > 0): Puzzle {
   const { n } = p;
   const integer = (v: number, lo: number, hi: number) => Number.isInteger(v) && v >= lo && v <= hi;
   const array = (a: number[], len: number, lo: number, hi: number) =>
@@ -578,7 +584,7 @@ function checkDocument(p: Puzzle, extra: number): Puzzle {
     !array(p.givens, n * n, 0, valueCount(p)) ||
     !array(p.regions, n * n, 0, n - 1) ||
     !Array.isArray(p.elements) ||
-    p.elements.length > (extra ? 20000 : 2000) ||
+    p.elements.length > (expanded ? 20000 : 2000) ||
     ![p.title, p.author, p.rules].every((s) => typeof s === "string") ||
     !Array.isArray(p.techniques) ||
     !p.techniques.every(
@@ -643,7 +649,7 @@ function checkDocument(p: Puzzle, extra: number): Puzzle {
   if (p.shadeSketch !== undefined) checkShading(p.shadeSketch);
   // A replicated constraint can expand to thousands of short branches
   // when compiled for comparison. The document limits remain unchanged.
-  let remaining = extra ? 150000 : 10000;
+  let remaining = expanded ? 150000 : 10000;
   function check(elements: ElementSpec[], depth: number) {
     if (depth > 16 || (remaining -= elements.length) < 0)
       throw Error("This rule group is too large or deeply nested.");
