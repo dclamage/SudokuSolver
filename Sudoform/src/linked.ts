@@ -1,10 +1,18 @@
 import type { Puzzle, ElementSpec } from "./model.js";
+import { signedSum } from "./signed-sum.js";
 import { connectedValues, rectangularNeighbors } from "./connected.js";
 import { linkExpression, reserved, type LinkContext } from "./link-expressions.js";
 import { afterExterior, hasDigits, routeOffset, stepVariables } from "./route.js";
 import { type Board, type Rule, bit, digit, low, size } from "./rules.js";
 
-export const appearances = { line: "Line", cage: "Cage", dot: "Dot", ring: "Circles", none: "No mark" };
+export const appearances = {
+  line: "Line",
+  start: "Line with circled start",
+  cage: "Cage",
+  dot: "Dot",
+  ring: "Circles",
+  none: "No mark",
+};
 export const readings = { digit: "Digits", field: "Layout", visit: "Visits", step: "Steps" };
 export interface LinkInput {
   indices: number[];
@@ -141,6 +149,7 @@ function parse(p: Puzzle, e: ElementSpec) {
     .map((t) => t.trim())
     .filter(Boolean);
   if (!lines.length || lines.length > 32) throw Error("Write 1 to 32 checks. Each line must be true.");
+  const flags = e.linked!.inputs.map((a) => a.read !== "digit");
   const clauses = lines.map((line, k) => {
     try {
       if (/^connected\s*\(/.test(line)) {
@@ -161,7 +170,17 @@ function parse(p: Puzzle, e: ElementSpec) {
           target,
         );
       }
-      return linkExpression(line, bound.inputs, names);
+      const expr = linkExpression(line, bound.inputs, names, p.n, flags);
+      if (expr.comparison) {
+        const { form, op } = expr.comparison;
+        return signedSum(
+          form.terms.map(([i]) => bound.cells[i]),
+          form.terms.map(([, w]) => w),
+          -form.offset,
+          op,
+        );
+      }
+      return expr;
     } catch (error) {
       throw Error("Check " + (k + 1) + " · " + (error as Error).message);
     }
@@ -309,7 +328,7 @@ export function linkProgram(p: Puzzle, e: ElementSpec) {
     const values = names.map((name, j) => ({ name, values: [...new Set(possible.map((key) => key[j]))] }));
     return { valid, failure, values, combinations: possible.length, pending: tasks.some((t) => t.pending()) };
   }
-  // Give a standalone graph check directly to the solver's rule queue.
+  // Give a standalone compiled check directly to the solver's rule queue.
   const native = clauses.length === 1 && "filter" in clauses[0] ? clauses[0] : rule;
   return { rule: native, inspect, inputs: inputs.map((group) => group.map((i) => cells[i])) };
 }
@@ -317,7 +336,7 @@ export function linkProgram(p: Puzzle, e: ElementSpec) {
 // The scratch board deliberately omits givens, houses and other clues.
 // Intersect shared variable domains so a repeated cell can't take two values.
 export function testLinked(p: Puzzle, e: ElementSpec, sample: string) {
-  const { inputs, inspect, rule } = linkProgram(p, e);
+  const { inputs, inspect } = linkProgram(p, e);
   const groups = sample.trim().split(/[\s|,]+/);
   const b = new Uint16Array(afterExterior(p)).fill(3);
   if (hasDigits(p)) b.fill((1 << p.n) - 1, 0, p.n * p.n);
@@ -338,6 +357,6 @@ export function testLinked(p: Puzzle, e: ElementSpec, sample: string) {
         throw Error(`${letter(k)}${i + 1} conflicts with another value for the same input cell.`);
     });
   });
-  const complete = rule.cells.every((id) => size[b[id]] === 1);
+  const complete = inputs.every((input) => input.every((id) => size[b[id]] === 1));
   return { complete, ...inspect(b) };
 }

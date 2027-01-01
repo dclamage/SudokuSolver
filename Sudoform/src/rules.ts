@@ -1,6 +1,7 @@
 import { renban } from "./renban.js";
 import { undecidedEdges } from "./undecided.js";
 import { sandwich } from "./sandwich.js";
+import { signedHouses } from "./signed-houses.js";
 import { linkProgram } from "./linked.js";
 import { equalTotals, sharedHouse } from "./sum-support.js";
 import { matching } from "./matching.js";
@@ -38,6 +39,7 @@ export const digits = (mask: number) => {
 };
 
 export interface Rule {
+  signed?: { weights: number[]; target: number };
   connection?: { mask: number; target?: number };
   // Compiled alternatives of an inclusive OR. The branches can overlap.
   alternatives?: Rule[][];
@@ -266,6 +268,10 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, pr
   switch (k) {
     case "linked": {
       const rule = linkProgram(p, e).rule;
+      if (withHouses && rule.signed && e.linked!.inputs.every((input) => input.read === "digit")) {
+        for (const r of signedHouses(p, rule)) add(r);
+        break;
+      }
       const connection = rule.connection;
       // A complete family of houses fixes the population of a value set.
       // Keep this out of the standalone clue tester and partial scopes.

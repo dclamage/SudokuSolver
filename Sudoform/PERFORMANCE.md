@@ -1,5 +1,32 @@
 # Variant search performance
 
+## Signed sums · December 31, 2026
+
+Run `node tests/bench-signed-sums.mjs` after a build. These p50 / p95 times in milliseconds include engine setup on Apple M6 with Node 24.22.2, three warm-ups and 20 timed passes. The editor also has worker messaging, a 90 ms debounce for live preview and rendering.
+
+| Draft | Operation | p50 | p95 |
+| --- | --- | ---: | ---: |
+| Overlapping sums, four answers | True Candidates, cap 8 | 0.09 | 0.13 |
+| Overlapping sums, unique | True Candidates, cap 8 | 0.05 | 0.10 |
+| Overlapping sums, impossible | True Candidates, cap 8 | 0.05 | 0.06 |
+| Overlapping sums, clue lifted | Find all eight totals | 0.06 | 0.09 |
+| Empty 9×9, 80 overlapping cells cancel | Count to 100 | 0.27 | 0.38 |
+| Empty 9×9, row total 44 | True Candidates, cap 8 | 0.05 | 0.05 |
+
+At `92c1a83` the linked checks `sum(A) - sum(B) == 7` on the grid minus all but the first cell and `sum(A) == 44` on the first row both exceeded a 500-node budget. The compiled checks took 241 nodes to find 100 answers and zero nodes to reject the contradiction. In 60 alternating timed passes with cap eight, ordinary partial Sudoku returned identical candidate counts and a 1.251 ms median in both revisions. The unique, wrong-given and Star Battle controls also returned identical results.
+
+Keep the existing equal-segment filter when cancellation leaves two nonempty, nonrepeating segments. Routing these through the general signed filter caused `3HJ4OrTDMKk` to miss a five-minute comparison deadline. Restoring the specialized filter allowed Sudoform to complete the search in 13 nodes. ISS enumeration and translation take additional time.
+
+For a setting comparison, filter the pinned index to the [106 new matches](AUDIT.md#progress-since-the-baseline) since `92c1a83`. Run `tests/iss/benchmark.mjs` on that subset with sample size 106, 1,000 ms per trial, edit `remove` or `contradict` and cap 8. Alternate solver order, warm up once, then take each puzzle's median of three timed runs. The following times summarize only the edits completed by both solvers. Their candidate count arrays agreed on all of them.
+
+| Edit | Compared | Sudoform p50 / p90 (ms) | ISS p50 / p90 (ms) |
+| --- | ---: | ---: | ---: |
+| Remove alternating clues, multiple answers | 79 | 6.875 / 106.060 | 28.833 / 481.488 |
+| Remove alternating clues, unique | 1 | 3.089 / 3.089 | 4.658 / 4.658 |
+| Wrong given surviving initial propagation | 97 | 0.618 / 14.140 | 0.479 / 3.544 |
+
+On removals, Sudoform missed six deadlines and ISS missed 24, with four in common. Sudoform missed `rG-5k6-HfVU`, `kkHNFAFyAJ8`, `cd5HG7iDLEA`, `h-O1WkcKjIY.1`, `zmEdcakSlUs` and `y9CafAeTzpE`. The wrong-given trials had seven puzzles without an eligible edit. ISS finished all 99 applicable cases. Sudoform missed `cd5HG7iDLEA` and `zmEdcakSlUs`. The edited sample measures just this set of newly supported puzzles. The full audit compares unedited solution sets with retries.
+
 ## Connected values · December 31, 2026
 
 Run `node tests/bench-connected.mjs` after a build. On Apple M6 with Node 24.22.2, three warm-ups and 20 timed iterations, the 4×4 shading and route example took **0.10 / 0.20 ms** at p50 / p95 for full-answer True Candidates with cap eight. Counting by shading took 0.24 / 0.50 ms and by route 0.08 / 0.09 ms. The contradictory five-light-cell draft took 0.05 / 0.06 ms for full answers. These include compilation and exclude worker messaging, debounce and rendering.

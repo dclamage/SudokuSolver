@@ -69,6 +69,16 @@ The filter runs in linear time in the graph size using reusable typed arrays. St
 
 On an ordinary digit board, any full family of houses fixes the population of each digit. Reject incompatible whole-board sizes before branching. On difficult drafts of order nine or smaller, the digit search can branch on membership and apply per-house quotas after 1,024 failures. Keep the initial digit ordering for nearly finished puzzles. The filter still checks every solution regardless of branching strategy.
 
+### Signed sums across named inputs
+
+The [signed sum editor](src/sum-editor.ts) saves a normal linked clue. The groups, order, colors, circled start and description stay with the clue when stamped or exported. Reopen a rule in the quick editor only if reconstructing it preserves its checks, prose and artwork. Keep library links and custom wording in the full editor. Bind digit, layout, visit and edge references by solver slot. Two layers on the same square are different variables.
+
+The [expression parser](src/link-expressions.ts) recognizes affine comparisons during parsing. Fold fixed indices, decimal place values, literal factors and counts of either binary state. Reject the optimization if any intermediate could violate the expression language's integer bounds. Parameters, products of variables and other expressions keep the general evaluator. Each [compiled sum](src/signed-sum.ts) combines coefficients on shared slots, drops zeros, reduces by their greatest common divisor and preserves true and false constant branches. Establish bounds in linear time and check exact support when only two terms remain in an equality. The filter reuses masks without allocating per call.
+
+For digit equations only, [complete houses](src/signed-houses.ts) can replace long subtotals with shorter complements. Use only unconditional houses in whole-puzzle search. The sample tester has no house assumptions. Long shafts can also use disjoint groups of distinct digits to bound a variable pill. Keep existing equal-segment filters for ordinary pairs of distinct runs after canceling their common cells.
+
+[Find totals](src/sum-totals.ts) removes the edited rule before counting. A complete search of up to 256 answers gives all totals together. If that search hits its answer or 6,000-node budget, try individual equalities for short ranges of up to 31 totals with 1,500 nodes each. Larger ranges and unfinished searches give partial results. An observed total proves possibility. Only an exhausted search proves uniqueness. Projecting the answer count onto one layer is available in the preview, while the survey always counts whole solutions.
+
 ### Consequences for existing code
 
 - The assumptions in `model.ts`, `rules.ts`, `engine.ts`, `logic.ts`, `chains.ts`, `marks.ts`, `impact.ts`, `board.ts`, `worker.ts` and `scene.ts` have to agree. A missing house affects candidates, links, hidden singles, fish, peers, cage totals, cleanup, region display and generated solver rules. Only complete houses guarantee all symbols. A row or region used for geometric indexing need not be a uniqueness house.

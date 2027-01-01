@@ -77,6 +77,56 @@ test("ISS automata preserve nondeterminism and segment separators", () => {
   ])
     assert.equal(testMachine(m, readSequence(input, 4, true)).accepted, ok);
 });
+test("ISS sums preserve multiplicity, cancellation, ordered pill digits and constant branches", () => {
+  const all = new Engine(blank(4)).search(300, 300).samples;
+  const check = (rule, accepts) => {
+    const p = translate(parsed(rule));
+    const expected = all.filter(accepts);
+    assert(expected.length > 0);
+    const actual = new Engine(p).search(300, 300).samples;
+    assert.deepEqual(actual.map(String).sort(), expected.map(String).sort());
+    return p.elements[0];
+  };
+  const overlap = check(
+    {
+      type: "EqualSum",
+      segments: [
+        ["c0", "c1", "c2"],
+        ["c2", "c4", "c5"],
+      ],
+    },
+    (a) => a[0] + a[1] === a[4] + a[5],
+  );
+  assert.equal(overlap.kind, "segmentSum");
+  assert.deepEqual(overlap.cells, [0, 1, 4, 5]);
+  assert.deepEqual(overlap.cuts, [2]);
+  const weighted = { type: "Sum", cells: ["c0", "c1", "c1", "c2"], coeffs: [2, 1, -1, -1], sum: 2 };
+  check(weighted, (a) => 2 * a[0] - a[2] === 2);
+  check(
+    { type: "PillArrow", pillSize: 2, cells: ["c1", "c0", "c2", "c3", "c4", "c5", "c6"] },
+    (a) => 10 * a[0] + a[1] === a[2] + a[3] + a[4] + a[5] + a[6],
+  );
+  for (const repeated of [false, true]) {
+    const eq = { type: "EqualSum", segments: [["c1", "c1"], repeated ? ["c1", "c1"] : ["c1"]] };
+    check({ type: "Or", constraints: [weighted, eq] }, (a) => repeated || 2 * a[0] - a[2] === 2);
+  }
+});
+
+test("zero-cell sums keep their truth through AND and OR without inventing a reference cell", () => {
+  const yes = { type: "Sum", cells: [], sum: 0 };
+  const no = { ...yes, sum: 2 };
+  const given = { type: "Given", cell: "c0", values: [1] };
+  const or = (...constraints) => ({ type: "Or", constraints });
+  const and = (...constraints) => ({ type: "And", constraints });
+  const count = (c) => new Engine(translate(parsed(c))).search(300).count;
+  assert.equal(count(or(and(no, given), and(yes, { ...given, values: [2] }))), 72);
+  assert.equal(count(or(and(yes, yes), given)), 288);
+  assert.equal(count(and(or(yes, no), given)), 72);
+  assert.equal(count(or(or(no, no), given)), 72);
+  assert.throws(() => count(or(yes, { type: "Var" })), Unsupported);
+  assert.throws(() => count(and(no, given)), Unsupported);
+});
+
 test("ISS weighted equations honor signed coefficients and the state limit", () => {
   const machine = compileMachine(weighted([-10, -1, 1, 1], 0, 9), 9);
   let accepted = 0;

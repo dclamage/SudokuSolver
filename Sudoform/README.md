@@ -30,6 +30,7 @@ Open the puzzle title and choose **Examples**, or append `#examples` to the edit
 | Star Battle | Tap the top left region, then row 2, column 2. | Moving a border replaces the only star layout. |
 | One grid, two star patterns | Open `#answers`, tap **Count**, then switch between **Digits** and **Stars**. | One digit grid supports two distinct star patterns. |
 | One shading, two loops | Open `#connected`, choose **Open editable example**, then compare **Shading** and **Route**. | Four light cells allow one shading with two loops. Five allow none. Six allow three loops. |
+| Overlapping sums | Open `#balance`, choose **Open editable example**, then **Find totals**. Tap **−3**. | The shared cell cancels. A − B = 0 allows four answers, −3 allows one and 2 allows none. |
 
 **Ripple Effect** opens the original 9×9 Sudoku. For a contrasting edit, add a given on a partial Sudoku. It can only remove solutions. For a rule that depends on missing clues or changing geometry, the same count before and after can hide a complete change of answers.
 
@@ -246,6 +247,16 @@ Open **Rule builder** from Tools or use the [direct link](http://127.0.0.1:4173/
 
 Reuse placed definitions from **All constraints** or **Elements**. Non-global rules can be surveyed in **Analyze**. Sudoform stores definitions with the editable puzzle. SudokuPad receives drawing data, rule text and an optional solution. Use **Custom rules text** to replace the generated explanation for solvers.
 
+## Signed sums
+
+Choose **Signed sum** (`#signed`) to use your selection as group A, or draw on the preview. Tap a cell and choose **Row** or **Column** to take the whole run. **All** counts the whole grid without adding artwork. Tap a group tab to edit its cells. Drag from an included cell to erase. **Undo** restores a stroke or setting.
+
+**+ Group** subtracts the new group. Use **±** to change the sign, type a weight to multiply a subtotal, or choose another comparison. Give a cell to both A and B to cancel its digit in A − B. The preview shows a possible solution with the actual subtotals. Use **Clues** to hide it. On a hybrid, mix digit sums with counts of layout states, visited cells or used edges. Switch between counting full solutions and distinct layouts or routes.
+
+For a pill arrow, set **Read** to **Number**, choose the digits in order from the circled end, add a group for the shaft and leave the total at zero. The shortcut accepts up to nine digits on boards of order 9 or smaller. The two groups appear as a line with a circled start and a colored cage. For other artwork, use **Edit as linked clue**. The full editor supports up to 26 named inputs, repeated positions and expressions such as `number(A) == sum(B)`. The quick editor supports six groups. Edited descriptions and visuals reopen in the full editor.
+
+**Find totals** temporarily lifts this clue and checks equality targets against the rest of the puzzle. The list always counts full solutions. Tap a total to try it before saving. **Unique** requires proof of exactly one answer. **≥** marks a lower bound, with counts displayed up to 100. **Partial list** means other totals might work. You can still type a total directly. The survey never changes a saved clue until you save the draft.
+
 ## Connected values
 
 Choose **Connected values** (`#connect`) on the current puzzle. Choose the digits that must form a single nonempty area. **Odd** and **Even** fill in a set with one click. Highlighted cells in the sample show how those digits connect. On a hybrid puzzle you can also pick a layout state such as **Light**, or require the cells a route leaves **Unvisited** to connect.
@@ -296,7 +307,7 @@ The [catalog](https://docs.google.com/spreadsheets/d/1C5rQaYlDJb3HVzHJSp5UibgM9u
 
 ## Comparing with Interactive Sudoku Solver
 
-The [coverage audit](AUDIT.md) records 4,289 exact matches and 1,466 rejected translations after retries on the pinned snapshot. It traces overlapping gaps behind the first error and tests three rejected One Up encodings independently. The earlier timings below are historical.
+The [coverage audit](AUDIT.md) records 4,395 exact matches and 1,360 rejected translations after retries on the pinned snapshot. It traces overlapping gaps behind the first error and tests three rejected One Up encodings independently. The earlier timings below are historical.
 
 The optional developer audit uses a [local index snapshot](https://github.com/sigh/iss-sudoku-index/tree/674e92b18b8c71ad869148dc434cce50693d8ad4) and a [trusted checkout of ISS](https://github.com/sigh/Interactive-Sudoku-Solver/tree/57ab5f92f9bdf4c4e68580cd5f3b207149262ee3). These links pin the versions used for the original comparison. Extract them separately outside Sudoform. The index supplies `data/mappings.json` and precomputed `puzzle.iss` files. The Node runner imports the solver's JavaScript only from the second directory. It never loads the generated `puzzle.js` scripts. Neither checkout is a dependency of the web app or required by `npm test`.
 
@@ -307,7 +318,7 @@ npm run iss-report -- /tmp/iss-results.json
 
 Open `dist/iss-coverage.html`. For a focused rerun append a comma-separated list of puzzle IDs after the time budget on the first command. A run with IDs profiles only those IDs. Keep the JSON output outside the repo. The report lists the first blocking feature, without assuming that resolving it would suffice.
 
-- The runner parses ISS data with the upstream parser. The test adapter builds ordinary validated Sudoform documents, including pair tables, translated automata, and bounded weighted sums. Unsupported constructs stop translation of that puzzle. This is a test adapter, with no public ISS import command in the editor.
+- The runner parses ISS data with the upstream parser. The test adapter builds ordinary validated Sudoform documents, including pair tables, translated automata and signed sums on named inputs. Unsupported constructs stop translation of that puzzle. This is a test adapter, with no public ISS import command in the editor.
 - For validated entries with completed searches, no cap and 1–10 expected solutions, fresh ISS enumeration must reproduce the indexed count. Sudoform checks each returned grid with its own constraints, then independently searches from the original givens. A match requires an identical sorted set of completed grids and no additional solutions. Errors, disagreements or a changed reference fail the audit. Agreement measures the encoded puzzle and cannot establish that generated rules accurately reflect the setter’s intent.
 - Up to six Node workers run at once. The last numeric argument sets a wall-clock budget in milliseconds for each puzzle including translation, reference solving and Sudoform solving. A timed-out worker is terminated and replaced. Totals can vary with system load. Timeouts and unsupported puzzles earn no match credit. The profile separately counts Boolean tree depth, direct OR children and distinct encoded machine strings, including puzzles outside the comparison.
 

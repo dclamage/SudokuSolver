@@ -4784,3 +4784,148 @@ button.ec-line {
   padding-inline: 0;
   font-size: .9rem;
 }
+
+#ss-grid .paint-context {
+  opacity: 1;
+}
+#ss-grid {
+  max-width: min(48vh, 420px);
+}
+#ss-hint {
+  min-height: 1.2em;
+}
+#ss-tabs {
+  gap: .32rem;
+}
+#ss-tabs button {
+  border-radius: .5rem;
+  border: 1px solid var(--ink-group);
+  color: var(--ink-group);
+  font-weight: 600;
+  padding: .45rem .6rem;
+}
+#ss-tabs [aria-pressed="true"] {
+  background: var(--ink-group);
+  color: white;
+}
+#ss-add {
+  white-space: nowrap;
+}
+#ss-term, #ss-equation {
+  gap: .4rem;
+}
+#ss-term label:first-child {
+  flex: 1;
+}
+#ss-term label:nth-child(2), #sum-editor #ss-op {
+  flex: none;
+  width: 4rem;
+}
+#ss-term button, #ss-equation button {
+  padding-inline: .45rem;
+}
+#ss-name {
+  flex: 1;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+#sum-editor :is(#ss-target, #ss-op) {
+  margin: 0;
+}
+#sum-editor #ss-target {
+  width: 5rem;
+}
+#ss-examples button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+#sum-editor .preview-box {
+  gap: .4rem;
+}
+#ss-math {
+  font-variant-numeric: tabular-nums;
+}
+#ss-groups [aria-pressed="true"] {
+  background: var(--lavender);
+  color: #5029bf;
+}
+#ss-find {
+  color: #5029bf;
+}
+#ss-totals {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  margin-top: .45rem;
+  gap: .32rem;
+  max-height: 10rem;
+  overflow: auto;
+}
+#ss-totals button {
+  display: grid;
+  gap: .2rem;
+  padding: .42rem .2rem;
+  border: 1px solid #cfc1ff;
+  border-radius: .5rem;
+  color: #5029bf;
+  overflow-wrap: anywhere;
+  background: #f7f5ff;
+}
+#ss-totals span {
+  font-size: .8rem;
+  color: var(--muted);
+}
+#ss-totals .ss-unique {
+  background: #edf9f2;
+  border-color: #94ceb6;
+  color: #075c40;
+}
+#ss-totals .ss-unique span {
+  color: inherit;
+  font-weight: 600;
+}
+#ss-totals button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+#ss-totals button:hover {
+  background: var(--lavender);
+}
+#ss-advanced {
+  font-size: .9rem;
+  padding-inline: 0;
+  text-align: left;
+}
+@media (max-width: 720px) {
+  #sum-editor :is(.lab-body, .lab-controls, .lab-board, .lab-foot) {
+    gap: .42rem;
+  }
+  #sum-editor #ss-grid {
+    max-width: clamp(192px, 33dvh, 310px);
+  }
+  #sum-editor:has(#ss-groups) #ss-grid {
+    max-width: clamp(180px, 28dvh, 280px);
+  }
+  #ss-term, #ss-examples {
+    gap: .22rem;
+  }
+  #ss-term button, #ss-tools .link, #ss-examples .link {
+    font-size: .87rem;
+    padding-inline: .3rem;
+  }
+  #ss-term label:nth-child(2) {
+    width: 3.3rem;
+  }
+  #ss-read, #ss-weight, #ss-target, #ss-op {
+    padding-inline: .3rem;
+  }
+}
+#ss-stop-scan {
+  float: right;
+}
+@media (max-width: 720px) {
+  #sum-editor:has(#ss-survey:not([hidden])) #ss-grid {
+    max-width: clamp(165px, 24dvh, 252px);
+  }
+  #ss-totals {
+    gap: .25rem;
+  }
+}

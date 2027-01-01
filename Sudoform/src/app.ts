@@ -37,6 +37,8 @@ import {
 } from "./model.js";
 import type { IntentionCheck } from "./intentions.js";
 import { fogEditor } from "./fog-editor.js";
+import { sumEditor } from "./sum-editor.js";
+import { plainSum } from "./sum-clue.js";
 import { connectionEditor } from "./connection-editor.js";
 import { plainConnection } from "./connection-clue.js";
 import { linkedEditor } from "./linked-editor.js";
@@ -384,6 +386,7 @@ function renderToolList(query = "") {
 }
 function layerLinks() {
   return (
+    button("tool:signed", "Signed sum", "signed") +
     button("tool:connect", "Connected values", "connect") +
     button("tool:linked", "Linked clues", "linked") +
     p.elements.map((e, i) => (e.linked ? button("edit:" + i, esc(nameOf(e)), "linked", "link") : "")).join("")
@@ -1278,10 +1281,12 @@ function editIntentions(privateIndex = -1) {
     privateIndex,
   );
 }
-function openConnection(index = -1) {
-  dialog('<div id="connection-editor" class="lab"></div>');
+function openQuickRule(kind: "connect" | "signed", index = -1) {
+  const id = kind === "signed" ? "sum-editor" : "connection-editor";
+  const editor = kind === "signed" ? sumEditor : connectionEditor;
+  dialog(`<div id="${id}" class="lab"></div>`);
   const save = (next: ElementSpec) => addElement(next, index);
-  closeEditor = connectionEditor(get("connection-editor"), p, index, selected, save, (next) => {
+  closeEditor = editor(get(id), p, index, selected, save, (next) => {
     dialog('<div id="linked-editor" class="lab"></div>');
     closeEditor = linkedEditor(get("linked-editor"), p, next, index, selected, save);
   });
@@ -1290,7 +1295,8 @@ function editElement(e: ElementSpec, index = -1) {
   edit = e;
   if (fog.includes(e.kind)) return openFog(index);
   if (e.kind === "linked") {
-    if (index >= 0 && plainConnection(p, e)) return openConnection(index);
+    if (index >= 0 && plainConnection(p, e)) return openQuickRule("connect", index);
+    if (index >= 0 && plainSum(p, e)) return openQuickRule("signed", index);
     dialog('<div id="linked-editor" class="lab"></div>');
     closeEditor = linkedEditor(get("linked-editor"), p, e, index, selected, (next) =>
       addElement(next, index),
@@ -1462,7 +1468,7 @@ function selectTool(k: string) {
   }
   if (p.fill && !["intentions", "grid", "given", "cosmetics", "select", "erase", ...cosmetics].includes(k))
     return;
-  if (k === "connect") return openConnection();
+  if (k === "connect" || k === "signed") return openQuickRule(k);
   if (k === "linked") return editElement({ kind: k, cells: [] });
   if (k === "route") {
     dialog('<div class="lab" id="route-editor"></div>');
@@ -1897,7 +1903,7 @@ function pick(cells: number[], edge?: number[]) {
       dialog(
         heading(at(i), "dismiss") +
           matching
-            .map((e) => button("edit:" + p.elements.indexOf(e), titleFor(e.kind), e.kind, "tool"))
+            .map((e) => button("edit:" + p.elements.indexOf(e), e.linked ? esc(nameOf(e)) : titleFor(e.kind), e.kind, "tool"))
             .join(""),
       );
       return;
@@ -2246,7 +2252,8 @@ function act(action: string) {
       if (!example) break;
       create(example.make());
       if (example.tool === "compare-markers") compareMarkers([0, 1]);
-      else if (example.tool === "connected") openConnection(0);
+      else if (example.tool === "connected") openQuickRule("connect", 0);
+      else if (example.tool === "balance") openQuickRule("signed", 0);
       else if (example.tool === "answers") {
         act("count-group:digits");
         drawer("right");
@@ -3427,7 +3434,7 @@ function openLayout() {
     editDrafts();
     return;
   }
-  if ((kind === "answers" || kind === "connected") && !modal.open && !play) {
+  if ((kind === "answers" || kind === "connected" || kind === "balance") && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     const index = settingExamples.findIndex((e) => e.tool === kind);
     const example = settingExamples[index];
@@ -3450,6 +3457,7 @@ function openLayout() {
       kind === "review" ||
       kind === "ambiguous" ||
       kind === "fog" ||
+      kind === "signed" ||
       kind === "connect" ||
       kind === "linked" ||
       kind === "library" ||

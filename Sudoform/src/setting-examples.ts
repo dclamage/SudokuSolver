@@ -1,3 +1,4 @@
+import { sumClue } from "./sum-clue.js";
 import { connectionClue } from "./connection-clue.js";
 import { emptyRoute } from "./route.js";
 import { newField } from "./fields.js";
@@ -11,7 +12,15 @@ import { tapaBase } from "./tapa.js";
 interface SettingExample {
   name: string;
   prompt: string;
-  tool?: "compare-markers" | "one-up" | "simple-loop" | "tapa" | "star-regions" | "answers" | "connected";
+  tool?:
+    | "compare-markers"
+    | "one-up"
+    | "simple-loop"
+    | "tapa"
+    | "star-regions"
+    | "answers"
+    | "connected"
+    | "balance";
   make: () => Puzzle;
 }
 
@@ -116,6 +125,29 @@ export const settingExamples: SettingExample[] = [
       p.route = emptyRoute(4);
       p.route.cover = "dark";
       p.elements.push(connectionClue(p, "field", [2], range(p.n * p.n), 4));
+      return p;
+    },
+  },
+  {
+    name: "Overlapping sums",
+    prompt:
+      "Subtract the teal sum from the purple sum. The shared cell cancels out. Try Find totals, then choose a total with just one solution.",
+    tool: "balance",
+    make() {
+      const p = blank(4);
+      p.title = "Overlapping sums";
+      p.givens[0] = 1;
+      p.givens[15] = 2;
+      p.elements.push(
+        sumClue(p, {
+          op: "==",
+          target: 0,
+          terms: [
+            { cells: [4, 5, 9], read: "digit", mode: "sum", weight: 1 },
+            { cells: [5, 6, 10], read: "digit", mode: "sum", weight: -1 },
+          ],
+        }),
+      );
       return p;
     },
   },

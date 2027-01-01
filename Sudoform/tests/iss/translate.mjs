@@ -4,8 +4,8 @@ import { ruleGroup, blank, validate, range, symbol } from "../../dist/model.js";
 import { preset } from "../../dist/recipe-presets.js";
 import { connectionClue } from "../../dist/connection-clue.js";
 import { generateMachine } from "../../dist/formula.js";
-
-import { weighted, Unsupported } from "./weighted.mjs";
+import { linkedClue } from "../../dist/link-presets.js";
+import { Unsupported } from "./weighted.mjs";
 export { Unsupported };
 function gap(reason) {
   throw new Unsupported(reason);
@@ -105,6 +105,30 @@ export function translate(parsed, api) {
       cuts,
     });
   }
+  // Each coefficient names a set of occurrences. bindInputs shares the
+  // variable of a repeated cell without discarding its multiplicity.
+  function linear(cells, weights, target) {
+    if (
+      !cells.length ||
+      !Number.isSafeInteger(target) ||
+      cells.length !== weights.length ||
+      weights.some((w) => !Number.isSafeInteger(w))
+    )
+      gap("Invalid signed sum");
+    const terms = new Map();
+    for (const [i, w] of weights.entries()) {
+      if (!terms.has(w)) terms.set(w, []);
+      terms.get(w).push(cells[i]);
+    }
+    if (terms.size > 26) gap("Signed sum inputs");
+    const checks =
+      [...terms.keys()].map((w, i) => w + "*sum(" + String.fromCharCode(65 + i) + ")").join(" + ") +
+      " == " +
+      target;
+    p.elements.push(
+      linkedClue("Signed sum", checks, [...terms.values()], checks, "", Array(terms.size).fill("cage")),
+    );
+  }
   // A unit-weight equation is a comparison between two segment sums.
   // Negating the target swaps the segments. An OR of both orientations
   // is the same absolute gap that setters can build with a segment dot.
@@ -136,26 +160,43 @@ export function translate(parsed, api) {
     p.elements.push(e);
     return true;
   }
+  // An empty sum has no cell to anchor a clue to. Propagate its truth
+  // through the enclosing choices while still validating every sibling.
+  // Nonconstant conversions append rules and return undefined.
   function convert(t) {
     const type = t.type;
     if (type === "Or") {
       if (t.constraints.length === 2 && segmentComparison(...t.constraints)) return;
       if (!t.constraints.length || ++conditional > 16) gap("Empty or deeply nested choice");
-      const children = t.constraints.map((child) => {
+      const children = [];
+      let satisfied = false;
+      for (const child of t.constraints) {
         const start = p.elements.length;
-        convert(child);
+        const constant = convert(child);
         const rules = p.elements.splice(start);
+        if (constant !== undefined) {
+          satisfied ||= constant;
+          continue;
+        }
         if (!rules.length) gap("Empty branch");
-        return rules.length === 1 ? rules[0] : ruleGroup("all", rules);
-      });
+        children.push(rules.length === 1 ? rules[0] : ruleGroup("all", rules));
+      }
       conditional--;
+      if (satisfied || !children.length) return satisfied;
       p.elements.push(ruleGroup("any", children));
       return;
     }
     if (conditional && ["Shape", "NoBoxes", "Jigsaw", "StrictKropki", "StrictXV"].includes(type))
       gap("Conditional geometry or negative");
     if (type === "And") {
-      t.constraints.forEach(convert);
+      let impossible = false,
+        allTrue = t.constraints.length > 0;
+      for (const child of t.constraints) {
+        const constant = convert(child);
+        if (constant === false) impossible = true;
+        if (constant !== true) allTrue = false;
+      }
+      if (impossible || allTrue) return !impossible;
       return;
     }
     if (type === "Replicate") {
@@ -163,7 +204,8 @@ export function translate(parsed, api) {
       for (const id of t.getCells(geo)) {
         const delta = index(id) - origin;
         for (const c of t.constraints)
-          convert(c.makeShifted((cell) => geo.makeCellIdFromIndex(index(cell) + delta)));
+          if (convert(c.makeShifted((cell) => geo.makeCellIdFromIndex(index(cell) + delta))) === false)
+            return false;
       }
       return;
     }
@@ -194,6 +236,12 @@ export function translate(parsed, api) {
     }
     if (t.cells?.includes("LOOP")) gap(type + " loop");
     const cells = t.cells?.map(index) ?? [];
+    if ((type === "Arrow" || type === "DoubleArrow") && new Set(cells).size !== cells.length) {
+      const weights = cells.map((_, i) =>
+        !i || (type === "DoubleArrow" && i === cells.length - 1) ? -1 : 1,
+      );
+      return linear(cells, weights, 0);
+    }
     const direct = {
       AllDifferent: "unique",
       Arrow: "arrow",
@@ -230,11 +278,18 @@ export function translate(parsed, api) {
         add(t.sum ? "killer" : "unique", cells, t.sum);
         return;
       case "Sum":
+        if (!cells.length && !t.coeffs?.length && Number.isSafeInteger(t.sum)) return t.sum === 0;
         if (t.coeffs) {
-          if (segmentComparison(t)) return;
-          named(cells, weighted(t.coeffs, t.sum, n));
+          if (!conditional && segmentComparison(t)) return;
+          linear(cells, t.coeffs, t.sum);
           return;
         }
+        if (new Set(cells).size !== cells.length || t.sum <= 0 || t.sum > n * cells.length)
+          return linear(
+            cells,
+            cells.map(() => 1),
+            t.sum,
+          );
         add("sum", cells, t.sum);
         return;
       case "ContainAtLeast":
@@ -263,8 +318,16 @@ export function translate(parsed, api) {
               i,
               range(9).map((j) => j + 1),
             );
-        const weights = cells.map((_, i) => (i < size ? -(10 ** (size - i - 1)) : 1));
-        named([...pill, ...cells.slice(size)], weighted(weights, 0, n));
+        p.elements.push(
+          linkedClue(
+            "Pill arrow",
+            "The pill number equals the sum along the arrow.",
+            [pill, cells.slice(size)],
+            "number(A) == sum(B)",
+            "",
+            ["cage", "line"],
+          ),
+        );
         return;
       }
       case "WhiteDot":
@@ -321,11 +384,17 @@ export function translate(parsed, api) {
         const parts = t.segments.map((g) => g.map(index));
         for (const b of parts.slice(1)) {
           const a = parts[0];
-          const left = a.filter((i) => !b.includes(i)),
-            right = b.filter((i) => !a.includes(i));
-          if (!left.length && !right.length) continue;
-          if (!left.length || !right.length) gap("Nested sums");
-          add("segmentSum", [...left, ...right], undefined, { cuts: [left.length] });
+          // Keep ordinary equal runs eligible for the house-bundle filter.
+          // Dropping shared cells is safe only for nonrepeating segments.
+          if (new Set(a).size === a.length && new Set(b).size === b.length) {
+            const left = a.filter((i) => !b.includes(i));
+            const right = b.filter((i) => !a.includes(i));
+            if (left.length && right.length) {
+              add("segmentSum", [...left, ...right], undefined, { cuts: [left.length] });
+              continue;
+            }
+          }
+          linear([...a, ...b], [...a.map(() => 1), ...b.map(() => -1)], 0);
         }
         return;
       }
@@ -420,7 +489,7 @@ export function translate(parsed, api) {
         gap(type);
     }
   }
-  parsed.constraints.forEach(convert);
+  for (const t of parsed.constraints) if (convert(t) === false) gap("Impossible constant rule");
   try {
     return validate(p);
   } catch (e) {

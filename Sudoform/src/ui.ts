@@ -61,6 +61,7 @@ export const defaults: Record<string, [string, string]> = {
   review: ["Review clues", ""],
   suggest: ["Find clues", ""],
   grids: ["Custom grids", ""],
+  signed: ["Signed sum", ""],
   connect: ["Connected values", ""],
   runs: ["Masked One Up", ""],
   loops: ["Paired loops", ""],
@@ -162,6 +163,7 @@ export function toolList(p: Puzzle, active: string, query = "") {
       )
         ? ["escape"]
         : []),
+      ...("signed sum weighted sums pill arrow arithmetic balance totals".includes(query.trim().toLowerCase()) ? ["signed"] : []),
       ...("connected values connectivity area odd even shaded visits".includes(query.trim().toLowerCase()) ? ["connect"] : []),
       ...fieldTools(query),
       ...matchingTools(query),
@@ -186,6 +188,7 @@ export function toolList(p: Puzzle, active: string, query = "") {
     rows([
       "recipe",
       "linked",
+      "signed",
       "connect",
       "group",
       "machine",

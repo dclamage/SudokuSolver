@@ -5,17 +5,19 @@ import { digit, low, size, type Rule } from "./rules.js";
 const sums = new Uint8Array(512);
 const smallest = new Uint16Array(10 * 512);
 const largest = new Uint16Array(10 * 512);
-for (let mask = 1; mask < 512; mask++) {
-  const first = low(mask);
-  const last = 1 << (digit(mask) - 1);
-  sums[mask] = sums[mask ^ first] + digit(first);
-  for (let k = 1; k <= size[mask]; k++) {
-    smallest[k * 512 + mask] = first | smallest[(k - 1) * 512 + (mask ^ first)];
-    largest[k * 512 + mask] = last | largest[(k - 1) * 512 + (mask ^ last)];
+function prepareSubsets() {
+  if (sums[1]) return;
+  for (let mask = 1; mask < 512; mask++) {
+    const first = low(mask);
+    const last = 1 << (digit(mask) - 1);
+    sums[mask] = sums[mask ^ first] + digit(first);
+    for (let k = 1; k <= size[mask]; k++) {
+      smallest[k * 512 + mask] = first | smallest[(k - 1) * 512 + (mask ^ first)];
+      largest[k * 512 + mask] = last | largest[(k - 1) * 512 + (mask ^ last)];
+    }
   }
 }
-
-function partition(cells: number[], houses: Rule[], n: number, compact: boolean) {
+function partition(cells: number[], houses: Pick<Rule, "cells">[], n: number, compact: boolean) {
   const inside = new Set(cells);
   if (inside.size !== cells.length) return;
   const ordered = houses.map(({ cells: unit }) => ({
@@ -68,14 +70,28 @@ function allowed(n: number, min: number, max: number, lowerSlack: number, upperS
 export function houseSums(n: number, rule: Rule, houses: Rule[], compact = false): Rule[] {
   const { source, cells } = rule;
   if (source?.kind !== "sum" || cells.length <= (compact ? 3 : n) || n > 9) return [];
+  return partitionBounds(n, cells, houses, compact, source.value!);
+}
+
+// A pill arrow has a variable target. Bound the weighted pill separately
+// from the disjoint groups of distinct shaft cells.
+export function partitionBounds(
+  n: number,
+  cells: number[],
+  houses: Pick<Rule, "cells">[],
+  compact: boolean,
+  target: number,
+  extra: number[] = [],
+  coeffs: number[] = [],
+): Rule[] {
+  prepareSubsets();
   const parts = partition(cells, houses, n, compact);
   if (!parts) return [];
-  const target = source.value!;
   const full = (1 << n) - 1;
   // The original sum rule remains responsible for the exact total.
   return [
     {
-      cells: [...new Set(parts.flatMap((p) => [...p.group, ...p.rest]))],
+      cells: [...new Set([...extra, ...parts.flatMap((p) => [...p.group, ...p.rest])])],
       filter(b) {
         let lower = 0,
           upper = 0;
@@ -102,9 +118,26 @@ export function houseSums(n: number, rule: Rule, houses: Rule[], compact = false
           lower += sums[p.forced] + sums[p.min];
           upper += sums[p.forced] + sums[p.max];
         }
+        for (let k = 0; k < extra.length; k++) {
+          const m = b[extra[k]],
+            w = coeffs[k];
+          lower += w * digit(w > 0 ? low(m) : m);
+          upper += w * digit(w > 0 ? m : low(m));
+        }
         if (target < lower || target > upper) return false;
         const lowSlack = target - lower,
           highSlack = upper - target;
+        for (let k = 0; k < extra.length; k++) {
+          const i = extra[k],
+            m = b[i],
+            w = coeffs[k],
+            abs = Math.abs(w);
+          const lo = digit(low(m)),
+            hi = digit(m);
+          const max = Math.min(hi, lo + Math.floor((w > 0 ? lowSlack : highSlack) / abs));
+          const min = Math.max(lo, hi - Math.floor((w > 0 ? highSlack : lowSlack) / abs));
+          if (!(b[i] &= (1 << max) - (1 << (min - 1)))) return false;
+        }
         if (Math.min(lowSlack, highSlack) >= n - 1) return true;
         for (let t = 0; t < parts.length; t++) {
           const p = parts[t];

@@ -77,6 +77,7 @@ export function linkedEditor(
         <div class="lab-actions" id="lk-snippets"></div>
         <p class="help">A or A1 reads the first value. A2 reads the second. at(A,i) gives 0 outside the input. Use len(A), sum(A), unique(A) or number(A) for a decimal number.</p>
         <p class="help">In all(A,…), any(A,…), count(A,…) or sum(A,…), d is the value and i is its position from 1. row, col and fixed box also start at 1. n is the size. For layers, 1 means present and 2 absent. Steps read consecutive edges.</p>
+        <p class="help">Use sum(A) - 2 * sum(B) == 5 for a signed sum or number(A) == sum(B) for a pill arrow. Shared cells contribute in each group. Use count(B,d==1) to count present cells or edges.</p>
         <p class="help">Use connected(A,1,3) on its own line to join all 1s and 3s in A into one nonempty area. Add == 5 for exactly five cells. Use digits, layout or visits. Only shared sides inside A connect cells.</p>
         <p class="help">Use ==, !=, &lt;, &gt;, &lt;=, &gt;=, +, − (type -), *, / (integer), %, &amp;&amp;, ||, ! and test ? yes : no. Also abs, min, max, different, hits (count true tests) and inversions(A,9) to ignore 9.</p>
         <p class="help">pair(A,key) uses 1 for consecutive, 2 for double, 3 for sum 5 and 4 for sum 10. Write up to eight unknowns like key = 1..4 on separate lines. One assignment must satisfy every check. Limit 4,096 combinations.</p></details>
@@ -206,6 +207,7 @@ export function linkedEditor(
     const id = letter(active);
     const snippets = [
       `sum(${id}) == 10`,
+      ...(paths.length > 1 ? ["sum(A) - sum(B) == 0", "number(A) == sum(B)"] : []),
       `unique(${id})`,
       ...(a.read === "step" ? [] : [`connected(${id},1)`]),
       `count(${id}, d == 1) == 2`,
