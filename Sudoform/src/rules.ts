@@ -9,7 +9,9 @@ import { fullRank, noRankTies } from "./full-rank.js";
 import { linkProgram } from "./linked.js";
 import { equalTotals, sharedHouse } from "./sum-support.js";
 import { matching } from "./matching.js";
-import { followsRegions } from "./chaos.js";
+import { regionCircleBounds } from "./circle-regions.js";
+import { regionRays } from "./region-clues.js";
+import { orthogonal, followsRegions } from "./chaos.js";
 import { runLayout } from "./one-up.js";
 import { shadeRule } from "./shading.js";
 import { choiceRules } from "./choices.js";
@@ -746,6 +748,18 @@ export function compile(p: Puzzle): Rule[] {
     ...units.map((g) => (p.chaos ? matching(g) : distinct(g, p.n))),
     ...p.elements.flatMap((e) => compileElement(p, e, true, machinePrefix(p, e))),
   ];
+  if (p.chaos?.marks?.length && p.elements.some((e) => e.kind === "machine")) {
+    const areas = p.chaos.marks.map((m) => {
+      const rays = regionRays(p.n, m.at, m);
+      return {
+        at: m.at,
+        cells: [m.at, ...rays.flatMap((r) => r.slice(1))],
+        shift: +!m.include,
+        enclosed: orthogonal(p.n, m.at).every((j) => rays.some((r) => r[1] === j)),
+      };
+    });
+    rules.push(...regionCircleBounds(p.n, units, rules, areas));
+  }
   // Only unconditional paths may restrict the rest of a house.
   if (p.n <= 9) {
     for (const e of p.elements) {

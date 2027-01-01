@@ -1,3 +1,4 @@
+import { regionCircleBounds } from "../../dist/circle-regions.js";
 // The physical grid, alphabet and total number of variables can all
 // differ. Only position-independent clues can use the sequence compiler.
 // In particular, a coordinate must never be derived from the alphabet.
@@ -44,7 +45,7 @@ export function boardHouses(geo, boxes, jigsaw) {
   return houses;
 }
 
-export function boardProblem(p, gridLength, houses, groups, additional, domains) {
+export function boardProblem(p, gridLength, houses, groups, additional, domains, footprints = []) {
   const { n } = p;
   for (const e of leaves(p.elements)) {
     if (!local.has(e.kind)) throw new Unsupported("Board rule · " + e.kind);
@@ -59,11 +60,15 @@ export function boardProblem(p, gridLength, houses, groups, additional, domains)
       start += length;
       return { id, role, domains: slice };
     }),
-    () => [
-      ...houses.map((cells) => distinct(cells, n)),
-      ...additional,
-      ...p.elements.flatMap((e) => compileElement(p, e, false)),
-    ],
+    () => {
+      const rules = [
+        ...houses.map((cells) => distinct(cells, n)),
+        ...additional,
+        ...p.elements.flatMap((e) => compileElement(p, e, false)),
+      ];
+      rules.push(...regionCircleBounds(n, houses, rules, footprints));
+      return rules;
+    },
   );
   return { ...problem, symbols: n, gridLength, uniformDigits: true };
 }

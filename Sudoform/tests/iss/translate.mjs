@@ -136,6 +136,7 @@ function adapt(parsed, api, search) {
   const regions = boxes.length ? boxes : jigsaw;
   const houses = board ? boardHouses(geo, boxes, jigsaw) : [];
   const area = size ?? Math.max(width, height);
+  const footprints = [];
   const labels = chaos ? Array.from(geo.varCellsForGroup("CC") ?? []) : [];
   if (chaos) {
     if (geo.gridType !== "Sudoku" || labels.length !== gridLength || !api?.chaosAnchors)
@@ -415,8 +416,10 @@ function adapt(parsed, api, search) {
       if (path.some((i) => !labels.includes(i)) || new Set(path).size !== path.length) gap("Region path");
       const neighbors = geo.cellGraph().cellEdges(labels.indexOf(path[0]));
       const starts = type === "ChaosCount" ? path : arms.map((arm) => arm[1]);
-      const enclosed = Array.from(neighbors).every((i) => starts.includes(labels[i]));
+      const enclosed = Array.from(neighbors).every((i) => i == null || starts.includes(labels[i]));
       const shift = +t.offset + offset;
+      if (!offset && labels[control] === path[0])
+        footprints.push({ at: control, cells: path.map((i) => labels.indexOf(i)), shift, enclosed });
       additional.push(
         type === "ChaosCount"
           ? regionCount(control, path, area, shift, enclosed)
@@ -968,7 +971,7 @@ function adapt(parsed, api, search) {
   for (const t of parsed.constraints) if (convert(t) === false) gap("Impossible constant rule");
   edges?.finish();
   try {
-    if (board) return boardProblem(p, gridLength, houses, groups, additional, domains);
+    if (board) return boardProblem(p, gridLength, houses, groups, additional, domains, footprints);
     if (groups.length) return namedDigits(p, groups, additional);
     return search ? checkExpandedRules(p) : validate(p);
   } catch (e) {
