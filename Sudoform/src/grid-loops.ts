@@ -3,6 +3,10 @@ import { pearlRule, type Pearl } from "./pearls.js";
 import { groupedProblem } from "./answer-groups.js";
 import type { Board, Rule } from "./rules.js";
 
+export const pearlRules =
+  "Draw one loop through all pearls. Go straight through white and turn in at least one adjacent cell. Turn at black and go straight in both adjacent cells.";
+export const borderRules =
+  "Draw a single loop along cell borders. Each number counts how many of the four sides the loop uses.";
 export const loopNames = { cells: "Centers", borders: "Borders" };
 export type Layer = keyof typeof loopNames;
 export interface Link {

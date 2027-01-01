@@ -1,5 +1,8 @@
 import { board } from "./board.js";
-import type { Search } from "./engine.js";
+import { checkGrid, presets, type CustomGrid } from "./custom-grid.js";
+import { pearlRules, borderRules } from "./grid-loops.js";
+import { gridSVG, gridBox } from "./grid-svg.js";
+import { penpaLoop, penpaLoopKind } from "./penpa-loops.js";
 import { fieldDescription, fieldTitles } from "./fields.js";
 import type { Puzzle } from "./model.js";
 import { penpaData, penpaLimit, type PenpaData } from "./penpa-data.js";
@@ -7,13 +10,13 @@ import { penpaSettings, penpaLayout } from "./penpa-layout.js";
 import { Tasks } from "./session.js";
 import { heading } from "./ui.js";
 
-export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void) {
+export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGrid: (p: CustomGrid) => void) {
   host.innerHTML =
     heading("Import from Penpa+", "dismiss") +
     `
     <div class="stack">
     <label>Direct link<textarea id="pp-link" maxlength="${penpaLimit}" rows="2" spellcheck="false" autocapitalize="none" autocomplete="off" placeholder="Paste a Penpa+ solve link"></textarea></label>
-    <small id="pp-help">For standard Tapa, Star Battle and LITS. The link is read on this device. Only the editable puzzle is saved.</small>
+    <small id="pp-help">For Tapa, Star Battle, LITS, Masyu and Slitherlink. The link is read on this device. Only the editable puzzle is saved.</small>
     <label id="pp-rooms" hidden>Use the outlined rooms for<select id="pp-type">
       <option value="stars">Star Battle</option><option value="lits">LITS</option>
     </select></label>
@@ -46,6 +49,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void) {
     check = get("check");
   let data: PenpaData | undefined,
     puzzle: Puzzle | undefined,
+    grid: CustomGrid | undefined,
     version = 0;
   const tasks = new Tasks();
   function cancel() {
@@ -54,6 +58,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void) {
     result.textContent = "";
     preview.hidden = true;
     puzzle = undefined;
+    grid = undefined;
     status.textContent = status.className = "";
   }
   function error(e: unknown) {
@@ -64,6 +69,23 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void) {
     cancel();
     if (!data) return;
     try {
+      if (penpaLoopKind(data)) {
+        const { kind, p, count, checked } = penpaLoop(data);
+        const g = checkGrid(p);
+        grid = p;
+        get("size").textContent =
+          `${presets[kind]} · ${p.n}×${p.n} · ${count} ${kind === "masyu" ? "pearls" : "counts"}`;
+        get("title").textContent = p.title;
+        get("rules").textContent = kind === "masyu" ? pearlRules : borderRules;
+        get("grid").innerHTML =
+          `<svg viewBox="${gridBox(g)}" role="img" aria-label="Puzzle preview">${gridSVG(p, g)}</svg>`;
+        finishPreview(
+          presets[kind],
+          checked,
+          kind === "slitherlink" ? "Numbers are read as border counts. Confirm the rules below." : "",
+        );
+        return;
+      }
       const settings = penpaSettings(data);
       const { quota } = settings;
       const use = type.value === "lits" ? "lits" : "stars";
@@ -81,22 +103,26 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void) {
             : `${f.clues.filter(Boolean).length} clues`;
       get("size").textContent = `${fieldTitles[kind]} · ${p.n}×${p.n} · ${info}`;
       get("title").textContent = [data.title, p.author].filter(Boolean).join(" · ");
-      get("match").textContent = checked
-        ? "The supplied answer fits these rules."
-        : "No answer key supplied.";
-      get("match").className = checked ? "lab-ok" : "";
-      get("omitted").textContent = ignored.length
-        ? "Left out " + ignored.join(", ") + ". Check that these marks are decorative."
-        : "";
       get("rules").textContent = fieldDescription(f, p.n);
-      get("original").textContent = data.instructions || "No instructions supplied.";
       get("grid").innerHTML =
         `<svg viewBox="-.05 -.05 ${p.n + 0.1} ${p.n + 0.1}" role="img" aria-label="Puzzle preview">${board(p, { selected: [], hidden: new Set() })}</svg>`;
-      get("open").textContent = "Open as " + fieldTitles[kind];
-      preview.hidden = false;
+      finishPreview(
+        fieldTitles[kind],
+        checked,
+        ignored.length ? "Left out " + ignored.join(", ") + ". Check that these marks are decorative." : "",
+      );
     } catch (e) {
       error(e);
     }
+  }
+  function finishPreview(title: string, checked: boolean, note: string) {
+    get("match").textContent = checked ? "The supplied answer fits these rules." : "No answer key supplied.";
+    get("match").className = checked ? "lab-ok" : "";
+    get("omitted").className = grid ? "help" : "danger";
+    get("omitted").textContent = note;
+    get("original").textContent = data!.instructions || "No instructions supplied.";
+    get("open").textContent = "Open as " + title;
+    preview.hidden = false;
   }
   type.onchange = stars.onchange = show;
   link.oninput = async () => {
@@ -112,6 +138,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void) {
       if (current !== version) return;
       data = next;
       link.blur();
+      if (penpaLoopKind(next)) return show();
       const settings = penpaSettings(next);
       get("rooms").hidden = !settings.roomsOnly;
       type.value = settings.kind;
@@ -123,7 +150,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void) {
     }
   };
   check.onclick = () => {
-    if (!puzzle) return;
+    if (!puzzle && !grid) return;
     if (tasks.pending) {
       tasks.cancel();
       result.textContent = "Check stopped.";
@@ -136,15 +163,16 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void) {
       result.textContent = text;
       check.textContent = "Check uniqueness";
     };
-    tasks.run<Search>(
+    tasks.run<{ count: number }>(
       puzzle,
-      { op: "count", cap: 2 },
+      grid ? { op: "custom-grid", request: { grid, cap: 2 } } : { op: "count", cap: 2 },
       (s) => finish(s.count === 0 ? "No solution" : s.count === 1 ? "Unique solution" : "Multiple solutions"),
       finish,
     );
   };
   get("open").onclick = () => {
-    if (puzzle) open(puzzle);
+    if (grid) openGrid(grid);
+    else if (puzzle) open(puzzle);
   };
   link.focus();
   return () => {

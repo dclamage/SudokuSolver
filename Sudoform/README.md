@@ -27,7 +27,8 @@ If you use the offline file, keep the same file name and location to retain acce
 
 Choose the puzzle title → **Import from Penpa+** or open `#penpa`. Paste a direct [Penpa+](https://github.com/opt-pan/penpa-edit) solve link. The browser decodes it locally, including in the portable app. Open a shortened link yourself first and copy its full address.
 
-- Use standard numeric Tapa, Star Battle or LITS on a complete square grid from 4×4 through 16×16. Extra canvas margins are fine. The star quota comes from the number above the grid. If it is missing, select the quota.
+- Use standard numeric Tapa, Star Battle, LITS, Masyu or Slitherlink on a complete square grid from 4×4 through 16×16. Extra canvas margins are fine. The star quota comes from the number above the grid. If it is missing, select the quota.
+- Black and white pearls open as Masyu. Plain numbers from 0 to 3 can represent different puzzles. Check the Slitherlink interpretation in **Compare rules** before opening. An embedded solution must use the correct center or border layer and satisfy every clue. Neither the answer nor the original link is saved.
 - For a drawing with just room borders, choose **LITS** or **Star Battle**. The importer suggests a game from the question. A LITS room may have a decorative fill covering the entire room. Partial shading is rejected because it might be a clue.
 - Review the grid and **Compare rules**. Custom instructions stay in the preview. Only the standard rules apply to the copy. Inspect any omitted marks such as decorative shading before opening. Wildcards, rotated boards, partial answer checks and other unsupported clues may prevent import.
 - If an answer key is present, Pencilshire checks it against the clues. **Check uniqueness** runs a separate search. Stop a long check at any time.

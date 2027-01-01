@@ -29,7 +29,7 @@ export class GridWorkspace {
   private locked = false;
   private past: CustomGrid[] = [];
   private future: CustomGrid[] = [];
-  constructor(preset?: Preset, size?: number, height?: number) {
+  constructor(preset?: Preset, size?: number, height?: number, imported?: CustomGrid) {
     try {
       const raw = (this.pinned = localStorage.getItem(gridKey));
       if (raw) {
@@ -43,7 +43,8 @@ export class GridWorkspace {
       this.locked = true;
       this.status = "Storage unavailable · download a copy";
     }
-    if (size !== undefined || !this.documents.length)
+    if (imported) this.add(imported);
+    else if (size !== undefined || !this.documents.length)
       this.add(size === undefined ? gridExample(preset) : newGrid(preset, size, height));
     else if (preset) {
       const id = this.documents.findIndex((d) => {

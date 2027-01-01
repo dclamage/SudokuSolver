@@ -1,7 +1,7 @@
 import { pairKey } from "./grid-geometry.js";
 import { setWall } from "./grid-wall-map.js";
 import { startStroke, type StrokePath } from "./grid-stroke.js";
-import { setLink, loopNames, type Layer, type Link } from "./grid-loops.js";
+import { setLink, pearlRules, borderRules, loopNames, type Layer, type Link } from "./grid-loops.js";
 import {
   checkClue,
   checkGrid,
@@ -52,10 +52,6 @@ function defaultMode(q: CustomGrid): Mode {
 function loopPreset(q: CustomGrid): Preset {
   return q.loops?.only === "cells" ? "masyu" : q.loops?.only === "borders" ? "slitherlink" : "loops";
 }
-const pearlRules =
-  "Draw one loop through all pearls. Go straight through white and turn in at least one adjacent cell. Turn at black and go straight in both adjacent cells.";
-const borderRules =
-  "Draw a single loop along cell borders. Each number counts how many of the four sides the loop uses.";
 function select(values: Record<string, string>, chosen: string) {
   return Object.entries(values)
     .map(([k, v]) => `<option value="${k}" ${chosen === k ? "selected" : ""}>${v}</option>`)
@@ -74,8 +70,14 @@ function file(p: CustomGrid, data: string, ext: string, mime = "application/json
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-export function customGridEditor(host: HTMLElement, preset?: Preset, size?: number, height?: number) {
-  const workspace = new GridWorkspace(preset, size, height),
+export function customGridEditor(
+  host: HTMLElement,
+  preset?: Preset,
+  size?: number,
+  height?: number,
+  imported?: CustomGrid,
+) {
+  const workspace = new GridWorkspace(preset, size, height, imported),
     tasks = new Tasks();
   let p = workspace.puzzle,
     g = checkGrid(p);

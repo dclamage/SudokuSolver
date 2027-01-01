@@ -22,7 +22,13 @@ function example(kind = "tapa", o = {}) {
     edges = {},
     surface = {},
     hide = {};
-  if (kind === "lits") {
+  if (kind === "masyu") {
+    symbols[at(0)] = [2, "circle_M", 1];
+    symbols[at(1)] = [8, "circle_M", 1];
+  } else if (kind === "slitherlink") {
+    numbers[at(0)] = ["2", 1, "1"];
+    numbers[at(n + 1)] = ["0", 1, "1"];
+  } else if (kind === "lits") {
     // Two 4-by-2 rooms, plus a full exterior frame.
     for (let x = 0; x < n; x++) {
       for (const y of [0, 2, n]) edges[vertex(x, y) + "," + vertex(x + 1, y)] = 21;
@@ -61,13 +67,26 @@ function example(kind = "tapa", o = {}) {
   const url = "https://example.invalid/penpa/" + (o.query ? "?" : "#") + "m=solve&p=" + zip(text);
   if (o.omit) return url;
   const a = [[], [], [], [], [], []];
-  if (stars) a[5] = (o.active ?? [1, 7, 8, 14]).map((i) => at(i) + ",1E");
+  if (kind === "masyu" || kind === "slitherlink") {
+    const center = kind === "masyu";
+    const point = center ? (x, y) => at(y * n + x) : vertex;
+    const size = center ? n - 1 : n;
+    for (let j = 0; j < size; j++)
+      for (const edge of [0, size]) {
+        a[center ? 1 : 2].push(
+          `${point(j, edge)},${point(j + 1, edge)},1`,
+          `${point(edge, j + 1)},${point(edge, j)},1`,
+        );
+      }
+  } else if (stars) a[5] = (o.active ?? [1, 7, 8, 14]).map((i) => at(i) + ",1E");
   else
     a[0] = (o.active ?? (kind === "lits" ? [0, 1, 2, 4, 8, 9, 10, 11] : tapaDark)).map((i) => String(at(i)));
   return url + "&a=" + zip(JSON.stringify(o.answer ?? a));
 }
 import { penpaData, penpaLimit } from "../dist/penpa-data.js";
 import { penpaLayout, penpaSettings } from "../dist/penpa-layout.js";
+import { penpaLoopKind, penpaLoop } from "../dist/penpa-loops.js";
+import { checkGrid, publicGrid } from "../dist/custom-grid.js";
 import { Engine } from "../dist/engine.js";
 import { validate } from "../dist/model.js";
 import { scl } from "../dist/scene.js";
@@ -161,4 +180,51 @@ test("unlabeled room drawings can be interpreted explicitly without using the an
   assert.throws(() => penpaLayout(data, 1, "stars"), /regions/);
   await assert.rejects(convert("lits", { surface: 1 }), /Partial room shading/);
   await assert.rejects(convert("lits", { active: [0, 1, 2, 4, 8, 12, 13, 14] }), /fails these rules/);
+});
+
+test("center and border loops use different origins and leave no solution segments in the document", async () => {
+  for (const kind of ["masyu", "slitherlink"]) {
+    for (const n of [4, 10, 16]) {
+      const data = await penpaData(example(kind, { left: 2, bottom: 3, n }));
+      assert.equal(penpaLoopKind(data), kind);
+      const { p, checked, count } = penpaLoop(data);
+      assert.ok(checked);
+      assert.equal(count, 2);
+      assert.equal(p.loops.only, kind === "masyu" ? "cells" : "borders");
+      assert.deepEqual(p.loops.marks, []);
+      assert.deepEqual(p.loops.intentions, []);
+      assert.equal(p.title, "A, B · Test");
+      if (kind === "masyu") assert.deepEqual(p.loops.pearls, { 0: "black", 1: "white" });
+      else assert.deepEqual(p.loops.numbers, { 0: 2, 65: 0 });
+      checkGrid(publicGrid(p));
+      assert.equal(penpaLoop({ ...data, answer: undefined }).checked, false);
+    }
+  }
+  for (const kind of ["tapa", "stars", "lits"])
+    assert.equal(penpaLoopKind(await penpaData(example(kind))), undefined);
+});
+test("Penpa loop checks refuse the wrong layer, broken loops, repeated edges, invalid clues and hidden extras", async () => {
+  for (const kind of ["masyu", "slitherlink"]) {
+    const data = await penpaData(example(kind));
+    const slot = kind === "masyu" ? 1 : 2;
+    for (const change of [
+      (a) => a[slot].pop(),
+      (a) => a[slot].push(a[slot][0]),
+      (a) => a[slot].push("1,2,1"),
+      (a) => a[slot].push("bad"),
+      (a) => a[3 - slot].push(...a[slot].splice(0)),
+      (a) => a[0].push("18"),
+    ]) {
+      const answer = structuredClone(data.answer);
+      change(answer);
+      assert.throws(() => penpaLoop({ ...data, answer }));
+    }
+    const layer = slot === 1 ? "symbol" : "number";
+    const q = structuredClone(data.q);
+    q[layer][data.origin][0] = slot === 1 ? 8 : "3";
+    assert.throws(() => penpaLoop({ ...data, q }), /one loop/);
+    q[layer][data.origin][0] = slot === 1 ? 7 : "6";
+    assert.throws(() => penpaLoop({ ...data, q, answer: undefined }));
+    assert.throws(() => penpaLoop({ ...data, q: { ...data.q, line: { a: 3 } } }), /additional/);
+  }
 });

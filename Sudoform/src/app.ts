@@ -54,7 +54,7 @@ import { draftEditor } from "./draft-editor.js";
 import { draftFamilies, editedElements, isUndecided, markerFamily, openCount, settleEdge } from "./undecided.js";
 import { intentionEditor } from "./intention-editor.js";
 import { customGridEditor } from "./grid-editor.js";
-import { presets, usesFrame, type Preset } from "./custom-grid.js";
+import { presets, usesFrame, type Preset, type CustomGrid } from "./custom-grid.js";
 import { routeEditor, standaloneRoute } from "./route-editor.js";
 import {
   routeNames,
@@ -1486,10 +1486,10 @@ function openExterior(id = -1) {
     drawer();
   });
 }
-function openCustomGrid(preset?: Preset, size?: number, height?: number) {
+function openCustomGrid(preset?: Preset, size?: number, height?: number, imported?: CustomGrid) {
   closeEditor?.();
   dialog('<div id="custom-grid" class="lab"></div>');
-  closeEditor = customGridEditor(get("custom-grid"), preset, size, height);
+  closeEditor = customGridEditor(get("custom-grid"), preset, size, height, imported);
 }
 function selectTool(k: string) {
   if (k === "grids" || k === "doppelganger" || k === "deconstruction" || k === "samurai" || k === "hex" || k === "overlap" || usesFrame(k))
@@ -2075,7 +2075,9 @@ function exampleDialog() {
 function importPenpa() {
   closeEditor?.();
   dialog('<div id="penpa-editor"></div>');
-  closeEditor = penpaEditor(get("penpa-editor"), create);
+  closeEditor = penpaEditor(get("penpa-editor"), create, (grid) =>
+    openCustomGrid(undefined, undefined, undefined, grid),
+  );
 }
 
 function documentDialog() {

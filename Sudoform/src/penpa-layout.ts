@@ -6,13 +6,13 @@ import { validate, type Puzzle } from "./model.js";
 
 export type PenpaKind = "stars" | "tapa" | "lits";
 
-function entries(data: PenpaData, key: string) {
+export function entries(data: PenpaData, key: string) {
   const layer = data.q[key];
   if (layer === undefined) return [];
   if (!record(layer)) throw Error("Unrecognized Penpa drawing layer.");
   return Object.entries(layer);
 }
-function guard(data: PenpaData, supported: string[]) {
+export function guard(data: PenpaData, supported: string[]) {
   for (const [key, obj] of Object.entries(data.q)) {
     if (supported.includes(key) || ["command_redo", "command_undo", "command_replay"].includes(key)) continue;
     if (obj === null || ((Array.isArray(obj) || record(obj)) && !Object.keys(obj).length)) continue;
