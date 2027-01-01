@@ -28,6 +28,7 @@ If you use the offline file, keep the same file name and location to retain acce
 Choose the puzzle title → **Import from Penpa+** or open `#penpa`. Paste a direct [Penpa+](https://github.com/opt-pan/penpa-edit) solve link. The browser decodes it locally, including in the portable app. Open a shortened link yourself first and copy its full address.
 
 - Use a supported puzzle type on a complete square grid from 4×4 through 16×16. Extra canvas margins are fine. The star quota comes from the number above the grid. If it is missing, select the quota.
+- **Cross the Streams** reads top and left margin clues in order, including wildcards. Check the preview when formatting strokes are omitted. A single number per line without a wildcard needs a Cross the Streams title to distinguish it from Skyscrapers.
 - **Aqre** reads room borders with centered or upper-left counts. If the drawing could be a TomTom, choose how to interpret the numbers. When only the outlines are present, choose Aqre in the room menu.
 - **Minesweeper** reads plain counts, including zero, with optional mine-symbol checks. Choose the game if those numbers could also be another kind of clue. The drawing supplies no overall mine total.
 - **Battleships** reads the drawn fleet, ship parts, water and totals along the right and bottom. **Statue Park** reads the piece bank and circles. Choose how to interpret any additional gray cells. The answer never supplies a missing piece or decides what gray means.
@@ -146,6 +147,12 @@ Choose **Tapa** in New grid or Tools. **Edit Tapa clues** reopens the editor. Th
 - **Candidates** shows forced shading. **Example** favors a layout satisfying all private intentions. The count and uniqueness label always refer to the public puzzle. A cross on a placement indicates a conflict with intentions. An ellipsis indicates an unfinished check. Use **Finish check** to try again with an unlimited search budget or **Stop** to cancel.
 - Changing a number group discards every old solution. Removing a clue can recover previously impossible layouts. Try a 4×4 with **1·1** in r1c1. Three clues in r2c3 each give a different unique solution. They are **5**, **6** and **1·5**.
 - **Find clues** can suggest Tapa numbers that support the intended answer. **Review clues** can show an example that breaks a removed clue. SudokuPad receives clue artwork and rules. Playtest the shading in Pencilshire.
+
+### Cross the Streams
+
+Choose **Cross the Streams** under **New grid** or open `#streams`. Tap a row or column in the margin and type a sequence like `1 ? * 2`. Enter advances to the next line and Shift+Enter goes back. Under the [standard rules](https://www.gmpuzzles.com/blog/cross-the-streams-rules-and-info/), dark cells must be connected by shared sides and cannot cover an entire 2×2. Each run must be separated from the next by at least one light cell. A `?` stands for one positive run and a `*` stands for any number of runs, including none. Leave a line blank to keep it open or enter `0` to make it all light.
+
+**Compare runs** removes the selected clue before testing replacements, even on a contradictory board. It compares exact run lengths and selected wildcard edits. Counts respect the cap. **Finish check** completes pending probes. When the puzzle has intentions, a star beside a count means some answer also meets those goals. **Example → Fill missing clues** fills blank margins in one undoable step and preserves explicit wildcards. Dark and light paint can constrain an example. When linked to a digit grid, counts include both layers.
 
 ### Aqre
 

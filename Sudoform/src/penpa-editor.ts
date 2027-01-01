@@ -1,3 +1,5 @@
+import { canBeStreams, penpaStreams } from "./penpa-streams.js";
+import { streamMargin } from "./streams.js";
 import { canBeAqre, penpaAqre } from "./penpa-aqre.js";
 import { inventoryKind, penpaPieces } from "./penpa-pieces.js";
 import { bankSummary } from "./inventory-controls.js";
@@ -35,7 +37,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
     `
     <div class="stack">
     <label>Direct link<textarea id="pp-link" maxlength="${penpaLimit}" rows="2" spellcheck="false" autocapitalize="none" autocomplete="off" placeholder="Paste a Penpa+ solve link"></textarea></label>
-    <small id="pp-help">For Aqre, Minesweeper, Battleships, Statue Park, Tapa, Star Battle, LITS, Masyu, Slitherlink, Yajilin, Nurikabe, Kurotto, Cave, Kuromasu, Fillomino, TomTom and Skyscrapers. The link is read on this device. Only the editable puzzle is saved.</small>
+    <small id="pp-help">For Cross the Streams, Aqre, Minesweeper, Battleships, Statue Park, Tapa, Star Battle, LITS, Masyu, Slitherlink, Yajilin, Nurikabe, Kurotto, Cave, Kuromasu, Fillomino, TomTom and Skyscrapers. The link is read on this device. Only the editable puzzle is saved.</small>
     <label id="pp-park" hidden>Gray cells in Statue Park<select id="pp-surface">
     <option value="">Choose their meaning…</option><option value="clear">Must be clear</option><option value="art">Artwork only</option></select></label>
     <label id="pp-blocks" class="flex" hidden><input type="checkbox" id="pp-gray">Treat gray cells without arrows as Yajilin blocks.</label>
@@ -134,6 +136,20 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
           `<svg viewBox="-.05 -.05 ${size} ${size}" role="img" aria-label="Puzzle preview">${board(p, { selected: [], hidden: new Set() })}</svg><div class="bank-strip">${bankSummary(f)}</div>`;
         finishPreview(title, checked, "Check the piece inventory and rules below.");
         get("omitted").className = "help";
+        return;
+      }
+      if (canBeStreams(data)) {
+        const { p, checked, formatting } = penpaStreams(data);
+        puzzle = p;
+        const f = p.field!;
+        if (f.kind !== "streams") throw Error("Choose Cross the Streams.");
+        const margin = streamMargin(f) + 0.05, size = p.n + margin + 0.05;
+        get("size").textContent = `Cross the Streams · ${p.n}×${p.n} · ${f.runs.filter(Boolean).length} lines`;
+        get("title").textContent = [p.title, p.author].filter(Boolean).join(" · ");
+        get("rules").textContent = rulesText(p);
+        get("grid").innerHTML =
+          `<svg viewBox="${-margin} ${-margin} ${size} ${size}" role="img" aria-label="Puzzle preview">${board(p, { selected: [], hidden: new Set() })}</svg>`;
+        finishPreview("Cross the Streams", checked, formatting ? "Grid and margin strokes are omitted. Check that they are decorative." : "");
         return;
       }
       const aqre = canBeAqre(data);
@@ -357,6 +373,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
       link.blur();
       if (
         inventoryKind(next) ||
+        canBeStreams(next) ||
         canBeAqre(next) ||
         hasArithmeticCages(next) ||
         hasSkyMargin(next) ||

@@ -1,3 +1,4 @@
+import { streamBoard, streamControls } from "./stream-controls.js";
 import { fleetBoard, inventoryControls, inventoryPanel } from "./inventory-controls.js";
 import { partMarks, partNames } from "./pieces.js";
 import { aqreTools, aqreControls } from "./aqre-controls.js";
@@ -50,10 +51,12 @@ export function fieldEditor(
     clues: number[];
     areas?: number[];
     counts?: number[];
+    runs?: string[];
     pieces?: string[];
     totals?: number[];
     total?: number;
   }[] = [];
+  let runEditor: ReturnType<typeof streamControls> | undefined;
   let roomEditor: ReturnType<typeof litsControls> | undefined;
   function stop() {
     tasks.cancel();
@@ -62,6 +65,8 @@ export function fieldEditor(
   function open(key: string) {
     roomEditor?.close();
     roomEditor = undefined;
+    runEditor?.close();
+    runEditor = undefined;
     stop();
     const existing = drafts.get(key);
     draft =
@@ -145,7 +150,7 @@ export function fieldEditor(
       }
       <div class="brushes field-brushes">${rings ? `<button class="btn" data-paint="${blankCircle}" aria-pressed="false" aria-label="Blank circle">○ Blank</button>` : ""}${tags(1)}${tags(2)}${kind === "snake" ? tags(3) + '<button class="btn" id="size-tool">Size</button>' : ""}${tags(0)}</div>
       ${kind === "aqre" ? aqreTools : ""}
-      ${parts}${kind === "ships" ? fleetBoard(n, grid) : grid}
+      ${parts}${kind === "ships" ? fleetBoard(n, grid) : kind === "streams" ? streamBoard(n, grid) : grid}
       <div class="spread"><small id="field-total"></small><button class="link" id="field-undo">Undo stroke</button><button class="link" id="field-clear">Clear</button></div>
       </section>
       <section class="lab-controls">
@@ -210,11 +215,13 @@ export function fieldEditor(
       history.push({
         clues: f.clues.slice(),
         areas: "areas" in f ? f.areas.slice() : undefined,
+        runs: f.kind === "streams" ? f.runs.slice() : undefined,
         counts: f.kind === "aqre" ? f.counts.slice() : undefined,
         pieces: "pieces" in f ? f.pieces.slice() : undefined,
         total: mines ? f.total : undefined,
         totals: f.kind === "ships" ? f.totals.slice() : undefined,
       });
+    if (f.kind === "streams") runEditor = streamControls(host, draft, f, saveStroke, check);
     const pieces =
       f.kind === "ships" || f.kind === "park" ? inventoryControls(host, n, f, saveStroke, check) : undefined;
     const tiles = paintGrid(
@@ -278,7 +285,9 @@ export function fieldEditor(
       for (const id of ["clues", "forced", "example", "impact"])
         button("field-" + id).setAttribute("aria-pressed", String(mode === id));
       button("field-undo").disabled = !history.length;
-      button("field-clear").disabled = !f.clues.some(Boolean);
+      const hasLabels = (f.kind === "streams" && f.runs.some(Boolean)) ||
+        (f.kind === "aqre" && f.counts.some((v) => v >= 0));
+      button("field-clear").disabled = !f.clues.some(Boolean) && !hasLabels;
       const comparing = mode === "compare";
       get("impact-tools").hidden = mode !== "impact" && !comparing;
       button("field-impact").disabled = numbered ? !result && !comparing : !result?.count || !brush;
@@ -302,7 +311,9 @@ export function fieldEditor(
       button("field-example").disabled = !result?.count;
       button("field-forced").disabled = !result?.count;
       const clueCount =
-        f.clues.filter(Boolean).length + (f.kind === "aqre" ? f.counts.filter((v) => v >= 0).length : 0);
+        f.clues.filter(Boolean).length +
+        (f.kind === "streams" ? f.runs.filter(Boolean).length : 0) +
+        (f.kind === "aqre" ? f.counts.filter((v) => v >= 0).length : 0);
       get("field-total").textContent = clueCount + (clueCount === 1 ? " clue" : " clues");
       if (f.kind === "nurikabe") {
         const sizes = f.clues.filter((v) => v > 3);
@@ -413,6 +424,7 @@ export function fieldEditor(
               if ((j === i + n || j % n) && tiles[j]?.classList.contains("on")) link(i, j, "body");
           }
       }
+      runEditor?.draw(tiles, sol);
       roomEditor?.draw(tiles);
       if (comparing && sight) previewSight();
       if (comparing && mines) for (const i of mineRing(n, anchor)) tiles[i].classList.add("sight");
@@ -449,6 +461,7 @@ export function fieldEditor(
         );
     }
     function check() {
+      runEditor?.edited();
       roomEditor?.edited();
       stop();
       result = undefined;
@@ -707,6 +720,7 @@ export function fieldEditor(
       roomEditor?.close();
       saveStroke();
       f.clues.fill(0);
+      if (f.kind === "streams") f.runs.fill("");
       if (f.kind === "aqre") f.counts.fill(-1);
       check();
     };
@@ -754,6 +768,7 @@ export function fieldEditor(
         (get("mine-total") as HTMLInputElement).value = String(f.total ?? "");
       }
       if ("areas" in f) f.areas = prev.areas!;
+      if (f.kind === "streams") f.runs = prev.runs!;
       if (f.kind === "aqre") f.counts = prev.counts!;
       if ("pieces" in f) f.pieces = prev.pieces!;
       if (f.kind === "ships") f.totals = prev.totals!;
@@ -821,7 +836,7 @@ export function fieldEditor(
     check();
   }
   let lastOrder =
-    kind === "ships"
+    kind === "ships" || kind === "streams"
       ? 10
       : kind === "park"
         ? 7
@@ -834,6 +849,7 @@ export function fieldEditor(
               : 4;
   open(String(lastOrder));
   return () => {
+    runEditor?.close();
     roomEditor?.close();
     stop();
   };

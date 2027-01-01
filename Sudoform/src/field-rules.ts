@@ -1,3 +1,4 @@
+import { streamRules } from "./streams.js";
 import { aqreRules } from "./aqre.js";
 import { mineRules } from "./mines.js";
 import { inventoryRule } from "./inventory.js";
@@ -334,6 +335,7 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
   }
   // The propagation queue is a stack. Give cheap room and strip
   // deductions a chance to settle before scanning connectivity.
+  if (f.kind === "streams") rules.push(...streamRules(p.n, f, offset));
   if (f.kind === "aqre") rules.push(...aqreRules(p.n, f, offset));
   return rules;
 }

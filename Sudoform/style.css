@@ -5769,3 +5769,63 @@ button.ec-line {
   align-items: center;
   gap: .4rem;
 }
+
+/* Cross the Streams keeps the margin labels aligned with the editable cells. */
+.stream-entry {
+  display:grid;
+  grid-template-columns:max-content minmax(0,1fr) 2.25rem 2.25rem auto;
+  align-items:center;
+  gap:.25rem;
+}
+#field-editor .stream-entry :is(button,input) {min-width:0;margin:0;padding:.32rem;min-height:2.45rem}
+.stream-entry label {font-weight:650}
+#stream-input {font-size:1rem}
+#stream-input:invalid {border-color:#bb3953}
+#stream-tip {color:var(--muted)}
+.stream-board {
+  --margin: max(2.7rem, calc(100% * (var(--slots) + .5) / (1.65 * var(--size) + var(--slots) + .5)));
+  display:grid;
+  grid-template-columns:var(--margin) minmax(0,1fr);
+  grid-template-rows:var(--margin) minmax(0,1fr);
+  aspect-ratio:1;
+  container-type:inline-size;
+  width:100%;
+}
+.stream-columns,.stream-rows {display:grid;gap:1px;min-height:0;min-width:0}
+.stream-columns {grid-template-columns:repeat(var(--size),minmax(0,1fr));padding:0 2px 3px}
+.stream-rows {grid-template-rows:repeat(var(--size),minmax(0,1fr));padding:2px 3px 2px 0}
+#field-editor .stream-board button[data-line] {
+  display:flex;
+  align-items:center;
+  justify-content:end;
+  gap:0;
+  background:#edf6f7;
+  border:0;
+  border-radius:3px;
+  padding:1px;
+  min-width:0;
+  min-height:0;
+  color:#174c50;
+  font-size:min(1.25rem,calc(86cqw / (1.65 * var(--size) + var(--slots) + .5)));
+  line-height:1.02;
+  font-weight:700;
+}
+.stream-columns button {flex-direction:column}
+.stream-rows span {min-width:1.04em;text-align:center}
+.stream-entry :is(#stream-one,#stream-any,#stream-next) {background:#f1eefc;color:#462e9d;font-weight:650}
+#stream-compare {color:var(--accent);background:var(--lavender);font-weight:650}
+.stream-entry label {margin-right:.16rem}
+#field-editor .stream-board button.empty {justify-content:center;color:#588085}
+#field-editor .stream-board button[data-line][aria-pressed=false]:hover {background:#e4dbff}
+#field-editor .stream-board button[aria-pressed=true] {background:var(--accent);color:white}
+#field-editor .stream-board button.danger {background:#9d284c;color:white}
+#field-editor #stream-blank {font-size:.75rem;min-height:0;min-width:0;line-height:1.1;padding:0;margin:0 3px 3px 0}
+#field-grid button.run-focus {box-shadow:inset 0 0 0 1.5px #8763e9}
+#stream-cap {max-width:5.4rem;margin:0}
+#stream-panel label {display:flex;align-items:center}
+#stream-panel .spread {flex-wrap:wrap;gap:.2rem}
+#stream-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(4.5rem,1fr));gap:.25rem;max-height:10rem;overflow:auto;margin-top:.35rem}
+#stream-list button {display:grid;gap:.12rem;align-content:center;min-height:44px;min-width:0;padding:.2rem;font-size:.82rem}
+#stream-list button.single {color:#116357;background:#e1f8ed}
+#stream-list button.never {color:#9d284c}
+#stream-list button[aria-pressed=true] {box-shadow:inset 0 0 0 2px var(--accent)}

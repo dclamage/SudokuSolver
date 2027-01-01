@@ -121,6 +121,7 @@ import {
 } from "./editing.js";
 import { settingExamples } from "./setting-examples.js";
 import { board, type View } from "./board.js";
+import { streamMargin } from "./streams.js";
 import { inventoryArt, totalMargin, padUrl, rulesText, scl, visibleCells } from "./scene.js";
 import { Workspace, Tasks, candidatesFromCheck } from "./session.js";
 import { outsideValueEditor } from "./outside-value-editor.js";
@@ -683,7 +684,8 @@ function extent() {
             (preview && (outside.includes(preview.kind) || outsideRecipe(preview.recipe)))
           ? 0.8
           : 0;
-  return { padding, scale: p.n + padding * 2 };
+  const extra = p.field?.kind === "streams" ? streamMargin(p.field) : 0;
+  return { padding: padding + extra, scale: p.n + padding * 2 + extra };
 }
 function renderBoard() {
   const v: View = {

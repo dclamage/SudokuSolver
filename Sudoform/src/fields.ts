@@ -7,6 +7,7 @@ import {
   pentominoes,
   tetrominoes,
 } from "./pieces.js";
+import { readRuns } from "./streams.js";
 import { rooms } from "./lits.js";
 import { hasSight } from "./sight-lines.js";
 import { mineBase } from "./mines.js";
@@ -24,6 +25,7 @@ export type Field = Layer &
   (
     | { kind: "ships"; pieces: string[]; totals: number[]; allowed: number[] }
     | { kind: "park"; pieces: string[]; allowed: number[] }
+    | { kind: "streams"; runs: string[]; allowed: number[] }
     | { kind: "aqre"; areas: number[]; counts: number[]; allowed: number[] }
     | { kind: "lits"; areas: number[]; allowed: number[] }
     | { kind: "snake"; sizes: number[] }
@@ -39,6 +41,7 @@ export type Field = Layer &
 export const fieldTitles = {
   ships: "Battleships",
   park: "Statue Park",
+  streams: "Cross the Streams",
   aqre: "Aqre",
   lits: "LITS",
   snake: "Snake Egg",
@@ -55,6 +58,7 @@ export type Genre = keyof typeof fieldTitles;
 export const fieldNames = {
   ships: partNames,
   park: ["Unknown", "Shape", "Clear"],
+  streams: ["Unknown", "Dark", "Light"],
   aqre: ["Unknown", "Dark", "Light"],
   lits: ["Unknown", "Dark", "Light"],
   snake: ["Unknown", "Snake", "Egg", "End"],
@@ -120,6 +124,7 @@ export function newField(n: number, kind: Genre, digits = false): Field {
   if (kind === "kurotto") return { kind, clues, digits, allowed: all };
   if (kind === "nurikabe") return { kind, clues, digits, allowed: all };
   if (kind === "tapa") return { kind, clues, digits, allowed: all };
+  if (kind === "streams") return { kind, clues, digits, runs: Array(2 * n).fill(""), allowed: all };
   if (kind === "aqre")
     return { kind, clues, digits, allowed: all, areas: defaultAreas(n), counts: Array(n * n).fill(-1) };
   if (kind === "lits") return { kind, clues, digits, allowed: all, areas: defaultAreas(n) };
@@ -175,6 +180,11 @@ export function validateField(p: Puzzle, f: Field) {
   }
   if (!list(f.allowed, n) || new Set(f.allowed).size !== f.allowed.length)
     throw Error("Choose allowed digits.");
+  if (f.kind === "streams") {
+    if (!Array.isArray(f.runs) || f.runs.length !== n * 2 || f.runs.some((s) => readRuns(s, n) !== s))
+      throw Error("Use one space-separated clue or blank for every row and column.");
+    return;
+  }
   if (
     (f.kind === "aqre" || f.kind === "lits") &&
     Array.isArray(f.areas) &&
@@ -288,6 +298,14 @@ export function fieldDescription(f: Field, n: number) {
       "Each number counts mines in neighboring cells, including diagonals. Numbered cells are safe. Filled dots mark mines and hollow dots mark safe cells. " +
       link
     ).trim();
+  if (f.kind === "streams")
+    return [
+      "Connect all dark cells through shared sides. No 2×2 area may be entirely dark.",
+      "Read each clue from left to right or top to bottom. It gives the lengths of dark runs in order, separated by at least one light cell.",
+      "? means one run of any positive length. * means any number of runs, including none. A blank gives no restriction. A 0 means no dark cells.",
+      f.clues.some(Boolean) ? "Filled circles are dark and hollow circles are light." : "",
+      link,
+    ].filter(Boolean).join(" ");
   if (f.kind === "aqre")
     return (
       "Connect all dark cells through shared sides. Shade at least one cell. Each numbered room contains exactly that many dark cells. The numbered cell may be dark. No four consecutive cells in a row or column may have the same color, even across room borders. Filled dots mark dark cells and hollow dots mark light cells. " +

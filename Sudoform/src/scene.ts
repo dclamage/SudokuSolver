@@ -1,3 +1,4 @@
+import { runSpacing } from "./streams.js";
 import { piecePattern } from "./pieces.js";
 import { arithmeticLabel } from "./tomtom.js";
 import { hasSight } from "./sight-lines.js";
@@ -566,6 +567,23 @@ export function layoutArt(
   gap = 0,
 ) {
   if ("areas" in f) litsArt(s, n, f.areas, f.kind === "aqre" ? f.counts : undefined);
+  if (f.kind === "streams")
+    f.runs.forEach((seq, i) => {
+      if (!seq) return;
+      const parts = seq.split(" ");
+      parts.forEach((text, j) => {
+        const at = -gap - (parts.length - j - 0.5) * runSpacing;
+        s.overlays.push({
+          center: i < n ? [i + 0.5, at] : [at, i - n + 0.5],
+          width: runSpacing,
+          height: runSpacing,
+          rounded: false,
+          text,
+          color: "#1a3959",
+          fontSize: text.length > 1 ? 26 : 32,
+        });
+      });
+    });
   if (f.kind === "ships")
     f.totals.forEach((total, i) => {
       if (total >= 0)

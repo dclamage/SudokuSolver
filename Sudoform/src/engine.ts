@@ -278,6 +278,7 @@ export class Engine {
       !("domains" in input) &&
       input.field &&
       (hasSight(input.field.kind) ||
+        input.field.kind === "streams" ||
         input.field.kind === "aqre" ||
         input.field.kind === "mines" ||
         input.field.kind === "tapa" ||
