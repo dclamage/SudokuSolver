@@ -57,10 +57,11 @@ export class FillSearch {
   private readonly component: Int16Array;
   private readonly area: Uint16Array;
   private readonly exits: Uint16Array;
-  private readonly last: Int16Array;
+  private readonly extension: Int16Array;
   private readonly queue: Uint16Array;
   private readonly seen: Uint32Array;
   private stamp = 0;
+  private readonly activity: Uint32Array;
   private pivot = -1;
   private choice = 0;
   private bound = 0;
@@ -90,6 +91,7 @@ export class FillSearch {
     const { group, weight } = this.graph;
     const m = (this.length = weight.length);
     this.maximum = Math.min(n * n, f.max);
+    this.activity = new Uint32Array(m);
     this.value = new Uint16Array(m);
     // Keys below m denote newly assigned pieces. All other keys undo
     // an excluded size, so no per-branch board copies are needed.
@@ -98,7 +100,7 @@ export class FillSearch {
     this.component = new Int16Array(m);
     this.area = new Uint16Array(m);
     this.exits = new Uint16Array(m);
-    this.last = new Int16Array(m);
+    this.extension = new Int16Array(m);
     this.queue = new Uint16Array(m);
     this.seen = new Uint32Array(m);
     for (let i = 0; i < givens.length; i++) {
@@ -176,16 +178,19 @@ export class FillSearch {
   }
 
   private exitsForBlanks() {
-    const { component, area, value, seen, exits, last, length, banned } = this;
+    const { component, area, value, seen, exits, extension, length, banned, activity } = this;
     const { adjacent, weight } = this.graph;
     exits.fill(0);
-    last.fill(-1);
+    extension.fill(-1);
     for (let i = 0; i < length; i++) {
       if (value[i]) continue;
       const near = adjacent[i];
       for (let k = 0; k < near.length; k++) {
         const id = component[near[k]];
-        if (id < 0 || last[id] === i) continue;
+        if (id < 0) continue;
+        let repeat = false;
+        for (let h = 0; h < k; h++) if (component[near[h]] === id) repeat = true;
+        if (repeat) continue;
         const d = value[id];
         if (banned[d * length + i]) continue;
         let total = weight[i];
@@ -201,7 +206,7 @@ export class FillSearch {
           this.exclude(i, d);
         } else {
           exits[id]++;
-          last[id] = i;
+          if (extension[id] < 0 || activity[i] >= activity[extension[id]]) extension[id] = i;
         }
       }
     }
@@ -275,8 +280,30 @@ export class FillSearch {
     this.bound = Math.min(this.bound, this.maximum);
   }
 
+  // An isolated empty piece can only stand alone or join one of the
+  // numbered regions touching it. Its own size may already be excluded.
+  private isolated() {
+    const { value, banned, length } = this;
+    const { adjacent, weight } = this.graph;
+    pieces: for (let i = 0; i < length; i++) {
+      if (value[i]) continue;
+      const own = weight[i];
+      let d = own <= this.maximum && !banned[own * length + i] ? own : 0;
+      const near = adjacent[i];
+      for (let k = 0; k < near.length; k++) {
+        const v = value[near[k]];
+        if (!v) continue pieces;
+        if (banned[v * length + i]) continue;
+        if (d && d !== v) continue pieces;
+        d = v;
+      }
+      if (!d || !this.assign(i, d)) return false;
+    }
+    return true;
+  }
+
   private propagate() {
-    const { component, value, area, exits, last } = this;
+    const { component, value, area, exits, extension } = this;
     for (;;) {
       if (!this.components()) return false;
       this.exitsForBlanks();
@@ -287,15 +314,19 @@ export class FillSearch {
         if (component[i] !== i || area[i] === value[i]) continue;
         if (!exits[i]) return false;
         if (exits[i] === 1) {
-          if (!this.assign(last[i], value[i])) return false;
+          if (!this.assign(extension[i], value[i])) return false;
         } else {
-          const score = exits[i] * 512 + value[i] - area[i];
+          // Start with few exits, breaking ties by remaining area. Five
+          // immediate conflicts halve the score of this choice.
+          const score = (exits[i] * 512 + value[i] - area[i]) / (1 + this.activity[extension[i]] * 0.2);
           if (score < best) {
             best = score;
             pick = i;
           }
         }
       }
+      if (this.cursor !== start) continue;
+      if (!this.isolated()) return false;
       if (this.cursor !== start) continue;
       if (pick < 0) {
         this.pocket();
@@ -306,10 +337,19 @@ export class FillSearch {
         if (!this.capacity(i)) return false;
       }
       if (this.cursor !== start) continue;
-      this.pivot = last[pick];
+      this.pivot = extension[pick];
       this.choice = value[pick];
       return true;
     }
+  }
+
+  // Favor decisions that immediately expose contradictions in a sibling
+  // branch. A failure deeper in the tree can belong to an unrelated region.
+  private tryExtension(i: number) {
+    const visits = this.visits,
+      found = this.found;
+    this.walk();
+    if (this.visits === visits + 1 && this.found === found) this.activity[i]++;
   }
 
   private walk() {
@@ -328,9 +368,9 @@ export class FillSearch {
     if (d) {
       // An extension and its complement partition the answers. Growing the
       // same region in different orders must never inflate the count.
-      if (this.assign(i, d)) this.walk();
+      if (this.assign(i, d)) this.tryExtension(i);
       this.restore(start);
-      if (this.remaining && this.exclude(i, d)) this.walk();
+      if (this.remaining && this.exclude(i, d)) this.tryExtension(i);
     } else {
       const bound = this.bound;
       for (let k = 0; k < bound && this.remaining; k++) {
@@ -344,6 +384,7 @@ export class FillSearch {
   search(cap = 2, keep = 1): Search {
     this.visits = this.found = 0;
     this.keep = keep;
+    this.activity.fill(0);
     this.samples = [];
     this.remaining = cap + 1;
     const base = this.cursor;

@@ -197,3 +197,23 @@ test("joined cells respect all given size restrictions and repeated calls restor
   p.fill.borders = [[1, 2]];
   assert.throws(() => new FillSearch(p));
 });
+
+test("an isolated piece needs a viable size even when distant regions still have open exits", () => {
+  const p = newFill(8, 64);
+  p.givens[1] = p.givens[8] = 1;
+  p.givens[54] = 9;
+  assert.equal(new FillSearch(p).boundedSearch(2, 0, 1).count, 0);
+
+  const joined = newFill(4, 16);
+  joined.givens.fill(14, 2);
+  joined.fill.joins = [[0, 1]];
+  joined.fill.borders = [[0, 4], [1, 5], [1, 2]];
+  const r = new FillSearch(joined).search(2, 1);
+  assert.equal(r.count, 1);
+  assert.deepEqual(r.solution, [2, 2, ...Array(14).fill(14)]);
+
+  const search = new FillSearch(newFill(5, 12));
+  const first = search.search(20, 20);
+  assert.equal(search.boundedSearch(20, 20, 2), undefined);
+  assert.deepEqual(search.search(20, 20), first);
+});
