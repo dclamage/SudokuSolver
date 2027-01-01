@@ -1,4 +1,11 @@
-import { pitch, scopeAt, type Template } from "./puzzle-types.js";
+import {
+  countLayers,
+  layerFor,
+  scopeAt,
+  type CountTool,
+  type CountLayer,
+  type Template,
+} from "./puzzle-types.js";
 import type { CountMove } from "./count-logic.js";
 import { Tasks } from "./session.js";
 
@@ -8,42 +15,69 @@ export const countTasks = new Tasks();
 
 export type CountField = Template & { clues: number[]; digits: boolean };
 
-export function placeName(n: number, f: Template, i: number) {
-  const t = f.definition.tool,
-    side = pitch(n, t);
+export function placeName(layer: CountLayer, at: number) {
+  const { tool, side, start } = layer,
+    i = at - start;
   const r = Math.floor(i / side),
     c = i % side;
-  return t.anchor === "vertex" ? `Vertex ${r + 1}, ${c + 1}` : `R${r + 1}C${c + 1}`;
+  return tool.anchor === "vertex" ? `Vertex ${r + 1}, ${c + 1}` : `R${r + 1}C${c + 1}`;
 }
 
-// One board for selecting a count, explaining its footprint and showing a move.
-// Vertex hit areas extend half a cell beyond the edges, even at corners.
+export function toolTabs(tools: CountTool[], current: number) {
+  return tools
+    .map(
+      (t, i) => `<button type="button" data-ct-tool="${i}" aria-pressed="${i === current}">
+  <i class="${t.shape}" style="color:${t.ink}" aria-hidden="true">${t.tone === 1 ? "●" : "○"}</i>
+  ${t.anchor === "vertex" ? "Vertex" : "Cell"} · ${t.tone === 1 ? "dark" : "light"}</button>`,
+    )
+    .join("");
+}
+
+// Give the active brush the entire grid. The other layer is transparent to
+// taps except for existing badges, which switch tools when not painting.
 export function countBoard(n: number, f: CountField, active: number[], move?: CountMove, reveal = false) {
-  const t = f.definition.tool,
-    side = pitch(n, t),
-    vertex = side !== n;
-  const affected = new Set(active.flatMap((i) => scopeAt(n, t, i)));
-  const inset = vertex ? 50 / side : 0;
-  const ink = t.ink;
+  const layers = countLayers(n, f.definition);
+  const mixed = layers.length > 1;
+  const side = Math.max(...layers.map((l) => l.side));
+  const editing = !move && layerFor(layers, active[0]);
+  const cellLayer = layers.find((l) => l.side === n);
+  const affected = new Set(
+    active.flatMap((i) => {
+      const { tool, start } = layerFor(layers, i);
+      return scopeAt(n, tool, i - start);
+    }),
+  );
+  const inset = side > n ? 50 / side : 0;
   const cells = f.clues
     .map((v, i) => {
       const added = reveal && move ? (move.dark.includes(i) ? 1 : move.light.includes(i) ? 2 : 0) : 0;
       const state = v || added;
       const highlight = move?.shared.includes(i) ? "shared" : affected.has(i) ? "focus" : "";
-      return `<div class="ct-cell ct-${state} ${highlight} ${added ? "ct-add" : ""}">${state === 2 ? "○" : state === 1 ? "●" : ""}</div>`;
+      const under =
+        mixed && cellLayer && (f.counts[cellLayer.start + i] >= 0 || active.includes(cellLayer.start + i));
+      return `<div class="ct-cell ct-${state} ${highlight} ${added ? "ct-add" : ""} ${under ? "ct-under" : ""}">${state === 2 ? "○" : state === 1 ? "●" : ""}</div>`;
     })
     .join("");
-  const anchors = f.counts
-    .map((v, i) => {
-      const selected = active.includes(i);
-      const token = `<span class="ct-token ${selected ? "picked" : ""} ${v < 0 ? "empty" : ""}">${v < 0 ? (selected ? "+" : "") : v}</span>`;
-      if (move) return `<div class="ct-at">${v < 0 ? "" : token}</div>`;
-      const name = placeName(n, f, i) + ", " + (v < 0 ? "blank" : v);
-      return `<button type="button" class="ct-at" data-at="${i}" aria-pressed="${selected}" aria-label="${name}" ${scopeAt(n, t, i).length ? "" : "disabled"}>${token}</button>`;
+  const anchors = layers
+    .map((layer) => {
+      const { tool: t, side, start, end } = layer,
+        vertex = side > n;
+      const items = Array.from({ length: end - start }, (_, local) => {
+        const i = start + local,
+          v = f.counts[i];
+        const selected = active.includes(i);
+        const classes = `ct-token ${selected ? "picked" : ""} ${v < 0 ? "empty" : ""}`;
+        const token = `<span class="${classes}">${v < 0 ? (selected ? "+" : "") : v}</span>`;
+        if (move) return `<div class="ct-at">${v < 0 ? "" : token}</div>`;
+        const name = placeName(layer, i) + ", " + (v < 0 ? "blank" : v);
+        if (editing !== layer)
+          return `<div class="ct-at">${v < 0 ? "" : `<button type="button" class="${classes}" data-switch="${i}" aria-label="Edit ${name}">${v}</button>`}</div>`;
+        return `<button type="button" class="ct-at" data-at="${i}" aria-pressed="${selected}" aria-label="${name}" ${scopeAt(n, t, local).length ? "" : "disabled"}>${token}</button>`;
+      }).join("");
+      return `<div class="ct-anchors ${t.shape} ${vertex ? "vertex" : "centered"} ${editing && editing !== layer ? "ct-passive" : ""}" style="--ct-ink:${t.ink};--ct-grid:${side};inset:${vertex ? 0 : inset}%">${items}</div>`;
     })
     .join("");
-  return `<div class="ct-board ${t.shape} ${vertex ? "vertex" : "centered"}" style="--ct-ink:${ink};--ct-side:${side};--ct-size:${n}">
-    <div class="ct-cells" style="inset:${inset}%">${cells}</div>
-    <div class="ct-anchors">${anchors}</div>
+  return `<div class="ct-board ${mixed ? "ct-mixed" : ""}" style="--ct-side:${side};--ct-size:${n}">
+    <div class="ct-cells" style="inset:${inset}%">${cells}</div>${anchors}
   </div>`;
 }

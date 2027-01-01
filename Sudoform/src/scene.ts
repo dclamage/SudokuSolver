@@ -1,4 +1,5 @@
 import { runSpacing } from "./streams.js";
+import { countLayers } from "./puzzle-types.js";
 import { piecePattern } from "./pieces.js";
 import { arithmeticLabel } from "./tomtom.js";
 import { hasSight } from "./sight-lines.js";
@@ -633,6 +634,8 @@ export function layoutArt(
         });
     });
   const offset = f.digits ? n * n : 0;
+  const layers = f.kind === "template" ? countLayers(n, f.definition) : [];
+  const cellLayer = layers.find(l => l.tool.anchor === "cell");
   const state = f.clues.map((clue, i) => {
     const mask = masks?.[offset + i];
     return clue || answers?.[offset + i] || marks?.[i] || (mask === 1 || mask === 2 ? mask : 0);
@@ -701,8 +704,9 @@ export function layoutArt(
       }
       continue;
     }
-    const scale = f.digits ? 0.31 : f.kind === "ships" && v === 1 ? 0.39 : 0.63;
-    const at: Point = f.digits ? [pos[0] - 0.31, pos[1] + 0.31] : pos;
+    const below = f.kind === "template" && layers.length > 1 && cellLayer && f.counts[cellLayer.start + i] >= 0;
+    const scale = f.digits ? 0.31 : below ? 0.43 : f.kind === "ships" && v === 1 ? 0.39 : 0.63;
+    const at: Point = f.digits ? [pos[0] - 0.31, pos[1] + 0.31] : below ? [pos[0] + 0.25, pos[1]] : pos;
     s.overlays.push({
       center: at,
       width: scale,
@@ -716,17 +720,21 @@ export function layoutArt(
     });
   }
   if (f.kind === "template") {
-    const t = f.definition.tool;
-    const vertex = t.anchor === "vertex", side = n + Number(vertex);
-    const shift = vertex ? 0 : 0.22, width = vertex ? 0.54 : 0.39;
-    f.counts.forEach((v,i)=>{
-      if (v < 0) return;
-      countBadges.push({
-        center: [Math.floor(i/side)+shift, i%side+shift], width, height:width,
-        rounded:t.shape==="circle", color:t.ink, borderColor:t.ink,
-        fontSize:Math.round(width * (v>9?33:44)), text:String(v),backgroundColor:"#ffffff",
-      });
-    });
+    for (const {tool:t, start, end, side} of layers) {
+      const vertex = t.anchor === "vertex", mixed = layers.length > 1;
+      const y = vertex ? 0 : mixed ? 0.35 : 0.22;
+      const x = vertex ? 0 : mixed ? 0.5 : 0.22;
+      const width = vertex ? (mixed ? 0.46 : 0.54) : 0.39;
+      for (let at = start; at < end; at++) {
+        const v = f.counts[at], i = at - start;
+        if (v < 0) continue;
+        countBadges.push({
+          center: [Math.floor(i / side) + y, i % side + x], width, height:width,
+          rounded:t.shape==="circle", color:t.ink, borderColor:t.ink,
+          fontSize:Math.round(width * (v>9?33:44)), text:String(v),backgroundColor:"#ffffff",
+        });
+      }
+    }
   }
 }
 

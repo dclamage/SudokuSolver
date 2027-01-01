@@ -86,6 +86,7 @@ import { growEditor } from "./grow-editor.js";
 import { regionEditor } from "./region-editor.js";
 import { fieldEditor, standalone } from "./field-editor.js";
 import { typeStudio } from "./type-editor.js";
+import { countTools } from "./puzzle-types.js";
 import { countHint } from "./count-hint.js";
 import { setTip } from "./count-logic.js";
 import { colorView } from "./color-view.js";
@@ -726,7 +727,7 @@ function extent() {
             (preview && (outside.includes(preview.kind) || outsideRecipe(preview.recipe)))
           ? 0.8
           : 0;
-  if (p.field?.kind === "template" && p.field.definition.tool.anchor === "vertex")
+  if (p.field?.kind === "template" && countTools(p.field.definition).some(t => t.anchor === "vertex"))
     padding = Math.max(padding, 0.35);
   const extra = p.field?.kind === "streams" ? streamMargin(p.field) : 0;
   return { padding: padding + extra, scale: p.n + padding * 2 + extra };
@@ -1583,7 +1584,7 @@ function openCustomGrid(preset?: Preset, size?: number, height?: number, importe
   closeEditor = customGridEditor(get("custom-grid"), preset, size, height, imported);
 }
 function selectTool(k: string) {
-  if (k === "types" || k === "template" || k === "creek") {
+  if (k === "types" || k === "template" || k === "creek" || k === "cross-creek") {
     closeEditor?.();
     dialog('<div id="type-studio" class="lab"></div>');
     closeEditor = typeStudio(get("type-studio"), p, k, candidateCap, (next, fresh) => {
@@ -4052,7 +4053,7 @@ document.addEventListener("keydown", (e) => {
 });
 function openLayout() {
   const kind = location.hash.slice(1);
-  if ((kind === "types" || kind === "creek") && !modal.open && !play) {
+  if ((kind === "types" || kind === "creek" || kind === "cross-creek") && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     return selectTool(kind);
   }

@@ -2,19 +2,31 @@ import type { Puzzle } from "./model.js";
 import { escapeHtml as esc } from "./icons.js";
 import { heading } from "./ui.js";
 import { countEditor } from "./count-editor.js";
+import { toolTabs } from "./count-board.js";
 import {
   creek,
+  crossCount,
+  crossCreek,
+  countTools,
   readType,
   starterTypes,
   stencilWidth,
   templateRules,
+  type CountTool,
   type PuzzleType,
 } from "./puzzle-types.js";
-import { creekExample, downloadType, remix, TypeLibrary, typeKey, typePuzzle } from "./type-library.js";
+import {
+  creekExample,
+  crossCreekExample,
+  downloadType,
+  remix,
+  TypeLibrary,
+  typeKey,
+  typePuzzle,
+} from "./type-library.js";
 
-function stencil(d: PuzzleType, interactive = false) {
-  const t = d.tool,
-    w = stencilWidth(t);
+function stencil(t: CountTool, interactive = false) {
+  const w = stencilWidth(t);
   const cells = Array.from({ length: w * w }, (_, i) => {
     const on = t.spots.includes(i);
     return interactive
@@ -67,8 +79,8 @@ export function typeStudio(
   }
   function design(parent?: PuzzleType) {
     begin();
-    const d = remix(parent),
-      t = d.tool;
+    const d = remix(parent);
+    let t = d.tool;
     const picker = (label: string, id: string, values: string[], idx: number) =>
       `<label>${label}<select id="ct-${id}">${values.map((v, i) => `<option value="${i}" ${idx === i ? "selected" : ""}>${v}</option>`).join("")}</select></label>`;
     const colors = ["Neither", "Dark", "Light", "Both"];
@@ -80,12 +92,14 @@ export function typeStudio(
           <div class="lab-line"><label>Type name<input id="ct-name" required maxlength="60" value="${esc(d.name)}" placeholder="Name your type"></label>
           <label>Creator<input id="ct-creator" required maxlength="60" placeholder="Display name"></label></div>
           ${parent ? `<small>Based on ${esc(parent.name)} by ${esc(parent.creator)} · v${parent.revision}</small>` : ""}
+          <div id="ct-config"></div>
           <div class="lab-line">${picker("Numbers on", "anchor", ["Vertices", "Cells"], Number(t.anchor === "cell"))}
           ${picker("Count", "tone", ["Dark cells", "Light cells"], t.tone - 1)}</div>
-          <div class="lab-line">${picker("Connected color", "connected", colors, d.connected)}
-          ${picker("Forbid solid 2×2", "square", colors, d.noSquare)}</div>
           <div class="lab-line">${picker("Badge", "shape", ["Circle", "Square"], Number(t.shape === "square"))}
           <label>Ink<input id="ct-ink" type="color" value="${t.ink}"></label></div>
+          <button type="button" id="ct-alter" class="btn"></button>
+          <div class="lab-line">${picker("Connected color", "connected", colors, d.connected)}
+          ${picker("Forbid solid 2×2", "square", colors, d.noSquare)}</div>
         </div>
         <div class="lab-board"><b>Which cells does a number count?</b><small>Tap squares around the sample clue to include or remove them.</small>
         <div id="ct-preview"></div>
@@ -94,8 +108,44 @@ export function typeStudio(
       <div id="ct-warning" class="danger" role="alert"></div>
       <div class="lab-foot"><div><button class="link" type="button" id="ct-cancel">Back</button></div><button type="submit" class="primary">Save & use · ${size}×${size}</button></div></form>`;
     const preview = () => {
-      byId("preview").innerHTML = stencil(d, true);
-      byId("description").textContent = t.spots.length ? templateRules(d) : "Pick at least one square.";
+      const tools = countTools(d);
+      byId("config").innerHTML = d.extra
+        ? `<div class="ct-palette" role="group" aria-label="Edit tool">${toolTabs(tools, tools.indexOf(t))}</div>`
+        : "";
+      byId("alter").textContent = d.extra
+        ? `Remove ${t.anchor} tool`
+        : `+ Add ${t.anchor === "cell" ? "vertex" : "cell"} tool`;
+      byId("preview").innerHTML = stencil(t, true);
+      const empty = tools.find((tool) => !tool.spots.length);
+      byId("description").textContent = empty
+        ? `Pick at least one square for the ${empty.anchor} tool.`
+        : templateRules(d);
+      byId("warning").textContent = "";
+    };
+    const selectTool = (next: CountTool) => {
+      t = next;
+      byId("anchor").value = String(Number(t.anchor === "cell"));
+      byId("anchor").disabled = !!d.extra;
+      byId("tone").value = String(t.tone - 1);
+      byId("shape").value = String(Number(t.shape === "square"));
+      byId("ink").value = t.ink;
+      preview();
+    };
+    byId("config").onclick = (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-ct-tool]");
+      if (b) selectTool(countTools(d)[+b.dataset.ctTool!]);
+    };
+    byId("alter").onclick = () => {
+      if (d.extra) {
+        if (t === d.tool) d.tool = d.extra[0];
+        delete d.extra;
+        d.format = "pencilshire-type-1";
+        selectTool(d.tool);
+      } else {
+        d.extra = [structuredClone(t.anchor === "cell" ? creek.tool : crossCount.tool)];
+        d.format = "pencilshire-type-2";
+        selectTool(d.extra[0]);
+      }
     };
     byId("form").oninput = (e) => {
       const anchor = +byId("anchor").value;
@@ -132,7 +182,7 @@ export function typeStudio(
         byId("warning").textContent = (err as Error).message;
       }
     };
-    preview();
+    selectTool(d.tool);
   }
   function browse(message = "") {
     begin();
@@ -158,7 +208,15 @@ export function typeStudio(
           .map((d, i) => {
             const pinned = library.pinned(d);
             if ((tab === 0 && !pinned) || (tab === 2 && !library.created(d))) return "";
-            const search = [d.name, d.creator, d.tool.anchor, d.source?.name, "shading", templateRules(d)]
+            const search = [
+              d.name,
+              d.creator,
+              ...countTools(d).flatMap((t) => [t.anchor, t.shape]),
+              d.extra ? "mixed" : "",
+              d.source?.name,
+              "shading",
+              templateRules(d),
+            ]
               .join(" ")
               .toLowerCase();
             if (
@@ -166,14 +224,18 @@ export function typeStudio(
                 .toLowerCase()
                 .trim()
                 .split(/\s+/)
-                .every((s) => search.includes(s))
+                .every((s) =>
+                  s === "cell" || s === "vertex" ? countTools(d).some((t) => t.anchor === s) : search.includes(s),
+                )
             )
               return "";
             return `<article data-index="${i}">
-        <div class="ct-summary">${stencil(d)}
+        <div class="ct-summary">${countTools(d)
+          .map((t) => stencil(t))
+          .join("")}
           <div><h3>${esc(d.name)}</h3>${credit(d)}</div></div>
         <small>${esc(templateRules(d))}</small>
-        <div class="ct-tools"><button class="primary" data-kind="use">Use</button>${typeKey(d) === typeKey(creek) ? '<button class="btn" data-kind="example">Try example</button>' : ""}
+        <div class="ct-tools"><button class="primary" data-kind="use">Use</button>${[creek, crossCreek].some((t) => typeKey(d) === typeKey(t)) ? '<button class="btn" data-kind="example">Try example</button>' : ""}
         <button class="btn" data-kind="remix">Remix</button>
         <button class="link" data-kind="pin">${pinned ? "Unpin" : "Pin"}</button>
         <button class="link" data-kind="export">Export</button></div></article>`;
@@ -194,7 +256,7 @@ export function typeStudio(
           case "use":
             return edit(typePuzzle(d, size));
           case "example":
-            return edit(creekExample());
+            return edit(typeKey(d) === typeKey(crossCreek) ? crossCreekExample() : creekExample());
           case "remix":
             return design(d);
           case "export":
@@ -237,6 +299,7 @@ export function typeStudio(
     list();
   }
   if (start === "creek") edit(creekExample());
+  else if (start === "cross-creek") edit(crossCreekExample());
   else if (start === "template" && p.field?.kind === "template") edit(structuredClone(p), false);
   else browse();
   return () => {

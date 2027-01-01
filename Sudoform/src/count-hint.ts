@@ -1,7 +1,7 @@
 import type { Puzzle } from "./model.js";
 import { countBoard, countTasks as tasks } from "./count-board.js";
 import { setTip, templateMoves, tipFor, type CountMove } from "./count-logic.js";
-import { pitch } from "./puzzle-types.js";
+import { countLayers, layerFor } from "./puzzle-types.js";
 import { escapeHtml as esc } from "./icons.js";
 import { heading } from "./ui.js";
 
@@ -33,19 +33,25 @@ export function countHint(
             : "All cells are marked and the puzzle is consistent.",
         );
       const guided = moves.findIndex((m) => tipFor(f, m));
-      const side = pitch(n, f.definition.tool);
-      const at = (i: number) =>
-        `${side > n ? "V" : "R"}${Math.floor(i / side) + 1}${side > n ? "," : "C"}${(i % side) + 1}`;
+      const layers = countLayers(n, f.definition);
+      const at = (anchor: number) => {
+        const { side, start } = layerFor(layers, anchor);
+        const i = anchor - start;
+        return `${side > n ? "V" : "R"}${Math.floor(i / side) + 1}${side > n ? "," : "C"}${(i % side) + 1}`;
+      };
       let index = Math.max(0, guided),
         stage = 0;
       const render = () => {
         const move = moves[index],
           pair = move.anchors.length === 2;
         const tip = tipFor(f, move);
-        const color = f.definition.tool.tone === 2 ? "light" : "dark";
+        const tones = move.anchors.map((a) => layerFor(layers, a).tool.tone);
+        const color = tones[0] === 2 ? "light" : "dark";
         const nudge = pair
-          ? `Compare the outlined numbers. How many ${color} cells could they share?`
-          : "Look at the outlined number. What does it still need?";
+          ? tones[0] !== tones[1]
+            ? "One number counts light cells. Can you express both counts in dark cells?"
+            : `Compare the outlined numbers. How many ${color} cells could they share?`
+          : `Look at the outlined number. How many more ${color} cells does it need?`;
         const result = (cells: number[], name: string) =>
           cells.length
             ? name + " " + cells.map((i) => `R${Math.floor(i / n) + 1}C${(i % n) + 1}`).join(", ") + ". "

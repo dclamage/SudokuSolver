@@ -1,8 +1,16 @@
 import { islandLabel, unfinished } from "./island-options.js";
 import type { IslandOption } from "./island-survey.js";
 import type { Puzzle } from "./model.js";
-import { editCount, pitch, scopeAt, templateRules, type CountTip } from "./puzzle-types.js";
-import { countBoard, placeName, countTasks as tasks } from "./count-board.js";
+import {
+  countLayers,
+  countTools,
+  editCount,
+  layerFor,
+  scopeAt,
+  templateRules,
+  type CountTip,
+} from "./puzzle-types.js";
+import { countBoard, placeName, countTasks as tasks, toolTabs } from "./count-board.js";
 import { heading } from "./ui.js";
 import { escapeHtml as esc } from "./icons.js";
 import { downloadType } from "./type-library.js";
@@ -20,27 +28,34 @@ export function countEditor(
   const f = q.field,
     n = q.n,
     d = f.definition,
-    tool = d.tool,
-    side = pitch(n, tool);
+    tools = countTools(d),
+    layers = countLayers(n, d),
+    width = Math.max(...layers.map((l) => l.side));
   const goals = !!q.intentions?.length;
   const undo: { anchor: number; value: number; tips: CountTip[] }[] = [];
-  const first = f.counts.findIndex((v) => v >= 0);
-  let anchor = first < 0 ? Math.floor(side / 2) * (side + 1) : first;
-  let timer = 0,
-    brush: number | undefined;
+  const positions = layers.map(({ start, end, side }) => {
+    const first = f.counts.slice(start, end).findIndex((v) => v >= 0);
+    return start + (first < 0 ? Math.floor(side / 2) * (side + 1) : first);
+  });
+  const brushes: (number | undefined)[] = [];
+  let anchor = positions.find((i) => f.counts[i] >= 0) ?? positions[0],
+    layer = layerFor(layers, anchor);
+  const lengthHere = () => scopeAt(n, layer.tool, anchor - layer.start).length;
+  let timer = 0;
   let rows: IslandOption[] = [];
   host.innerHTML =
     heading(d.name, "dismiss") +
     `
   <div class="lab-body">
     <div class="lab-board">
-      <div class="spread"><b id="ct-where"></b>${side >= 8 ? '<button class="link" aria-pressed="false" id="ct-zoom">Zoom</button>' : ""}<button class="link" id="ct-undo">Undo</button></div>
+      ${layers.length > 1 ? `<div class="ct-palette" id="ct-palette" role="group" aria-label="Count tool">${toolTabs(tools, layer.index)}</div>` : ""}
+      <div class="spread"><b id="ct-where"></b>${width >= 8 ? '<button class="link" aria-pressed="false" id="ct-zoom">Zoom</button>' : ""}<button class="link" id="ct-undo">Undo</button></div>
       <div id="ct-window"><div id="ct-grid"></div></div>
       <small id="ct-gesture"></small>
     </div>
     <div class="lab-controls">
       <div class="spread"><h3>Clue impact</h3><label class="ct-repeat"><input type="checkbox" id="ct-repeat"> Repeat</label></div>
-      <small>Choose a ${tool.anchor === "vertex" ? "vertex" : "cell"}, then its ${tool.tone === 1 ? "dark" : "light"} count. Each option shows how many answers it allows.</small>
+      <small id="ct-instruction"></small>
       <div id="ct-options"></div>
       <div class="spread"><small id="ct-status" role="status"></small><button class="link" id="ct-finish" hidden>Finish</button>
       <label class="ct-repeat">Limit <input id="ct-cap" type="number" inputmode="numeric" min="1" max="10000" value="${cap}"></label></div>
@@ -62,13 +77,18 @@ export function countEditor(
     status = el("status"),
     finish = el("finish");
   function gesture(warning?: string) {
+    const brush = brushes[layer.index];
+    grid.classList.toggle("ct-painting", repeat.checked);
+    for (const b of grid.querySelectorAll<HTMLButtonElement>("[data-switch]")) b.disabled = repeat.checked;
     el("gesture").textContent =
       warning ??
       (repeat.checked && brush !== undefined
         ? brush === -1
           ? "Tap to erase counts."
           : "Painting " + brush + ". Tap a matching count to erase it."
-        : "Blue squares are counted. Use 0–9 or Delete, or turn on Repeat to paint.");
+        : layers.length > 1
+          ? "Blue cells count. Tap a clue to edit it or press Space to switch tools."
+          : "Blue squares are counted. Use 0–9 or Delete, or turn on Repeat to paint.");
   }
   function display() {
     const current = f.counts[anchor];
@@ -108,8 +128,12 @@ export function countEditor(
   }
   function draw() {
     grid.innerHTML = countBoard(n, f, [anchor]);
-    const length = scopeAt(n, tool, anchor).length;
-    el("where").textContent = placeName(n, f, anchor) + " · " + length + (length === 1 ? " cell" : " cells");
+    const length = lengthHere();
+    for (const b of host.querySelectorAll<HTMLElement>("[data-ct-tool]"))
+      b.setAttribute("aria-pressed", String(+b.dataset.ctTool! === layer.index));
+    el("where").textContent = placeName(layer, anchor) + " · " + length + (length === 1 ? " cell" : " cells");
+    el("instruction").textContent =
+      `Choose a ${layer.tool.anchor}, then its ${layer.tool.tone === 1 ? "dark" : "light"} count. Each option shows how many answers it allows.`;
     button("undo").disabled = !undo.length;
     button("browse").disabled = !!undo.length;
     const tips = f.tips.length;
@@ -124,11 +148,13 @@ export function countEditor(
   }
   function choose(at: number) {
     anchor = at;
+    layer = layerFor(layers, at);
+    positions[layer.index] = at;
     tasks.cancel();
     clearTimeout(timer);
     rows = [];
     options.innerHTML = Array.from(
-      { length: scopeAt(n, tool, anchor).length + 2 },
+      { length: lengthHere() + 2 },
       (_, i) => `<button data-value="${i - 1}"><b>${i ? i - 1 : "Blank"}</b><small>…</small></button>`,
     ).join("");
     status.textContent = "Checking options…";
@@ -145,20 +171,34 @@ export function countEditor(
     cap = limit.valueAsNumber;
     choose(anchor);
   };
-  if (side >= 8)
+  function scrollToClue() {
+    if (el("window").classList.contains("ct-zoom"))
+      grid.querySelector(`[data-at="${anchor}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  if (layers.length > 1)
+    el("palette").onclick = (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-ct-tool]");
+      if (!b || +b.dataset.ctTool! === layer.index) return;
+      choose(positions[+b.dataset.ctTool!]);
+      scrollToClue();
+    };
+  if (width >= 8)
     el("zoom").onclick = () => {
       const view = el("window"),
         zoomed = view.classList.toggle("ct-zoom");
       el("zoom").textContent = zoomed ? "Fit" : "Zoom";
       el("zoom").setAttribute("aria-pressed", String(zoomed));
       if (zoomed) {
-        grid.style.width = 42 * side + "px";
-        view.scrollLeft = ((anchor % side) + 0.5) * 42 - view.clientWidth / 2;
-        view.scrollTop = (Math.floor(anchor / side) + 0.5) * 42 - view.clientHeight / 2;
+        grid.style.width = 42 * width + "px";
+        const { side, start } = layer,
+          local = anchor - start,
+          shift = (width - side + 1) / 2;
+        view.scrollLeft = ((local % side) + shift) * 42 - view.clientWidth / 2;
+        view.scrollTop = (Math.floor(local / side) + shift) * 42 - view.clientHeight / 2;
       } else grid.style.width = "";
     };
   function put(v: number) {
-    if (v > scopeAt(n, tool, anchor).length) {
+    if (v > lengthHere()) {
       gesture("This location counts too few cells for " + v + ".");
       return;
     }
@@ -171,14 +211,15 @@ export function countEditor(
     draw();
   }
   function select(v: number) {
-    brush = v;
+    brushes[layer.index] = v;
     put(v);
   }
   grid.onclick = (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-at]");
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-at],[data-switch]");
     if (!b || b.disabled) return;
-    const i = +b.dataset.at!;
+    const i = +(b.dataset.at ?? b.dataset.switch!);
     if (i !== anchor) choose(i);
+    const brush = brushes[layer.index];
     if (repeat.checked && brush !== undefined) put(f.counts[i] === brush ? -1 : brush);
     grid.querySelector<HTMLButtonElement>(`[data-at="${anchor}"]`)?.focus({ preventScroll: true });
   };
@@ -187,7 +228,8 @@ export function countEditor(
     if (b) select(+b.dataset.value!);
   };
   repeat.onchange = () => {
-    if (repeat.checked && brush === undefined && f.counts[anchor] >= 0) brush = f.counts[anchor];
+    if (repeat.checked && brushes[layer.index] === undefined && f.counts[anchor] >= 0)
+      brushes[layer.index] = f.counts[anchor];
     gesture();
   };
   el("undo").onclick = () => {
@@ -196,6 +238,7 @@ export function countEditor(
     f.counts[prev.anchor] = prev.value;
     f.tips = prev.tips;
     choose(prev.anchor);
+    scrollToClue();
   };
   const key = (e: KeyboardEvent) => {
     if (!host.isConnected || e.isComposing || e.altKey || e.target === limit) return;
@@ -204,14 +247,22 @@ export function countEditor(
       el("undo").click();
     } else if (/^[0-9]$/.test(e.key)) select(+e.key);
     else if (e.key === "Backspace" || e.key === "Delete") select(-1);
-    else if (e.key.startsWith("Arrow")) {
+    else if (
+      e.key === " " &&
+      layers.length > 1 &&
+      (grid.contains(e.target as Node) || e.target === document.body || options.contains(e.target as Node))
+    ) {
+      choose(positions[(layer.index + 1) % layers.length]);
+      scrollToClue();
+    } else if (e.key.startsWith("Arrow")) {
+      const { tool, side, start, end } = layer;
       const delta: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, ArrowUp: -side, ArrowDown: side };
       const edge = delta[e.key] === 1 ? side - 1 : delta[e.key] === -1 ? 0 : -1;
       let i = anchor;
-      while (i % side !== edge) {
+      while ((i - start) % side !== edge) {
         i += delta[e.key];
-        if (i < 0 || i >= side * side || !Number.isInteger(i)) break;
-        if (scopeAt(n, tool, i).length) {
+        if (i < start || i >= end || !Number.isInteger(i)) break;
+        if (scopeAt(n, tool, i - start).length) {
           choose(i);
           grid.querySelector(`[data-at="${i}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
           break;

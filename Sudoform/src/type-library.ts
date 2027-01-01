@@ -1,6 +1,6 @@
 import { LocalLibrary, downloadItem } from "./local-library.js";
 import { itemKey, newId } from "./library-item.js";
-import { creek, readType, starterTypes, newTemplate, type PuzzleType } from "./puzzle-types.js";
+import { creek, crossCreek, readType, starterTypes, newTemplate, type PuzzleType } from "./puzzle-types.js";
 import { standalone } from "./fields.js";
 
 export const typeKey = itemKey;
@@ -22,6 +22,24 @@ export function creekExample() {
     [15, 1],
     [17, 1],
     [18, 3],
+  ])
+    q.field.counts[at] = v;
+  return q;
+}
+
+export function crossCreekExample() {
+  const q = typePuzzle(crossCreek, 4);
+  q.title = "Cross Creek · Two kinds of one";
+  for (const [at, v] of [
+    [6, 1],
+    [7, 2],
+    [8, 3],
+    [11, 2],
+    [16, 3],
+    [17, 2],
+    [18, 3],
+    [30, 1],
+    [31, 2],
   ])
     q.field.counts[at] = v;
   return q;

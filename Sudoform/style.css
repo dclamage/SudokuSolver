@@ -5948,7 +5948,7 @@ button.ec-line {
 #ct-window.ct-zoom .ct-board {width:100%;max-width:none}
 #ct-grid {min-width:100%}
 .ct-cell.ct-add {box-shadow:inset 0 0 0 3px #0da66d}
-.ct-anchors {grid-template-columns:repeat(var(--ct-side),1fr);grid-template-rows:repeat(var(--ct-side),1fr)}
+.ct-anchors {grid-template-columns:repeat(var(--ct-grid),1fr);grid-template-rows:repeat(var(--ct-grid),1fr)}
 .ct-anchors .ct-at {padding:0;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;background:transparent;border:0}
 .ct-token {display:grid;place-items:center;border:1.6px solid var(--ct-ink);background:white;color:var(--ct-ink);border-radius:50%;width:57%;aspect-ratio:1;line-height:1;font-weight:700;font-size:calc(32cqi / var(--ct-side))}
 .square .ct-token {border-radius:15%}
@@ -5959,6 +5959,21 @@ button.ec-line {
 .ct-at:disabled .ct-token {visibility:hidden}
 .ct-token.picked {box-shadow:0 0 0 2px white,0 0 0 5px var(--accent);z-index:1}
 .ct-token.empty.picked {color:var(--accent);border:none}
+.ct-palette {display:grid;grid-template-columns:1fr 1fr;gap:.3rem}
+.ct-palette button {display:flex;justify-content:center;align-items:center;gap:.4em;background:white;border:1px solid var(--border);min-height:42px;font-weight:650;font-size:.9rem;padding:.25rem}
+.ct-palette i {display:grid;place-items:center;background:white;border:2px solid;width:1.4em;height:1.4em;font-style:normal;border-radius:50%}
+.ct-palette i.square {border-radius:20%}
+.ct-palette [aria-pressed=true] {background:var(--lavender);color:var(--accent);border-color:currentColor;box-shadow:inset 0 0 0 1px currentColor}
+#ct-config:empty {display:none}
+.ct-passive {pointer-events:none;z-index:2}
+.ct-passive button.ct-token {pointer-events:auto;min-height:0;min-width:0;padding:0;border:1.6px solid;background:white;opacity:1}
+.ct-painting .ct-passive button {pointer-events:none}
+.ct-mixed .vertex .ct-token:not(.empty),.ct-mixed .vertex .picked {width:46%;font-size:calc(29cqi / var(--ct-side))}
+.ct-mixed .centered .ct-at {align-items:center;justify-content:center}
+.ct-mixed .centered .ct-token {margin:0 0 34%;width:40%}
+.ct-mixed .centered .ct-token.empty:not(.picked) {width:11%}
+.ct-mixed .ct-cell.ct-under {align-items:end;font-size:calc(34cqi / var(--ct-side));padding-bottom:4%}
+.ct-mixed .picked {box-shadow:0 0 0 1px white,0 0 0 3px var(--accent)}
 #type-studio .ct-at:hover:not(:disabled) {background:transparent;transform:none}
 #type-studio .ct-at:hover:not(:disabled) .empty:not(.picked) {background:var(--accent);outline:4px solid var(--lavender)}
 #ct-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(52px,1fr));gap:5px}
@@ -5977,9 +5992,16 @@ button.ec-line {
   .ct-board {max-width:min(38dvh,360px)}
   .ct-hint .ct-board {max-width:min(32dvh,320px)}
   #ct-options {grid-template-columns:repeat(auto-fit,minmax(42px,1fr));gap:3px}
+  #ct-options:has(button:nth-child(6):last-child) {grid-template-columns:repeat(6,minmax(0,1fr))}
+  #ct-options button {min-width:0}
+  #ct-options small {overflow-wrap:anywhere}
+  #ct-options button:first-child b {font-size:.76rem}
   #ct-cards article {padding:.75rem}
   .ct-tabs .link {font-size:.89rem;padding:.5rem .3rem}
   #ct-preview .ct-stencil {width:min(100%,172px)}
+  .ct-palette button {font-size:.8rem;gap:.28em}
+  .ct-summary:has(.ct-stencil + .ct-stencil) {gap:.45rem}
+  .ct-summary:has(.ct-stencil + .ct-stencil) .ct-stencil {width:2.6rem}
 }
 /* Color facts reuse the confirmed digit masks from True Candidates. */
 .cf-grid {

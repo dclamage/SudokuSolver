@@ -1,12 +1,14 @@
 // Run after npm run build. Times the worker's calculation, excluding worker launch and rendering.
 import { performance } from "node:perf_hooks";
 import { compareRoom } from "../dist/room-survey.js";
-import { typePuzzle, creekExample } from "../dist/type-library.js";
-import { creek, starterTypes } from "../dist/puzzle-types.js";
+import { typePuzzle, creekExample, crossCreekExample } from "../dist/type-library.js";
+import { creek, crossCreek, starterTypes } from "../dist/puzzle-types.js";
 
 const impossible = creekExample();
 impossible.field.counts[0] = 1;
 impossible.field.counts[1] = 0;
+const conflict = crossCreekExample();
+conflict.field.counts[30] = 0;
 const cases = [
   ["unique", creekExample(), 12],
   ["contradiction", impossible, 12],
@@ -14,6 +16,11 @@ const cases = [
   ["open 9", typePuzzle(creek, 9), 44],
   ["open 16", typePuzzle(creek, 16), 144],
   ["open cell 9", typePuzzle(starterTypes[1], 9), 40],
+  ["mixed unique", crossCreekExample(), 30],
+  ["mixed contradiction", conflict, 31],
+  ["mixed repair", conflict, 30],
+  ["mixed open 9", typePuzzle(crossCreek, 9), 140],
+  ["mixed open 16", typePuzzle(crossCreek, 16), 425],
 ];
 function times(values) {
   values.sort((a, b) => a - b);

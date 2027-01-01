@@ -45,6 +45,8 @@ Run `npm run build && node tests/bench-types.mjs`. On January 1, 2027 UTC, Node 
 
 All six probes finished with exact or capped results. In a separate comparison the open 9×9 median for Creek was 1.12 ms with a 256-answer sample, 0.66 at 64, 0.57 at 32 and 0.51 at 9. The editor starts at 32 to retain small exhaustive sets, scaling toward 256 for larger caps. A capped sample can establish presence but never absence. Reusing an existing survey when changing only the selected number avoids another search.
 
+Cross Creek uses an additional tool without adding any per-node work for unplaced clues. On the same setup, the median / p95 in milliseconds for a whole replacement survey was 0.009 / 0.022 for the unique example, 0.004 / 0.008 with an unrelated contradiction and 0.009 / 0.009 when editing the offending number. An open 9×9 took 0.144 / 0.183 and an open 16×16 took 0.659 / 0.771. All options resolved or reached the cap. Cross Creek has no connectivity requirement, so the open-grid times are specific to its rules.
+
 ## Response times on edits
 
 The [full comparison](AUDIT.md#full-comparison-on-january-1-2027-utc) and all timing runs used Pencilshire `2631597`, Node 24.22.2 and an Apple M6 on January 1, 2027 UTC. Each run used the same deterministic 400 of 5,751 unique inputs. A wrong given had to survive initial propagation. Only 343 inputs allowed that edit.

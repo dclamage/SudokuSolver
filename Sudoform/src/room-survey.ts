@@ -4,7 +4,7 @@ import { rooms } from "./lits.js";
 import { intentionRules } from "./intentions.js";
 import type { IslandOption } from "./island-survey.js";
 import type { Puzzle } from "./model.js";
-import { scopeAt, editCount } from "./puzzle-types.js";
+import { scopeAt, editCount, countLayers, layerFor } from "./puzzle-types.js";
 
 // Relax just the selected room. A solution supports one total and also
 // the unnumbered choice. A capped sample never proves an absence.
@@ -17,8 +17,8 @@ export function compareRoom(
 ) {
   const { field: f, n } = p;
   if (f?.kind === "template") {
-    const { tool } = f.definition;
-    const area = scopeAt(n, tool, cell);
+    const { tool, start } = layerFor(countLayers(n, f.definition), cell);
+    const area = scopeAt(n, tool, cell - start);
     if (!area.length || !Number.isInteger(cap) || cap < 1 || cap > 10000)
       throw Error("Choose a nonempty neighborhood and a cap from 1 to 10,000.");
     const field = { ...f, counts: f.counts.slice() };
