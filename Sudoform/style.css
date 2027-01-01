@@ -1815,6 +1815,7 @@ dialog:has(#machine-editor) > #form-error:empty {
 .machine-nav {
   display: none;
 }
+.next-states button.inspecting,
 .arcs.inspecting {
   background: #e1f6f3;
   box-shadow: 0 0 0 2px #21857c;
@@ -1857,6 +1858,23 @@ dialog:has(#machine-editor) > #form-error:empty {
 .machine-body .arcs {
   grid-template-columns: 1fr 0.8fr 1fr 2.3em;
 }
+.machine-body .state-jump,
+.machine-body .outgoing {
+  display:grid;
+  gap:.35rem;
+  grid-template-columns: 2.4rem minmax(0,1fr) auto 2.4rem;
+}
+.machine-body .outgoing {
+  grid-template-columns: minmax(0,1fr) minmax(0,1.5fr) 2.4rem 2.3em;
+}
+.machine-body .state-jump button,
+.machine-body .outgoing button {
+  padding-inline:.5rem;
+}
+.machine-body input[aria-invalid=true] { border-color:var(--bad); }
+.machine-body #state-view { margin-top:.5rem; scroll-margin-top:8rem; }
+.machine-body .next-states { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.machine-body .next-states button { padding-inline:.25rem; overflow-wrap:anywhere; }
 .machine-rows .muted {
   font-size: 0.93em;
   font-weight: 540;

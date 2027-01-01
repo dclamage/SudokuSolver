@@ -2,11 +2,12 @@
 // Unknown constructs stop translation of the entire puzzle.
 import { ruleGroup, blank, validate, range, symbol } from "../../dist/model.js";
 import { reduceVotes } from "../../dist/branch-truth.js";
-import { compileMachine, testMachine } from "../../dist/machine.js";
+import { compileMachine, testMachine, maxMachineStates, maxMachineArcs } from "../../dist/machine.js";
 import { preset } from "../../dist/recipe-presets.js";
 import { connectionClue } from "../../dist/connection-clue.js";
 import { generateMachine } from "../../dist/formula.js";
 import { linkedClue } from "../../dist/link-presets.js";
+import { emptySegments } from "./empty-segments.mjs";
 import { Unsupported } from "./weighted.mjs";
 export { Unsupported };
 function gap(reason) {
@@ -22,7 +23,8 @@ export function pairTable(key, n, codec) {
   );
 }
 export function convertNFA(a, n, segmented) {
-  if (a.numStates() > 128) gap("NFA state limit");
+  if (a.numStates() > maxMachineStates) gap("NFA state limit");
+  if (a.numStates() && (!a.getStartIds || !a.getTransitions || !a.isAccepting)) gap("Incomplete NFA");
   const states = range(a.numStates()).map((i) => ({
     name: String(i),
     start: a.getStartIds().has(i),
@@ -37,8 +39,14 @@ export function convertNFA(a, n, segmented) {
     }
     for (const [to, on] of arcs) transitions.push({ from, to, on });
   }
-  if (transitions.length > 2048) gap("NFA transition limit");
-  return { states, transitions, examples: [], boundary: segmented ? "symbol" : undefined };
+  if (transitions.length > maxMachineArcs) gap("NFA transition limit");
+  return {
+    states,
+    transitions,
+    ...(states.length > 128 || transitions.length > 2048 ? { wide: true } : {}),
+    examples: [],
+    boundary: segmented ? "symbol" : undefined,
+  };
 }
 
 export function translate(parsed, api) {
@@ -189,6 +197,7 @@ export function translate(parsed, api) {
   }
   // Propagate fixed votes through choices while still validating every sibling.
   // Nonconstant conversions append rules and return undefined.
+  const machines = new Map();
   function convert(t) {
     const type = t.type;
     if (type === "Or") {
@@ -256,14 +265,25 @@ export function translate(parsed, api) {
     }
     if (type === "NFA" || type === "Regex") {
       const parts = type === "NFA" ? t.segments : [t.cells];
-      const a = type === "NFA" ? api.NFASerializer.deserialize(t.encodedNFA) : api.regexToNFA(t.pattern, n);
       const cuts = [];
       let length = 0;
       for (const part of parts.slice(0, -1)) cuts.push((length += part.length));
       const cells = parts.flat().map(index);
-      const machine = convertNFA(a, n, cuts.length > 0);
+      const key = type + "/" + !!cuts.length + "/" + (t.encodedNFA ?? t.pattern);
+      if (!machines.has(key)) {
+        const a = type === "NFA" ? api.NFASerializer.deserialize(t.encodedNFA) : api.regexToNFA(t.pattern, n);
+        machines.set(key, convertNFA(a, n, cuts.length > 0));
+      }
+      const machine = machines.get(key);
       if (!machine.states.some((s) => s.start) || !machine.states.some((s) => s.accept)) return false;
-      if (!cells.length && !cuts.length) return machine.states.some((s) => s.start && s.accept);
+      if (!cells.length || parts.some((part) => !part.length)) {
+        const reduced = emptySegments(
+          machine,
+          parts.map((part) => part.length),
+        );
+        if (typeof reduced === "boolean") return reduced;
+        return named(cells, reduced.machine, reduced.cuts);
+      }
       if (!machine.transitions.length) return false;
       return named(cells, machine, cuts.length ? cuts : undefined);
     }

@@ -1,3 +1,5 @@
+import { sparseLine } from "./sparse-line.js";
+import { machineLayers } from "./machine-layers.js";
 import type { Formula } from "./formula.js";
 import type { Rule } from "./rules.js";
 import { parseLine, splitAt, validateCuts } from "./segments.js";
@@ -23,7 +25,12 @@ export interface Example {
   // First visit index for each position, independent of placement coordinates.
   visits?: number[];
 }
+export const maxMachineStates = 4096;
+export const maxMachineArcs = 65536;
+
 export interface Machine {
+  // Generated definitions can exceed the manual editor's table limits.
+  wide?: boolean;
   boundary?: "restart" | "symbol";
   formula?: Formula;
   states: MachineState[];
@@ -80,8 +87,11 @@ export function readSequence(raw: string, n: number, segmented = false): number[
 // Named states and digit classes are an authoring format. Compile once into
 // parallel arrays of arc endpoints and masks, independent of line geometry.
 export function compileMachine(m: Machine, n: number) {
-  if (!m || !Array.isArray(m.states) || m.states.length < 1 || m.states.length > 128)
-    throw Error("Use 1 to 128 states.");
+  const limit = m?.wide === true ? maxMachineStates : 128;
+  const maxArcs = m?.wide === true ? maxMachineArcs : 2048;
+  if (!m || !Array.isArray(m.states) || m.states.length < 1 || m.states.length > limit)
+    throw Error(`Use 1 to ${limit} states.`);
+  if (m.wide !== undefined && typeof m.wide !== "boolean") throw Error("Invalid machine size option.");
   if (
     m.formula !== undefined &&
     (!m.formula ||
@@ -114,8 +124,8 @@ export function compileMachine(m: Machine, n: number) {
   });
   if (!start.includes(1)) throw Error("Check Start for at least one state.");
   if (!accept.includes(1)) throw Error("Check Accept for at least one state.");
-  if (!Array.isArray(m.transitions) || !m.transitions.length || m.transitions.length > 2048)
-    throw Error("Use 1 to 2,048 transitions.");
+  if (!Array.isArray(m.transitions) || !m.transitions.length || m.transitions.length > maxArcs)
+    throw Error(`Use 1 to ${maxArcs.toLocaleString("en-US")} transitions.`);
   if (!Array.isArray(m.examples) || m.examples.length > 64) throw Error("Save up to 64 test cases.");
   for (const test of m.examples) {
     if (typeof test.accept !== "boolean") throw Error("Choose the expected result for each test.");
@@ -130,8 +140,9 @@ export function compileMachine(m: Machine, n: number) {
       throw Error("Check the repeated visits in this example.");
   }
   const arcs = m.transitions.length;
-  const from = new Uint8Array(arcs),
-    to = new Uint8Array(arcs),
+  const Endpoint = count > 128 ? Uint16Array : Uint8Array;
+  const from = new Endpoint(arcs),
+    to = new Endpoint(arcs),
     on = new Uint32Array(arcs);
   const valid = (id: number) => Number.isInteger(id) && id >= 0 && id < count;
   m.transitions.forEach((t, i) => {
@@ -267,8 +278,22 @@ function smallMachine(a: CompiledMachine, cells: number[], stream: number[], edg
 // its destination can still reach an accepting state in the remaining cells.
 // Shared scratch space belongs to this rule, never to the puzzle document.
 function bind(a: CompiledMachine, cells: number[], stream = cells, distinct = 0, n = 0, shared?: number) {
+  if (!stream.length) {
+    const accepted = a.start.some((v, i) => !!v && !!a.accept[i]);
+    return { cells, filter: () => accepted };
+  }
+  const wide = a.count > 128 || a.on.length > 2048;
+  const layers = wide ? machineLayers(a, stream) : undefined;
+  if (layers === null) return { cells, filter: () => false };
+  if (layers && shared === undefined && stream.filter((i) => i >= 0).length === cells.length)
+    return sparseLine(layers, cells, stream);
+  if (layers) a = layers.machine;
   const { count, start, accept, from, to, on } = a;
-  const sliced = stream.length * on.length <= 100000 ? activeEdges(a, stream, distinct, n) : undefined;
+  const sliced = wide
+    ? layers?.edges
+    : stream.length * on.length <= 100000
+      ? activeEdges(a, stream, distinct, n)
+      : undefined;
   if (sliced && count <= 32 && shared === undefined) return smallMachine(a, cells, stream, sliced);
   // For a loop, carry one bit per possible digit of the returning cell
   // through the machine. A prefix and suffix must agree on that digit.
@@ -476,13 +501,15 @@ export function testMachine(a: CompiledMachine, masks: number[], visits?: number
     (!cuts.length || !!a.boundary) &&
     (visits ? testVisits(a, cells, cuts, visits, support) : lineRule(a, cells, cuts).filter(support));
   const steps: number[][] = [Array.from(a.start.keys()).filter((i) => a.start[i])];
+  const live = new Uint8Array(a.count);
   for (let j = 0; j < masks.length; j++) {
     const next = new Set<number>();
     if (masks[j] === separator && a.boundary === "restart") {
       if (steps[j].some((s) => a.accept[s])) for (const start of steps[0]) next.add(start);
     } else {
-      for (let k = 0; k < a.on.length; k++)
-        if (a.on[k] & masks[j] && steps[j].includes(a.from[k])) next.add(a.to[k]);
+      live.fill(0);
+      for (const state of steps[j]) live[state] = 1;
+      for (let k = 0; k < a.on.length; k++) if (a.on[k] & masks[j] && live[a.from[k]]) next.add(a.to[k]);
     }
     steps.push([...next]);
     if (!next.size) break;
@@ -491,22 +518,27 @@ export function testMachine(a: CompiledMachine, masks: number[], visits?: number
 }
 
 export function diagnostics(a: CompiledMachine) {
-  function closure(initial: Uint8Array, from: Uint8Array, to: Uint8Array) {
+  function closure(initial: Uint8Array, from: CompiledMachine["from"], to: CompiledMachine["to"]) {
     const seen = initial.slice();
     // In either direction a dot needs a preceding digit. Distinguish paths
     // that arrived by a digit from the start state and paths ending in a dot.
     const viaDigit = new Uint8Array(a.count);
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (let k = 0; k < from.length; k++) {
+    const first = new Int32Array(a.count).fill(-1);
+    const next = new Int32Array(from.length);
+    for (let k = 0; k < from.length; k++) {
+      next[k] = first[from[k]];
+      first[from[k]] = k;
+    }
+    const queue = [...initial.keys()].filter((i) => initial[i]);
+    for (let j = 0; j < queue.length; j++) {
+      for (let k = first[queue[j]]; k >= 0; k = next[k]) {
         const dot = a.on[k] === separator;
-        if (!(dot ? viaDigit : seen)[from[k]]) continue;
+        if (dot && !viaDigit[from[k]]) continue;
         const dest = to[k];
         if (!seen[dest] || (!dot && !viaDigit[dest])) {
           seen[dest] = 1;
           if (!dot) viaDigit[dest] = 1;
-          changed = true;
+          queue.push(dest);
         }
       }
     }

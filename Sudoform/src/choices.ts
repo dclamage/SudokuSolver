@@ -1,4 +1,5 @@
 import { houseBundle } from "./house-bundles.js";
+import { segmentCounts } from "./segment-counts.js";
 import { combineMultisets } from "./multiset.js";
 import { equalTotals } from "./sum-support.js";
 import { acceptsCount } from "./blocks.js";
@@ -164,6 +165,10 @@ export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>,
   const reduced = reduceGroup(p, group, withHouses);
   if (typeof reduced === "boolean") return reduced ? [] : [{ cells: [], filter: () => false }];
   group = thresholdChoice(reduced) ?? reduced;
+  if (withHouses && group.join === "any") {
+    const counts = segmentCounts(p, group.children);
+    if (counts) return [counts];
+  }
   if (withHouses && group.join === "all" && group.children.length >= 3) {
     const sums = group.children.filter((e) => e.kind === "segmentSum");
     const table = houseBundle(p, sums);

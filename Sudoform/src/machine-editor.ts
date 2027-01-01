@@ -11,7 +11,8 @@ import {
   type Machine,
 } from "./machine.js";
 import { generateMachine, type Formula } from "./formula.js";
-import { type Puzzle, type ElementSpec, range, rc, symbol, validate } from "./model.js";
+import { acceptedTrace, pagedTable, stateId, statePage, statePageSize } from "./state-page.js";
+import { type Puzzle, type ElementSpec, rc, symbol, validate } from "./model.js";
 import { escapeHtml as esc, icon } from "./icons.js";
 import { digits } from "./rules.js";
 import { button, ib } from "./ui.js";
@@ -132,6 +133,16 @@ function starters(n: number) {
     starter("", "", ["Start", "Finish"], [1], [[0, "*", 1]], "", ""),
     each,
     alternating,
+    starter(
+      "Multiple of 137",
+      "Reading from the bulb, the digits form a decimal number divisible by 137.",
+      [],
+      [],
+      [],
+      n >= 7 ? "137" : "411",
+      "412",
+      { start: "0", next: "(10 * s + d) % 137", accept: "s == 0" },
+    ),
   ];
 }
 const savedKey = (n: number) => "sudoform.machines.v1." + n;
@@ -164,6 +175,7 @@ const templateNames = [
   "Blank machine",
   "One 1 per segment · restart",
   "Alternating segments · read dots",
+  "Multiple of 137 · large formula",
 ];
 
 export function machineEditor(
@@ -194,7 +206,8 @@ export function machineEditor(
   let previous: Definition | undefined;
   let cuts = (e.cuts ?? []).filter((i) => i < cells.length);
   const gridVisits = new Set(cells).size < cells.length ? visitOrder(cells) : undefined;
-  const readGrid = () => marked(cells.map((i) => symbol(p.givens[i]) || "?").join(""), m.boundary ? cuts : []);
+  const readGrid = () =>
+    marked(cells.map((i) => symbol(p.givens[i]) || "?").join(""), m.boundary ? cuts : []);
   let visits = gridVisits ?? m.examples[0]?.visits;
   let input = gridVisits ? readGrid() : (m.examples[0]?.input ?? "12");
   function sampleCuts() {
@@ -206,7 +219,28 @@ export function machineEditor(
     }
   }
   let formula = m.formula;
+  let currentState = 0,
+    transitionPage = 0;
   let valid = false;
+  let generated:
+    | {
+        source: string;
+        machine: Machine;
+        compiled: ReturnType<typeof compileMachine>;
+        info: ReturnType<typeof diagnostics>;
+      }
+    | undefined;
+  const activeRows = new Set<number>();
+  function markRows() {
+    for (const row of root.querySelectorAll<HTMLElement>("[data-row]"))
+      row.classList.toggle("inspecting", activeRows.has(Number(row.dataset.row)));
+  }
+  function showState() {
+    const host = element(formula ? "state-view" : "machine-fields");
+    host.innerHTML = statePage(m, currentState, transitionPage);
+    markRows();
+    return host;
+  }
   let inspect: (index: number) => void = () => {};
   let otherMode: Definition | undefined;
   const action = (cmd: string, label: string, css = "btn", title = "") =>
@@ -232,7 +266,7 @@ export function machineEditor(
   };
   const saveChoices = () => {
     element("machine-preset").innerHTML =
-      `<option value="">Load…</option><optgroup label="Examples">${templateNames.map((s, i) => opt(s, i, -1)).join("")}</optgroup>${saved.length ? `<optgroup label="Saved on this device">${saved.map((s, i) => opt(s.label, i + built.length, -1)).join("")}</optgroup>` : ""}`;
+      `<option value="">Load…</option><optgroup label="Examples">${templateNames.map((s, i) => (n > 9 && i === built.length - 1 ? "" : opt(s, i, -1))).join("")}</optgroup>${saved.length ? `<optgroup label="Saved on this device">${saved.map((s, i) => opt(s.label, i + built.length, -1)).join("")}</optgroup>` : ""}`;
   };
   function render() {
     root.innerHTML = `<div class="machine-top spread"><h2>${icon("machine")} State machine</h2>
@@ -263,9 +297,13 @@ export function machineEditor(
       <div class="spread"><h3>Test cases</h3><small id="machine-score"></small></div>
       <div id="machine-cases"></div>
       <div class="pair">${action("pass", "+ Should pass")}${action("fail", "+ Should fail")}</div>
-      ${cells.length ? `<hr><h3>On the grid</h3><div id="machine-grid-cuts"></div>
+      ${
+        cells.length
+          ? `<hr><h3>On the grid</h3><div id="machine-grid-cuts"></div>
         <p class="help" id="machine-grid-result" role="status"></p>
-        <div class="pair">${action("read", "Read givens")}${action("check", "Test on grid")}</div>` : ""}
+        <div class="pair">${action("read", "Read givens")}${action("check", "Test on grid")}</div>`
+          : ""
+      }
       </div></div>
       <div class="machine-footer"><div role="alert" id="machine-error" class="danger"></div>
       <div class="spread"><div class="flex">${index >= 0 ? button("remove:" + index, "Delete", "trash", "btn danger") : action("store", "Save preset", "btn")}</div><div class="flex">
@@ -283,8 +321,21 @@ export function machineEditor(
       <label>Starting number<input id="formula-start" value="${esc(formula.start)}"></label>
       <label>Next state<input id="formula-next" spellcheck="false" value="${esc(formula.next)}"></label>
       <label>Accept at the end if<input id="formula-accept" spellcheck="false" value="${esc(formula.accept)}"></label>
-      <details><summary>Operators and examples</summary><p class="help">Integer arithmetic + − * / %, comparisons == != &lt; &lt;= &gt; &gt;=, logic ! &amp;&amp; || and condition ? yes : no. Start at 0 and use <code>s + d &lt;= 10 ? s + d : -1</code> with <code>s == 10</code> for a sum of 10. States must be nonnegative whole numbers, up to 128 distinct states.</p></details>
-      <div class="spread"><div id="machine-generated"></div>${action("convert", "Edit as table", "link")}</div>`;
+      <details><summary>Operators and examples</summary><p class="help">Integer arithmetic + − * / %, comparisons == != &lt; &lt;= &gt; &gt;=, logic ! &amp;&amp; || and condition ? yes : no. Start at 0 and use <code>s + d &lt;= 10 ? s + d : -1</code> with <code>s == 10</code> for a sum of 10. States must be nonnegative whole numbers, up to 4,096 distinct states and 65,536 transitions.</p></details>
+      <div class="spread"><div id="machine-generated"></div>${action("convert", "Edit as table", "link")}</div>
+      <details id="state-preview" hidden><summary>Inspect transitions</summary><div class="stack" id="state-view"></div></details>`;
+      element("state-preview").ontoggle = () => {
+        if (
+          (element("state-preview") as HTMLDetailsElement)?.open &&
+          !element("state-view").childElementCount
+        )
+          showState();
+      };
+      return;
+    }
+    if (pagedTable(m)) {
+      currentState = Math.min(currentState, m.states.length - 1);
+      element("machine-fields").innerHTML = statePage(m, currentState, transitionPage);
       return;
     }
     const select = (state: number, i: number, key: string) =>
@@ -316,6 +367,7 @@ export function machineEditor(
     }
     setError("");
     valid = false;
+    activeRows.clear();
     inspect = () => {};
     for (const row of root.querySelectorAll(".inspecting")) row.classList.remove("inspecting");
     element("machine-step").textContent = "";
@@ -335,6 +387,8 @@ export function machineEditor(
     }
     try {
       const mode = m.boundary;
+      if (root.querySelector('[data-destination][aria-invalid="true"]'))
+        throw Error("Choose an existing state as the destination.");
       if (visits) {
         const onGrid = visits.join() === gridVisits?.join();
         const returns = visits.flatMap((first, i) =>
@@ -357,13 +411,29 @@ export function machineEditor(
           : `<p class="help">${cells.map((i) => rc(i, n)).join(" → ")}</p>`;
       }
       if (formula) {
-        m = { ...generateMachine(formula, n, mode), examples: m.examples, formula };
+        const source = JSON.stringify([formula, mode]);
+        if (generated?.machine !== m || generated.source !== source) {
+          m = { ...generateMachine(formula, n, mode), examples: m.examples, formula };
+          const compiled = compileMachine(m, n);
+          generated = { source, machine: m, compiled, info: diagnostics(compiled) };
+          element("state-view").replaceChildren();
+          transitionPage = 0;
+        }
         element("machine-generated").textContent =
           `${m.states.length} states · ${m.transitions.length} transitions`;
+        currentState = Math.min(currentState, m.states.length - 1);
+        const preview = element("state-preview") as HTMLDetailsElement;
+        preview.hidden = false;
+        if (preview.open && !element("state-view").childElementCount) showState();
       }
-      const a = compileMachine(m, n);
-      const info = diagnostics(a);
-      const names = (ids: number[]) => ids.map((i) => m.states[i].name).join(" / ");
+      const cached = formula && generated?.machine === m ? generated : undefined;
+      const a = cached?.compiled ?? compileMachine(m, n);
+      const info = cached?.info ?? diagnostics(a);
+      const names = (ids: number[]) =>
+        ids
+          .slice(0, 6)
+          .map((i) => m.states[i].name)
+          .join(" / ") + (ids.length > 6 ? ` and ${ids.length - 6} more` : "");
       if (!info.possible) throw Error("No nonempty line can reach an accepting state.");
       check.textContent = [
         mode === "symbol" && !a.on.includes(separator) ? "Add a | transition to allow a dot." : "",
@@ -380,7 +450,10 @@ export function machineEditor(
             const actual = testMachine(a, readSequence(ex.input, n, true), ex.visits).accepted;
             const ok = !!(mode || !ex.input.includes("|")) && actual === ex.accept;
             if (ok) passed++;
-            const status = actual === undefined ? "Open" : `<span class="${ok ? "good" : "danger"}">${icon(ok ? "check" : "close")}</span>`;
+            const status =
+              actual === undefined
+                ? "Open"
+                : `<span class="${ok ? "good" : "danger"}">${icon(ok ? "check" : "close")}</span>`;
             return `<div class="test-case">${action("load:" + i, `${status}<b>${esc(ex.input)}${ex.visits ? " ↩" : ""}</b><span>Expect ${ex.accept ? "pass" : "fail"}</span>`, "choice")}${remove("remove:" + i, "Remove test " + (i + 1))}</div>`;
           })
           .join("") || "<small>Save a sequence and its expected result to recheck it as you edit.</small>";
@@ -392,9 +465,11 @@ export function machineEditor(
       const masks = readSequence(input, n, !!mode);
       const sample = input.toUpperCase().replace(/[\s,]/g, "");
       const result = testMachine(a, masks, visits);
+      const trace = acceptedTrace(a, masks, result);
       const { color, width } = getDefinition();
       const last = result.steps.at(-1)!;
-      verdict.textContent = result.accepted === undefined ? "Open" : result.accepted ? "Accepted" : "Rejected";
+      verdict.textContent =
+        result.accepted === undefined ? "Open" : result.accepted ? "Accepted" : "Rejected";
       verdict.className = result.accepted === undefined ? "" : result.accepted ? "good" : "danger";
       if (mode) {
         const line = parseLine(input);
@@ -404,19 +479,21 @@ export function machineEditor(
       } else
         element("machine-preview").innerHTML =
           `<div style="--stroke:${Math.max(2, width * 0.7)}px;--tone:${color}">${[...sample].map((digit, j) => `<span class="${j === result.steps.length - 2 && !last.length ? "failed" : ""}">${digit}</span>`).join("")}</div>`;
-      const why = result.accepted === undefined
-        ? "Too many shared blanks to check live. Fill in more digits or test the placed line on the grid."
-        : result.accepted
-        ? ""
-        : visits && last.some((id) => a.accept[id])
-          ? "No accepting path uses the same digit on every visit to a cell."
-        : !last.length
-          ? mode === "restart" && sample[result.steps.length - 2] === "|"
-            ? "The segment before this dot did not end in an Accept state."
-            : `No transition for ${sample[result.steps.length - 2]} at position ${result.steps.length - 1} from ${names(result.steps.at(-2)!)}.`
-          : `Ended at ${names(last)}. Mark an ending state Accept or change the sequence.`;
-      element("machine-trace").innerHTML = `${why ? `<p class="${result.accepted === undefined ? "help" : "danger"}">${esc(why)}</p>` : ""}
-      <div class="trace-rows">${result.steps
+      const why =
+        result.accepted === undefined
+          ? "Too many shared blanks to check live. Fill in more digits or test the placed line on the grid."
+          : result.accepted
+            ? ""
+            : visits && last.some((id) => a.accept[id])
+              ? "No accepting path uses the same digit on every visit to a cell."
+              : !last.length
+                ? mode === "restart" && sample[result.steps.length - 2] === "|"
+                  ? "The segment before this dot did not end in an Accept state."
+                  : `No transition for ${sample[result.steps.length - 2]} at position ${result.steps.length - 1} from ${names(result.steps.at(-2)!)}.`
+                : `Ended at ${names(last)}. Mark an ending state Accept or change the sequence.`;
+      element("machine-trace").innerHTML =
+        `${why ? `<p class="${result.accepted === undefined ? "help" : "danger"}">${esc(why)}</p>` : ""}
+      <div class="trace-rows">${trace
         .map((ids, j) => {
           const d = j === 0 ? "Start" : masks[j - 1] === separator ? "Dot" : sample[j - 1];
           const supported =
@@ -429,10 +506,15 @@ export function machineEditor(
         })
         .join("")}</div>`;
       inspect = (j) => {
-        const live = result.steps[j - 1];
-        const active = range(a.on.length).filter((k) => live?.includes(a.from[k]) && a.on[k] & masks[j - 1]);
-        for (const row of root.querySelectorAll<HTMLElement>("[data-row]"))
-          row.classList.toggle("inspecting", active.includes(Number(row.dataset.row)));
+        const live = trace[j - 1];
+        const states = new Set(live);
+        const next = new Set(trace[j]);
+        const mask = result.accepted && masks[j - 1] !== separator ? result.support[j - 1] : masks[j - 1];
+        activeRows.clear();
+        for (let k = 0; k < a.on.length; k++)
+          if (a.on[k] & mask && states.has(a.from[k]) && next.has(a.to[k])) activeRows.add(k);
+        const active = [...activeRows];
+        markRows();
         element("machine-preview")
           .querySelectorAll("span")
           .forEach((span, i) => span.classList.toggle("inspecting", i === j - 1));
@@ -446,29 +528,46 @@ export function machineEditor(
         }
         element("machine-step").textContent =
           j === 0
-            ? "Starting in " + names(result.steps[0])
+            ? "Starting in " + names(trace[0])
             : masks[j - 1] === separator && mode === "restart"
               ? result.steps[j].length
-                ? "The previous segment passed. Restart in " + names(result.steps[j]) + "."
+                ? "The previous segment passed. Restart in " + names(trace[j]) + "."
                 : "This segment must end in an Accept state."
               : active.length
                 ? active
+                    .slice(0, 12)
                     .map(
                       (k) =>
                         `${m.states[a.from[k]].name} → ${m.states[a.to[k]].name} (${m.transitions[k].on})`,
                     )
-                    .join(" · ")
+                    .join(" · ") + (active.length > 12 ? ` and ${active.length - 12} more` : "")
                 : "No transition matched this input.";
+        if (formula || pagedTable(m)) {
+          const state = active.length ? a.from[active[0]] : (live?.[0] ?? trace[j][0]);
+          if (state !== undefined)
+            element("machine-step").insertAdjacentHTML(
+              "beforeend",
+              action("inspect-state:" + state, "Inspect state " + esc(m.states[state].name), "link"),
+            );
+        }
       };
     } catch (err) {
       if (valid) element("machine-trace").textContent = (err as Error).message;
-      else setError((err as Error).message);
+      else {
+        if (formula) element("state-preview").hidden = true;
+        setError((err as Error).message);
+      }
     }
   }
   root.addEventListener("input", (event) => {
     const el = event.target as HTMLInputElement;
     const { state, key, arc } = el.dataset;
-    if (el.id === "machine-preset") return;
+    if (el.id === "machine-preset" || el.id === "find-state") return;
+    if (el.dataset.destination !== undefined) {
+      const to = stateId(m, el.value);
+      el.setAttribute("aria-invalid", String(to < 0));
+      if (to >= 0) m.transitions[+el.dataset.destination].to = to;
+    }
     if (el.id === "machine-input") input = el.value;
     if (el.id === "machine-boundary") {
       m.boundary = (el.value || undefined) as Machine["boundary"];
@@ -477,6 +576,13 @@ export function machineEditor(
     if (state !== undefined) {
       if (key === "name") {
         m.states[+state].name = el.value;
+        const option = root.querySelector<HTMLOptionElement>(`[data-option="${state}"]`);
+        if (option) option.value = el.value;
+        for (const target of root.querySelectorAll<HTMLInputElement>("[data-destination]"))
+          if (m.transitions[+target.dataset.destination!].to === +state) {
+            target.value = el.value;
+            target.removeAttribute("aria-invalid");
+          }
         root
           .querySelectorAll<HTMLSelectElement>("select[data-arc]")
           .forEach((select) => (select.options[+state].textContent = el.value));
@@ -490,6 +596,7 @@ export function machineEditor(
     update();
   });
   function load(config: Definition, remember = true) {
+    currentState = transitionPage = 0;
     otherMode = undefined;
     previous = remember ? structuredClone(getDefinition()) : undefined;
     def = structuredClone(config);
@@ -499,6 +606,12 @@ export function machineEditor(
     visits = m.examples[0]?.visits;
     render();
   }
+  root.addEventListener("keydown", (event) => {
+    if ((event.target as HTMLElement).id === "find-state" && event.key === "Enter") {
+      event.preventDefault();
+      root.querySelector<HTMLButtonElement>('[data-machine="find-state"]')!.click();
+    }
+  });
   root.addEventListener("change", (event) => {
     const el = event.target as HTMLSelectElement;
     if (el.id === "machine-preset" && el.value !== "") load([...built, ...saved][+el.value]);
@@ -532,6 +645,34 @@ export function machineEditor(
         inspect(i);
         return;
       }
+      if (["inspect-state", "show-state", "find-state", "state-page", "follow"].includes(op)) {
+        if (root.querySelector('[data-destination][aria-invalid="true"]'))
+          throw Error("Choose an existing state as the destination.");
+        const state =
+          op === "find-state"
+            ? stateId(m, field("find-state").value)
+            : op === "follow"
+              ? m.transitions[i].to
+              : op === "state-page"
+                ? currentState
+                : i;
+        if (!m.states[state]) throw Error("Enter an existing state name.");
+        currentState = state;
+        transitionPage = op === "state-page" ? i : 0;
+        if (op === "inspect-state") {
+          const firstActive = m.transitions.findIndex((t, k) => t.from === currentState && activeRows.has(k));
+          if (firstActive >= 0)
+            transitionPage = Math.floor(
+              m.transitions.slice(0, firstActive).filter((t) => t.from === currentState).length /
+                statePageSize,
+            );
+        }
+        if (formula) (element("state-preview") as HTMLDetailsElement).open = true;
+        const host = showState();
+        if (valid) setError("");
+        if (op === "inspect-state") host.scrollIntoView({ block: "start" });
+        return;
+      }
       if (op === "undo" && previous) {
         load(previous, false);
         return;
@@ -543,6 +684,7 @@ export function machineEditor(
         otherMode = structuredClone(getDefinition());
         def = next;
         m = def.machine;
+        currentState = transitionPage = 0;
         formula = m.formula;
         input = m.examples[0]?.input ?? "12";
         visits = m.examples[0]?.visits;
@@ -556,7 +698,9 @@ export function machineEditor(
         def = getDefinition();
         formula = undefined;
         delete m.formula;
+        generated = undefined;
         render();
+        element("machine-fields").scrollIntoView({ block: "start" });
         return;
       }
       if (op === "save" || op === "store" || op === "apply" || op === "check") {
@@ -637,13 +781,17 @@ export function machineEditor(
           break;
         }
         case "state":
-          if (m.states.length >= 128) throw Error("Up to 128 states.");
+          if (m.states.length >= (m.wide ? 4096 : 128)) throw Error("This table is at its state limit.");
+          currentState = m.states.length;
+          transitionPage = 0;
           m.states.push({ name: "State " + (m.states.length + 1), start: false, accept: false });
           break;
         case "state-remove":
           if (m.states.length === 1) throw Error("Keep at least one state.");
           previous = structuredClone(getDefinition());
           m.states.splice(i, 1);
+          currentState = Math.min(i, m.states.length - 1);
+          transitionPage = 0;
           m.transitions = m.transitions.filter((t) => t.from !== i && t.to !== i);
           for (const t of m.transitions) {
             if (t.from > i) t.from--;
@@ -652,10 +800,15 @@ export function machineEditor(
           def = getDefinition();
           render();
           return;
-        case "arc":
-          if (m.transitions.length >= 2048) throw Error("Up to 2,048 transitions.");
-          m.transitions.push({ from: m.transitions.at(-1)?.to ?? 0, on: "*", to: m.states.length - 1 });
+        case "arc": {
+          if (m.transitions.length >= (m.wide ? 65536 : 2048))
+            throw Error("This table is at its transition limit.");
+          const from = pagedTable(m) ? currentState : (m.transitions.at(-1)?.to ?? 0);
+          currentState = from;
+          transitionPage = Math.floor(m.transitions.filter((t) => t.from === from).length / statePageSize);
+          m.transitions.push({ from, on: "*", to: m.states.length - 1 });
           break;
+        }
         case "arc-remove":
           m.transitions.splice(i, 1);
           break;

@@ -1,5 +1,6 @@
-import { compileMachine } from "./machine.js";
+import { compileMachine, separator } from "./machine.js";
 import { deterministic } from "./deterministic.js";
+import { houseEdges } from "./machine-houses.js";
 import type { ElementSpec } from "./model.js";
 import { digit, low, size, type Rule } from "./rules.js";
 
@@ -181,6 +182,7 @@ function pairHouseClues(n: number, rules: Rule[], units: Rule[]) {
       !variants.every(
         (v) =>
           v.kind === "machine" &&
+          !v.machine?.wide &&
           !v.cuts?.length &&
           v.cells.length === n &&
           v.cells.every((c, j) => c === cells[j]),
@@ -256,6 +258,61 @@ function pathSupport(n: number, cells: number[], table: Uint32Array, rows: numbe
   };
 }
 
+// Short programs can cross multiple houses or revisit a cell. Compile
+// accepted assignments including only globally valid peer exclusions.
+// Abort on either limit without installing partial support.
+function crossingWords(n: number, e: ElementSpec, cells: number[], units: Rule[]) {
+  const a = compileMachine(e.machine!, n);
+  const arcs = Array.from({ length: a.count }, () => [] as number[]);
+  for (let k = 0; k < a.on.length; k++) arcs[a.from[k]].push(k);
+  const seen = new Set<number>(),
+    steps: number[] = [],
+    peers: number[][] = [];
+  for (let i = 0; i < e.cells.length; i++) {
+    if (e.cuts?.includes(i)) steps.push(-1);
+    const c = e.cells[i],
+      j = cells.indexOf(c);
+    if (j < 0) return;
+    peers[j] ??= [...seen].filter((k) =>
+      units.some((u) => u.cells.includes(c) && u.cells.includes(cells[k])),
+    );
+    steps.push(j);
+    seen.add(j);
+  }
+  if (seen.size !== cells.length) return;
+  const full = (1 << n) - 1,
+    word = new Uint16Array(cells.length),
+    words = new Uint8Array(pathLimit * cells.length);
+  let rows = 0,
+    budget = 500000;
+  function visit(pos: number, s: number): boolean {
+    if (pos === steps.length) {
+      if (!a.accept[s]) return true;
+      if (rows === pathLimit) return false;
+      for (let j = 0; j < word.length; j++) words[rows * word.length + j] = digit(word[j]) - 1;
+      rows++;
+      return true;
+    }
+    const j = steps[pos],
+      prev = j < 0 ? 0 : word[j];
+    let allowed = j < 0 ? separator : prev || full;
+    if (j >= 0 && !prev) for (const k of peers[j]) allowed &= ~word[k];
+    const out = arcs[s];
+    for (let i = 0; i < out.length; i++) {
+      if (--budget < 0) return false;
+      const k = out[i];
+      for (let m = a.on[k] & allowed; m; m &= m - 1) {
+        if (j >= 0) word[j] = low(m);
+        if (!visit(pos + 1, a.to[k])) return false;
+      }
+    }
+    if (j >= 0) word[j] = prev;
+    return true;
+  }
+  for (let s = 0; s < a.count; s++) if (a.start[s] && !visit(0, s)) return;
+  return wordSupport(n, cells, words, rows);
+}
+
 // Install after the cheaper class and count rewrites. Delay setup on
 // easy edits. A table can replace the ordinary filter mid-search because
 // it uses the same cells and all its restrictions hold in every branch.
@@ -267,8 +324,34 @@ export function prepareHouseMachines(n: number, rules: Rule[]) {
   for (let j = 0; j < rules.length; j++) {
     const r = rules[j],
       e = r.source;
-    if (e?.kind !== "machine" || e.cuts?.length) continue;
+    if (e?.kind !== "machine") continue;
     const cells = r.cells;
+    if (e.machine?.wide) {
+      const short = e.cells.length <= 7;
+      if (
+        short
+          ? e.cuts?.length && e.machine.boundary !== "symbol"
+          : e.cells.length > 32 ||
+            e.cuts?.length ||
+            e.cells.length !== cells.length ||
+            new Set(e.cells).size !== e.cells.length
+      )
+        continue;
+      let delay = short ? 48 : 64,
+        active = r;
+      rules[j] = {
+        cells,
+        filter(b) {
+          if (delay > 0 && --delay === 0 && remaining > 0) {
+            remaining--;
+            active = (short ? crossingWords(n, e, cells, units) : houseEdges(n, e, units)) ?? r;
+          }
+          return active.filter(b);
+        },
+      };
+      continue;
+    }
+    if (e.cuts?.length) continue;
     if (
       cells.length < 4 ||
       cells.length > n ||

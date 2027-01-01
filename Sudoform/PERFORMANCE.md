@@ -1,5 +1,32 @@
 # Variant search performance
 
+## Large machines · January 1, 2027
+
+On the [106 new matches](AUDIT.md#progress-since-the-baseline) after `fce7d14`, Pencilshire missed the one-second cap on 12 removals and two wrong givens. ISS missed 43 removals and five wrong givens. All completed pairs agreed on the capped candidate counts.
+
+| True Candidates, cap 8 | Both completed | Pencilshire p50 / p95 (ms) | ISS p50 / p95 (ms) |
+| --- | ---: | ---: | ---: |
+| Alternating clues removed | 62 | 12.123 / 137.563 | 94.926 / 721.757 |
+| Wrong given surviving initial propagation | 92 | 3.509 / 100.339 | 1.273 / 187.402 |
+
+Use `106 1000 remove 8` and `106 1000 contradict 8` with the pinned mappings filtered to the gains. Of the 62 paired removal results, 61 had multiple answers and one stayed unique. Eight originals had no suitable wrong given. Results are percentiles of per-puzzle medians from three timed calls after warm-up on Node 24.22.2, Apple M6. They exclude translation and worker startup. Timeouts are omitted from the percentiles, so these do not describe the full set of 106.
+
+### Why some large machines got faster
+
+[Position-specific compilation](src/machine-layers.ts) starts from states reachable at each position. A backward pass removes dead ends and merges states with identical remaining transitions. [Filtering](src/sparse-line.ts) visits active edges and reuses typed arrays. If compilation exceeds its budget, the ordinary exact filter stays in place. On harder boards, short paths can enumerate accepted words with peer exclusions. Longer ones can temporarily track used digits along runs in one house. Both defer the extra work until an ordinary filter has run repeatedly.
+
+| Puzzle | Sparse filter only, visits | With additional filters, visits | Search time before → after (ms) |
+| --- | ---: | ---: | ---: |
+| `RapTaXSMa-w` | 2,174,802 | 1,607 | 245,145 → 146 |
+| `nASawD3elfg` | 526,676 | 2,629 | 88,797 → 373 |
+| `V3up9tMESq4` | 82,110 | 3,384 | 10,811 → 519 |
+| `52BxMj5Y-PU` | 46,022 | 984 | 2,806 → 173 |
+| `8e8NrFkUqT8` | 320,617 | 68,840 | 281,792 → 1,724 |
+
+These are selected individual unedited searches in the audit worker, starting after construction and reference checks. The trials ran under different loads on the same machine. Visit counts are more directly comparable than elapsed times.
+
+The last puzzle gives 32 alternatives over 23 cages. [Segment counts](src/segment-counts.ts) first checks every distinct two- or three-digit word for order independence and proves which totals and counts the programs accept. During search, if five cages must supply a set of totals and only five can, none of those five can supply another total. The filter combines the surviving possibilities across alternatives. If a proof fails, the solver uses the original machines.
+
 ## Short rules and shared houses · January 1, 2027
 
 For the [57 new matches](AUDIT.md#progress-since-the-baseline) after `e533a40`, removing alternating clues left four timeouts for Pencilshire and seven for ISS. Each missed a different contradiction. All completed candidate counts agreed.

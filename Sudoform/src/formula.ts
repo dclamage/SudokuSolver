@@ -1,4 +1,4 @@
-import type { Machine } from "./machine.js";
+import { maxMachineStates, maxMachineArcs, type Machine } from "./machine.js";
 
 export interface Formula {
   start: string;
@@ -83,7 +83,8 @@ export function generateMachine(formula: Formula, n: number, boundary?: Machine[
   const ids = new Map<number, number>();
   const id = (state: number) => {
     if (!ids.has(state)) {
-      if (ids.size >= 128) throw Error("Over 128 states. Bound s with a limit or a remainder.");
+      if (ids.size >= maxMachineStates)
+        throw Error("Over 4,096 states. Bound s with a limit or a remainder.");
       ids.set(state, ids.size);
       m.states.push({ name: String(state), start: state === Number(start), accept: !!final(state, 0) });
     }
@@ -102,6 +103,9 @@ export function generateMachine(formula: Formula, n: number, boundary?: Machine[
       else sets.set(to, (sets.get(to) ?? "") + d.toString(17).toUpperCase());
     }
     for (const [to, on] of sets) m.transitions.push({ from, to, on: on.length === n ? "*" : on });
+    if (m.transitions.length > maxMachineArcs)
+      throw Error("Over 65,536 transitions. Reduce the number of distinct states.");
   }
+  if (m.states.length > 128 || m.transitions.length > 2048) m.wide = true;
   return m;
 }

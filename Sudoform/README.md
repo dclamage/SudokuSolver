@@ -314,7 +314,7 @@ The [catalog](https://docs.google.com/spreadsheets/d/1C5rQaYlDJb3HVzHJSp5UibgM9u
 
 ## Comparing with Interactive Sudoku Solver
 
-The [coverage audit](AUDIT.md) records 4,490 exact matches and 1,265 rejected translations after retries on the pinned snapshot. It traces overlapping gaps behind the first error and tests three rejected One Up encodings independently. The earlier timings below are historical.
+The [coverage audit](AUDIT.md) records 4,596 exact matches and 1,159 rejected translations after retries on the pinned snapshot. It traces overlapping gaps behind the first error and tests three rejected One Up encodings independently. The earlier timings below are historical.
 
 The optional developer audit uses a [local index snapshot](https://github.com/sigh/iss-sudoku-index/tree/674e92b18b8c71ad869148dc434cce50693d8ad4) and a [trusted checkout of ISS](https://github.com/sigh/Interactive-Sudoku-Solver/tree/57ab5f92f9bdf4c4e68580cd5f3b207149262ee3). These links pin the versions used for the original comparison. Extract them separately outside Pencilshire. The index supplies `data/mappings.json` and precomputed `puzzle.iss` files. The Node runner imports the solver's JavaScript only from the second directory. It never loads the generated `puzzle.js` scripts. Neither checkout is a dependency of the web app or required by `npm test`.
 
@@ -386,10 +386,16 @@ Use **Run → Each segment** to check counts separately inside each segment. An 
 ## Build and test a state machine
 
 1. Open **State machine** in Tools. Drag-select cells in Digits first to try an exact path. **Load** offers alternating parity, exactly one 1, an ending of 12, a sum divisible by three and a blank starting point.
-2. In **State table**, name states and check one or more starts and accepting states. Each row consumes a digit and moves between two states. Write `odd`, `even`, `1-3`, `134`, `!2` (all except 2) or `*` (any). Overlapping rows can branch. A sequence passes when at least one path ends in an accepting state after the last digit. There are up to 128 states and 2,048 transitions.
-3. Try `1?3` with alternating parity. The middle cell can be any even digit in the line test. Select the second step to highlight its transition. Try `132` to see where it fails. The trace shows reachable states at each prefix. The digits under **Fits** also account for the rest of the line. Save up to 64 expected passes or failures to rerun as you edit.
+2. In **State table**, name states and check one or more starts and accepting states. Each row consumes a digit and moves between two states. Write `odd`, `even`, `1-3`, `134`, `!2` (all except 2) or `*` (any). Overlapping rows can branch. A sequence passes when at least one path ends in an accepting state after the last digit. A fresh manual table allows 128 states and 2,048 transitions. Larger generated tables stay editable.
+3. Try `1?3` with alternating parity. The middle cell can be any even digit in the line test. Select the second step to highlight its transition. Try `132` to see where it fails. For a passing test, the trace and **Fits** account for the rest of the line. For a failing test, the trace shows each reachable prefix up to the first stop. Save up to 64 expected passes or failures to rerun as you edit.
 4. The line test ignores the rest of the board. With selected cells or an existing line, **Read givens** fills in the known digits and **Test on grid** counts solutions up to 100 including all other clues, without changing the puzzle. **Apply to cells** uses the selection. **Draw line** activates the tool. Start at the bulb. **Analyze → Find placements** also works before the first copy is placed.
 5. Set the name, color, width and player-facing rule. **Save preset** stores or replaces that name in this browser for this grid size. Each placed line includes its own rule and tests. **Edit & test** changes the active drawing tool. Use **Select** on an existing line to change that copy.
+
+### Inspect a large formula
+
+On a grid up to 9×9, choose **Load → Multiple of 137**. Enter `13?` and select the last step. **Fits 7** means 137 works. **Inspect state 13** highlights `7 → 0`. Follow that arrow to see why the line accepts. Try `136` to see where a rejected line ends.
+
+Formulas can generate up to 4,096 states and 65,536 transitions. **Inspect transitions** opens one state at a time. Search by name and press Enter or choose **Go**. **Edit as table** keeps the selected state and lets you change its outgoing transitions by destination name. Each page shows at most 12 transitions. The tests rerun as you type.
 
 ### Revisit a cell
 
