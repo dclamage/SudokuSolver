@@ -1,6 +1,6 @@
 import { renban } from "./renban.js";
 import { undecidedEdges } from "./undecided.js";
-import { xSumHouse, skyHouse } from "./outside-house.js";
+import { xSumHouse, skyHouse, hiddenSky } from "./outside-house.js";
 import { lunchbox } from "./lunchbox.js";
 import { sandwich } from "./sandwich.js";
 import { signedHouses } from "./signed-houses.js";
@@ -207,6 +207,7 @@ export function equation(positive: number[], negative: number[], total: number, 
 // Cache their feasibility and record every digit on a successful path.
 export function lineClue(e: ElementSpec, unique: boolean, search = false): Rule {
   const { cells, kind, value: target } = e;
+  if (kind === "hiddenSky") return hiddenSky(cells, target!, unique);
   if (unique && cells.length <= 9) {
     if (kind === "sandwich")
       return sandwich(cells, [{ bread: bit(cells.length) | 1, target: target! }], search);
@@ -330,6 +331,7 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, pr
       add(lunchbox(c, n, e.value!));
       break;
     case "sandwich":
+    case "hiddenSky":
     case "sky":
     case "xsum":
       add(

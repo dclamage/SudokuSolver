@@ -235,6 +235,7 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
       }
       case "sandwich":
       case "xsum":
+      case "hiddenSky":
       case "sky":
       case "fullRank":
       case "little":
@@ -247,8 +248,8 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
             width: 0.01,
             height: 0.01,
             rounded: false,
-            text: (k === "fullRank" ? "#" : "") + String(v ?? ""),
-            fontSize: k === "fullRank" ? 20 : 24,
+            text: k === "hiddenSky" ? `|${v ?? ""}|` : (k === "fullRank" ? "#" : "") + String(v ?? ""),
+            fontSize: k === "fullRank" || k === "hiddenSky" ? 20 : 24,
             color,
           });
           if (k === "little")
@@ -829,7 +830,7 @@ export function exteriorArt(s: Scene, p: Puzzle) {
       backgroundColor: "#f4f2ff",
     });
     if (cell.kind !== "free") {
-      const mark = { room: "R", running: "A", sky: "S", sandwich: "B", little: "Σ", xsum: "X" }[cell.kind];
+      const mark = { room: "R", running: "A", sky: "S", hiddenSky: "H", sandwich: "B", little: "Σ", xsum: "X" }[cell.kind];
       s.overlays.push({
         center: [r + 0.19, c + 0.27],
         width: 0.38,

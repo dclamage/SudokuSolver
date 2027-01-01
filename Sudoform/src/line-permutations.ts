@@ -6,7 +6,7 @@ import { digit, low, size } from "./rules.js";
 // normalized solution proves a disjoint set of n! answers.
 export function linePermutations(e: ElementSpec, samples: number[][]) {
   const n = e.cells.length;
-  if (!samples.length || !["xsum", "sandwich", "sky"].includes(e.kind)) return;
+  if (!samples.length || !["xsum", "sandwich", "sky", "hiddenSky"].includes(e.kind)) return;
   const classes = new Set<string>(),
     rename = new Uint8Array(n + 1);
   for (const sample of samples) {
@@ -19,7 +19,18 @@ export function linePermutations(e: ElementSpec, samples: number[][]) {
     factorial = new Float64Array(n + 1);
   factorial[0] = 1;
   for (let i = 1; i <= n; i++) factorial[i] = i * factorial[i - 1];
-  if (e.kind === "sky") {
+  if (e.kind === "hiddenSky") {
+    // The prefix is sorted. Choose k other digits for it, excluding
+    // prefixes in which every height is below the target. Permute the tail.
+    for (let d = 1; d < n; d++) {
+      let all = 1, lower = 1;
+      for (let k = 1; k < n; k++) {
+        all = all * (n - k) / k;
+        lower = lower * (d - k) / k;
+        counts[d] += (all - lower) * factorial[n - 1 - k];
+      }
+    }
+  } else if (e.kind === "sky") {
     // Inserting a new smallest digit adds a visible building only
     // at the very front. The other i-1 insertion points preserve the count.
     counts[0] = 1;

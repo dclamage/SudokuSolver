@@ -11,6 +11,7 @@ export interface ValueRow {
   value: number;
   count: number;
   exact: boolean;
+  view?: number[];
 }
 export interface OutsideValues {
   complete: boolean;
@@ -20,6 +21,10 @@ export interface OutsideValues {
 function evaluate(e: ElementSpec, n: number, grid: number[]) {
   const c = e.cells;
   switch (e.kind) {
+    case "hiddenSky":
+      for (let i = 1; i < c.length; i++)
+        if (grid[c[i]] <= grid[c[i - 1]]) return grid[c[i]];
+      return;
     case "sky": {
       let high = 0,
         total = 0;
@@ -74,6 +79,8 @@ function bounds(p: Puzzle, e: ElementSpec) {
     h = enabled(p);
   const unique = e.cells[1] - e.cells[0] === n || e.cells[0] - e.cells[1] === n ? h.columns : h.rows;
   switch (e.kind) {
+    case "hiddenSky":
+      return [1, unique ? n - 1 : n];
     case "sky":
       return [1, n];
     case "sum":
@@ -107,6 +114,7 @@ export function outsideValues(
   index = -1,
   protect = false,
   progress?: (r: OutsideValues) => void,
+  illustrate = false,
 ): OutsideValues {
   if (!hasValueChoices(e.kind)) throw Error("Choose a numeric clue.");
   const q = index < 0 ? p : { ...p, elements: p.elements.filter((_, i) => i !== index) };
@@ -121,6 +129,8 @@ export function outsideValues(
     if (requireDistinct) rules.push(distinct(e.cells, p.n));
     return new Engine(doc, rules);
   }
+  const skyline = illustrate && (e.kind === "hiddenSky" || e.kind === "sky");
+  const views: number[][] = [];
   const unique = e.kind === "lunchbox" || e.kind === "killer";
   if (unique && e.cells.length > p.n) return { complete: true, rows: [] };
   // The distinctness part of the proposed clue holds for every value.
@@ -153,19 +163,39 @@ export function outsideValues(
     (Math.abs(e.cells[0] - e.cells[1]) === 1 ? enabled(q).rows : enabled(q).columns)
   ) {
     const symmetric = linePermutations(e, result.samples);
-    if (symmetric) return symmetric;
+    if (symmetric) {
+      if (skyline) {
+        // Every permutation of the full house extends to a solution by
+        // renaming the digits of a witness. Show one per offered value.
+        for (const row of symmetric.rows as ValueRow[]) {
+          const v = row.value;
+          const heights = Array.from({ length: q.n }, (_, i) => i + 1);
+          if (e.kind === "hiddenSky") [heights[v - 1], heights[v]] = [v + 1, v];
+          else heights.splice(v - 1, 0, heights.pop()!);
+          row.view = heights;
+        }
+      }
+      return symmetric;
+    }
   }
   const counts = new Uint32Array(hi + 1),
     settled = new Uint8Array(hi + 1);
   for (const answer of result?.samples ?? []) {
     const v = evaluate(e, q.n, answer);
-    if (v !== undefined) counts[v]++;
+    if (v !== undefined) {
+      if (skyline && !views[v]) views[v] = e.cells.map((i) => answer[i]);
+      counts[v]++;
+    }
   }
   const output = () => {
     const rows: ValueRow[] = [];
     let complete = true;
     for (let v = lo; v <= hi; v++) {
-      if (counts[v]) rows.push({ value: v, count: counts[v], exact: !!settled[v] });
+      if (counts[v]) {
+        const row: ValueRow = { value: v, count: counts[v], exact: !!settled[v] };
+        if (views[v]) row.view = views[v];
+        rows.push(row);
+      }
       else if (!settled[v]) complete = false;
     }
     return { complete, rows };
@@ -216,10 +246,11 @@ export function outsideValues(
   for (let v = lo; v <= hi && work > 0; v++) {
     if (counts[v]) continue;
     const trial = engine(withValue(v));
-    const proof = trial.boundedSearch(1, sum && free ? 1 : 0, per);
+    const proof = trial.boundedSearch(1, skyline || (sum && free) ? 1 : 0, per);
     work -= Math.max(trial.visits, 32);
     if (proof) {
       counts[v] = proof.count + Number(proof.capped);
+      if (skyline && proof.samples.length) views[v] = e.cells.map((i) => proof.samples[0][i]);
       if (!proof.capped) settled[v] = 1;
       // A probe can uncover a new pattern of repeats. Relabel its
       // witness under the original rules to cover other totals too.

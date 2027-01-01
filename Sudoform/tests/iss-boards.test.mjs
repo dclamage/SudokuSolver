@@ -210,6 +210,13 @@ test("outside rays, indexing and shared houses read the physical dimensions", ()
   const getCells = () => [0, 1, 2];
   const sky = shape(3, 1, 4, [{ type: "Skyscraper", getCells, value: 3 }], "Sudoku");
   assert.deepEqual(answers(sky), ["123", "124", "134", "234"]);
+  for (const type of ["Raw", "Sudoku"]) {
+    const hidden = shape(3, 1, 4, [{ type: "HiddenSkyscraper", getCells, value: 0 }], type, -1);
+    const all = answers(shape(3, 1, 4, [], type, -1));
+    assert.deepEqual(answers(hidden), all.filter((s) =>
+      s[1] === "0" || (s[1] > s[0] && s[2] === "0")
+    ));
+  }
   const xsum = shape(3, 1, 4, [{ type: "XSum", getCells, value: 2 }], "Raw", -1);
   assert.deepEqual(answers(xsum), ["200", "201", "202", "203"]);
   const index = shape(3, 1, 4, [{ type: "Indexing", indexType: "C", cells: [0] }], "Sudoku", -1);

@@ -51,7 +51,11 @@ Open the puzzle title and choose **Examples**, or append `#examples` to the edit
 
 ### Choose a clue value
 
-Select **Full Rank** (`#full-rank`), **Sandwich**, **X-sum** or **Skyscraper** and tap a margin to look inward. Tap an existing clue to replace it. For **Little killer**, drag diagonally from the edge. Tap a possible value to fill the input or type your own, then press Enter or save. Color and value stay independent.
+Select **Full Rank** (`#full-rank`), **Sandwich**, **X-sum**, **Skyscraper** or **Hidden Skyscraper** and tap a margin to look inward. Tap an existing clue to replace it. For **Little killer**, drag diagonally from the edge. Tap a possible value to fill the input or type your own, then press Enter or save. Color and value stay independent.
+
+A **Skyscraper** clue counts record heights. A **Hidden Skyscraper** clue between bars gives the first height blocked by an earlier building of equal or greater height. Read 3 → 4 → 2 → 1 from the clue side. The visible count is 2 and the first hidden height is also 2. Read it backward and the visible count is 3, with 3 hidden behind 4. A strictly rising line cannot have a hidden clue.
+
+Select a height or count to see one possible skyline in reading order. Teal bars are visible. In the hidden variant, the purple underlined height is the first blocked one. The example respects the current intentions filter. Editing or removing a clue updates the available choices. SudokuPad receives the clue and rules.
 
 Draw a **Killer cage**, **Sum cage** or **Lunchbox** to see the same choices on the grid. Killer and Lunchbox require different digits. A Sum cage allows repeats where the other rules permit them.
 
@@ -198,7 +202,7 @@ The **Paths & loops** editor can add required steps or walls. Additional rules s
 
 ### Escape the Grid
 
-Open **Escape the Grid** from Tools or `#escape` on a digit puzzle. Tap an empty perimeter square for an unknown [Numbered Rooms](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?chlang=en&id=0008WX) clue. If the first digit is X, the Xth cell contains the exterior digit. The default direction points inward. The four corners read diagonally. Tap an active slot to change its direction, fix its value, or choose a different relationship. Free digits, Running Start, Skyscrapers, Sandwich, X-Sums and ray sums are also available. The playable values use the grid alphabet 1–N, so a total of zero or greater than N is unavailable.
+Open **Escape the Grid** from Tools or `#escape` on a digit puzzle. Tap an empty perimeter square for an unknown [Numbered Rooms](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?chlang=en&id=0008WX) clue. If the first digit is X, the Xth cell contains the exterior digit. The default direction points inward. The four corners read diagonally. Tap an active slot to change its direction, fix its value, or choose a different relationship. Free digits, Running Start, Skyscraper, Hidden Skyscraper, Sandwich, X-Sums and ray sums are also available. Choose **Hidden Skyscraper** to place an H cell that takes the first blocked height. The playable values use the grid alphabet 1–N, so a total of zero or greater than N is unavailable.
 
 Choose **Crossing line** and drag from an interior cell through the perimeter and back. Alternatively tap cells in order and select **Add line**. A new outside square takes the chosen relationship. Crossing a previously created digit reuses it. Use a Renban, thermometer, Whispers, arrow or another supported path. The list also includes custom binary, pattern and state machine lines in the puzzle. Select **Outside digit** again to position or inspect clues.
 

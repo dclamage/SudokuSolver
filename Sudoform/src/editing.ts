@@ -91,7 +91,7 @@ export const categories: [string, string[]][] = [
   ],
   ["Cages and regions", ["killer", "sum", "multi", "unique", "clone"]],
   ["Cell markers", ["values", "even", "odd", "min", "max", "rowIndex", "colIndex", "boxIndex"]],
-  ["Outside clues", ["sandwich", "xsum", "little", "sky", "fullRank"]],
+  ["Outside clues", ["sandwich", "xsum", "little", "sky", "hiddenSky", "fullRank"]],
   ["Global constraints", globals],
   ["Custom constraints", ["shading", "group", "linked", "recipe", "machine", "custom", "pattern"]],
 ];
@@ -110,6 +110,7 @@ const synonyms: Record<string, string> = {
   segmentSum: "dotted segmented region sum line arbitrary equal sums",
   whispers: "german whispers",
   lunchbox: "lunch box sandwich line sum ordered cage",
+  hiddenSky: "hidden skyscrapers first hidden height first blocked building invisible outside clue",
   ten: "ten lines ten loop sum line sum loop 10 lines",
   lockout: "lock out diamonds minimum difference outside",
   unique: "different values",

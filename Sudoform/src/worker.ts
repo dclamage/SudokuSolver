@@ -106,8 +106,8 @@ function run(p: Puzzle, job: Job, id: number) {
     case "outside-survey":
       return outsideSurvey(p, job.kind, job.value);
     case "outside-values":
-      return outsideValues(p, job.e, job.index, job.protect, result =>
-        self.postMessage({id, result, progress:true}));
+      return outsideValues(p, job.e, job.index, job.protect,
+        (result) => self.postMessage({ id, result, progress: true }), true);
     case "branches":
       return combinations(p, job.index, job.cap);
     case "review":

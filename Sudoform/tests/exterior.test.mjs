@@ -45,6 +45,7 @@ const evaluate = {
     while (length < ds.length && ds[length] > ds[length - 1]) length++;
     return length;
   },
+  hiddenSky: (ds) => ds.find((d, i) => d <= ds[i - 1]),
   sky: (ds) => ds.filter((d, i) => ds.slice(0, i).every((v) => v < d)).length,
   xsum: (ds) => ds.slice(0, ds[0]).reduce((a, b) => a + b, 0),
   sandwich: (ds) => {

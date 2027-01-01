@@ -638,7 +638,7 @@ function outsideIndex(a: number, b: number) {
     (el) =>
       el.cells[0] === a &&
       el.cells[1] === b &&
-      (["sky", "sandwich", "xsum", "fullRank"].includes(el.kind) ||
+      ((outside.includes(el.kind) && el.kind !== "little") ||
         (el.recipe?.type === "groups" && el.recipe.shape === "outside")),
   );
 }

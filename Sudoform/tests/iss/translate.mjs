@@ -12,6 +12,7 @@ import { connectedValues } from "../../dist/connected.js";
 import { namedDigits } from "../../dist/named-digits.js";
 import { sharedDigits } from "../../dist/shared-digits.js";
 import { distinct } from "../../dist/rules.js";
+import { hiddenSky } from "../../dist/outside-house.js";
 import { sumLine } from "../../dist/sum-line.js";
 import { lunchbox } from "../../dist/lunchbox.js";
 import { shadeArea } from "../../dist/shading.js";
@@ -705,9 +706,20 @@ function adapt(parsed, api, search) {
       case "Lunchbox":
         return lunch(cells, +t.sum);
       case "Sandwich":
+      case "HiddenSkyscraper":
       case "Skyscraper":
       case "LittleKiller":
       case "XSum":
+        if (type === "HiddenSkyscraper") {
+          const value = slot(t.value);
+          if (!Number.isInteger(value) || value < 1 || value > n) return false;
+          const ray = t.getCells(geo).map(index);
+          if (board) {
+            if (conditional) gap("Conditional board hidden skyscraper");
+            additional.push(hiddenSky(ray, value, false));
+          } else add("hiddenSky", ray, value);
+          return;
+        }
         if (board && type === "XSum") {
           const ray = t.getCells(geo);
           if (t.value === 1) return fix(index(ray[0]), [slot(1)]);

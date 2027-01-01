@@ -92,3 +92,58 @@ export function skyHouse(cells: number[], target: number): Rule {
     },
   };
 }
+
+// Before the first hidden building the heights rise strictly. Each
+// possible break leaves the rest of the row unrestricted. Track all
+// prefixes and breaks in two linear passes, even for a playable clue.
+export function hiddenSky(cells: number[], clue: number | { output: number }, unique: boolean): Rule {
+  const n = cells.length;
+  if (typeof clue === "number" && (!Number.isInteger(clue) || clue < 1 || clue > 16))
+    return { cells, filter: () => false };
+  const fixed = typeof clue === "number" ? bit(clue) : 0;
+  const output = typeof clue === "number" ? -1 : clue.output;
+  const prefix = new Uint16Array(n);
+  const breaks = new Uint16Array(n);
+  return {
+    cells: output < 0 ? cells : [output, ...cells],
+    filter(b) {
+      const target = output < 0 ? fixed : b[output];
+      // In a house, a known target must occur exactly at the break.
+      const once = unique && size[target] === 1 ? target : 0;
+      let first = n, options = 0;
+      prefix[0] = b[cells[0]] & ~once;
+      for (let i = 1; i < n; i++) {
+        const prev = prefix[i - 1];
+        const mask = b[cells[i]];
+        if (!mask) return false;
+        const blocked = unique ? belowHighest(prev) : (1 << digit(prev)) - 1;
+        const hidden = mask & target & blocked;
+        breaks[i] = hidden;
+        prefix[i] = mask & ~once & aboveLowest(prev);
+        if (hidden) {
+          options |= hidden;
+          if (first === n) first = i;
+        }
+        if (once && mask === once) {
+          if (!hidden) return false;
+          // Earlier breaks would repeat this fixed target in the suffix.
+          breaks.fill(0, 0, i);
+          first = i;
+        }
+      }
+      if (!options) return false;
+      if (output >= 0) b[output] = options;
+      let visible = 0;
+      for (let i = n - 1; i >= 0; i--) {
+        const hidden = breaks[i];
+        const suffix = i > first ? b[cells[i]] & ~once : 0;
+        b[cells[i]] = visible | hidden | suffix;
+        if (i) {
+          const blockers = unique ? aboveLowest(hidden) : -low(hidden);
+          visible = prefix[i - 1] & (belowHighest(visible) | blockers);
+        }
+      }
+      return true;
+    },
+  };
+}

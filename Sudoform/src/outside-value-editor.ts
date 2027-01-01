@@ -1,6 +1,26 @@
-import type { ElementSpec, Puzzle } from "./model.js";
-import type { OutsideValues } from "./outside-values.js";
+import { symbol, type ElementSpec, type Puzzle } from "./model.js";
+import type { OutsideValues, ValueRow } from "./outside-values.js";
 import { Tasks } from "./session.js";
+
+function skyline(row: ValueRow, hidden: boolean) {
+  const line = row.view!;
+  let peak = 0, first = -1;
+  const records: number[] = [];
+  const bars = line.map((height, i) => {
+    const seen = height > peak;
+    if (seen) {
+      peak = height;
+      records.push(height);
+    } else if (first < 0) first = i;
+    const color = seen ? "seen" : hidden && i === first ? "blocked" : "";
+    return `<span class="${color}" style="--height:${100 * height / line.length}%">${symbol(height)}</span>`;
+  });
+  const detail = hidden
+    ? `${line[first - 1]} blocks ${row.value}, the first hidden height.`
+    : `${row.value} visible (${records.join(", ")}).`;
+  return `<div class="ov-buildings" role="img" aria-label="Heights from the clue, ${line.join(", ")}">${bars.join("")}</div>
+    <small>Example from the clue side. ${detail}</small>`;
+}
 
 export function outsideValueEditor(host: HTMLElement, p: Puzzle, e: ElementSpec, index: number) {
   const task = new Tasks();
@@ -8,10 +28,12 @@ export function outsideValueEditor(host: HTMLElement, p: Puzzle, e: ElementSpec,
   host.innerHTML = `<div class="spread wrap"><strong>Possible values</strong>${p.intentions?.length ? '<label class="ov-intent"><input type="checkbox">Keep all intentions</label>' : ""}</div>
  <p class="help">${index < 0 ? "" : "Without the old clue. "}Below each clue, see how many solutions remain. ≥ means at least.</p>
  <div class="ov-options" role="group" aria-label="Possible clue values"></div>
+ <div class="ov-skyline"></div>
  <p class="help ov-message" role="status"></p>`;
   const protect = host.querySelector("input");
   const heading = host.querySelector("strong")!;
   const panel = host.querySelector<HTMLElement>(".ov-options")!;
+  const view = host.querySelector<HTMLElement>(".ov-skyline")!;
   const status = host.querySelector<HTMLElement>(".ov-message")!;
   let result: OutsideValues | undefined;
   function select() {
@@ -23,6 +45,8 @@ export function outsideValueEditor(host: HTMLElement, p: Puzzle, e: ElementSpec,
       b.setAttribute("aria-pressed", String(match));
       if (match) found = true;
     }
+    const row = result?.rows.find((r) => !input.value || r.value === value);
+    view.innerHTML = row?.view ? skyline(row, e.kind === "hiddenSky") : "";
     if (!result) return;
     const impossible = result.complete && (!buttons.length || (Number.isInteger(value) && !found));
     status.classList.toggle("conflict", impossible);
@@ -69,6 +93,7 @@ export function outsideValueEditor(host: HTMLElement, p: Puzzle, e: ElementSpec,
     result = undefined;
     heading.textContent = "Possible values";
     panel.replaceChildren();
+    view.replaceChildren();
     status.classList.remove("conflict");
     status.textContent = "Checking possible values…";
     task.run<OutsideValues>(

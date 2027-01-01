@@ -330,6 +330,8 @@ export function parameterFields(e: ElementSpec, n: number) {
   const k = e.kind;
   if (negatives.includes(k))
     return `<label>Forbidden ${k === "negativeXV" ? "sums" : k === "negativeRatio" ? "ratios" : "differences"} on unmarked edges<input id="numbers" required value="${negativeValues(e).join(", ")}"></label><p class="help">Separate multiple values with commas. ${k === "negativeXV" ? "Use 10 for X, 5 for V, or both." : "Choose which dot colors count in Global rules."}</p>`;
+  if (k === "hiddenSky")
+    return `<label>First hidden height<input required id="value" type="number" min="1" max="${n}" value="${e.value ?? ""}"></label>`;
   if (k === "fullRank")
     return `<label>Rank (1–${4 * n})<input required id="value" type="number" min="1" max="${4 * n}" value="${e.value ?? ""}"></label>`;
   if (outside.includes(k))
@@ -653,7 +655,7 @@ export function scanFields(k: Kind, n: number, template?: ElementSpec) {
             ? defaultGap(k, n)
             : k === "lunchbox"
               ? 0
-              : k === "sky"
+              : k === "sky" || k === "hiddenSky"
                 ? 2
                 : k === "sum" || k === "killer" || outside.includes(k)
                   ? n

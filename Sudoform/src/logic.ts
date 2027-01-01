@@ -470,7 +470,15 @@ function variants(p: Puzzle, s: Position, moves: Move[], all: Rule[], requiredDi
       let reason = ruleFor(e, p);
       if (e.kind === "thermo" || e.kind === "slow")
         reason += ` ${show(a)}. Working back from ${rc(rest.at(-1)!, p.n)}, each earlier cell needs room for the rest of the line.`;
-      else if (e.kind === "arrow")
+      else if (e.kind === "hiddenSky") {
+        const places = rest.filter((j, i) =>
+          (b[j] & bit(e.value!)) && digit(b[e.cells[i]]) >= e.value!,
+        );
+        reason += ` ${rc(a, p.n)} is visible. Heights must rise until ${e.value} is blocked.`;
+        if (places.length === 1)
+          reason += ` Only ${rc(places[0], p.n)} can be that first hidden building.`;
+        reason += ` ${show(remove[0][0])}.`;
+      } else if (e.kind === "arrow")
         reason += ` The sum of ${rest.map((i) => rc(i, p.n)).join(" + ")} restricts the circle to ${digits(b[a]).join(" or ")}.`;
       else if (e.kind === "killer" || e.kind === "sum")
         reason += ` To reach ${e.value}, ${show(remove[0][0])}.`;

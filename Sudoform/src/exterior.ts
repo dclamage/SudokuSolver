@@ -1,3 +1,4 @@
+import { hiddenSky } from "./outside-house.js";
 import { indexedValue } from "./sequence-rules.js";
 import { type ElementSpec, type Kind, type Puzzle, blank, enabled, range, validate } from "./model.js";
 import { hasDigits, afterRoute } from "./route.js";
@@ -6,6 +7,7 @@ import { type Rule, type Board, bit, digits, binary, compileElement, lineClue } 
 export const exteriorKinds = {
   room: "Numbered Rooms",
   free: "Free digit",
+  hiddenSky: "Hidden Skyscraper",
   sky: "Skyscraper",
   running: "Running Start",
   sandwich: "Sandwich",
@@ -176,6 +178,7 @@ export function variableClue(p: Puzzle, cell: ExteriorCell, out: number): Rule {
     ray = exteriorRay(n, cell.id, cell.direction);
   const h = enabled(p);
   const unique = cell.direction % 2 === 0 && (cell.direction % 4 === 0 ? h.columns : h.rows);
+  if (cell.kind === "hiddenSky") return hiddenSky(ray, { output: out }, unique);
   if (cell.kind === "room") return indexedValue(out, ray[0], ray, unique);
   if (cell.kind === "little") {
     return compileElement(p, { kind: "arrow", cells: [out, ...ray] })[0];
@@ -225,6 +228,8 @@ export function exteriorDescription(x: Exterior, n: number) {
     rules.push("R · Numbered Rooms. If the first digit is X, the Xth digit equals the exterior value.");
   if (names.has("running"))
     rules.push("A · Count the length of the initial strictly increasing run, including the first digit.");
+  if (names.has("hiddenSky"))
+    rules.push("H · Enter the first hidden height. A taller or equal building blocks the view.");
   if (names.has("sky"))
     rules.push("S · Count visible buildings from this side. A taller or equal building blocks the view.");
   if (names.has("sandwich"))

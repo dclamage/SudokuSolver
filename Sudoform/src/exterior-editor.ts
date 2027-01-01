@@ -248,6 +248,8 @@ export function exteriorEditor(
         ? "Tap a path or an unused outside digit to remove it."
         : mode === "line"
           ? "Drag a path across the boundary, or tap cells in order and choose Add line. New outside cells use the selected clue type."
+          : kind === "hiddenSky"
+            ? "Enter the first height blocked by a taller or equal building. An entirely rising line has no hidden height."
           : kind === "room"
             ? "The first digit X points to the Xth digit. The exterior cell takes that value."
             : kind === "free"

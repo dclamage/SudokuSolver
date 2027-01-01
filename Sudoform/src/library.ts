@@ -56,6 +56,7 @@ export function parameterSlots(rule: ElementSpec) {
       "lockout",
       "lunchbox",
       "sandwich",
+      "hiddenSky",
       "sky",
       "fullRank",
       "xsum",

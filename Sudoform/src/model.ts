@@ -106,6 +106,11 @@ export const tools = {
     "#14141c",
   ],
   sky: ["Skyscraper", "The clue counts the record highs seen looking along the row or column.", "#14141c"],
+  hiddenSky: [
+    "Hidden Skyscraper",
+    "A clue between bars gives the first hidden height looking inward. A taller or equal building blocks the view.",
+    "#14141c",
+  ],
   fullRank: [
     "Full Rank",
     "Read every row and column from both ends. Rank the sequences from smallest to largest, starting at 1. Each # clue gives the rank seen from that side. A clued sequence cannot tie.",
@@ -191,7 +196,7 @@ export const isLineDefinition = (k: string) => k === "machine" || k === "custom"
 export const cosmetics: Kind[] = ["shade", "line", "circle", "square", "text"];
 export const fog: Kind[] = ["light", "reveal"];
 export const physical = (k: Kind) => !cosmetics.includes(k) && !fog.includes(k);
-export const outside: Kind[] = ["sandwich", "xsum", "sky", "little", "fullRank"];
+export const outside: Kind[] = ["sandwich", "xsum", "sky", "hiddenSky", "little", "fullRank"];
 export const edges: Kind[] = ["dot", "xv", "less", "difference", "ratio"];
 export const singles: Kind[] = [
   "values",
@@ -644,7 +649,7 @@ function checkDocument(p: Puzzle, extra: number): Puzzle {
         (k === "lunchbox" && (!integer(e.value!, 0, n * n) || len > n)) ||
         (["sum", "killer"].includes(k) && !integer(e.value!, 1, n * n * n)) ||
         (outside.includes(k) &&
-          (!integer(e.value!, k === "sandwich" ? 0 : 1, k === "fullRank" ? 4 * n : n * n) ||
+          (!integer(e.value!, k === "sandwich" ? 0 : 1, k === "fullRank" ? 4 * n : k === "hiddenSky" ? n : n * n) ||
             ray(n, e.cells[0], e.cells[1], k === "little").join() !== e.cells.join())) ||
         (edges.includes(k) &&
           Math.abs((e.cells[0] % n) - (e.cells[1] % n)) +

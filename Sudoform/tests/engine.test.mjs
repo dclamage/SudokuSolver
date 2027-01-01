@@ -198,6 +198,7 @@ const cases = [
   ["odd", [0], ([a]) => a % 2 !== 0],
   ["min", [0], ([a], v) => a < v[1] && a < v[4]],
   ["max", [0], ([a], v) => a > v[1] && a > v[4]],
+  ["hiddenSky", [0, 1, 2, 3], (d) => d.find((x, i) => x < d[i - 1]) === 2, 2],
   ["sky", [0, 1, 2, 3], (d) => d.filter((x, i) => x > Math.max(...d.slice(0, i))).length === 2, 2],
   [
     "fullRank",

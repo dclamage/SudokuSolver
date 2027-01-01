@@ -5102,6 +5102,18 @@ button.ec-line {
 }
 
 /* Possible clue values */
+@media (max-width: 410px) {
+  dialog:has(#ov-panel) {
+    padding: 1rem;
+    max-height: 94dvh;
+  }
+  dialog:has(#ov-panel) .panel-heading {
+    margin-bottom: 0.75rem;
+  }
+  dialog:has(#ov-panel) h2 {
+    font-size: 1.2rem;
+  }
+}
 .ov-clue {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 4.75em;
@@ -5156,9 +5168,52 @@ button.ec-line {
 .ov-options [aria-pressed="true"] small {
   color: inherit;
 }
+.ov-skyline:empty,
 .ov-options:empty,
 .ov-message:empty {
   display: none;
+}
+.ov-skyline {
+  padding: 0.5em;
+  border-radius: 8px;
+  background: #f5f6fa;
+  color: var(--muted);
+}
+.ov-buildings {
+  display: flex;
+  gap: 2px;
+  height: 4.5rem;
+  padding-top: 1rem;
+  border-bottom: 1px solid #a3a6b4;
+  margin-bottom: 0.3em;
+}
+.ov-buildings span {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 650;
+  color: #4f5062;
+  --fill: #c9cbd9;
+}
+.ov-buildings span::after {
+  content: "";
+  height: var(--height);
+  width: min(100%, 2rem);
+  border-radius: 3px 3px 0 0;
+  background: var(--fill);
+  flex-shrink: 0;
+}
+.ov-buildings .seen {
+  color: #07665e;
+  --fill: #108476;
+}
+.ov-buildings .blocked {
+  color: var(--accent);
+  --fill: var(--accent);
+  text-decoration: underline;
 }
 .ov-message.conflict {
   color: var(--bad);

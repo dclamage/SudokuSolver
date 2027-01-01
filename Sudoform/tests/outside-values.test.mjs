@@ -9,7 +9,7 @@ import { intentionRule } from "../dist/intentions.js";
 const row = [0, 1, 2, 3];
 function choices(p, e, protect = false) {
   const result = [];
-  for (let value = +(e.kind !== "sandwich"); value <= 16; value++) {
+  for (let value = +(e.kind !== "sandwich"); value <= (e.kind === "hiddenSky" ? p.n : 16); value++) {
     const trial = validate({ ...p, elements: [...p.elements, { ...e, value }] });
     let solver = new Engine(trial);
     if (protect)
@@ -21,7 +21,7 @@ function choices(p, e, protect = false) {
   return { complete: true, rows: result };
 }
 test("outside choices match independent solves for every clue and direction, including ties and zero", () => {
-  for (const kind of ["fullRank", "sky", "sandwich", "xsum", "little"]) {
+  for (const kind of ["fullRank", "hiddenSky", "sky", "sandwich", "xsum", "little"]) {
     const p = blank(4);
     const rays =
       kind === "little"
@@ -57,7 +57,7 @@ test("outside counts on grids with repetitions use the real line rules", () => {
   const p = blank(4);
   p.houses = { rows: false, columns: false, regions: false };
   p.givens.fill(2, 4);
-  for (const kind of ["fullRank", "sky", "sandwich", "xsum"]) {
+  for (const kind of ["fullRank", "hiddenSky", "sky", "sandwich", "xsum"]) {
     const e = { kind, cells: row };
     assert.deepEqual(outsideValues(p, e), choices(p, e));
   }
@@ -66,7 +66,7 @@ test("outside counts on grids with repetitions use the real line rules", () => {
 test("house symmetry counts each relabeling once and proves the complete set even when the search is capped", () => {
   const p = blank(4);
   const samples = new Engine(p).search(512, 512).samples;
-  for (const kind of ["sky", "sandwich", "xsum"]) {
+  for (const kind of ["hiddenSky", "sky", "sandwich", "xsum"]) {
     const e = { kind, cells: row };
     const expected = choices(p, e);
     assert.deepEqual(linePermutations(e, [...samples, ...samples]), {
@@ -75,11 +75,11 @@ test("house symmetry counts each relabeling once and proves the complete set eve
     });
     const large = outsideValues(blank(16), { kind, cells: Array.from({ length: 16 }, (_, i) => i) });
     assert(large.complete);
-    assert.equal(large.rows.length, { sky: 16, sandwich: 118, xsum: 134 }[kind]);
+    assert.equal(large.rows.length, { hiddenSky: 15, sky: 16, sandwich: 118, xsum: 134 }[kind]);
     assert(large.rows.every((r) => r.count > 0 && !r.exact));
   }
   const noBoxes = { ...p, houses: { rows: true, columns: true, regions: false } };
-  for (const kind of ["fullRank", "little", "sandwich", "xsum", "sky"]) {
+  for (const kind of ["fullRank", "little", "sandwich", "xsum", "hiddenSky", "sky"]) {
     const e = { kind, cells: kind === "little" ? [0, 5, 10, 15] : row };
     const saved = [];
     const result = outsideValues(noBoxes, e, -1, false, (r) => saved.push(r));
