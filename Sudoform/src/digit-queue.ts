@@ -26,6 +26,8 @@ interface Edge {
 export class DigitQueue {
   private readonly peers: number[][];
   private readonly watch: number[][];
+  private negativeCount = 0;
+  private readonly forbidden: (Rule[] | undefined)[] = [];
   private readonly filters: Rule[] = [];
   private readonly units: Unit[] = [];
   private readonly previous: Board;
@@ -63,6 +65,11 @@ export class DigitQueue {
     const relations: Rule[] = [];
     const full = (1 << n) - 1;
     for (const r of rules) {
+      if (r.rejectLast) {
+        this.negativeCount++;
+        for (const i of r.cells) (this.forbidden[i] ??= []).push(r);
+        continue;
+      }
       if (r.distinct) {
         for (const i of r.cells) for (const j of r.cells) if (i !== j) seen[i].add(j);
         if (r.cells.length > 2)
@@ -174,6 +181,28 @@ export class DigitQueue {
       if (cells.includes(cell)) for (let d = 1; d <= n; d++) support[d] |= bit(d);
       addLock(locks, masks[cell], { cell, support });
     }
+  }
+
+  // A dense family of negative paths is almost inert near the root.
+  // Rank the remaining rules instead. House digits influence their
+  // peers, while a layer with two connected colors constrains either
+  // decision immediately. Weight that layer by the scope it controls.
+  initialPriorities(weights: Uint32Array, houses: number[][]) {
+    if (this.negativeCount < weights.length || this.negativeCount < this.filters.length) return false;
+    const main = new Uint8Array(weights.length),
+      colors = new Uint16Array(weights.length);
+    for (const cells of houses) for (const i of cells) main[i] = 1;
+    for (const r of this.filters)
+      if (r.connection)
+        for (const i of r.cells) {
+          if (colors[i] && !(colors[i] & r.connection.mask)) main[i] = 2;
+          colors[i] |= r.connection.mask;
+        }
+    weights.fill(1);
+    for (const rule of this.filters)
+      for (const i of rule.decisionCells ?? rule.cells)
+        weights[i] += main[i] === 2 ? rule.cells.length : main[i];
+    return true;
   }
 
   private changed(i: number, mask: number, lost: number) {
@@ -289,6 +318,28 @@ export class DigitQueue {
           if (b[p] & d) {
             if (!(b[p] &= ~d)) return false;
             this.changed(p, b[p], d);
+          }
+        }
+        // Negative paths cannot prune until at most one position is
+        // open. Revisit them only when a new position becomes fixed.
+        const paths = this.forbidden[i];
+        if (paths) {
+          next: for (let k = 0; k < paths.length; k++) {
+            const r = paths[k],
+              cells = r.cells;
+            let open = -1;
+            for (let j = 0; j < cells.length; j++) {
+              if (size[b[cells[j]]] === 1) continue;
+              if (open >= 0) continue next;
+              open = j;
+            }
+            if (open < 0) open = 0;
+            const lost = r.rejectLast!(b, open);
+            if (lost) {
+              const at = cells[open];
+              if (!(b[at] &= ~lost)) return false;
+              this.changed(at, b[at], lost);
+            }
           }
         }
       } else if (this.ne) {

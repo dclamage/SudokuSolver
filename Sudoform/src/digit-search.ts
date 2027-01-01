@@ -62,6 +62,7 @@ export class DigitSearch {
   private readonly pairClasses?: { active: boolean };
   readonly extraDepth: number;
   private readonly connection?: { active: boolean };
+  private readonly denseNegatives: boolean;
   private failures = 0;
   split = 0;
 
@@ -95,6 +96,7 @@ export class DigitSearch {
       if (rule.house) this.houses.push(rule.cells);
       else for (const i of rule.decisionCells ?? rule.cells) this.weights[i]++;
     }
+    this.denseNegatives = this.queue.initialPriorities(this.weights, this.houses);
     this.initial = this.weights.slice();
   }
 
@@ -111,6 +113,13 @@ export class DigitSearch {
   }
 
   failed(i: number, seekingCandidates = false) {
+    // Keep the conflict history long enough to outgrow the scope of
+    // large layout rules. Candidate probes still adapt to each target.
+    if (this.denseNegatives && !seekingCandidates) {
+      this.weights[i]++;
+      if (++this.failures % 16384 === 0) for (let j = 0; j < this.weights.length; j++) this.weights[j] >>>= 1;
+      return;
+    }
     this.weights[i] += 2;
     // Candidate probes change the fixed digit frequently. A hot spot in
     // one subtree is less predictive by the time the next probe starts.

@@ -64,6 +64,8 @@ export interface Rule {
   // Count direct inputs for branch ordering. A lookup still watches
   // all possible targets even though each assignment reads just one.
   decisionCells?: number[];
+  // A forbidden word can remove just one digit when every other slot is fixed.
+  rejectLast?: (b: Board, position: number) => number;
   // Restrict requeuing to inputs when the other slots only receive eliminations.
   watchCells?: number[];
   // Optional dynamic tie breaker for standalone two-color fields.

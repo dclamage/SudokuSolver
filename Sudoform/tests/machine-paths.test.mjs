@@ -269,3 +269,85 @@ test("a playable outside digit can be revisited without creating another answer 
   assert.ok(result.samples.every((s) => s[0] % 2 === 1 && s[16] % 2 === 0));
   assert.throws(() => validate({ ...p, exterior: { ...exterior, paths: [line([top, 0, top + 1])] } }));
 });
+
+test("Long negative paths skip only provably independent open cells", () => {
+  const cells = range(6);
+  function residue(mod) {
+    return machine(
+      mod,
+      range(mod).flatMap((s) => range(4).map((d) => [s, String(d + 1), (s + d + 1) % mod])),
+      range(mod).slice(1),
+    );
+  }
+  const tables = new ForbiddenTuples(4);
+  const e = line(cells, residue(4));
+  const fast = tables.rule(e);
+  assert.ok(fast.rejectLast);
+  // Another digit of the same parity can make two forbidden words
+  // differ in just one position. Unrestricted parity is not sparse.
+  const even = line(cells, residue(2));
+  assert.equal(tables.rule(even), undefined);
+  assert.equal(tables.rule({ ...e, cells: [0, 1, 2, 3, 4, 0] }), undefined);
+  const unary = cells.map((i) => ({ kind: "values", cells: [i], numbers: [1, 2] }));
+  const rules = compile({ ...blank(4), elements: unary });
+  const reduced = new ForbiddenTuples(4, rules).rule(even);
+  assert.ok(reduced.rejectLast);
+  for (const [spec, filter, limit] of [
+    [e, fast, 15],
+    [even, reduced, 3],
+  ]) {
+    const original = machineRule(spec.machine, 4, cells);
+    for (let code = 0; code < 4096; code++) {
+      const base = Uint16Array.from(cells, (i) => 1 << ((code >> (2 * i)) & 3));
+      for (let j = 0; j < 8; j++) {
+        const b = base.slice();
+        if (j < 6) b[j] = 15;
+        if (j === 6) b[1] = b[2] = 15;
+        const expected = b.map((m) => m & limit);
+        const valid = expected.every(Boolean) && original.filter(expected);
+        assert.equal(filter.filter(b), valid);
+        if (valid) assert.deepEqual(b, expected);
+      }
+    }
+  }
+});
+test("Negative path propagation follows newly fixed cells and keeps candidate counts exact", () => {
+  const p = blank(4);
+  p.houses = { rows: false, columns: false, regions: false };
+  p.givens.fill(1, 7);
+  const odd = machine(
+    2,
+    [
+      [0, "odd", 1],
+      [0, "even", 0],
+      [1, "odd", 0],
+      [1, "even", 1],
+    ],
+    [1],
+  );
+  const digits = range(7);
+  p.elements = [{ kind: "values", cells: digits, numbers: [1, 2] }];
+  for (let i = 0; i < 7; i++)
+    p.elements.push(
+      line(
+        digits.filter((x) => x !== i),
+        odd,
+      ),
+    );
+  assert.equal(new Engine(p).search(200).count, 0);
+  p.elements.pop();
+  const engine = new Engine(p);
+  const actual = engine.search(200, 200);
+  const expected = [];
+  for (let code = 0; code < 128; code++) {
+    const values = digits.map((i) => 1 + ((code >> i) & 1));
+    if (p.elements.slice(1).every((e) => e.cells.reduce((s, i) => s + values[i], 0) % 2))
+      expected.push(values);
+  }
+  assert.equal(actual.count, expected.length);
+  assert.ok(actual.count > 1);
+  const tc = engine.trueCandidates(8);
+  for (const i of digits)
+    for (const value of [1, 2])
+      assert.equal(tc.frequency[16 * i + value - 1], expected.filter((s) => s[i] === value).length);
+});

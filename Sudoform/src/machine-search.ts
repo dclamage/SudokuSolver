@@ -267,7 +267,7 @@ export function machineSearch(n: number, rules: Rule[]) {
   const units = rules.filter((r) => r.distinct);
   const combined = combineMultisets(n, combineCounts(n, rules, units));
   const tables = new Map<string, Uint16Array>();
-  const forbidden = new ForbiddenTuples(n);
+  const forbidden = new ForbiddenTuples(n, rules);
   const triple = threeCellMachines(n, units);
   const indexed = indexedMachines(n, units);
   return mergeRepetitions(n, combined, units).map((r): Rule => {
@@ -279,6 +279,8 @@ export function machineSearch(n: number, rules: Rule[]) {
     if (e.kind === "machine" && e.cells.length <= 9) {
       const counts = neighborCounts(e, n, units, tables);
       if (counts) return counts;
+    }
+    if (e.kind === "machine") {
       const negative = forbidden.rule(e);
       if (negative) return negative;
     }
