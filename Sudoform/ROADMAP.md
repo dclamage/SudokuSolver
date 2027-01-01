@@ -30,7 +30,9 @@ Row 3 also has [label tracking](README.md#tracking-an-unknown-digit) for placeme
 
 Row 4 starts with [guided hints](README.md#guided-hints) captured from the main logical solver. [Matching checks](tests/logical-hints.test.mjs) cover alternate orders, partial progress, evidence changes, worker consistency, export and fog. A matching live step is necessary. An unavailable step might become available later. This does not certify prose or prove a route is mandatory.
 
-The [deduction inspector](README.md#test-a-deduction) checks original digit and relation claims against selected premises and the public position independently. The [local checks](tests/deduction.test.mjs) include witness replay against independent enumeration. [Saved techniques](README.md#make-a-technique) generalize digit conclusions to connected clues. [Matching tests](tests/method.test.mjs) include a bent arrow, alternate layouts, tampering and hint replay. Next, share and discover these techniques across projects and apply the same library model to constraints.
+The [deduction inspector](README.md#test-a-deduction) checks original digit and relation claims against selected premises and the public position independently. The [local checks](tests/deduction.test.mjs) include witness replay against independent enumeration. [Saved techniques](README.md#make-a-technique) generalize digit conclusions to connected clues. [Matching tests](tests/method.test.mjs) include a bent arrow, alternate layouts, tampering and hint replay.
+
+Row 5 starts with a [technique library](README.md#technique-library) sharing the puzzle type library’s local storage model, pinning and author credit. [Library tests](tests/method-library.test.mjs) replay all three starter patterns across 4×4 to 16×16 and check that new versions never silently replace project copies. Next, extend this discovery and credit model to existing rule packs while retaining parameterized placement.
 
 ### Library and authoring
 

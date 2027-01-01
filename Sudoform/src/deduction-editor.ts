@@ -32,7 +32,7 @@ export function deductionEditor(
   p: Puzzle,
   s: Position,
   start?: number,
-  save?: (m: Method) => void,
+  save?: (m: Method, pin: boolean) => void,
   citation?: Citation,
 ) {
   const n = p.n,

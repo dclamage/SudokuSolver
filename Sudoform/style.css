@@ -6061,3 +6061,28 @@ button.ec-line {
   #pd-make { white-space:normal; max-width:7rem }
   #pd-status { font-size:.76rem }
 }
+
+#mb-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,335px),1fr)); gap:.8rem }
+#mb-list article { display:grid; align-content:start; gap:.5rem; padding:1rem; border:1px solid var(--line); border-radius:12px; overflow-wrap:anywhere }
+#mb-list article b,#mb-list article small { display:block }
+#mb-list article span { font-size:.94rem }
+#mb-list article [data-report] { font-weight:600; color:var(--ink) }
+#mb-list article [data-report]:empty { display:none }
+#method-browser .lab-line label:first-child { flex:2.5 }
+#method-browser .lab-line label.flex { flex:none; align-self:center; gap:.45rem }
+#method-browser .lab-foot { flex-wrap:wrap }
+#method-browser .lab-foot > :first-child { flex:auto }
+#mb-digits { display:grid; grid-template-columns:repeat(var(--digits),minmax(0,1fr));gap:.14rem }
+#mb-digits button { padding-inline:.1rem }
+@media(max-width:368px){
+ #method-browser .ct-tabs {display:grid;grid-template-columns:1fr 1fr}
+ #method-browser .lab-foot .primary {flex:1 0 100%}
+ #method-browser .lab-foot .lab-actions {justify-content:space-evenly}
+}
+@media(max-width:480px){
+ #mb-list article {padding:.65rem}
+ #method-browser .ct-tabs {gap:0;justify-content:space-between}
+ #method-browser .ct-tabs .link {font-size:.78rem;padding-inline:.18rem}
+ #method-browser .lab-foot {gap:.2rem;justify-content:space-between}
+ #method-browser .lab-foot button {font-size:.83rem;padding:.46rem .2rem}
+}

@@ -24,7 +24,7 @@ export function methodCapture(
   q: TestDeduction,
   tasks: Tasks,
   back: () => void,
-  save: (m: Method) => void,
+  save: (m: Method, pin: boolean) => void,
 ) {
   const id = newId(),
     creator = p.author.trim().slice(0, 60) || "Me";
@@ -44,6 +44,7 @@ export function methodCapture(
     <label>First nudge for a hint · optional<textarea id="mc-note" rows="2" maxlength="360" placeholder="What should the solver notice first?"></textarea></label>
     <b id="mc-check" role="status">Looking for other matches…</b>
     <small>${m.n}×${m.n} · ${m.clues.length} clues · ${m.houses.length} shared houses · ${m.facts.length} candidate conditions. Each candidate list must have narrowed to the cited digits or fewer. Only a fresh local proof can produce a step.</small>
+    <label class="flex"><input type="checkbox" id="mc-pin" checked> Also pin to My library for other puzzles</label>
     <small>Save in this puzzle to use the technique in Logical steps, hints and bypass checks. The public rules stay the same.</small>
     <small id="mc-error" class="danger" role="alert"></small>
   </div><div class="lab-foot"><div><button class="link" id="mc-back">Back to proof</button></div><button id="mc-save" class="primary" disabled>Save technique</button></div>`;
@@ -61,6 +62,7 @@ export function methodCapture(
           creator: field("creator").value,
           note: field("note").value,
         }),
+        field("pin").checked,
       );
     } catch (e) {
       error((e as Error).message);

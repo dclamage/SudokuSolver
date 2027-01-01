@@ -95,6 +95,10 @@ import { colorWalk } from "./color-walk.js";
 import { deductionEditor } from "./deduction-editor.js";
 import { itemKey } from "./library-item.js";
 import type { Method } from "./method-model.js";
+import { canTest } from "./deduction.js";
+import { methodBrowser } from "./method-browser.js";
+import { MethodLibrary } from "./method-library.js";
+import type { Citation } from "./method.js";
 import { combineHouseMoves } from "./color-logic.js";
 import { matchHints, suggestHint } from "./logical-hints.js";
 import { addedLabels, inspectLabel } from "./label-logic.js";
@@ -917,6 +921,7 @@ function renderRight(reset = false) {
           simpleLoop(p) ? "Loop edges" : "Forced cells",
           answerPicker(groups, countGroups, play ? "" : groupStatus, !play),
           canGroupDigits(),
+          canTest(p),
         ) +
         (canGuide() && (play || p.hints?.length)
           ? button("guide", play ? "Hint" : "Try guided hints", "logic", "control full")
@@ -2490,15 +2495,40 @@ function candidates(cap = 1) {
     },
   );
 }
+function inspectDeduction(start?: number, citation?: Citation) {
+  closeEditor?.();
+  dialog('<div class="lab" id="proof-editor"></div>');
+  closeEditor = deductionEditor(
+    get("proof-editor"), play ? playBoard() : p, logic ?? firstPosition(),
+    start ?? (moveCell >= 0 ? moveCell : moves[moveIndex]?.remove[0]?.[0] ?? moves[moveIndex]?.place?.[0]),
+    (m, pin) => {
+      updateMethods([...(p.methods ?? []), m], m);
+      if (!pin) return;
+      try {
+        const library = new MethodLibrary();
+        library.add(m, true);
+        if (library.warning) notify(library.warning);
+      } catch {
+        notify("Could not pin the technique. Export it from Techniques → In puzzle.");
+      }
+    },
+    citation,
+  );
+}
 function updateMethods(methods: Method[], focus?: Method) {
+  if (JSON.stringify(methods) === JSON.stringify(p.methods ?? [])) {
+    modal.close();
+    logical(false, false, focus);
+    return;
+  }
   const next = structuredClone(p);
   if (methods.length) next.methods = methods;
   else delete next.methods;
   workspace.commit(next);
   p = workspace.puzzle;
   modal.close();
-  if (workspace.status !== "Saved") notify("Technique changed in memory. Check save status.");
   logical(false, false, focus);
+  if (workspace.status !== "Saved") notify("Technique changed in memory. Check save status.");
 }
 function logical(keepMove = false, guided = false, focus?: Method) {
   get("message").hidden = true;
@@ -3295,22 +3325,30 @@ function act(action: string) {
       renderBoard();
       break;
     case "deduction":
-      dialog('<div class="lab" id="proof-editor"></div>');
-      closeEditor = deductionEditor(
-        get("proof-editor"), play ? playBoard() : p, logic ?? firstPosition(),
-        arg && arg !== "inspect" ? i : moveCell >= 0 ? moveCell : moves[moveIndex]?.remove[0]?.[0] ?? moves[moveIndex]?.place?.[0],
-        (m) => updateMethods([...(p.methods ?? []), m], m),
-        arg === "inspect" ? moves[moveIndex]?.citation : undefined,
-      );
-      break;
-    case "remove-method":
-      updateMethods(p.methods!.filter((_, j) => j !== i));
+      inspectDeduction(Number.isInteger(i) ? i : undefined, arg === "inspect" ? moves[moveIndex]?.citation : undefined);
       break;
     case "technique":
+      if (canTest(p)) {
+        dialog('<div class="lab" id="method-browser"></div>');
+        closeEditor = methodBrowser(get("method-browser"), play ? playBoard() : p, logic ?? firstPosition(), {
+          save: updateMethods,
+          inspect: (c) => inspectDeduction(undefined, c),
+          example: (q, m) => {
+            create(q);
+            logical(false, false, m);
+          },
+          force: () => act("forcing"),
+        });
+        break;
+      }
+      act("forcing");
+      break;
+    case "forcing":
+      closeEditor?.();
+      closeEditor = undefined;
       dialog(
-        heading("Custom technique", "dismiss") +
+        heading("Forcing tests", "dismiss") +
           `<div class="stack">
-          ${(p.methods??[]).map((m,j)=>button("remove-method:"+j,"Remove "+esc(m.name),"trash","btn danger")).join("")}
           <p class="help">Define a forcing test. Assume each candidate on the selected constraint. If the rules contradict it within your pass limit, the solver offers an elimination.</p>
       <label>Name<input maxlength="60" id="tech-name" value="Arrow forcing"></label>
       <label>Constraint<select id="tech-kind">${selectKind(constraints, "arrow")}</select></label>
@@ -4051,6 +4089,11 @@ function openLayout() {
   if (kind === "examples" && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     exampleDialog();
+    return;
+  }
+  if (kind === "techniques" && !modal.open && canTest(p)) {
+    window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
+    act("technique");
     return;
   }
   if (kind === "logic" && !modal.open && !pure() && !p.fill) {

@@ -38,7 +38,7 @@ const reversible = new Set<Kind>([
 
 // Equality here is a fast candidate filter. In particular, two placements
 // can cross different region boundaries. Each match still needs a local proof.
-function clueKey(e: ElementSpec) {
+export function clueKey(e: ElementSpec) {
   const m = e.machine;
   const r = e.recipe?.type === "groups" ? e.recipe : undefined;
   return JSON.stringify([

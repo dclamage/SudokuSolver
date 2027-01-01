@@ -600,8 +600,9 @@ export function solverCard(
   layoutLabel = "Forced cells",
   picker = "",
   colors = false,
+  methods = false,
 ) {
-  return `<div class="spread"><h2>Solver</h2>${switcher("Live", "live", live, "", "live")}</div>
+  return `<div class="spread"><h2>Solver</h2>${methods ? button("technique", "Techniques", "", "link") : ""}${switcher("Live", "live", live, "", "live")}</div>
     ${solverStats(live, pending, result, ms, error, !!picker)}${picker}<hr>
     ${switcher(pure ? layoutLabel : "True candidates", "candidates", candidates, "candidates")}
     ${candidates ? `<div class="count-option"><small class="pending-key" role="status" hidden></small>${switcher("Color by solution count", "color-counts", colorCounts)}${colorCounts ? `<form id="candidate-settings" class="cap-row"><label for="candidate-cap">Count cap</label><input type="number" required min="2" max="10000" id="candidate-cap" value="${candidateCap}"><button class="btn">Apply</button></form><small>Green means exactly one. Blue darkens up to ${candidateCap}+. A + marks a lower bound.</small><div id="cell-counts" class="precise"></div>` : ""}</div>` : ""}
@@ -887,7 +888,7 @@ export function logicalPanel(
     <small>A different reason for the same conclusion counts as a bypass. A failed search is inconclusive.</small>
     </details>
     ${canTest(p) ? button("deduction", "Test a deduction", "analyze", "btn") : ""}
-    ${button("technique", "Custom technique", "plus", "btn")}
+    ${button("technique", canTest(p) ? "Techniques" : "Forcing tests", "plus", "btn")}
     </div>${moves.map((move, i) => button("move:" + i, `${esc(move.title)}<small>${describe(move, p.n)}</small>`, "", "choice" + (selected === i ? " active" : ""))).join("")}`
   );
 }
