@@ -90,6 +90,11 @@ export class Engine {
         this.digitSize = input.digitGrid;
         this.named = true;
         rules = complementCounts(input.digitGrid, rules);
+        const network = sumNetwork({ n: input.digitGrid }, rules, this.root.length);
+        if (network) {
+          this.sums = network.slots;
+          rules = network.schedule;
+        }
       }
     } else {
       const p = input;

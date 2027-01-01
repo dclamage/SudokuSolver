@@ -1,5 +1,6 @@
 import { type Board, type Rule, size, digit, low } from "./rules.js";
 import { type Puzzle, range } from "./model.js";
+import { signedSum } from "./signed-sum.js";
 
 // A sum variable is internal search state. A completed digit grid maps to
 // exactly one state, so branching on a sum never multiplies solution counts.
@@ -219,7 +220,8 @@ function compare(a: Total, b: Total, delta: number, absolute: boolean): Rule {
   return {
     cells: [a.index, b.index],
     filter(board) {
-      let left = 0, right = 0;
+      let left = 0,
+        right = 0;
       for (let m = board[a.index]; m; m &= m - 1) {
         const d = low(m);
         const allowed = support[digit(d) - 1] & board[b.index];
@@ -237,30 +239,65 @@ function compare(a: Total, b: Total, delta: number, absolute: boolean): Rule {
 function sharedTotals(n: number, rules: Rule[], groups: number[][]) {
   const runs = new Map<string, Total>();
   function find(cells: number[]) {
-    const key = cells.slice().sort((a, b) => a - b).join();
+    const key = cells
+      .slice()
+      .sort((a, b) => a - b)
+      .join();
     const k = cells.length;
-    if (!runs.has(key))
-      runs.set(key, { index: -1, min: (k * (k + 1)) / 2, max: (k * (2 * n + 1 - k)) / 2 });
+    if (!runs.has(key)) runs.set(key, { index: -1, min: (k * (k + 1)) / 2, max: (k * (2 * n + 1 - k)) / 2 });
     return runs.get(key)!;
   }
   const pairs = [];
+  const distinct = (g: number[]) =>
+    g.length && new Set(g).size === g.length && groups.some((h) => g.every((i) => h.includes(i)));
   for (const rule of rules) {
     if (!rule.comparison) continue;
-    const { left, right, difference, absolute } = rule.comparison;
-    if (![left, right].every((g) => g.length && groups.some((h) => g.every((i) => h.includes(i))))) continue;
-    pairs.push({ rule, a: find(left), b: find(right), difference, absolute });
+    const { absolute } = rule.comparison;
+    let { left, right, difference } = rule.comparison;
+    let extra = -1;
+    if (!distinct(left) || !distinct(right)) {
+      // A digit outside both cages may encode the difference between
+      // their totals. Normalize to sum(right) + extra - sum(left) = D.
+      if (absolute || new Set(rule.cells).size !== rule.cells.length) continue;
+      if (!distinct(left)) {
+        [left, right] = [right, left];
+        difference = -difference;
+      }
+      if (!distinct(left)) continue;
+      // Prefer a named digit. Ordinary puzzles may instead use a cell
+      // next to a marked run as the offset.
+      extra = right.find((i) => i >= n * n) ?? -1;
+      if (extra < 0 && right.length <= n + 1)
+        extra = right.find((i) => distinct(right.filter((j) => j !== i))) ?? -1;
+      if (extra < 0) continue;
+      right = right.filter((i) => i !== extra);
+      if (!distinct(right)) continue;
+    }
+    const lower = absolute ? -difference : extra < 0 ? difference : difference - n;
+    const upper = extra < 0 ? difference : difference - 1;
+    pairs.push({
+      rule,
+      left,
+      right,
+      a: find(left),
+      b: find(right),
+      difference,
+      absolute,
+      extra,
+      lower,
+      upper,
+    });
   }
   // A short run can bound a longer neighbor before the first digit is
   // known. Limit the passes and leave wider comparisons on their own rule.
   for (let pass = 0; pass < n; pass++) {
     let changed = false;
-    for (const { a, b, difference, absolute } of pairs) {
+    for (const { a, b, lower, upper } of pairs) {
       const width = a.max - a.min + b.max - b.min;
-      const lower = absolute ? -difference : difference;
-      a.min = Math.max(a.min, b.min - difference);
+      a.min = Math.max(a.min, b.min - upper);
       a.max = Math.min(a.max, b.max - lower);
       b.min = Math.max(b.min, a.min + lower);
-      b.max = Math.min(b.max, a.max + difference);
+      b.max = Math.min(b.max, a.max + upper);
       if (a.min > a.max || b.min > b.max) return [];
       if (a.max - a.min + b.max - b.min < width) changed = true;
     }
@@ -269,8 +306,13 @@ function sharedTotals(n: number, rules: Rule[], groups: number[][]) {
   return pairs.filter(({ a, b }) => a.max - a.min < 16 && b.max - b.min < 16);
 }
 
-export function sumNetwork(p: Puzzle, rules: Rule[], offset: number) {
-  if (p.n > 9 || p.chaos || p.fill || p.field || p.route || !rules.some((r) => r.runs || r.comparison)) return;
+export function sumNetwork(
+  p: Pick<Puzzle, "n" | "chaos" | "fill" | "field" | "route">,
+  rules: Rule[],
+  offset: number,
+) {
+  if (p.n > 9 || p.chaos || p.fill || p.field || p.route || !rules.some((r) => r.runs || r.comparison))
+    return;
   const houses = rules.filter((r) => r.house && r.cells.length === p.n).map((r) => r.cells);
   // A short AllDifferent also guarantees a distinct run. Only complete
   // houses can supply the fixed total used by balance and connect.
@@ -296,11 +338,14 @@ export function sumNetwork(p: Puzzle, rules: Rule[], offset: number) {
     parts.push(run);
     schedule.push(connect(run, houses, t));
   }
-  for (const { rule, a, b, difference, absolute } of pairs) {
-    install(a, rule.comparison!.left);
-    install(b, rule.comparison!.right);
-    schedule.push(compare(a, b, difference, absolute));
+  for (const { left, right, a, b, difference, absolute, extra } of pairs) {
+    install(a, left);
+    install(b, right);
+    if (extra < 0) schedule.push(compare(a, b, difference, absolute));
+    else schedule.push(signedSum([b.index, extra, a.index], [1, 1, -1], difference + a.min - b.min));
   }
+  const totals = new Map<string, { count: number; total: Total }>();
+  const lengths = new Set<number>();
   for (const r of lines) {
     const min = Math.max(...r.runs!.map((g) => (g.length * (g.length + 1)) / 2));
     const max = Math.min(...r.runs!.map((g) => (g.length * (2 * p.n + 1 - g.length)) / 2));
@@ -309,6 +354,16 @@ export function sumNetwork(p: Puzzle, rules: Rule[], offset: number) {
       continue;
     }
     const total = { min, max, index: offset + slots.length };
+    if (max - min < 16 && r.source?.kind === "regionSum") {
+      totals.set(
+        r
+          .runs!.flat()
+          .sort((a, b) => a - b)
+          .join(),
+        { count: r.runs!.length, total },
+      );
+      lengths.add(r.cells.length + 1);
+    }
     slots.push((1 << Math.min(16, max - min + 1)) - 1);
     for (const cells of r.runs!) {
       const run = { cells, total };
@@ -316,6 +371,34 @@ export function sumNetwork(p: Puzzle, rules: Rule[], offset: number) {
       schedule.push(connect(run, houses, t));
     }
     if (max - min >= 16) schedule.push(exact(r.runs!, total));
+  }
+  if (totals.size) {
+    // On a line split into k equal segments the whole sum is k times
+    // the common total. Read its one-based slot with offset min - 1.
+    function part(run: number[]) {
+      if (!lengths.has(run.length)) return;
+      const cells = run.slice().sort((a, b) => a - b);
+      for (let i = cells.length - 1; i >= 0; i--) {
+        const line = totals.get(cells.filter((_, j) => i !== j).join());
+        if (line) return { cell: cells[i], ...line };
+      }
+    }
+    for (let j = 0; j < schedule.length; j++) {
+      const r = schedule[j];
+      if (r.runs?.length !== 2 || r.source?.kind !== "segmentSum") continue;
+      const x = part(r.runs[0]),
+        y = part(r.runs[1]);
+      if (!x && !y) continue;
+      // Removing a line while setting can leave just one side with a
+      // reusable total. The other side still contributes its raw digits.
+      const a = x ? [x.total.index, x.cell] : r.runs[0];
+      const b = y ? [y.total.index, y.cell] : r.runs[1];
+      schedule[j] = signedSum(
+        a.concat(b),
+        (x ? [x.count, 1] : a.map(() => 1)).concat(y ? [-y.count, -1] : b.map(() => -1)),
+        (y ? (y.total.min - 1) * y.count : 0) - (x ? (x.total.min - 1) * x.count : 0),
+      );
+    }
   }
   for (const h of houses) {
     const extra = balance(h, parts, t);

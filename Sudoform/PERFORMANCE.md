@@ -1,5 +1,22 @@
 # Variant search performance
 
+## Reusing cage and line totals · January 1, 2027
+
+The complete assignment for `Qi5jq17wajg` now takes 84 search visits. The earlier named-digit solver had yet to finish at 600 seconds. Thirty-six digit variables encode differences between cage totals. [The sum network](src/sum-network.ts) bounds neighboring totals before allocating a 16-bit domain for each of 25 distinct runs. It retains the original comparison if the interval is too wide. The derived totals stay out of answers and candidate counts.
+
+On `w0KxjqUXI2U`, a line of five equal segments contributes five times its common total. Adding an offset digit to each line then costs a small signed sum. The complete puzzle took 35 visits. Both complete assignments matched ISS. The clue-removal benchmark left only one reusable line in each comparison. Keeping that side compressed took the cap-eight candidate search from a ten-second timeout to **82 ms**.
+
+| Edit | Cap | Pencilshire median | ISS median |
+| --- | ---: | ---: | ---: |
+| Remove alternating clues from `w0KxjqUXI2U` | 1 | 100 ms | 1,200 ms |
+| Same edit | 8 | 82 ms | 1,211 ms |
+| Same edit | 32 | 154 ms | 1,091 ms |
+| Wrong given in `w0KxjqUXI2U` | 8 | 1 ms | 2,038 ms |
+| Wrong given in `Qi5jq17wajg` | 8 | 2 ms | 258 ms |
+| Wrong given in `Aap1w4kiKfY` | 8 | 360 ms | 5,112 ms |
+
+These targeted cases use the pinned mappings filtered to the IDs above, with `tests/iss/benchmark.mjs`, 10,000 ms per trial and one warm-up before three timed passes. Compilation and search are included, parsing and choosing edits are excluded. Every paired result agrees, including 731 supported candidates across 86 positions on the edited line puzzle. The wrong givens were measured before extending the optimization to a single surviving line. Removing clues on the other two puzzles still costs seconds. Pencilshire took 1,886 ms on the cages and 2,331 ms on the snakes at cap eight. Both ISS trials exceeded ten seconds. The Mac was also running corpus checks.
+
 ## Digit sets on selected cells · January 1, 2027
 
 The first 1,000 search visits on `Aap1w4kiKfY` took 27.56 s with `a251aa1` and 102 ms with [selected houses](src/selected-house.ts). This is a bounded probe. Neither run finished at that budget. Three complete runs on the new code took 1.18, 1.15 and 1.15 s for 10,132 visits each. The original ISS solver took 4.92 s in one run. Both exhausted the search and agreed on all 162 positions. Pencilshire's True Candidates took 345 ms at cap 1 and 334 ms at cap 8. This single encoding is a diagnostic. Other audits were running on the same Apple M6 under Node 24.22.2.
