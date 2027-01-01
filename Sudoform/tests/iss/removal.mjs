@@ -3,6 +3,9 @@
 const keep = new Set([
   "Shape",
   "Var",
+  "YinYang",
+  "ChaosConstruction",
+  "RegionSameValues",
   "RegionSize",
   "FullRankTies",
   "NoBoxes",

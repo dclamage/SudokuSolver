@@ -10,6 +10,9 @@ import { generateMachine } from "../../dist/formula.js";
 import { linkedClue } from "../../dist/link-presets.js";
 import { connectedValues } from "../../dist/connected.js";
 import { namedDigits } from "../../dist/named-digits.js";
+import { sharedDigits } from "../../dist/shared-digits.js";
+import { shadeArea } from "../../dist/shading.js";
+import { boardEdges, boardHouses, boardProblem } from "./board.mjs";
 import { emptySegments } from "./empty-segments.mjs";
 import { Unsupported } from "./weighted.mjs";
 export { Unsupported };
@@ -88,24 +91,40 @@ export function translateForSearch(parsed, api) {
 
 function adapt(parsed, api, search) {
   const geo = parsed.getGeometry(),
-    n = geo.numRows;
-  if (
+    n = geo.numValues,
+    width = geo.numCols,
+    height = geo.numRows,
+    offset = geo.valueOffset ?? 0,
+    gridLength = width * height;
+  const size = parsed.constraints.find((c) => c.type === "RegionSize")?.size;
+  const board =
     geo.gridType !== "Sudoku" ||
-    geo.numCols !== n ||
-    geo.numValues !== n ||
-    geo.valueOffset ||
+    width !== n ||
+    height !== n ||
+    offset !== 0 ||
     n < 4 ||
-    n > 16
+    (size !== undefined && size !== n);
+  if (
+    !Number.isInteger(n) ||
+    n < 2 ||
+    n > 16 ||
+    (board &&
+      (!search ||
+        !["Raw", "Sudoku", "YinYang"].includes(geo.gridType) ||
+        ![-1, 0].includes(offset) ||
+        ![width, height].every((d) => Number.isInteger(d) && d > 0) ||
+        gridLength > 4096))
   )
     gap("Board or alphabet");
+  const slot = (d) => Number(d) - offset;
   const p = blank(n);
   const has = (name) => parsed.constraints.some((c) => c.type === name);
-  if (has("YinYang")) gap("YinYang");
+  if (!search && has("YinYang")) gap("YinYang");
   if (has("ChaosConstruction")) gap("ChaosConstruction");
   const groups = [],
     additional = [];
-  let length = n * n;
-  if (has("Var")) {
+  let length = gridLength;
+  if (has("Var") || has("YinYang")) {
     if (!search || !geo.addVarCellsForConstraints) gap("Auxiliary variables");
     geo.addVarCellsForConstraints(parsed.constraints);
     for (const { prefix, cells } of geo.varCellGroups()) {
@@ -115,18 +134,23 @@ function adapt(parsed, api, search) {
     }
     if (!groups.length || length !== geo.totalCells()) gap("Variable count");
   }
+  const yin = (cells) => {
+    if (!cells || cells.length !== gridLength) gap("Yin-Yang layer shape");
+    additional.push(shadeArea(width, Array.from(cells), { clues: [], connected: 3, noSquare: 3 }));
+  };
+  if (geo.gridType === "YinYang") yin(range(gridLength));
   const index = (id) => {
     const i = geo.parseCellId(id).cellIndex;
     if (!Number.isInteger(i) || i < 0 || i >= length) gap("Cell address");
     return i;
   };
-  const size = parsed.constraints.find((c) => c.type === "RegionSize")?.size;
-  if (size !== undefined && size !== n) gap("Nonstandard region size");
-  const boxes = has("NoBoxes") ? [] : geo.constructor.boxRegions(geo, size);
+  const domains = board ? new Uint16Array(length).fill((1 << n) - 1) : null;
+  const boxes = geo.gridType !== "Sudoku" || has("NoBoxes") ? [] : geo.constructor.boxRegions(geo, size);
   const jigsaw = parsed.constraints.filter((c) => c.type === "Jigsaw").map((c) => c.cells.map(index));
   const regions = boxes.length ? boxes : jigsaw;
-  p.regions = range(n * n).map((i) => Math.floor(i / n));
-  if (regions.length) {
+  const houses = board ? boardHouses(geo, boxes, jigsaw) : [];
+  p.regions = range(gridLength).map((i) => Math.floor(i / width));
+  if (!board && regions.length) {
     if (regions.length !== n || regions.some((g) => g.length !== n) || new Set(regions.flat()).size !== n * n)
       gap("Irregular units");
     regions.forEach((g, r) => g.forEach((i) => (p.regions[i] = r)));
@@ -136,12 +160,18 @@ function adapt(parsed, api, search) {
     if (p.elements.length >= (groups.length ? 20000 : 2000)) gap("Element limit");
     p.elements.push({ kind, cells, value, ...extra });
   }
-  if (boxes.length) for (const cells of jigsaw) add("unique", cells);
+  if (!board && boxes.length) for (const cells of jigsaw) add("unique", cells);
+  const edges = board ? boardEdges(geo, add) : undefined;
   let conditional = 0;
   function fix(i, values) {
     values = [...new Set(values)];
-    if (!values.length || values.some((d) => d < 1 || d > n)) gap("Digit domain");
-    if (conditional || i >= n * n) return add("values", [i], undefined, { numbers: values });
+    if (!values.length || values.some((d) => !Number.isInteger(d) || d < 1 || d > n)) gap("Digit domain");
+    if (domains && !conditional) {
+      domains[i] &= values.reduce((m, d) => m | (1 << (d - 1)), 0);
+      if (!domains[i]) gap("Conflicting domains");
+      return;
+    }
+    if (conditional || i >= gridLength) return add("values", [i], undefined, { numbers: values });
     p.givenMarks ??= { center: Array(n * n).fill(0), corner: Array(n * n).fill(0) };
     const prev = p.givenMarks.center[i] || (1 << n) - 1;
     const mask = prev & values.reduce((m, d) => m | (1 << (d - 1)), 0);
@@ -206,6 +236,10 @@ function adapt(parsed, api, search) {
       weights.some((w) => !Number.isSafeInteger(w))
     )
       gap("Invalid signed sum");
+    // Internal values start at 1. Shift the right side once per
+    // occurrence, including repeated reads and negative coefficients.
+    if (offset) target -= offset * weights.reduce((a, b) => a + b, 0);
+    if (!Number.isSafeInteger(target)) gap("Signed sum target");
     const terms = new Map();
     for (const [i, w] of weights.entries()) {
       if (!terms.has(w)) terms.set(w, []);
@@ -233,6 +267,7 @@ function adapt(parsed, api, search) {
     return { left, right };
   }
   function segmentComparison(t, other) {
+    if (board) return false;
     const parts = signedSegments(t);
     if (!parts) return false;
     const { left, right } = parts;
@@ -315,6 +350,7 @@ function adapt(parsed, api, search) {
       DisjointSets: "disjoint",
       StrictXV: "negativeXV",
     };
+    if (edges?.handle(type)) return;
     if (Object.hasOwn(global, type)) {
       add(global[type]);
       return;
@@ -323,8 +359,21 @@ function adapt(parsed, api, search) {
       if (!groups.length) gap("Nested variable declaration");
       return;
     }
+    if (type === "YinYang") {
+      if (conditional || !groups.length) gap("Conditional shading layer");
+      yin(geo.varCellsForGroup("YY"));
+      return;
+    }
+    if (type === "RegionSameValues") {
+      if (conditional || geo.gridType !== "Sudoku") gap("Conditional house sets");
+      if (!board) gap("RegionSameValues");
+      const length = Math.max(...houses.map((h) => h.length));
+      const largest = houses.filter((h) => h.length === length);
+      if (length !== n && largest.length >= 2) additional.push(sharedDigits(largest));
+      return;
+    }
     if (type === "Given") {
-      fix(index(t.cell), t.values);
+      fix(index(t.cell), t.values.map(slot));
       return;
     }
     if (type === "NFA" || type === "Regex") {
@@ -335,7 +384,8 @@ function adapt(parsed, api, search) {
       const cells = parts.flat().map(index);
       const key = type + "/" + !!cuts.length + "/" + (t.encodedNFA ?? t.pattern);
       if (!machines.has(key)) {
-        const a = type === "NFA" ? api.NFASerializer.deserialize(t.encodedNFA) : api.regexToNFA(t.pattern, n);
+        const a =
+          type === "NFA" ? api.NFASerializer.deserialize(t.encodedNFA) : api.regexToNFA(t.pattern, n, offset);
         machines.set(key, convertNFA(a, n, cuts.length > 0));
       }
       const machine = machines.get(key);
@@ -353,7 +403,7 @@ function adapt(parsed, api, search) {
     }
     if (t.cells?.includes("LOOP")) gap(type + " loop");
     const cells = t.cells?.map(index) ?? [];
-    if ((type === "Arrow" || type === "DoubleArrow") && new Set(cells).size !== cells.length) {
+    if ((type === "Arrow" || type === "DoubleArrow") && (offset || new Set(cells).size !== cells.length)) {
       const weights = cells.map((_, i) =>
         !i || (type === "DoubleArrow" && i === cells.length - 1) ? -1 : 1,
       );
@@ -372,7 +422,7 @@ function adapt(parsed, api, search) {
     if (Object.hasOwn(direct, type)) {
       if (type === "Thermo" && cells.length < 2) return true;
       if (type === "Zipper" && cells.length < 3) return true;
-      if (type === "Zipper" && new Set(cells).size < cells.length) {
+      if (type === "Zipper" && (offset || new Set(cells).size < cells.length)) {
         const mid = Math.floor(cells.length / 2);
         const center = cells.length % 2 ? [cells[mid]] : [cells[0], cells.at(-1)];
         for (let j = cells.length % 2 ? 0 : 1; j < mid; j++)
@@ -397,15 +447,21 @@ function adapt(parsed, api, search) {
         const positions = cells.slice(count ? 1 : 2);
         if (!positions.length) gap("Empty sequence");
         const paths = count ? [positions, [cells[0]]] : [positions, [cells[1]], [cells[0]]];
-        const check = count ? "countDistinct(A) == B" : "at(A,B) == C";
+        const check = count
+          ? offset
+            ? "countDistinct(A) == B-1"
+            : "countDistinct(A) == B"
+          : offset
+            ? "at(A,B-1) == C"
+            : "at(A,B) == C";
         p.elements.push(linkedClue(type, check, paths, check));
         return;
       }
       case "ConnectedValues": {
-        const values = t.values.split("_").map(Number);
-        if (t.groupPrefix) {
-          if (!groups.length || conditional) gap("Group connectivity inside a choice");
-          const group = geo.varCellsForGroup(t.groupPrefix);
+        const values = t.values.split("_").map(slot);
+        if (t.groupPrefix || board) {
+          if (conditional || (t.groupPrefix && !groups.length)) gap("Group connectivity inside a choice");
+          const group = t.groupPrefix ? geo.varCellsForGroup(t.groupPrefix) : range(gridLength);
           if (!group?.length || values.some((d) => !Number.isInteger(d) || d < 1 || d > n))
             gap("Connected group");
           const graph = geo.cellGraph();
@@ -425,14 +481,20 @@ function adapt(parsed, api, search) {
       case "NoBoxes":
         return;
       case "Diagonal":
-        add(t.direction === 1 ? "antiDiag" : "diag");
+        if (board) {
+          if (width !== height) gap("Rectangular diagonal");
+          add(
+            "unique",
+            range(width).map((r) => r * width + (t.direction > 0 ? width - 1 - r : r)),
+          );
+        } else add(t.direction === 1 ? "antiDiag" : "diag");
         return;
       case "StrictKropki":
         add("negativeRatio");
         add("negativeDifference");
         return;
       case "Cage":
-        add(t.sum ? "killer" : "unique", cells, t.sum);
+        add(t.sum ? "killer" : "unique", cells, t.sum - offset * cells.length);
         return;
       case "RellikCage": {
         if (t.sum < 1 || t.sum > 16) gap("Rellik target");
@@ -446,17 +508,21 @@ function adapt(parsed, api, search) {
           linear(cells, t.coeffs, t.sum);
           return;
         }
-        if (new Set(cells).size !== cells.length || t.sum <= 0 || t.sum > n * cells.length)
+        if (
+          new Set(cells).size !== cells.length ||
+          t.sum - offset * cells.length <= 0 ||
+          t.sum - offset * cells.length > n * cells.length
+        )
           return linear(
             cells,
             cells.map(() => 1),
             t.sum,
           );
-        add("sum", cells, t.sum);
+        add("sum", cells, t.sum - offset * cells.length);
         return;
       case "LookAndSay": {
         const clue = String(t.clue);
-        if (!/^(?:\d[1-9])+$/.test(clue)) gap("Look-and-say clue");
+        if (offset || !/^(?:\d[1-9])+$/.test(clue)) gap("Look-and-say clue");
         const values = [],
           seen = new Set();
         let allowed = (1 << n) - 1;
@@ -474,8 +540,9 @@ function adapt(parsed, api, search) {
       }
       case "ContainAtLeast":
       case "ContainExact": {
-        const values = t.values.split("_").map(Number);
-        if (values.length > cells.length || values.some((d) => d < 1 || d > n)) return false;
+        const values = t.values.split("_").map(slot);
+        if (values.length > cells.length || values.some((d) => !Number.isInteger(d) || d < 1 || d > n))
+          return false;
         if (cells.length === 1) return domain(cells[0], 1 << (values[0] - 1));
         for (const d of new Set(values)) {
           const count = values.filter((x) => x === d).length;
@@ -520,11 +587,12 @@ function adapt(parsed, api, search) {
         const adjacencies = t.adjacentPairs(geo);
         if (!adjacencies.length) gap(type + " adjacency");
         for (const cells of adjacencies) {
-          if (cells.some((i) => i >= n * n)) {
+          edges?.mark(type, cells);
+          if (offset || cells.some((i) => i >= gridLength)) {
             const table = range(n).map((i) =>
               range(n).reduce((m, j) => {
-                const a = i + 1,
-                  b = j + 1;
+                const a = i + 1 + offset,
+                  b = j + 1 + offset;
                 const ok =
                   type === "GreaterThan"
                     ? a > b
@@ -560,14 +628,14 @@ function adapt(parsed, api, search) {
       case "Modular":
         return modulo(cells, t.mod);
       case "Entropic":
-        if (n !== 9) gap("Entropy size");
+        if (n !== 9 || offset) gap("Entropy size");
         if (cells.length < 2) return true;
         if (cells.length < 3) add("entropy", cells);
         else for (let i = 2; i < cells.length; i++) add("entropy", cells.slice(i - 2, i + 1));
         return;
       case "GlobalEntropy":
       case "GlobalMod":
-        if (n !== 9) gap("Band size");
+        if (board || n !== 9) gap("Band size");
         // Keep a 3-bit set of the bands occurring in each 2x2.
         const band = type === "GlobalEntropy" ? "(d-1)/3" : "d%3";
         const mask = generateMachine(
@@ -578,6 +646,17 @@ function adapt(parsed, api, search) {
         return;
       case "RegionSumLine":
         if (!regions.length || cells.length < 2) return true;
+        if (board) {
+          const part = new Map();
+          for (const g of regions) for (const i of g) part.set(i, g);
+          const segments = [];
+          for (const [j, i] of cells.entries()) {
+            if (!j || part.get(i) !== part.get(cells[j - 1])) segments.push([]);
+            segments.at(-1).push(t.cells[j]);
+          }
+          if (segments.length === 1) return true;
+          return convert({ type: "EqualSum", segments });
+        }
         add("regionSum", cells);
         return;
       case "EqualSum": {
@@ -589,7 +668,7 @@ function adapt(parsed, api, search) {
           if (new Set(a).size === a.length && new Set(b).size === b.length) {
             const left = a.filter((i) => !b.includes(i));
             const right = b.filter((i) => !a.includes(i));
-            if (left.length && right.length) {
+            if (left.length && right.length && (!offset || left.length === right.length)) {
               add("segmentSum", [...left, ...right], undefined, { cuts: [left.length] });
               continue;
             }
@@ -610,15 +689,46 @@ function adapt(parsed, api, search) {
       case "Skyscraper":
       case "LittleKiller":
       case "XSum":
+        if (board && type === "XSum") {
+          const ray = t.getCells(geo);
+          if (t.value === 1) return fix(index(ray[0]), [slot(1)]);
+          const choices = [];
+          for (let d = 2; d <= Math.min(n + offset, ray.length, t.value); d++)
+            choices.push({
+              type: "And",
+              constraints: [
+                { type: "Given", cell: ray[0], values: [d] },
+                { type: "Sum", cells: ray.slice(1, d), sum: t.value - d },
+              ],
+            });
+          return convert({ type: "Or", constraints: choices });
+        }
+        if (board && type === "Skyscraper") {
+          if (t.value <= 0 || t.value > n) return false;
+          // State = highest symbol so far, then the visible count.
+          return named(
+            t.getCells(geo).map(index),
+            generateMachine(
+              {
+                start: "0",
+                next: `d<=s/20?s:s%20>=${t.value}?-1:d*20+s%20+1`,
+                accept: `s%20==${t.value}`,
+              },
+              n,
+            ),
+          );
+        }
+        if (board && type === "Sandwich") gap("Board ray · Sandwich");
         if (type === "Sandwich" && t.value > (n * (n + 1)) / 2 - 1 - n) return false;
         if (type === "XSum" && t.value > n * n) return false;
         add(
           { Sandwich: "sandwich", Skyscraper: "sky", LittleKiller: "little", XSum: "xsum" }[type],
           t.getCells(geo).map(index),
-          t.value,
+          t.value - offset * t.getCells(geo).length,
         );
         return;
       case "NumberedRoom": {
+        if (board) gap("Board ray · NumberedRoom");
         const ray = t.getCells(geo).map(index);
         const target = t.value;
         named(
@@ -636,11 +746,38 @@ function adapt(parsed, api, search) {
       }
       case "Quad": {
         const i = index(t.topLeftCell);
-        if (t.values.some((d) => +d < 1 || +d > n)) return false;
-        add("quad", [i, i + 1, i + n, i + n + 1], undefined, { numbers: t.values.map(Number) });
+        if (t.values.some((d) => slot(d) < 1 || slot(d) > n)) return false;
+        if (i % width === width - 1 || i + width + 1 >= gridLength) gap("Quad location");
+        add("quad", [i, i + 1, i + width, i + width + 1], undefined, { numbers: t.values.map(slot) });
         return;
       }
       case "Indexing":
+        if (board) {
+          if (geo.gridType !== "Sudoku" || cells.some((i) => i >= gridLength)) gap("Board indexing");
+          const vertical = t.indexType === "R";
+          for (const i of cells) {
+            const count = vertical ? height : width;
+            const target = vertical ? Math.floor(i / width) : i % width;
+            const step = vertical ? width : 1;
+            if (target + 1 - offset > n) return false;
+            const reachable = Math.min(n + offset, count);
+            fix(
+              i,
+              range(reachable).map((j) => slot(j + 1)),
+            );
+            for (let j = 0; j < count; j++) {
+              if (j === target) continue;
+              const table = range(n).map((a) =>
+                range(n).reduce(
+                  (m, b) => ((a + offset === j) === (b + offset === target) ? m | (1 << b) : m),
+                  0,
+                ),
+              );
+              add("custom", [i, i + (j - target) * step], undefined, { table });
+            }
+          }
+          return;
+        }
         add(t.indexType === "R" ? "rowIndex" : "colIndex", cells);
         return;
       case "SameValues": {
@@ -684,11 +821,15 @@ function adapt(parsed, api, search) {
         return;
       }
       case "CountingCircles":
-        if (cells.length === 1) return domain(cells[0], 1);
-        for (let d = 1; d <= n; d++)
+        if (cells.length === 1) return domain(cells[0], 1 << -offset);
+        if (offset) for (const i of cells) domain(i, (1 << n) - 2);
+        for (let d = 1; d <= n + offset; d++)
           named(
             cells,
-            generateMachine({ start: "0", next: `d==${d}?s==${d}?-1:s+1:s`, accept: `s==0||s==${d}` }, n),
+            generateMachine(
+              { start: "0", next: `d==${slot(d)}?s==${d}?-1:s+1:s`, accept: `s==0||s==${d}` },
+              n,
+            ),
           );
         return;
       case "SumLine":
@@ -699,7 +840,7 @@ function adapt(parsed, api, search) {
         p.elements.push(preset("flat", n));
         return;
       case "Windoku":
-        if (n !== 9) gap("Windoku size");
+        if (board || n !== 9) gap("Windoku size");
         for (const i of [10, 14, 46, 50])
           add(
             "unique",
@@ -711,7 +852,9 @@ function adapt(parsed, api, search) {
     }
   }
   for (const t of parsed.constraints) if (convert(t) === false) gap("Impossible constant rule");
+  edges?.finish();
   try {
+    if (board) return boardProblem(p, gridLength, houses, groups, additional, domains);
     return groups.length ? namedDigits(p, groups, additional) : validate(p);
   } catch (e) {
     gap("Document · " + e.message);

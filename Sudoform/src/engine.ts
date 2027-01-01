@@ -45,7 +45,32 @@ export interface DomainProblem {
   // All positions use the same digit alphabet, starting with a square
   // grid. Extra named inputs have no implicit houses of their own.
   digitGrid?: number;
+  // Uniform digit positions with explicit constraints and no default
+  // geometry. Full houses, if present, use the entire alphabet.
+  uniformDigits?: boolean;
   interchangeable?: number;
+}
+
+// A nine-cell unit over 0–9 can still be a full house if its domains
+// already exclude zero. Use only the permanent domains, never the trial
+// assignment at a search node. Repeated copies of the same house add
+// watchers and skew branching weights without adding any information.
+function explicitHouses(domains: Board, rules: Rule[]) {
+  const seen = new Set<string>();
+  const schedule: Rule[] = [];
+  for (const rule of rules) {
+    if (!rule.distinct) {
+      schedule.push(rule);
+      continue;
+    }
+    const cells = rule.cells;
+    const key = cells.slice().sort((a, b) => a - b).join();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const required = size[cells.reduce((m, i) => m | domains[i], 0)] === cells.length;
+    schedule.push(!rule.house && required ? { ...rule, house: true } : rule);
+  }
+  return schedule;
 }
 
 const exhausted = Symbol("probe budget");
@@ -54,6 +79,7 @@ export class Engine {
   private digits?: DigitSearch;
   private readonly digitSize: number = 0;
   private readonly named: boolean = false;
+  private readonly explicitBoard: boolean = false;
   private readonly choice?: { puzzle: Puzzle; index: number; alternatives: Rule[][] };
   private maxVisits = Infinity;
   readonly rules: Rule[];
@@ -86,6 +112,11 @@ export class Engine {
       else if (selected) throw Error("This problem has no named groups.");
       this.interchangeable = this.projection ? 0 : input.interchangeable ?? 0;
       this.fullSymmetry = this.interchangeable === (1 << input.symbols) - 1;
+      if (input.uniformDigits) {
+        this.digitSize = input.symbols;
+        this.explicitBoard = true;
+        rules = explicitHouses(this.root, rules);
+      }
       if (input.digitGrid && input.digitGrid <= 9) {
         this.digitSize = input.digitGrid;
         this.named = true;
@@ -561,6 +592,27 @@ export class Engine {
     };
   }
 
+  // Enumerate answers without keeping a copy of every completion. As in
+  // search(), extra variables are witnesses when a projection is active.
+  // The visitor borrows this one digit buffer until it returns.
+  visitAnswers(limit: number, visit: (values: Readonly<Uint8Array>) => void) {
+    if (!Number.isSafeInteger(limit) || limit < 0 || limit >= Number.MAX_SAFE_INTEGER)
+      throw Error("Use a nonnegative answer limit.");
+    const b = this.expand(this.root);
+    const values = new Uint8Array(this.root.length);
+    this.visits = 0;
+    this.digits?.reset();
+    let count = 0;
+    if (this.propagate(b)) {
+      this.walk(b, 0, limit + 1, (solution) => {
+        if (++count > limit) return;
+        for (let i = 0; i < values.length; i++) values[i] = digit(solution[i]);
+        visit(values);
+      });
+    }
+    return { count: Math.min(limit, count), capped: count > limit };
+  }
+
   // Optional budgets for bulk what-if probes only. An incomplete proof
   // has no count and must never be read as a contradiction or uniqueness.
   boundedSearch(limit: number, sampleLimit: number, budget: number): Search | undefined {
@@ -816,7 +868,10 @@ export class Engine {
         !this.projection && !!this.digitSize && !this.interchangeable && !firstCell && cap <= 128;
       // Dense same-digit requirements can be solved one digit at a time.
       // Build the placement lists once for this request's propagated root.
-      const cover = ordinary && !this.sums ? digitCover(this.digitSize, b, this.schedule, this) : undefined;
+      const cover =
+        ordinary && !this.sums && !this.explicitBoard
+          ? digitCover(this.digitSize, b, this.schedule, this)
+          : undefined;
       const preview = observers?.preview;
       const possible = preview
         ? ordinary

@@ -37,7 +37,7 @@ export class DigitQueue {
   private readonly fast: Uint32Array;
   private readonly slow: Uint32Array;
   private readonly queued: Uint16Array;
-  private readonly pairs = new Uint32Array(512);
+  private readonly pairs: Uint32Array;
   private epoch = 0;
   private ns = 0;
   private ne = 0;
@@ -46,6 +46,10 @@ export class DigitQueue {
 
   constructor(n: number, length: number, rules: Rule[]) {
     const seen = Array.from({ length }, () => new Set<number>());
+    this.pairs = new Uint32Array(1 << n);
+    // At 16 symbols a full pair table needs 65,536 entries in each
+    // direction. Keep sparse pair filters for wide alphabets.
+    const dense = n <= 11;
     this.watch = Array.from({ length }, () => []);
     this.previous = new Uint16Array(length);
     this.singles = new Uint16Array(length);
@@ -63,7 +67,7 @@ export class DigitQueue {
         if (r.cells.length > 2)
           this.units.push({
             cells: r.cells,
-            locks: r.house ? new Array(full + 1).fill(undefined) : undefined,
+            locks: r.house ? (dense ? new Array(full + 1).fill(undefined) : []) : undefined,
           });
         continue;
       }
@@ -80,7 +84,7 @@ export class DigitQueue {
           seen[b].add(a);
           if (exact) continue;
         }
-        if (a !== b && r.allowed.length === n + 1) {
+        if (dense && a !== b && r.allowed.length === n + 1) {
           relations.push(r);
           continue;
         }
@@ -113,14 +117,14 @@ export class DigitQueue {
     for (let id = 0; id < this.units.length; id++) {
       const { cells, locks } = this.units[id];
       for (const i of cells) this.watch[i].push(id);
-      if (locks) {
+      if (locks && dense) {
         this.buildLocks(cells, locks, masks);
         if (relations.length) this.buildPairLocks(cells, locks, masks, n);
       }
     }
     for (let j = 0; j < this.filters.length; j++) {
       const { cells, source } = this.filters[j];
-      if (source?.kind === "renban" && cells.length <= n) {
+      if (source?.kind === "renban" && cells.length <= Math.min(n, 11)) {
         // Only line cells trigger the rule. The queue records eliminations
         // outside the line directly, without adding extra watchers.
         const locks: Locks = new Array(1 << cells.length);
@@ -228,7 +232,7 @@ export class DigitQueue {
       }
     }
     // In a full house a new lock requires a lost position.
-    return !locks || this.lock(b, cells, locks, twice & lost);
+    return !locks?.length || this.lock(b, cells, locks, twice & lost);
   }
 
   private lock(b: Board, cells: number[], locks: Locks, required: number) {

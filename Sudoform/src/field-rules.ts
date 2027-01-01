@@ -3,7 +3,7 @@ import { litsRule } from "./lits.js";
 import type { Field } from "./fields.js";
 import { type Puzzle, enabled, geometry, range } from "./model.js";
 import { type Board, type Rule, bit, size } from "./rules.js";
-import { shadeRule } from "./shading.js";
+import { shadeArea } from "./shading.js";
 
 export function quota(b: Board, cells: number[], count: number) {
   let free = 0;
@@ -61,7 +61,7 @@ function snake(p: Puzzle, f: Field & { kind: "snake" }, offset: number): Rule {
   const largest = Math.max(...f.sizes);
   const h = enabled(p),
     knownTotals = h.rows || h.columns || h.regions;
-  const path = shadeRule(n, { clues: all.map(() => 0), connected: 1, noSquare: 1, dark: [1] }, false);
+  const path = shadeArea(n, all, { clues: all.map(() => 0), connected: 1, noSquare: 1 });
   const used = new Uint8Array(count),
     queue = new Uint16Array(count),
     ends = new Uint8Array(count);
@@ -247,15 +247,14 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
       f.clues.forEach((v, i) => {
         if (v >= tapaBase) rules.push(tapaRule(p.n, i, v, offset));
       });
-    const rule = shadeRule(
+    rules.push(shadeArea(
       p.n,
-      f.kind === "yin" ? { ...f, dark: [1] } : {
+      range(p.n * p.n).map((i) => i + offset),
+      f.kind === "yin" ? f : {
         clues: f.kind === "tapa" ? f.clues.map((v) => v >= tapaBase ? 2 : v) : f.clues,
-        dark: [1], connected: 1, noSquare: 1,
+        connected: 1, noSquare: 1,
       },
-      false,
-    );
-    rules.push({ cells: rule.cells.map((i) => i + offset), filter: (b) => rule.filter(b.subarray(offset)) });
+    ));
   }
   return rules;
 }

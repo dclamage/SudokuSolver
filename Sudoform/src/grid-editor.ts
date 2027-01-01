@@ -11,6 +11,8 @@ import {
   gridName,
   gridSymbol,
   includeZero,
+  largestHouses,
+  shareDigits,
   newGrid,
   usesFrame,
   presets,
@@ -167,6 +169,10 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
  <label>Title<input id="cg-name" maxlength="100"></label>
  <div class="lab-actions" id="cg-houses">${["rows", "columns", "regions"].map((k) => `<label class="flex"><input type="checkbox" id="cg-${k}"><span></span></label>`).join("")}</div>
  <div id="cg-range" class="stack">
+ <div id="cg-common">
+ <label class="flex"><input type="checkbox" id="cg-shared" aria-describedby="cg-sharednote"><span id="cg-sharedlabel">Same digits in the largest groups</span></label>
+ <small id="cg-sharednote"></small>
+ </div>
  <label>Equal counts per board<select id="cg-quota"></select></label>
  <small id="cg-quotanote"></small>
  <label class="flex"><input type="checkbox" id="cg-king">Anti-king</label>
@@ -240,6 +246,30 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       : g.packing
         ? `${g.width}×${g.height} · place ${p.n} boxes of ${g.packing.height}×${g.packing.width} · 1–${p.n}`
         : `${p.hex ? "Hexagon" : p.boards.length === 1 ? "Square" : p.boards.length + " boards"} · ${g.active.length} cells${shared ? " · " + shared + " shared" : ""} · ${alphabet}`;
+    const largest = largestHouses(g.houses);
+    const length = largest[0]?.length ?? 0;
+    const useful = largest.length > 1 && length < g.symbols;
+    const sharedSet = !!p.sharedSet;
+    input("shared").checked = sharedSet;
+    get("common").hidden = !useful && !sharedSet;
+    const unit = !p.hex && largest.length && largest.every((h) => h.every((i) => rowOf(i) === rowOf(h[0])))
+      ? "row"
+      : !p.hex && largest.length && largest.every((h) => h.every((i) => colOf(i) === colOf(h[0])))
+        ? "column"
+        : "group";
+    const all = largest.length === g.houses.length && !p.holes.length;
+    get("sharedlabel").textContent = !useful || unit === "group"
+      ? "Same digits in the largest groups"
+      : all ? `Same digits in every ${unit}` : `Same digits in the longest ${unit}s`;
+    get("sharednote").textContent = useful
+      ? `${all ? "All" : "The"} ${largest.length} ${all ? "" : "longest "}${unit}s use the same ${length} of ${g.symbols} digits.` +
+        (all ? "" : ` Shorter ${unit}s can use any digits.`)
+      : largest.length < 2
+        ? "This rule takes effect when at least two groups tie for longest."
+        : length === g.symbols
+          ? "The largest groups already use every digit."
+          : "The largest groups need more digits. Increase the highest digit or add cutouts.";
+    if (sharedSet) get("summary").textContent += useful ? ` · Same ${length} digits` : " · Shared set";
     for (const k of ["rows", "columns", "regions"] as const) input(k).checked = p[k];
     const axis = p.hex ? ["Horizontal", "↘ lines", "↙ lines"] : ["Rows", "Columns", "Boxes"];
     ["rows", "columns", "regions"].forEach((k, i) => (input(k).nextElementSibling!.textContent = axis[i]));
@@ -1308,11 +1338,12 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     showAlphabet(open);
     if (open) get("info").scrollIntoView({ block: "nearest" });
   });
-  for (const id of ["zero", "symbols", "quota", "king", "paired"])
+  for (const id of ["zero", "symbols", "quota", "king", "paired", "shared"])
     input(id).onchange = () =>
       guard(() => {
         try {
           edit((q) => {
+            if (id === "shared") shareDigits(q, input(id).checked);
             if (id === "zero") includeZero(q, input(id).checked);
             if (id === "symbols") q.symbols = Number(input(id).value);
             if (id === "quota") q.boardTypes = Number(input(id).value) || undefined;

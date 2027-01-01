@@ -1,3 +1,4 @@
+import { rectangularNeighbors } from "./connected.js";
 import { type Shading, range } from "./model.js";
 import { type Rule, bit } from "./rules.js";
 
@@ -7,20 +8,40 @@ export function shadeRule(n: number, s: Shading, linked = true): Rule {
   const cells = range(n * n);
   const dark = linked ? s.dark.reduce((m, d) => m | bit(d), 0) : 1;
   const light = linked ? ((1 << n) - 1) ^ dark : 2;
-  const color = new Uint8Array(n * n);
-  const neighbors = cells.map((i) =>
-    [i - n, i - 1, i + 1, i + n].filter((j) => j >= 0 && j < n * n && Math.abs((j % n) - (i % n)) <= 1),
-  );
-  const squares = cells
-    .filter((i) => i % n < n - 1 && i + n < n * n)
-    .map((i) => [i, i + 1, i + n + 1, i + n]);
-  const border = range(n - 1);
-  const perimeter = [
-    ...border,
-    ...border.map((r) => (r + 1) * n - 1),
-    ...border.map((c) => n * n - 1 - c),
-    ...border.map((r) => n * (n - 1 - r)),
-  ];
+  return shadeArea(n, cells, s, dark, light);
+}
+
+// Supply the actual solver slots in row-major order. A second layer
+// need not begin at zero or use the same width as its digit alphabet.
+export function shadeArea(
+  width: number,
+  cells: number[],
+  s: Pick<Shading, "connected" | "noSquare" | "clues">,
+  dark = 1,
+  light = 2,
+): Rule {
+  const length = cells.length;
+  if (!Number.isInteger(width) || width < 1 || !length || length % width || new Set(cells).size !== length)
+    throw Error("Choose a rectangular area of different cells.");
+  const height = length / width;
+  const positions = range(length);
+  const adjacent = rectangularNeighbors(width);
+  const color = new Uint8Array(length);
+  const neighbors = positions.map((i) => adjacent(i).filter((j) => j >= 0 && j < length));
+  const squares = positions
+    .filter((i) => i % width < width - 1 && i + width < length)
+    .map((i) => [i, i + 1, i + width + 1, i + width]);
+  const horizontal = range(width - 1);
+  const vertical = range(height - 1);
+  const perimeter =
+    width === 1 || height === 1
+      ? []
+      : [
+          ...horizontal,
+          ...vertical.map((r) => (r + 1) * width - 1),
+          ...horizontal.map((c) => length - 1 - c),
+          ...vertical.map((r) => width * (height - 1 - r)),
+        ];
   // Connected opposite colors cannot cross on a planar grid. Around the
   // outer face or any 2×2 face there can be at most two changes of color.
   function noncrossing(face: number[]) {
@@ -47,8 +68,8 @@ export function shadeRule(n: number, s: Shading, linked = true): Rule {
     }
     return true;
   }
-  const order = new Uint16Array(n * n),
-    low = new Uint16Array(n * n);
+  const order = new Uint16Array(length),
+    low = new Uint16Array(length);
   let time = 0;
   // Start at a required cell. If a child subtree contains a required cell
   // and has no back edge above i, i is a mandatory connection.
@@ -81,7 +102,7 @@ export function shadeRule(n: number, s: Shading, linked = true): Rule {
     cells,
     filter(board) {
       for (let i = 0; i < color.length; i++) {
-        const m = board[i];
+        const m = (board[cells[i]] &= dark | light);
         if (!(color[i] = ((m & dark ? 1 : 0) | (m & light ? 2 : 0)) & (s.clues[i] || 3))) return false;
       }
       if (s.connected === 3) {
@@ -105,7 +126,8 @@ export function shadeRule(n: number, s: Shading, linked = true): Rule {
           }
         if (s.connected & v && !connected(v)) return false;
       }
-      for (let i = 0; i < color.length; i++) if (color[i] !== 3) board[i] &= color[i] === 1 ? dark : light;
+      for (let i = 0; i < color.length; i++)
+        if (color[i] !== 3) board[cells[i]] &= color[i] === 1 ? dark : light;
       return true;
     },
   };

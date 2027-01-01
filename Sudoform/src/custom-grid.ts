@@ -2,6 +2,7 @@ import { emptyLoops, loopGeometry, loopProblem, publicLoops, type Loops, type La
 import { coordKey, rowOf, colOf, lattice, runGeometry, type Segment } from "./grid-geometry.js";
 import { pruneRunDigits } from "./wall-digits.js";
 export { coordKey, rowOf, colOf, gridName } from "./grid-geometry.js";
+import { sharedDigits } from "./shared-digits.js";
 import { multiplicity } from "./multiplicity.js";
 import { connectedValues } from "./connected.js";
 import { boxProblem, optionalClue, packing, type Deconstruction } from "./deconstruction.js";
@@ -45,7 +46,8 @@ export interface GridClue {
   values?: number[];
 }
 export interface CustomGrid {
-  format: "sudoform-grid-1" | "pencilshire-grid-2";
+  format: "sudoform-grid-1" | "pencilshire-grid-2" | "pencilshire-grid-3";
+  sharedSet?: true;
   // Version two includes zero. Givens and value lists store one-based
   // slots. Clue totals and differences use the displayed numbers.
   firstDigit?: 0;
@@ -76,6 +78,16 @@ export function gridSymbol(p: Pick<CustomGrid, "firstDigit">, slot: number) {
   return slot ? (slot - Number(p.firstDigit === 0)).toString(17).toUpperCase() : "";
 }
 
+function gridFormat(zero: boolean, shared?: boolean) {
+  return shared ? "pencilshire-grid-3" : zero ? "pencilshire-grid-2" : "sudoform-grid-1";
+}
+
+export function shareDigits(p: CustomGrid, on: boolean) {
+  const next: CustomGrid = { ...p, format: gridFormat(p.firstDigit === 0, on), sharedSet: on || undefined };
+  checkGrid(next);
+  Object.assign(p, next);
+}
+
 export function includeZero(p: CustomGrid, on: boolean) {
   if (on === (p.firstDigit === 0)) return;
   if (p.deconstruction || p.loops || p.runs) throw Error("This layout has its own value rules.");
@@ -97,7 +109,7 @@ export function includeZero(p: CustomGrid, on: boolean) {
   // the range can also invalidate totals, lengths or a board quota.
   const next: CustomGrid = {
     ...p,
-    format: on ? "pencilshire-grid-2" : "sudoform-grid-1",
+    format: gridFormat(on, p.sharedSet),
     firstDigit: on ? 0 : undefined,
     symbols,
     givens,
@@ -314,12 +326,18 @@ export function checkClue(p: CustomGrid, g: GridGeometry, e: GridClue) {
     throw Error("Choose a positive difference smaller than the grid order.");
   if (e.value !== undefined && !integer(e.value, 1, 512)) throw Error("Invalid clue parameter.");
 }
+export function largestHouses(houses: number[][]) {
+  const longest = houses.reduce((k, h) => Math.max(k, h.length), 0);
+  return houses.filter((h) => h.length === longest);
+}
+
 export function checkGrid(p: CustomGrid) {
   if (
     !p ||
-    (p.firstDigit === undefined
-      ? p.format !== "sudoform-grid-1"
-      : p.firstDigit !== 0 || p.format !== "pencilshire-grid-2" || p.runs || p.loops || p.deconstruction) ||
+    p.format !== gridFormat(p.firstDigit === 0, p.sharedSet) ||
+    (p.firstDigit !== undefined && p.firstDigit !== 0) ||
+    (p.sharedSet !== undefined && p.sharedSet !== true) ||
+    ((p.firstDigit === 0 || p.sharedSet) && (p.runs || p.loops || p.deconstruction)) ||
     typeof p.title !== "string" ||
     p.title.length > 100 ||
     !integer(p.n, 3, 16) ||
@@ -495,12 +513,12 @@ export function gridEngine(
     if (d) free &= ~bit(d);
     return (d ? bit(d) : full) & (honor ? (p.intentions[i] ?? full) : full);
   });
-  const filters: Rule[] = g.houses.map((h) =>
-    distinct(
-      h.map((i) => g.index.get(i)!),
-      g.symbols,
-    ),
-  );
+  const houses = g.houses.map((h) => h.map((i) => g.index.get(i)!));
+  const filters: Rule[] = houses.map((h) => distinct(h, g.symbols));
+  if (p.sharedSet) {
+    const largest = largestHouses(houses);
+    if (largest.length >= 2 && largest[0].length < g.symbols) filters.push(sharedDigits(largest));
+  }
   if (g.runs) {
     free = 0;
     if (!g.runs.balanced) domains[0] = 0;
@@ -537,6 +555,7 @@ export function gridEngine(
     domains,
     filters: [...extra, ...filters],
     symbols: g.symbols,
+    uniformDigits: !g.runs && !extra.length,
     interchangeable: honor || extra.length ? 0 : free,
   });
   if (g.runs?.balanced && g.active.length >= 36)
@@ -550,6 +569,7 @@ export function publicGrid(p: CustomGrid): CustomGrid {
   const { format, title, n, hex, boards, holes, rows, columns, regions, givens } = p;
   return {
     format,
+    ...(p.sharedSet ? { sharedSet: true as const } : {}),
     ...(p.firstDigit === 0 ? { firstDigit: 0 as const } : {}),
     title,
     n,
