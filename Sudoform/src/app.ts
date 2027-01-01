@@ -1,4 +1,5 @@
-import { puzzleGroups } from "./answer-groups.js";
+import { answerOptions, answerParts } from "./answer-scope.js";
+import { answerEditor } from "./answer-editor.js";
 import {
   answerPicker,
   countNote,
@@ -163,8 +164,11 @@ const workspace = new Workspace(),
   tasks = new Tasks();
 const hidden = new Set<string>();
 let p = workspace.puzzle;
-let groups = puzzleGroups(p);
-let countGroups = selection(groups, workspace.countGroups);
+let savedGroups = workspace.answerScopes;
+let groups = answerOptions(p, savedGroups);
+const countedPositions = () => answerParts(groups, countGroups);
+let preferredGroups = workspace.countGroups;
+let countGroups = selection(groups, preferredGroups);
 let groupStatus = "";
 let tool: Tool = "given",
   selected = [Math.floor((p.n * p.n) / 2)],
@@ -811,8 +815,9 @@ function renderRight(reset = false) {
           pure(),
           !!p.fill,
           simpleLoop(p) ? "Loop edges" : "Forced cells",
-          answerPicker(groups, countGroups, play ? "" : groupStatus),
+          answerPicker(groups, countGroups, play ? "" : groupStatus, !play),
         ) +
+        (play ? "" : '<button class="link" data-do="count-selection" hidden>Count selected cells</button>') +
         (play
           ? ""
           : button(
@@ -914,7 +919,7 @@ function renderRight(reset = false) {
     case "count":
       right.innerHTML =
         heading("Solutions", quickAnalysis ? "back" : "analyze") +
-        (!sampleLabels.length ? answerPicker(groups, countGroups, "") : "") +
+        (!sampleLabels.length ? answerPicker(groups, countGroups, "", !play, true) : "") +
         details +
         samples
           .map((_, i) =>
@@ -996,7 +1001,7 @@ function checkGroups() {
   status("Checking…");
   groupChecker.run<Search>(
     p,
-    { op: "count", cap: 1, groups: countGroups },
+    { op: "count", cap: 1, groups: countedPositions() },
     (r) => status(r.capped ? "Multiple" : r.count ? "Unique" : "No solution"),
     () => status("Unknown"),
   );
@@ -1051,8 +1056,10 @@ function changed(reset = false) {
   if (reset) stickyCandidates = false;
   pressedEdge = hoverEdge = undefined;
   p = workspace.puzzle;
-  groups = puzzleGroups(p);
-  countGroups = selection(groups, reset ? workspace.countGroups : countGroups);
+  if (reset) savedGroups = workspace.answerScopes;
+  groups = answerOptions(p, savedGroups);
+  if (reset) preferredGroups = workspace.countGroups;
+  countGroups = selection(groups, preferredGroups);
   groupChecker.cancel();
   groupStatus = "";
   intentionStatus = "";
@@ -2103,6 +2110,8 @@ function cellCount(i: number, d: number) {
   return count === candidateCap || counting ? count + "+" : String(count);
 }
 function renderCounts() {
+  const shortcut = get("right").querySelector<HTMLButtonElement>('[data-do="count-selection"]');
+  if (shortcut) shortcut.hidden = selected.length < 2;
   const pending = showCandidates && candidateData?.pending;
   svg.setAttribute("aria-busy", String(showCandidates && tasks.pending));
   const key = pending ? (pending.some(Boolean) ? "Gray = pending" : "Counting…") : "";
@@ -2141,7 +2150,7 @@ function candidates(cap = 1) {
   showCandidates = true;
   const limit = !freq && colorCounts ? candidateCap : cap;
   if (!freq && live && !play && result) {
-    const answer = candidatesFromCheck(p, result, limit, countGroups);
+    const answer = candidatesFromCheck(p, result, limit, countedPositions());
     if (answer) {
       candidateData = answer;
       renderRight(true);
@@ -2160,7 +2169,7 @@ function candidates(cap = 1) {
   command<CandidateUpdate>(
     {
       op: "candidates",
-      groups: limit > 1 ? countGroups : undefined,
+      groups: limit > 1 ? countedPositions() : undefined,
       priority: selected[0],
       cap: limit,
       preview: !freq,
@@ -2202,7 +2211,7 @@ function logical(keepMove = false) {
 }
 function countSolutions(cap: number) {
   countLimit = cap;
-  command<Search>({ op: "count", cap, groups: countGroups }, (r, time) => {
+  command<Search>({ op: "count", cap, groups: countedPositions() }, (r, time) => {
     panel = "count";
     samples = r.samples;
     sampleIndex = 0;
@@ -2643,8 +2652,35 @@ function act(action: string) {
         setPair(b, arg === "less" ? a < z : arg === "parity" ? a % 2 !== z % 2 : false);
       });
       break;
+    case "count-selection":
+    case "answer-groups": {
+      if (play) break;
+      closeEditor?.();
+      dialog('<div class="lab" id="answer-editor"></div>');
+      const editing = cmd === "answer-groups" && countGroups?.length === 1 ? countGroups[0] : undefined;
+      closeEditor = answerEditor(get("answer-editor"), p, selected, savedGroups, editing, (next, id) => {
+        modal.close();
+        savedGroups = next;
+        if (!workspace.saveScopes(next))
+          notify("Answer groups are available only for this session. Browser storage is full or disabled.");
+        groups = answerOptions(p, savedGroups);
+        countGroups = selection(groups, id ? [id] : undefined);
+        preferredGroups = countGroups;
+        workspace.countGroups = countGroups;
+        checkGroups();
+        if (panel === "count") countSolutions(countLimit);
+        else if (showCandidates && colorCounts) candidates();
+        else {
+          if (panel !== "home") clearAnalysis();
+          renderRight(true);
+          renderBoard();
+        }
+      });
+      break;
+    }
     case "count-group": {
       countGroups = toggleGroup(groups, countGroups, arg);
+      preferredGroups = countGroups;
       workspace.countGroups = countGroups;
       checkGroups();
       if (panel === "count") {
@@ -2949,7 +2985,7 @@ function act(action: string) {
       renderRight();
       break;
     case "estimate":
-      command<ReturnType<Engine["estimate"]>>({ op: "estimate", groups: countGroups }, (r) => {
+      command<ReturnType<Engine["estimate"]>>({ op: "estimate", groups: countedPositions() }, (r) => {
         panel = "estimate";
         details = `${countGroups ? `<small>${countNote(groups, countGroups)}</small>` : ""}<h3>${r.hits ? "≈ " + r.estimate.toLocaleString("en-US", { maximumSignificantDigits: 4 }) : "Inconclusive"}</h3><p class="help">${r.hits} completed paths in ${r.trials} random trials. This estimate can vary widely.</p>`;
       });
@@ -3463,6 +3499,11 @@ document.addEventListener("keydown", (e) => {
 });
 function openLayout() {
   const kind = location.hash.slice(1);
+  if (kind === "answer-groups" && !modal.open && !play) {
+    window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
+    act("answer-groups");
+    return;
+  }
   if (kind === "draft-markers" && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     editDrafts();

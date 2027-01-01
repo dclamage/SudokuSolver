@@ -1,5 +1,21 @@
 # Variant search performance
 
+## Counting selected positions · January 1, 2027
+
+[Answer groups](README.md#count-a-few-positions) count each distinct selected pattern once. For True Candidates with cap 8, the first subset implementation probed each unselected digit separately. The [pattern pool](src/pattern-pool.ts) records which values have already appeared with a pattern. It steers the next completion of that pattern toward unseen values. Hash collisions require an exact comparison of the selected positions. When all 256 rows are occupied, probes still count exactly. Chaos partitions, caps over 128 and boards over 1,024 slots use direct probes. Where unused digits can be renamed freely, count one representative per cell. A permutation that changes a full solution can leave a pattern unchanged, so factorial multiplication is unsafe.
+
+| 9×9, cap 8 | Direct p50 (ms) | Updated p50 / p95 (ms) | Visits before → after |
+| --- | ---: | ---: | ---: |
+| Empty, first cell | 151.875 | 10.213 / 12.924 | 165,725 → 10,929 |
+| Empty, first two cells | 106.016 | 9.350 / 11.216 | 113,905 → 10,767 |
+| Empty, first row | 55.839 | 10.962 / 11.416 | 61,588 → 12,625 |
+| First digit given, first two cells | 168.265 | 15.558 / 29.277 | 182,800 → 17,615 |
+| Black dot, first two cells | 170.946 | 50.872 / 57.009 | 182,422 → 50,925 |
+| Two star positions over a digit grid | 113.217 | 16.552 / 26.858 | 115,090 → 15,010 |
+| Conflicting givens, first two cells | 0.022 | 0.064 / 0.124 | 0 → 0 |
+
+Run `node tests/bench-answer-groups.mjs` after building. Each result includes construction and all candidate counts. Node 24.22.2 on Apple M6, three warm-ups and 20 timed passes per case. The initial implementation already supported subsets. The updated build also prepares the digit heuristics before the first projected branch. The measurements ran alongside other tests and exclude browser and worker latency.
+
 ## Large machines · January 1, 2027
 
 On the [106 new matches](AUDIT.md#progress-since-the-baseline) after `fce7d14`, Pencilshire missed the one-second cap on 12 removals and two wrong givens. ISS missed 43 removals and five wrong givens. All completed pairs agreed on the capped candidate counts.

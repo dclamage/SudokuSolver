@@ -600,7 +600,7 @@ export function analysisPanel(
     ${button("scan", "Find placements", "search", "primary")}
     ${button("unique", "Suggest givens for uniqueness", "plus")}</div>`
     }
-    <hr><h3>Solution space</h3>${scope ? `<small>${scope} Change layers in Solver.</small>` : ""}
+    <hr><div class="spread"><h3>Solution space</h3>${play ? "" : button("answer-groups", "Answer groups", "", "link")}</div>${scope ? `<small>${scope} Change layers in Solver.</small>` : ""}
     <label>Count limit<input id="cap" type="number" value="10000" min="1" max="1000000000"></label>
     <div class="pair">${button("count", "Count")}${button("estimate", "Estimate")}</div>
     <label>Per-candidate limit<input id="freq" type="number" value="${candidateCap}" required min="2" max="10000"></label>

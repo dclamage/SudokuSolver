@@ -475,7 +475,17 @@ Try the **One grid, two star patterns** example. Remove its four givens and leav
 
 - **Full solutions** stays visible alongside the selected layer’s status. Every rule still applies. A unique digit grid can leave the star pattern undecided.
 - **Count**, **Estimate** and the solver’s candidate frequencies follow this choice. With **Stars** selected, a count of two next to a digit means two different patterns allow that digit. Several digits can each be compatible with the same pattern. The counts need not add up to the total. Switching layers preserves which candidates are possible.
-- The choice stays in this browser for this puzzle. Switching layers leaves undo history, export checks, intentions and placement surveys unchanged. Single-layer puzzles keep their usual controls.
+- The choice stays in this browser for this puzzle. Switching layers leaves undo history, export checks, intentions and placement surveys unchanged. Single-layer puzzles keep their usual controls until you create a custom group.
+
+### Count a few positions
+
+Select cells on the main grid and choose **Solver → Count selected cells**, or open **Analyze → Answer groups**. Tap or drag to paint cells. **Row**, **Column** and **Region** replace that selection with the unit containing its last cell. **Use selection** picks up the original board selection. Try two adjacent cells in the top row of an empty 4×4 Sudoku. You get 12 patterns. Choose **Row** to see 24. The full puzzle still has 288 solutions.
+
+On a hybrid grid, switch layers to include more positions in the same group. Count stars or shading under **Layout** or its puzzle-specific name. Choose **Visits** to ask which cells a route uses. Under **Links**, tap both endpoints to include an edge. The example shows a solid highlight on used links and a dotted one on unused links. **Outside** lists the active outside positions. A Chaos partition can only be counted as a whole.
+
+The preview counts up to 100 distinct patterns. **Show example** and **Next** show full solutions, one per pattern. Name the group and choose **Save & use**. You can now compare this group with **All** in Solver or Count. With the group selected, a frequency of three at a digit means three different patterns can be completed with that digit. Multiple completions of one pattern count once.
+
+Reopen **Count distinct** to rename, copy or delete a group. Saved groups belong to the current puzzle in this browser. They do not change its clues, exports, undo history or full solution check. Removing a required position temporarily disables its group. Restoring that position makes the group available again.
 
 ## Read solver results
 

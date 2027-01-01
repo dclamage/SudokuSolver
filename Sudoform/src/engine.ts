@@ -1,4 +1,5 @@
-import { answerProjection, puzzleGroups, type VariableGroup } from "./answer-groups.js";
+import { PatternPool } from "./pattern-pool.js";
+import { answerProjection, puzzleGroups, type VariableGroup, type AnswerSelection } from "./answer-groups.js";
 import { complementCounts } from "./machine-search.js";
 import { DigitSearch } from "./digit-search.js";
 import { digitCover } from "./digit-cover.js";
@@ -71,7 +72,7 @@ export class Engine {
   private readonly prefer?: Rule["prefer"];
   visits = 0;
 
-  constructor(input: Puzzle | DomainProblem, rules?: Rule[], selected?: readonly string[]) {
+  constructor(input: Puzzle | DomainProblem, rules?: Rule[], selected?: AnswerSelection) {
     if ("domains" in input) {
       this.answerLength = input.domains.length;
       this.root = input.domains.slice();
@@ -137,7 +138,10 @@ export class Engine {
         )
           ? free
           : 0;
-      this.fullSymmetry = size[this.interchangeable] === p.n;
+      // A permutation still pairs answers containing two interchangeable
+      // digits. It may fix a selected pattern, so the factorial shortcut
+      // applies only when counting full grids.
+      this.fullSymmetry = !this.projection && size[this.interchangeable] === p.n;
       rules = cageSchedule(p, rules);
       if (p.n <= 9 && !p.chaos) rules = complementCounts(p.n, rules);
       const network = sumNetwork(p, rules, this.root.length);
@@ -383,11 +387,13 @@ export class Engine {
     visit?: (b: Board) => void,
     covered?: Board,
     targets?: CandidateTargets,
+    patterns?: PatternPool,
   ): number {
     if (!this.projection) return this.walkJoint(b, depth, remaining, visit, covered, targets);
+    if (!depth) this.prepareDigits(b);
     const region = this.projection.regions && this.plan?.choices(b, this.probe);
     const i = region ? -1 : this.publicBranch(b);
-    if (!region && i < 0) return this.walkJoint(b, depth, 1, visit, covered);
+    if (!region && i < 0) return this.walkJoint(b, depth, 1, visit, patterns?.get(b) ?? covered);
     if (++this.visits > this.maxVisits) throw exhausted;
     const next = (this.stack[depth] ??= new Uint16Array(b.length));
     let found = 0;
@@ -395,7 +401,8 @@ export class Engine {
       for (const shape of region.options) {
         next.set(b);
         this.plan!.place(next, region.label, shape);
-        if (this.propagate(next)) found += this.walk(next, depth + 1, remaining - found, visit, covered);
+        if (this.propagate(next))
+          found += this.walk(next, depth + 1, remaining - found, visit, covered, undefined, patterns);
         if (found >= remaining) break;
       }
     } else {
@@ -403,7 +410,8 @@ export class Engine {
         next.set(b);
         next[i] = (covered && low(m & ~covered[i])) || low(m);
         m ^= next[i];
-        if (this.propagate(next, i)) found += this.walk(next, depth + 1, remaining - found, visit, covered);
+        if (this.propagate(next, i))
+          found += this.walk(next, depth + 1, remaining - found, visit, covered, undefined, patterns);
       }
     }
     return found;
@@ -565,7 +573,9 @@ export class Engine {
 
   // Renamings count as separate answers only if every label occurs.
   get permutableDigits() {
-    return this.interchangeable && this.rules.some((r) => r.house && r.distinct) ? this.interchangeable : 0;
+    return !this.projection && this.interchangeable && this.rules.some((r) => r.house && r.distinct)
+      ? this.interchangeable
+      : 0;
   }
 
   // If every digit can be renamed freely, each cell has the same number
@@ -732,6 +742,7 @@ export class Engine {
         return { masks: Array.from(result), frequency: Array.from(frequency) };
       }
       if (
+        !this.projection &&
         this.interchangeable &&
         this.digitSize &&
         !firstCell &&
@@ -741,7 +752,8 @@ export class Engine {
       // With small count caps a few hundred distinct witnesses can settle
       // most digits on an open board. Keep the single-probe method for
       // high caps, interchangeable labels, and puzzles with hidden layouts.
-      const ordinary = !!this.digitSize && !this.interchangeable && !firstCell && cap <= 128;
+      const ordinary =
+        !this.projection && !!this.digitSize && !this.interchangeable && !firstCell && cap <= 128;
       // Dense same-digit requirements can be solved one digit at a time.
       // Build the placement lists once for this request's propagated root.
       const cover = ordinary && !this.sums ? digitCover(this.digitSize, b, this.schedule, this) : undefined;
@@ -762,8 +774,16 @@ export class Engine {
         cap <= 32 &&
         this.rules.some((r) => r.source?.kind === "nc");
       const share = ordinary && cap > 1;
-      const complete = this.digitSize && !firstCell && cap <= 128 ? observers?.complete : undefined;
-      const saturated = share ? new Uint16Array(this.answerLength) : result;
+      const complete =
+        !this.projection && this.digitSize && !firstCell && cap <= 128 ? observers?.complete : undefined;
+      const patterns =
+        this.projection && !this.plan && cap > 1 && cap <= 128 && this.answerLength <= 1024
+          ? new PatternPool(this.projection.slots, this.answerLength)
+          : undefined;
+      const saturated = share || patterns ? new Uint16Array(this.answerLength) : result;
+      // When a probe has copied an exact count to every equivalent digit,
+      // a later witness for a different representative must not add to it.
+      const resolved = patterns && this.interchangeable ? new Uint16Array(this.answerLength) : undefined;
       let first: number[] | undefined;
       let pool: SolutionPool | undefined;
       let targets: CandidateTargets | undefined;
@@ -791,7 +811,14 @@ export class Engine {
           if (ordinary) this.digits?.markMultiple();
           report(samples);
         }
+        const row = patterns?.get(sol, true);
+        if (patterns && !row) return;
         for (let j = 0; j < this.answerLength; j++) {
+          if (row) {
+            if (row[j] & sol[j]) continue;
+            row[j] |= sol[j];
+            if (resolved && resolved[j] & sol[j]) continue;
+          }
           result[j] |= sol[j];
           const idx = j * 16 + digit(sol[j]) - 1;
           if (frequency[idx] < cap && ++frequency[idx] === cap) {
@@ -828,7 +855,7 @@ export class Engine {
         const budget = Math.max(this.plan ? 8 : quota, cap);
         const found = cover
           ? cover.search(b, budget + 1, record, targets)
-          : this.walk(b, 0, budget + 1, record, ordinary ? saturated : undefined, targets);
+          : this.walk(b, 0, budget + 1, record, ordinary ? saturated : undefined, targets, patterns);
         report(found);
         if (found <= budget && !targets?.switchToProbes) {
           // Capped frequencies can be complete even when some of the
@@ -846,7 +873,7 @@ export class Engine {
       const test = b.slice();
       const common = new Uint16Array(this.answerLength);
       const intersect = (sol: Board) => {
-        if (share) record(sol);
+        if (share || patterns) record(sol);
         for (let j = 0; j < common.length; j++) common[j] &= sol[j];
       };
       const witness = (sol: Board) => {
@@ -863,7 +890,7 @@ export class Engine {
         preferences: Board | undefined;
       const countDigit = (i: number, d: number, collect: (sol: Board) => void) => {
         if (cover) return cover.search(test, cap, collect);
-        if (!ordinary) return this.walk(test, 0, cap, collect, saturated);
+        if (!ordinary) return this.walk(test, 0, cap, collect, saturated, undefined, patterns);
         if (pass) {
           // A different deterministic digit order avoids repeatedly
           // exploring the same unproductive subtree on an open board.
@@ -943,6 +970,7 @@ export class Engine {
                 }
             }
             if (count) {
+              if (resolved) resolved[i] |= equivalent;
               result[i] |= equivalent;
               for (let bits = equivalent; bits; bits &= bits - 1)
                 frequency[i * 16 + digit(low(bits)) - 1] = count;

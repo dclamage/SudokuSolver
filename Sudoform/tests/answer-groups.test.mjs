@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { Engine } from "../dist/engine.js";
 import { blank, validate } from "../dist/model.js";
 import { newField } from "../dist/fields.js";
-import { emptyRoute } from "../dist/route.js";
+import { answerOptions, answerParts, resolveScope, savedScopes } from "../dist/answer-scope.js";
+import { emptyRoute, edgeId, routeEdges } from "../dist/route.js";
 import { bit } from "../dist/rules.js";
 import { groupedProblem, puzzleGroups } from "../dist/answer-groups.js";
 
@@ -222,12 +223,17 @@ test("multi-layer selection survives reload per document without entering the pu
   ids = toggleGroup(groups, ids, "regions");
   assert.deepEqual(ids, ["digits", "regions"]);
   w.countGroups = ids;
+  const group = { id: "scope-1", label: "First two", n: 4, marks: { digits: [0, 1] } };
+  assert(w.saveScopes([group]));
+  assert.deepEqual(new Workspace().answerScopes, [group]);
   assert.deepEqual(new Workspace().countGroups, ids);
   assert.equal(JSON.stringify(w.puzzle), before);
   assert.equal(w.canUndo, false);
   w.create(blank(4));
   assert.equal(w.countGroups, undefined);
+  assert.deepEqual(w.answerScopes, []);
   w.open(1);
+  assert.deepEqual(w.answerScopes, [group]);
   assert.deepEqual(w.countGroups, ids);
   assert.equal(toggleGroup(groups, ids, "layout"), undefined);
   assert.equal(selection(puzzleGroups({ ...p, chaos: undefined }), ids), undefined);
@@ -306,4 +312,147 @@ test("one shared dot budget distinguishes possible grids from possible designs",
   const both = new Engine(p);
   both.root[0] = both.root[1] = bit(2);
   assert.equal(both.search(1).count, 0);
+});
+
+test("selected cells give the right distinct counts and candidate frequencies even on a symmetric grid", () => {
+  const p = blank(4);
+  for (const given of [0, 1]) {
+    p.givens[0] = given;
+    const full = new Engine(p).search(400, 400).samples;
+    for (const positions of [[0], [0, 1], [2, 6, 9], [1, 5, 9, 13], [0, 4, 8, 12, 1, 5, 9, 13]]) {
+      const selected = project(p, { group: "digits", positions });
+      compare(selected, full, (s) => positions.map((i) => s[i]).join());
+    }
+  }
+});
+
+test("mixed selected digits and layout witnesses count once even when all other cells vary", () => {
+  const p = blank(4);
+  p.field = newField(4, "stars", true);
+  p.field.allowed = [1, 3];
+  const full = new Engine(p).search(400, 400).samples;
+  for (const [digits, layout] of [
+    [[0], [1]],
+    [
+      [1, 2, 3, 4],
+      [2, 5, 9],
+    ],
+    [
+      [1, 5],
+      [1, 5],
+    ],
+  ]) {
+    const engine = project(p, { group: "digits", positions: digits }, { group: "layout", positions: layout });
+    compare(engine, full, (s) => [...digits.map((i) => s[i]), ...layout.map((i) => s[16 + i])].join());
+  }
+});
+test("selected visits and links are independent of route completions", () => {
+  const p = blank(4);
+  p.route = emptyRoute(4);
+  p.route.cover = "some";
+  p.houses = { rows: false, columns: false, regions: false };
+  const search = new Engine(validate(p)).search(10000, 10000);
+  assert(!search.capped);
+  for (const positions of [[0], [0, 1, 5, 6], [16, 17], [1, 16, 18, 24]]) {
+    compare(project(p, { group: "route", positions }), search.samples, (s) =>
+      positions.map((i) => s[i]).join(),
+    );
+  }
+});
+test("unknown, duplicate or unstable positions cannot silently change the count", () => {
+  const p = blank(4);
+  for (const positions of [[], [0, 0], [16], [-1], [1.5], ["2"]])
+    assert.throws(() => project(p, { group: "digits", positions }));
+  assert.throws(() => project(p, "digits", { group: "digits", positions: [0] }));
+  p.chaos = emptyChaos();
+  assert.throws(() => project(p, { group: "regions", positions: [1] }), /whole/);
+});
+
+test("a filled pattern cache and collisions preserve distinct frequencies above and below the cap", () => {
+  const problem = groupedProblem([{ id: "digits", domains: [31, 31, 31, 31, 7], role: "answer" }], () => []);
+  const full = new Engine(problem).search(2000, 2000);
+  assert.equal(full.count, 1875);
+  const publicCells = [0, 1, 2, 3];
+  compare(
+    project(problem, { group: "digits", positions: publicCells }),
+    full.samples,
+    (s) => s.slice(0, 4).join(),
+    [1, 2, 8, 125, 128, 129, 625, 640],
+  );
+});
+
+test("answer groups use physical outside addresses even after another clue is inserted or removed", () => {
+  const p = blank(4);
+  const a = exteriorCell(4, spot(4, -1, 2), "room"),
+    b = exteriorCell(4, spot(4, -1, 0), "room");
+  p.exterior = { cells: [a, b], paths: [] };
+  const s = { id: "scope-1", label: "Top", n: 4, marks: { exterior: [a.id] } };
+  for (const order of [[a, b], [b, a], [a]]) {
+    p.exterior.cells = order;
+    const choice = resolveScope(validate(p), s);
+    assert.deepEqual(choice.parts, [{ group: "exterior", positions: [order.indexOf(a)] }]);
+    const full = new Engine(p).search(400, 400);
+    compare(new Engine(p, undefined, choice.parts), full.samples, (t) => t[16 + order.indexOf(a)]);
+  }
+  p.exterior.cells = [b];
+  assert.equal(resolveScope(p, s), undefined);
+});
+
+test("visits and portal links stay distinct across route edits and missing links disable a group", () => {
+  const p = blank(4);
+  p.route = emptyRoute(4, "loop", true);
+  p.route.portals = [[0, 15]];
+  const s = {
+    id: "scope-2",
+    label: "Endpoints",
+    n: 4,
+    marks: { visits: [0, 15], links: [edgeId(15, 0), edgeId(1, 0)] },
+  };
+  for (const diagonal of [false, true]) {
+    p.route.diagonal = diagonal;
+    const edges = routeEdges(p.n, p.route);
+    const spot = edges.findIndex(([a, b]) => a === 0 && b === 15);
+    assert.deepEqual(resolveScope(p, s).parts, [
+      { group: "route", positions: [0, 15, 16 + spot, 16 + edges.findIndex(([a, b]) => a === 0 && b === 1)] },
+    ]);
+  }
+  p.route.portals = [];
+  assert.equal(resolveScope(p, s), undefined);
+  assert.equal(resolveScope(blank(9), s), undefined);
+});
+
+test("saved selections, live status, names and small exhaustive proofs use the same answer identity", async () => {
+  const { answerPicker, knownMultiplicity, toggleGroup, selection } =
+    await import("../dist/answer-picker.js");
+  const { candidatesFromCheck } = await import("../dist/session.js");
+  const p = blank(4);
+  p.field = newField(4, "stars", true);
+  const item = { id: "scope-1", label: "<Pair> & test", n: 4, marks: { digits: [0], layout: [4] } };
+  const list = savedScopes([
+    null,
+    item,
+    item,
+    { ...item, id: "bad" },
+    { ...item, id: "scope-2", marks: { digits: [0, 0] } },
+    { ...item, id: "scope-3", marks: { digits: [] } },
+  ]);
+  assert.deepEqual(list, [item]);
+  const options = answerOptions(p, list);
+  const ids = toggleGroup(options, ["layout"], item.id);
+  assert.deepEqual(selection(options, ids), [item.id]);
+  assert.deepEqual(toggleGroup(options, ids, "digits"), ["digits"]);
+  assert.equal(toggleGroup(options, ids, item.id), undefined);
+  assert.equal(selection(options, ["layout", item.id]), undefined);
+  assert.match(answerPicker(options, ids, ""), /&lt;Pair&gt; &amp; test/);
+  assert.equal(selection(answerOptions(blank(4), list), ids), undefined);
+  const parts = answerParts(options, ids);
+  const sample = new Engine(p).search(1).solution;
+  const copy = sample.slice();
+  copy[5] = copy[5] === 1 ? 2 : 1;
+  const proof = { count: 2, capped: false, samples: [sample, copy] };
+  assert.equal(knownMultiplicity(options, ids, proof), "Unique");
+  assert.equal(candidatesFromCheck(p, proof, 8, parts).frequency[sample[0] - 1], 1);
+  copy[20] = copy[20] === 1 ? 2 : 1;
+  assert.equal(knownMultiplicity(options, ids, proof), "Multiple");
+  assert.equal(candidatesFromCheck(p, proof, 8, parts).frequency[sample[0] - 1], 2);
 });

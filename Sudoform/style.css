@@ -4985,3 +4985,24 @@ button.ec-line {
     gap: .25rem;
   }
 }
+
+#answer-editor #ag-grid .paint-context { opacity: 1; }
+#answer-editor .lab-board .lab-actions { gap:.5rem; }
+#answer-editor #ag-results {
+  padding: .7rem;
+  border-radius: .65rem;
+  background: var(--lavender);
+  gap: .25rem;
+}
+#answer-editor #ag-outside { flex-wrap: wrap; }
+#answer-editor #ag-outside button { flex: 1 1 auto; }
+#ag-error:empty, #ag-pattern:empty { display:none; }
+#ag-pattern { font-weight:600; color:var(--ink); }
+.answer-picker .link { padding-inline:0; font-weight:650; }
+.answer-buttons button { max-width:100%; overflow-wrap:anywhere; }
+@media(max-width:720px){
+  #answer-editor :is(.lab-body,.lab-controls,.lab-board,.lab-foot) { gap:.4rem; }
+  #answer-editor #ag-grid { max-width: clamp(192px,34dvh,316px); }
+  #answer-editor .link { font-size:.88rem; padding-inline:.15rem; }
+  #answer-editor #ag-toolbar { justify-content:space-between; }
+}

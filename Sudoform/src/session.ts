@@ -1,6 +1,7 @@
+import { savedScopes, type AnswerScope } from "./answer-scope.js";
 import { type Puzzle, validate } from "./model.js";
-import { puzzleGroups } from "./answer-groups.js";
-import { knownMultiplicity, selection } from "./answer-picker.js";
+import { answerProjection, puzzleGroups, type AnswerSelection } from "./answer-groups.js";
+import { knownMultiplicity } from "./answer-picker.js";
 import { afterExterior } from "./route.js";
 import { reconcileDrafts } from "./undecided.js";
 import { sample } from "./sample.js";
@@ -82,6 +83,21 @@ export class Workspace {
       localStorage.setItem(key + ".counts." + this.current, JSON.stringify(groups ?? null));
     } catch { /* Keep the selection for this session. */ }
   }
+  get answerScopes(): AnswerScope[] {
+    try {
+      return savedScopes(JSON.parse(localStorage.getItem(key + ".scopes." + this.current) ?? "[]"));
+    } catch {
+      return [];
+    }
+  }
+  saveScopes(scopes: AnswerScope[]) {
+    try {
+      localStorage.setItem(key + ".scopes." + this.current, JSON.stringify(scopes));
+      return true;
+    } catch {
+      return false;
+    }
+  }
   recent() {
     return this.documents.map((p, i) => ({
       title: p.title,
@@ -126,7 +142,7 @@ export function candidatesFromCheck(
   p: Puzzle,
   proof: Search,
   cap: number,
-  groups?: string[],
+  groups?: AnswerSelection,
 ): CandidateUpdate | undefined {
   if (
     proof.capped || proof.samples.length !== proof.count ||
@@ -138,7 +154,12 @@ export function candidatesFromCheck(
   if (proof.samples.some((s) => s.length !== length)) return;
   if (groups) {
     const layers = puzzleGroups(p);
-    if (proof.count > 2 || !selection(layers, groups)) return;
+    if (proof.count > 2) return;
+    try {
+      answerProjection(layers, groups, length, !!p.chaos);
+    } catch {
+      return;
+    }
     if (knownMultiplicity(layers, groups, proof) === "Unique") cap = 1;
   }
   const masks = new Array<number>(cells).fill(0);
@@ -163,7 +184,7 @@ export class Tasks {
   private candidates?: {
     puzzle: Puzzle;
     cap: number;
-    groups?: string[];
+    groups?: AnswerSelection;
     finish: (answer: CandidateUpdate, ms: number) => void;
   };
   private id = 0;
@@ -267,7 +288,7 @@ export class Tasks {
   private parallelCount(
     p: Puzzle,
     cap: number,
-    groups: string[] | undefined,
+    groups: AnswerSelection | undefined,
     workers: number,
     success: (result: Search, ms: number) => void,
     failure: (message: string) => void,

@@ -1,3 +1,4 @@
+import type { AnswerSelection } from "./answer-groups.js";
 import { surveyTapa, type TapaRequest } from "./tapa-analysis.js";
 import { measureEdit } from "./edit-outcomes.js";
 import { analyzeDraft, countDraftEdge } from "./draft-analysis.js";
@@ -65,11 +66,11 @@ export type Job =
   | { op: "alternatives" }
   | { op: "sketch" }
   | { op: "check" | "unique" }
-  | { op: "estimate"; groups?: string[] }
-  | { op: "count"; cap: number; groups?: string[] }
+  | { op: "estimate"; groups?: AnswerSelection }
+  | { op: "count"; cap: number; groups?: AnswerSelection }
   | {
       op: "candidates";
-      groups?: string[];
+      groups?: AnswerSelection;
       cap: number;
       layoutOnly?: boolean;
       exteriorOnly?: boolean;
@@ -78,7 +79,7 @@ export type Job =
       check?: boolean;
       reuse?: boolean;
     }
-  | { op: "partition"; groups?: string[]; cap: number; index: number; workers: number }
+  | { op: "partition"; groups?: AnswerSelection; cap: number; index: number; workers: number }
   | { op: "moves" | "path"; position?: Position; skip?: Move; options?: BypassOptions }
   | {
       op: "impact";

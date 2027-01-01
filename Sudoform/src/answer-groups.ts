@@ -68,28 +68,48 @@ export function groupedProblem(
   return { groups, domains, filters, symbols: Math.max(1, symbols) };
 }
 
+// Addresses within a layer are relative to the compiled layer. The UI
+// resolves durable cell and edge addresses before posting a worker job.
+export type AnswerSelection = readonly (string | { group: string; positions: readonly number[] })[];
+
 // A partition is selected as a whole. Its internal labels are assigned
 // by the shape search and are never independent digit decisions.
 export function answerProjection(
   groups: readonly VariableGroup[],
-  selected: readonly string[] | undefined,
+  selected: AnswerSelection | undefined,
   length: number,
   partition: boolean,
 ) {
   const { size, starts } = offsets(groups);
   if (size !== length) throw Error("Variable groups must cover the entire board.");
-  const ids = selected ?? groups.filter((g) => g.role === "answer").map((g) => g.id);
-  if (!ids.length || new Set(ids).size !== ids.length || ids.some((id) => !starts.has(id)))
-    throw Error("Choose one or more different answer groups.");
-  if (ids.length === groups.length) return undefined;
+  const parts = selected ?? groups.filter((g) => g.role === "answer").map((g) => g.id);
   const included = new Uint8Array(length);
-  for (const id of ids) {
-    const { start, length } = starts.get(id)!;
-    included.fill(1, start, start + length);
+  const ids = new Set<string>();
+  if (!parts.length) throw Error("Choose at least one answer group.");
+  let route = false;
+  for (const part of parts) {
+    const id = typeof part === "string" ? part : part.group;
+    const group = starts.get(id);
+    if (!group || ids.has(id)) throw Error("Choose different answer groups.");
+    ids.add(id);
+    const { start, length } = group;
+    if (typeof part === "string") {
+      included.fill(1, start, start + length);
+      if (id === "route") route = true;
+    } else {
+      if (partition && id === "regions") throw Error("Count partitions as a whole.");
+      if (!part.positions.length) throw Error("Choose at least one position.");
+      for (const i of part.positions) {
+        if (!Number.isInteger(i) || i < 0 || i >= length || included[start + i])
+          throw Error("Choose different positions in the answer group.");
+        included[start + i] = 1;
+      }
+    }
   }
-  const regions = partition && ids.includes("regions");
+  if (!included.includes(0)) return;
+  const regions = partition && ids.has("regions");
   const end = partition ? starts.get("regions")!.start : length;
   const slots = [];
   for (let i = 0; i < end; i++) if (included[i]) slots.push(i);
-  return { included, slots: Uint32Array.from(slots), regions, route: ids.includes("route") };
+  return { included, slots: Uint32Array.from(slots), regions, route };
 }
