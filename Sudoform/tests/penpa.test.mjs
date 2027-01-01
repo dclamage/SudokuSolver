@@ -22,7 +22,20 @@ function example(kind = "tapa", o = {}) {
     edges = {},
     surface = {},
     hide = {};
-  if (kind === "fill") {
+  if (kind === "yajilin") {
+    surface[at(6)] = 3;
+    surface[at(9)] = 6;
+    if (!o.plain) {
+      symbols[at(6)] = [[0, 0, 1, 0, 0, 0, 0, 0], "arrow_fouredge_B", 2];
+      numbers[at(6)] = ["1", 1, "1"];
+      if (!o.blank) {
+        symbols[at(9)] = [[0, 0, 0, 0, 0, 1, 0, 0], "arrow_fouredge_B", 2];
+        numbers[at(9)] = ["1", 1, "1"];
+      }
+    }
+    edges[vertex(2, 1) + "," + vertex(3, 1)] = 2;
+    hide[vertex(2, 2) + "," + vertex(2, 3)] = 1;
+  } else if (kind === "fill") {
     numbers[at(0)] = [o.small ? "2" : String(n * n - 1), 1, "1"];
     if (!o.ungiven) numbers[at(n * n - 1)] = ["1", 1, "1"];
   } else if (kind === "masyu") {
@@ -79,8 +92,9 @@ function example(kind = "tapa", o = {}) {
     return url + "&a=" + zip(JSON.stringify([sizes, borders]));
   }
   const a = [[], [], [], [], [], []];
-  if (kind === "masyu" || kind === "slitherlink") {
-    const center = kind === "masyu";
+  if (kind === "masyu" || kind === "slitherlink" || kind === "yajilin") {
+    const center = kind !== "slitherlink";
+    if (kind === "yajilin") a[0] = [String(at(5)), String(at(10))];
     const point = center ? (x, y) => at(y * n + x) : vertex;
     const size = center ? n - 1 : n;
     for (let j = 0; j < size; j++)
@@ -101,7 +115,7 @@ import { penpaData, penpaLimit } from "../dist/penpa-data.js";
 import { penpaLayout, penpaSettings } from "../dist/penpa-layout.js";
 import { penpaSky, hasSkyMargin } from "../dist/penpa-sky.js";
 import { parseTapa } from "../dist/tapa.js";
-import { penpaLoopKind, penpaLoop } from "../dist/penpa-loops.js";
+import { grayOnly, penpaLoopKind, penpaLoop } from "../dist/penpa-loops.js";
 import { checkGrid, publicGrid } from "../dist/custom-grid.js";
 import { Engine } from "../dist/engine.js";
 import { validate } from "../dist/model.js";
@@ -457,4 +471,69 @@ test("invalid size keys, partial boundaries and hidden drawing marks cannot sile
     variant((d) => (d.q.surface[d.origin] = 1)),
     /additional marks/,
   );
+});
+
+test("Penpa Yajilin reads directions and blank gray cells independently of the solution", async () => {
+  for (const o of [{ left: 2 }, { query: true, blank: true }, { plain: true }]) {
+    const d = await penpaData(example("yajilin", o));
+    assert.equal(grayOnly(d), !!o.plain);
+    assert.equal(penpaLoopKind(d), o.plain ? undefined : "yajilin");
+    if (o.plain) assert.throws(() => penpaLoop(d));
+    const { p, checked, count, kind } = penpaLoop(d, !!o.plain);
+    assert.equal(kind, "yajilin");
+    assert.equal(count, 2);
+    assert.ok(checked);
+    assert.deepEqual(p.loops.yajilin, {
+      arrows: {
+        66: o.plain ? "block" : { direction: "left", count: 1 },
+        129: o.blank || o.plain ? "block" : { direction: "up", count: 1 },
+      },
+      marks: {},
+      intentions: {},
+    });
+    assert.deepEqual(p, penpaLoop({ ...d, answer: undefined }, !!o.plain).p);
+    assert.deepEqual(p.loops.marks, []);
+    assert.deepEqual(p.loops.intentions, []);
+  }
+});
+test("Penpa Yajilin validates both answer layers and rejects ambiguous or extra clue marks", async () => {
+  const d = await penpaData(example("yajilin"));
+  for (const change of [
+    (a) => a[0].pop(),
+    (a) => a[1].pop(),
+    (a) => a[0].push(a[0][0]),
+    (a) => a[0].push(String(d.origin + 1)),
+    (a) => a[2].push("x"),
+    (a) => a[0].push(String(d.origin + d.stride + 2)),
+    (a) => a[0].push("0"),
+  ]) {
+    const answer = structuredClone(d.answer);
+    change(answer);
+    assert.throws(() => penpaLoop({ ...d, answer }), /answer|outside|leaves/);
+  }
+  const arrow = d.origin + d.stride + 2;
+  for (const change of [
+    (q) => delete q.number[arrow],
+    (q) => (q.number[arrow][0] = "2"),
+    (q) => (q.number[d.origin] = ["0", 1, "1"]),
+    (q) => (q.symbol[arrow][0][5] = 1),
+    (q) => (q.symbol[arrow][0] = [1, 0, 0, 0, 0, 0, 0, 0]),
+    (q) => (q.surface[d.origin] = 1),
+    (q) => (q.lineE["1,3"] = 2),
+    (q) => (q.line = { "0,1": 2 }),
+  ]) {
+    const q = structuredClone(d.q);
+    change(q);
+    assert.throws(() => penpaLoop({ ...d, q }));
+  }
+  for (const [position, direction] of [
+    [1, "down"],
+    [6, "right"],
+  ]) {
+    const q = structuredClone(d.q);
+    const count = position === 1 ? 1 : 0;
+    q.number[arrow][0] = String(count);
+    q.symbol[arrow][0] = Array.from({ length: 8 }, (_, i) => +(i === position));
+    assert.deepEqual(penpaLoop({ ...d, q }).p.loops.yajilin.arrows[66], { direction, count });
+  }
 });
