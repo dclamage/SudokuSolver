@@ -196,7 +196,7 @@ export const minCells = (k: Kind) =>
     ? 0
     : k === "linked" || singles.includes(k) || cages.includes(k)
       ? 1
-      : ["between", "double", "modular", "entropy", "zipper", "regionSum"].includes(k)
+      : ["between", "double", "zipper"].includes(k)
         ? 3
         : 2;
 
@@ -368,6 +368,10 @@ export function ruleFor(e: ElementSpec, p: Puzzle): string {
   }
   if (e.kind === "regionSum" && e.crossRegions)
     return tools.regionSum[1] + " The line must cross a region boundary.";
+  if (e.kind === "entropy" && e.cells.length === 2)
+    return "The two digits belong to different bands (1–3, 4–6, 7–9).";
+  if (e.kind === "modular" && e.cells.length === 2)
+    return "The two digits have different remainders modulo three.";
   if (e.kind === "sandwich" && (!enabled(p).rows || !enabled(p).columns))
     return `The clued line contains exactly one 1 and one ${p.n}. Digits between them sum to the clue.`;
   if (e.kind === "values") return `Each marked cell contains one of ${e.numbers!.map(symbol).join(", ")}.`;

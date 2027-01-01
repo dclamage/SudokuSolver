@@ -2,6 +2,7 @@ import { houseBundle } from "./house-bundles.js";
 import { combineMultisets } from "./multiset.js";
 import { equalTotals } from "./sum-support.js";
 import { acceptsCount } from "./blocks.js";
+import { reduceGroup } from "./branch-truth.js";
 import { ruleGroup, type Puzzle, type ElementSpec } from "./model.js";
 import { type Rule, type Board, bit, low, size, digit, binary, compileElement } from "./rules.js";
 
@@ -160,7 +161,9 @@ function thresholdChoice(group: NonNullable<ElementSpec["group"]>) {
 // A branch can expand to several propagators. They must succeed together,
 // and no tentative eliminations may escape into another branch.
 export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>, withHouses = false): Rule[] {
-  group = thresholdChoice(group) ?? group;
+  const reduced = reduceGroup(p, group, withHouses);
+  if (typeof reduced === "boolean") return reduced ? [] : [{ cells: [], filter: () => false }];
+  group = thresholdChoice(reduced) ?? reduced;
   if (withHouses && group.join === "all" && group.children.length >= 3) {
     const sums = group.children.filter((e) => e.kind === "segmentSum");
     const table = houseBundle(p, sums);

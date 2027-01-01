@@ -1,6 +1,8 @@
 // Developer-only adapter. Every output is an ordinary Sudoform puzzle.
 // Unknown constructs stop translation of the entire puzzle.
 import { ruleGroup, blank, validate, range, symbol } from "../../dist/model.js";
+import { reduceVotes } from "../../dist/branch-truth.js";
+import { compileMachine, testMachine } from "../../dist/machine.js";
 import { preset } from "../../dist/recipe-presets.js";
 import { connectionClue } from "../../dist/connection-clue.js";
 import { generateMachine } from "../../dist/formula.js";
@@ -86,18 +88,43 @@ export function translate(parsed, api) {
   const chain = (cells, fn) => {
     for (let j = 1; j < cells.length; j++) fn([cells[j - 1], cells[j]]);
   };
-  function line(cells, table) {
-    if (cells.length < 2) return;
-    if (new Set(cells).size === cells.length) add("custom", cells, undefined, { table });
-    else chain(cells, (pair) => add("custom", pair, undefined, { table }));
+  // A single visit can restrict a digit without being a removable given.
+  // In an alternative the restriction belongs to that branch only.
+  function domain(i, mask) {
+    if (!mask) return false;
+    if (mask === (1 << n) - 1) return true;
+    const numbers = range(n)
+      .filter((j) => mask & (1 << j))
+      .map((j) => j + 1);
+    add("values", [i], undefined, { numbers });
+  }
+  function line(cells, table, distance = 1) {
+    if (cells.length < 2) return true;
+    if (distance === 1 && new Set(cells).size === cells.length)
+      return add("custom", cells, undefined, { table });
+    const start = p.elements.length;
+    let diagonal = 0;
+    for (let j = 0; j < n; j++) diagonal |= table[j] & (1 << j);
+    for (let i = 1; i <= distance && i < cells.length; i++) {
+      for (let j = i; j < cells.length; j++) {
+        const a = cells[j - i],
+          b = cells[j];
+        if (a !== b) add("custom", [a, b], undefined, { table });
+        else if (domain(a, diagonal) === false) return false;
+      }
+    }
+    if (start === p.elements.length) return true;
   }
   function modulo(cells, m) {
     if (!Number.isInteger(m) || m < 2 || m > n) gap("Modulus");
     const table = range(n).map((x) => range(n).reduce((mask, y) => mask | (x % m === y % m ? 0 : 1 << y), 0));
-    for (let i = 1; i < m && i < cells.length; i++)
-      for (let j = i; j < cells.length; j++) line([cells[j - i], cells[j]], table);
+    return line(cells, table, m - 1);
   }
   function named(cells, machine, cuts) {
+    if (!cuts && cells.length === 1) {
+      const result = testMachine(compileMachine(machine, n), [(1 << n) - 1]);
+      return domain(cells[0], result.support[0] ?? 0);
+    }
     add("machine", cells, undefined, {
       label: "ISS automaton",
       description: "Accept the encoded sequence.",
@@ -160,30 +187,29 @@ export function translate(parsed, api) {
     p.elements.push(e);
     return true;
   }
-  // An empty sum has no cell to anchor a clue to. Propagate its truth
-  // through the enclosing choices while still validating every sibling.
+  // Propagate fixed votes through choices while still validating every sibling.
   // Nonconstant conversions append rules and return undefined.
   function convert(t) {
     const type = t.type;
     if (type === "Or") {
       if (t.constraints.length === 2 && segmentComparison(...t.constraints)) return;
       if (!t.constraints.length || ++conditional > 16) gap("Empty or deeply nested choice");
-      const children = [];
-      let satisfied = false;
+      const votes = [];
       for (const child of t.constraints) {
         const start = p.elements.length;
         const constant = convert(child);
         const rules = p.elements.splice(start);
         if (constant !== undefined) {
-          satisfied ||= constant;
+          votes.push(constant);
           continue;
         }
         if (!rules.length) gap("Empty branch");
-        children.push(rules.length === 1 ? rules[0] : ruleGroup("all", rules));
+        votes.push(rules.length === 1 ? rules[0] : ruleGroup("all", rules));
       }
       conditional--;
-      if (satisfied || !children.length) return satisfied;
-      p.elements.push(ruleGroup("any", children));
+      const result = reduceVotes({ join: "any" }, votes);
+      if (typeof result === "boolean") return result;
+      p.elements.push(ruleGroup(result.join, result.children));
       return;
     }
     if (conditional && ["Shape", "NoBoxes", "Jigsaw", "StrictKropki", "StrictXV"].includes(type))
@@ -201,12 +227,15 @@ export function translate(parsed, api) {
     }
     if (type === "Replicate") {
       const origin = index(t.origin);
+      let impossible = false;
+      const start = p.elements.length;
       for (const id of t.getCells(geo)) {
         const delta = index(id) - origin;
         for (const c of t.constraints)
           if (convert(c.makeShifted((cell) => geo.makeCellIdFromIndex(index(cell) + delta))) === false)
-            return false;
+            impossible = true;
       }
+      if (impossible || start === p.elements.length) return !impossible;
       return;
     }
     const global = {
@@ -231,8 +260,12 @@ export function translate(parsed, api) {
       const cuts = [];
       let length = 0;
       for (const part of parts.slice(0, -1)) cuts.push((length += part.length));
-      named(parts.flat().map(index), convertNFA(a, n, cuts.length > 0), cuts.length ? cuts : undefined);
-      return;
+      const cells = parts.flat().map(index);
+      const machine = convertNFA(a, n, cuts.length > 0);
+      if (!machine.states.some((s) => s.start) || !machine.states.some((s) => s.accept)) return false;
+      if (!cells.length && !cuts.length) return machine.states.some((s) => s.start && s.accept);
+      if (!machine.transitions.length) return false;
+      return named(cells, machine, cuts.length ? cuts : undefined);
     }
     if (t.cells?.includes("LOOP")) gap(type + " loop");
     const cells = t.cells?.map(index) ?? [];
@@ -253,6 +286,15 @@ export function translate(parsed, api) {
       Thermo: "thermo",
     };
     if (Object.hasOwn(direct, type)) {
+      if (type === "Zipper" && cells.length < 3) return true;
+      if (type === "Renban" && cells.length < 2) return true;
+      if (type === "Palindrome" && (cells.length < 2 || new Set(cells).size !== cells.length)) {
+        const start = p.elements.length;
+        for (let i = 0, j = cells.length - 1; i < j; i++, j--)
+          if (cells[i] !== cells[j]) add("palindrome", [cells[i], cells[j]]);
+        if (start === p.elements.length) return true;
+        return;
+      }
       add(direct[type], cells);
       return;
     }
@@ -295,6 +337,8 @@ export function translate(parsed, api) {
       case "ContainAtLeast":
       case "ContainExact": {
         const values = t.values.split("_").map(Number);
+        if (values.length > cells.length || values.some((d) => d < 1 || d > n)) return false;
+        if (cells.length === 1) return domain(cells[0], 1 << (values[0] - 1));
         for (const d of new Set(values)) {
           const count = values.filter((x) => x === d).length;
           const exact = type === "ContainExact";
@@ -352,17 +396,13 @@ export function translate(parsed, api) {
       case "Pair":
       case "PairX": {
         const table = pairTable(t.key, n, api.Base64Codec);
-        if (type === "Pair") line(cells, table);
-        else
-          for (let i = 1; i < cells.length; i++)
-            for (let j = 0; j < i; j++) line([cells[j], cells[i]], table);
-        return;
+        return line(cells, table, type === "Pair" ? 1 : cells.length - 1);
       }
       case "Modular":
-        modulo(cells, t.mod);
-        return;
+        return modulo(cells, t.mod);
       case "Entropic":
         if (n !== 9) gap("Entropy size");
+        if (cells.length < 2) return true;
         if (cells.length < 3) add("entropy", cells);
         else for (let i = 2; i < cells.length; i++) add("entropy", cells.slice(i - 2, i + 1));
         return;
@@ -378,7 +418,8 @@ export function translate(parsed, api) {
         for (let i = 0; i < 72; i++) if (i % 9 < 8) named([i, i + 1, i + 9, i + 10], mask);
         return;
       case "RegionSumLine":
-        if (regions.length) add("regionSum", cells);
+        if (!regions.length || cells.length < 2) return true;
+        add("regionSum", cells);
         return;
       case "EqualSum": {
         const parts = t.segments.map((g) => g.map(index));
@@ -402,6 +443,7 @@ export function translate(parsed, api) {
       case "Skyscraper":
       case "LittleKiller":
       case "XSum":
+        if (type === "XSum" && t.value > n * n) return false;
         add(
           { Sandwich: "sandwich", Skyscraper: "sky", LittleKiller: "little", XSum: "xsum" }[type],
           t.getCells(geo).map(index),
@@ -426,20 +468,28 @@ export function translate(parsed, api) {
       }
       case "Quad": {
         const i = index(t.topLeftCell);
+        if (t.values.some((d) => +d < 1 || +d > n)) return false;
         add("quad", [i, i + 1, i + n, i + n + 1], undefined, { numbers: t.values.map(Number) });
         return;
       }
       case "Indexing":
         add(t.indexType === "R" ? "rowIndex" : "colIndex", cells);
         return;
-      case "SameValues":
+      case "SameValues": {
+        const start = p.elements.length;
         if (+t.numSets === cells.length) {
-          chain(cells, (pair) => add("palindrome", pair));
+          chain([...new Set(cells)], (pair) => add("palindrome", pair));
         } else {
           const [first, ...rest] = t.splitCells();
           for (const other of rest) {
-            const left = first.filter((id) => !other.includes(id)),
-              right = other.filter((id) => !first.includes(id));
+            // Cancel matching occurrences one at a time, including repeats.
+            const left = [],
+              right = other.slice();
+            for (const id of first) {
+              const match = right.indexOf(id);
+              if (match < 0) left.push(id);
+              else right.splice(match, 1);
+            }
             const len = left.length;
             if (len !== right.length || len > 6) gap("Multiset size");
             if (!len) continue;
@@ -462,8 +512,11 @@ export function translate(parsed, api) {
               );
           }
         }
+        if (start === p.elements.length) return true;
         return;
+      }
       case "CountingCircles":
+        if (cells.length === 1) return domain(cells[0], 1);
         for (let d = 1; d <= n; d++)
           named(
             cells,

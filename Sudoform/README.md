@@ -314,7 +314,7 @@ The [catalog](https://docs.google.com/spreadsheets/d/1C5rQaYlDJb3HVzHJSp5UibgM9u
 
 ## Comparing with Interactive Sudoku Solver
 
-The [coverage audit](AUDIT.md) records 4,433 exact matches and 1,322 rejected translations after retries on the pinned snapshot. It traces overlapping gaps behind the first error and tests three rejected One Up encodings independently. The earlier timings below are historical.
+The [coverage audit](AUDIT.md) records 4,490 exact matches and 1,265 rejected translations after retries on the pinned snapshot. It traces overlapping gaps behind the first error and tests three rejected One Up encodings independently. The earlier timings below are historical.
 
 The optional developer audit uses a [local index snapshot](https://github.com/sigh/iss-sudoku-index/tree/674e92b18b8c71ad869148dc434cce50693d8ad4) and a [trusted checkout of ISS](https://github.com/sigh/Interactive-Sudoku-Solver/tree/57ab5f92f9bdf4c4e68580cd5f3b207149262ee3). These links pin the versions used for the original comparison. Extract them separately outside Pencilshire. The index supplies `data/mappings.json` and precomputed `puzzle.iss` files. The Node runner imports the solver's JavaScript only from the second directory. It never loads the generated `puzzle.js` scripts. Neither checkout is a dependency of the web app or required by `npm test`.
 
@@ -323,7 +323,7 @@ npm run iss -- /path/to/iss-sudoku-index /path/to/Interactive-Sudoku-Solver /tmp
 npm run iss-report -- /tmp/iss-results.json
 ```
 
-Open `dist/iss-coverage.html`. For a focused rerun append a comma-separated list of puzzle IDs after the time budget on the first command. A run with IDs profiles only those IDs. Keep the JSON output outside the repo. The report lists the first blocking feature, without assuming that resolving it would suffice.
+Open `dist/iss-coverage.html`. For a focused rerun append a comma-separated list of puzzle IDs after the time budget on the first command. A run with IDs profiles only those IDs. To include longer reruns in the report, append `--retry=/tmp/second.json --retry=/tmp/third.json` to the report command in chronological order. Only unresolved timeouts from the same snapshot and with the same expected count can be replaced. Keep the JSON output outside the repo. The report lists the first blocking feature, without assuming that resolving it would suffice.
 
 - The runner parses ISS data with the upstream parser. The test adapter builds ordinary validated Pencilshire documents, including pair tables, translated automata and signed sums on named inputs. Unsupported constructs stop translation of that puzzle. This is a test adapter, with no public ISS import command in the editor.
 - For validated entries with completed searches, no cap and 1–10 expected solutions, fresh ISS enumeration must reproduce the indexed count. Pencilshire checks each returned grid with its own constraints, then independently searches from the original givens. A match requires an identical sorted set of completed grids and no additional solutions. Errors, disagreements or a changed reference fail the audit. Agreement measures the encoded puzzle and cannot establish that generated rules accurately reflect the setter’s intent.
@@ -361,6 +361,8 @@ The subsequent December 30 optimization pass matched all 307 translated puzzles 
 Open **Tools → Rule group** or `#groups`. Tap or drag cells in order for a sum, then choose **+ Rule** and draw a thermometer on its own path. **Any** permits both to hold. **Exactly one** excludes that case. Select **+ Group** to nest a set of conditions, then select its parent to add another sibling. **Count…** supports =, ≠, <, ≤, > and ≥. A nested group counts once. A grid counts once even if multiple branches hold. In a phone layout, **Cells** and **Rules** jump between views.
 
 For ambiguity puzzles, choose **Region Sum or Renban** in a new group or open `#ambiguous`. A shared line gives every branch the same ordered cells and draws one colored stroke. Changing the path changes every linked rule. Standard Region Sum passes automatically when the line stays in one region. **Require a crossing for Region Sum** turns that case into a failed Region Sum test. Another branch can still accept it. **Save & draw more** keeps the tool active. Use **Draw another** in Elements to resume it.
+
+Try drawing a two-cell line inside one box with **Exactly one**. Region Sum already passes, so the digits must **not** be consecutive. Check **Require a crossing** and the same pair must now be consecutive. The editor explains these consequences and keeps both branches available when you move the line. On a fixed grid, two cells in different regions need equal digits for Region Sum. A row or column rule can rule that out. Two-cell entropic and modular lines compare bands and remainders respectively.
 
 **Check combinations** compares the top-level alternatives of groups with two to five branches. Pick an outcome to see an example. Every answer contributes to one row, including those satisfying multiple branches. After the initial 500-answer cap each permitted combination gets an independent search. An unfinished test shows a lower bound or Unknown. The setter’s private intentions never change these counts.
 

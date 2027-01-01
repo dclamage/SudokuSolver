@@ -1,15 +1,38 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
 // Only publish aggregate evidence and per-ID results. No puzzle payloads or author scripts.
-const result = JSON.parse(readFileSync(process.argv[2], "utf8"));
-if (process.argv[3]) {
-  const speed = JSON.parse(readFileSync(process.argv[3], "utf8"));
+const [file, ...args] = process.argv.slice(2);
+const result = JSON.parse(readFileSync(file, "utf8"));
+const retryFiles = args.filter((arg) => arg.startsWith("--retry="));
+if (retryFiles.length) {
+  const byId = new Map(result.results.map((row) => [row.id, row]));
+  if (byId.size !== result.results.length) throw Error("Duplicate puzzle in audit.");
+  result.retries = [];
+  for (const arg of retryFiles) {
+    const run = JSON.parse(readFileSync(arg.slice(8), "utf8"));
+    if (run.generated_at !== result.generated_at || !Number.isInteger(run.limit) || run.limit < 1)
+      throw Error("Retry runs need a time budget and the same index snapshot.");
+    const seen = new Set();
+    for (const row of run.results) {
+      const old = byId.get(row.id);
+      if (seen.has(row.id) || old?.status !== "timeout" || row.expected !== old.expected)
+        throw Error("Only retry unresolved timeouts with the original expected count.");
+      seen.add(row.id);
+      byId.set(row.id, { ...row, retry: run.limit });
+    }
+    result.retries.push({ limit: run.limit, count: run.results.length });
+  }
+  result.results = [...byId.values()];
+}
+const [speedPath, ...settings] = args.filter((arg) => !arg.startsWith("--retry="));
+if (speedPath) {
+  const speed = JSON.parse(readFileSync(speedPath, "utf8"));
   if (speed.edit) throw Error("The speed chart requires the original uniqueness benchmark.");
   if (speed.generated_at !== result.generated_at)
     throw Error("Use measurements from the same index snapshot.");
   result.speed = speed;
   const setting = {};
-  for (const file of process.argv.slice(4)) {
+  for (const file of settings) {
     const run = JSON.parse(readFileSync(file, "utf8"));
     if (!["remove", "contradict"].includes(run.edit) || !Number.isInteger(run.cap) || run.cap < 1)
       throw Error("Expected a candidate benchmark with an edit and cap.");

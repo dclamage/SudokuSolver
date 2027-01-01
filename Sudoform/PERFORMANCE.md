@@ -1,5 +1,18 @@
 # Variant search performance
 
+## Short rules and shared houses · January 1, 2027
+
+For the [57 new matches](AUDIT.md#progress-since-the-baseline) after `e533a40`, removing alternating clues left four timeouts for Pencilshire and seven for ISS. Each missed a different contradiction. All completed candidate counts agreed.
+
+| True Candidates, cap 8 | Both completed | Pencilshire p50 / p95 (ms) | ISS p50 / p95 (ms) |
+| --- | ---: | ---: | ---: |
+| Clues removed, multiple answers | 49 | 8.124 / 54.923 | 24.175 / 712.255 |
+| Wrong given surviving initial propagation | 50 | 0.862 / 29.824 | 0.548 / 45.193 |
+
+Use `57 1000 remove 8` and `57 1000 contradict 8` with the pinned mappings filtered to the gains. Five had no suitable wrong given. Each pair uses one warm-up, then the median of three timed runs per solver on Node 24.22.2, Apple M6. Percentiles exclude incomplete pairs. These figures cover solver calls, excluding parsing, translation, worker startup and UI. System load varied. On a ten-second retry, the wrong given on `g12UqQ1xr8s` took 1,244 ms here and 14 ms for ISS. On `McXQrQJDhbw` it took 9 ms here and 1,840 ms for ISS.
+
+Two deterministic clues or sets of alternatives reading the same distinct house can share a permutation table. After 64 calls, compile at most 20,000 paths within a budget of 400,000 digit trials. If either bound is exceeded, discard all partial support and keep both original filters. The unedited `_RCOHjBVHt4` finished in 64–70 ms in three uniqueness trials. With the shared table disabled, both Pencilshire and ISS exceeded a two-second guard. Two other puzzles with similar alternatives (`_rdj5HnuYNU` and `UAtPf7RtstY`) took 5–9 ms here in either configuration. The three-puzzle comparison ran alongside an audit.
+
 ## Repeated machine inputs · January 1, 2027
 
 On the [38 new matches](AUDIT.md#progress-since-the-baseline) after `3d7a3d7`, removing alternating clues left Pencilshire with four timeouts and ISS with 15. Both missed one wrong given, on different puzzles. On the paired completions Pencilshire was faster for open boards and ISS for wrong givens.

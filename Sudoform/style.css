@@ -3770,7 +3770,7 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
 .choice-options {display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
 #choice-editor .choice-options label {display:flex;flex-direction:row;align-items:center;gap:.3em;flex:none;}
 #choice-editor .choice-options input {margin:0;min-height:30px;}
-#choice-editor input[type=color] {max-width:2rem;padding:1px}
+#choice-editor input[type=color] {width:2rem;min-width:2rem;padding:1px}
 #choice-editor #shared-width {width:3.8em}
 #choice-editor #cross-warning {color:#935613}
 #choice-editor #cross-warning:empty,#choice-results:empty {display:none}

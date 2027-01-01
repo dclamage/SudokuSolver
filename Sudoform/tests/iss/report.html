@@ -378,7 +378,7 @@
   </script>
   <script>
     const $ = (selector) => document.querySelector(selector);
-    const { generated_at, limit, stats, results, speed, setting = {} } = JSON.parse($("#results").textContent);
+    const { generated_at, limit, retries = [], stats, results, speed, setting = {} } = JSON.parse($("#results").textContent);
     // Keep the original benchmark keys so archived runs still load.
     for (const r of results) if (r.stage === "Sudoform search") r.stage = "Pencilshire search";
     const number = (n) => n.toLocaleString("en-US");
@@ -401,9 +401,11 @@
       number(completed) +
       " of " +
       number(totals) +
-      " entries have a validated, completed reference. The comparison gives each eligible puzzle " +
+      " entries have a validated, completed reference. The first pass allowed " +
       number(limit) +
-      " ms across both solvers. Index snapshot " +
+      " ms per puzzle across both solvers. " +
+      retries.map((r) => `Retried ${number(r.count)} at ${number(r.limit / 1000)} s each. `).join("") +
+      "Index snapshot " +
       generated_at.slice(0, 10) +
       " UTC.";
     $("#trees").textContent =
@@ -429,7 +431,7 @@
       number(stats.withinStateLimit) +
       " of " +
       number(stats.machines) +
-      " distinct machine encodings fit Pencilshire’s 128-state limit. Other constraints, transitions and repeated cells can still prevent import.";
+      " distinct machine encodings use at most 128 states. Other constraints and resource limits can still prevent import.";
     if (speed) {
       $("#speed").hidden = false;
       const picker = $("#speed-tag");
@@ -460,7 +462,9 @@
           : run.cap === 1
             ? "Check every candidate on the edited grid."
             : `Count solutions for every candidate on the edited grid, up to ${run.cap} each.`;
-        $("#method").textContent = description + ` Time limit of ${number(run.budget)} ms per run.`;
+        $("#method").textContent =
+          (run.started ? `Measured ${run.started.slice(0, 10)} UTC · ` : "") +
+          description + ` Time limit of ${number(run.budget)} ms per run.`;
         const tagged = run.results.filter((r) => !picker.value || r.types.includes(picker.value));
         const sample = tagged.filter((r) => {
           if (!removed || !outcome.value) return true;
@@ -608,7 +612,7 @@
             : x.status === "timeout"
               ? "Timed out · " + x.stage
               : x.reason || (x.status === "no completed reference" ? x.source : names[x.status]);
-        add(a, "b", outcome).className =
+        add(a, "b", outcome + (x.retry ? ` · ${number(x.retry / 1000)} s budget` : "")).className =
           x.status === "matched" ? "ok" : x.status === "timeout" ? "review" : "";
         add(a, "small", x.types.join(" · ") || "No tags");
       }

@@ -23,6 +23,7 @@ import { edgeGesture } from "./edge-gesture.js";
 import { toggleEdge, edgeKey } from "./recipe.js";
 import { latest, readLibrary, instantiate } from "./library.js";
 import { type Join, branchLabel, comparisons, joins } from "./blocks.js";
+import { groupNotice } from "./branch-truth.js";
 import { heading, selectKind, parameterFields, button } from "./ui.js";
 import { clueOverlay } from "./board.js";
 import type { CombinationReport } from "./branch-analysis.js";
@@ -223,17 +224,7 @@ export function choiceEditor(
     apply.disabled = true;
     const repeat = host.querySelector<HTMLButtonElement>('[data-action="repeat"]');
     if (repeat) repeat.disabled = true;
-    const rsl = leaves([root]).filter((x) => x.kind === "regionSum");
-    get("cross-warning").textContent =
-      !p.chaos &&
-      rsl.some(
-        (e) =>
-          !e.crossRegions &&
-          e.cells.length >= 3 &&
-          e.cells.every((i) => p.regions[i] === p.regions[e.cells[0]]),
-      )
-        ? "This line stays in one region, so its Region Sum test always passes."
-        : "";
+    get("cross-warning").textContent = "";
     const release = host.querySelector<HTMLButtonElement>('[data-action="release"]');
     if (release) release.disabled = true;
     status.className = "muted";
@@ -245,6 +236,7 @@ export function choiceEditor(
     }
     try {
       const elements = documentElements();
+      get("cross-warning").textContent = groupNotice(p, root.group!);
       get("rule-copy").textContent = ruleFor(root, p);
       apply.disabled = false;
       if (repeat) repeat.disabled = false;

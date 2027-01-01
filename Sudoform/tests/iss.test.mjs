@@ -265,3 +265,48 @@ test("ISS machine width matches exhaustive accepting paths, including separators
     assert.equal(liveWidth(m, steps, 2), Math.max(...live.map((x) => x.size)));
   }
 });
+
+test("short and empty automata preserve local alternatives without creating givens", () => {
+  const graph = {
+    numStates: () => 2,
+    getStartIds: () => new Set([0]),
+    isAccepting: (i) => i === 1,
+    getTransitions: (i) => (i === 0 ? [{ symbol: { value: 2 }, state: 1 }] : []),
+  };
+  const api = { NFASerializer: { deserialize: (key) => (key ? graph : { numStates: () => 0 }) } };
+  const nfa = { type: "NFA", encodedNFA: "one", segments: [["c0"]] };
+  const empty = { ...nfa, encodedNFA: "", segments: [["c0", "c1"]] };
+  const given = { type: "Given", cell: "c0", values: [1] };
+  const or = (...constraints) => ({ type: "Or", constraints });
+  const rule = translate(parsed(nfa), api);
+  assert.equal(rule.elements[0].kind, "values");
+  assert.equal(rule.givens[0], 0);
+  const count = (c) => new Engine(translate(parsed(c), api)).search(300).count;
+  assert.equal(count(or(empty, nfa, given)), 144);
+  assert.equal(count(or({ type: "And", constraints: [nfa, empty] }, given)), 72);
+  assert.throws(() => count(or(empty, empty)), Unsupported);
+  for (const type of ["ContainExact", "ContainAtLeast"])
+    assert.equal(count(or({ type, cells: ["c0"], values: "3" }, nfa)), 144);
+  assert.equal(count(or({ type: "CountingCircles", cells: ["c0"] }, nfa)), 144);
+  assert.throws(() => count(or(nfa, { type: "Var" })), Unsupported);
+});
+
+test("short lines and self-edges preserve identity and contradictions inside a choice", () => {
+  const api = { Base64Codec: { decodeTo6BitArray: () => [1] } };
+  const given = { type: "Given", cell: "c0", values: [4] };
+  function count(c) {
+    const p = translate(parsed({ type: "Or", constraints: [c, given] }), api);
+    return new Engine(p).search(300).count;
+  }
+  assert.equal(count({ type: "Pair", key: "", cells: ["c0", "c0"] }), 144);
+  assert.equal(count({ type: "PairX", key: "", cells: ["c0", "c0"] }), 144);
+  assert.equal(count({ type: "Modular", mod: 3, cells: ["c0", "c0"] }), 72);
+  assert.equal(count({ type: "SameValues", cells: ["c0", "c0"], numSets: 2 }), 288);
+  assert.equal(count({ type: "Palindrome", cells: ["c0", "c1", "c0"] }), 288);
+  assert.equal(count({ type: "Palindrome", cells: ["c0", "c1", "c2", "c0"] }), 72);
+  assert.equal(count({ type: "Renban", cells: ["c0"] }), 288);
+  assert.equal(count({ type: "Zipper", cells: ["c0", "c1"] }), 288);
+  assert.equal(count({ type: "XSum", value: 99 }), 72);
+  assert.equal(count({ type: "Quad", topLeftCell: "c0", values: [0] }), 72);
+  assert.equal(count({ type: "ContainExact", values: "3_3", cells: ["c0"] }), 72);
+});

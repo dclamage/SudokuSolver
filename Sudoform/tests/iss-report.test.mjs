@@ -22,6 +22,17 @@ test("timing reports keep candidate tasks separate and reject different samples"
     return JSON.parse(json);
   }
   const audit = file("audit", { generated_at: "snapshot", results: [] });
+  const attempt = (name, status, limit = 1000, expected = 1) =>
+    file(name, { generated_at: "snapshot", limit, results: [{ id: "a", expected, status }] });
+  const base = attempt("base", "timeout");
+  const again = attempt("again", "timeout", 10000);
+  const solved = attempt("solved", "matched", 300000);
+  const reportWithRetries = run(base, "--retry=" + again, "--retry=" + solved);
+  assert.deepEqual(reportWithRetries.results, [{ id: "a", expected: 1, status: "matched", retry: 300000 }]);
+  assert.deepEqual(reportWithRetries.retries, [{ limit: 10000, count: 1 }, { limit: 300000, count: 1 }]);
+  assert.throws(() => run(audit, "--retry=" + solved), /unresolved/);
+  assert.throws(() => run(base, "--retry=" + solved, "--retry=" + again), /unresolved/);
+  assert.throws(() => run(base, "--retry=" + attempt("bad", "matched", 10000, 2)), /expected count/);
   const sample = { generated_at: "snapshot", results: [{ id: "a" }, { id: "b" }] };
   const speed = file("speed", sample);
   const edited = { ...sample, edit: "remove", cap: 8 };

@@ -1,4 +1,5 @@
 import { compileMachine } from "./machine.js";
+import { deterministic } from "./deterministic.js";
 import type { ElementSpec } from "./model.js";
 import { digit, low, size, type Rule } from "./rules.js";
 
@@ -110,13 +111,103 @@ function repeatedPermutations(n: number, e: ElementSpec, cells: number[]) {
     return true;
   }
   for (let s = 0; s < count; s++) if (start[s] && !visit(0, s, 0)) return;
+  return wordSupport(n, cells, words, rows);
+}
+
+function wordSupport(n: number, cells: number[], words: Uint8Array, rows: number) {
   if (!rows) return { cells, filter: () => false };
+  const width = cells.length;
   const stride = (rows + 31) >>> 5;
   const table = new Uint32Array(width * n * stride);
   for (let r = 0; r < rows; r++)
     for (let j = 0; j < width; j++)
       table[(j * n + words[r * width + j]) * stride + (r >>> 5)] |= 1 << (r & 31);
   return pathSupport(n, cells, table, rows, stride);
+}
+
+// Opposing clues often accept far too many permutations separately. Walk
+// the two machines together, spending a fixed budget across all alternatives.
+// A broad language falls back to the original pair of filters.
+function sharedWords(n: number, cells: number[], left: ElementSpec[], right: ElementSpec[]) {
+  const width = cells.length;
+  const words = new Uint8Array(pathLimit * width),
+    word = new Uint8Array(width);
+  let rows = 0,
+    budget = 400000;
+  for (const first of left) {
+    const a = deterministic(first, n);
+    if (!a) return;
+    for (const second of right) {
+      const b = deterministic(second, n);
+      if (!b) return;
+      const visit = (pos: number, x: number, y: number, remaining: number): boolean => {
+        if (pos === width) {
+          if (!a.accept[x] || !b.accept[y]) return true;
+          if (rows === pathLimit) return false;
+          words.set(word, width * rows++);
+          return true;
+        }
+        for (let m = remaining; m; m &= m - 1) {
+          if (--budget < 0) return false;
+          const bit = low(m),
+            d = digit(bit) - 1;
+          const xx = a.next[x * n + d],
+            yy = b.next[y * n + d];
+          if (xx === a.accept.length || yy === b.accept.length) continue;
+          word[pos] = d;
+          if (!visit(pos + 1, xx, yy, remaining ^ bit)) return false;
+        }
+        return true;
+      };
+      if (!visit(0, a.start, b.start, (1 << n) - 1)) return;
+    }
+  }
+  return wordSupport(n, cells, words, rows);
+}
+
+function pairHouseClues(n: number, rules: Rule[], units: Rule[]) {
+  const first = new Map<string, { index: number; variants: ElementSpec[] }>();
+  let total = 0;
+  for (let i = 0; i < rules.length && total < 16; i++) {
+    const right = rules[i],
+      e = right.source;
+    if (!e || !(e.kind === "machine" || e.group?.join === "any")) continue;
+    const variants = e.group?.children ?? [e],
+      cells = variants[0].cells;
+    if (
+      cells.length !== n ||
+      variants.length > 4 ||
+      new Set(cells).size !== n ||
+      !variants.every(
+        (v) =>
+          v.kind === "machine" &&
+          !v.cuts?.length &&
+          v.cells.length === n &&
+          v.cells.every((c, j) => c === cells[j]),
+      ) ||
+      !units.some((u) => cells.every((c) => u.cells.includes(c)))
+    )
+      continue;
+    const key = cells.join(","),
+      prior = first.get(key);
+    if (!prior) {
+      first.set(key, { index: i, variants });
+      continue;
+    }
+    first.delete(key);
+    total++;
+    const left = rules[prior.index];
+    let delay = 64,
+      table: Rule | undefined;
+    rules[prior.index] = {
+      cells,
+      filter(b) {
+        if (delay && --delay === 0) table = sharedWords(n, cells, prior.variants, variants);
+        return table ? table.filter(b) : left.filter(b) && right.filter(b);
+      },
+    };
+    rules.splice(i--, 1);
+  }
 }
 
 function pathSupport(n: number, cells: number[], table: Uint32Array, rows: number, stride: number): Rule {
@@ -171,6 +262,7 @@ function pathSupport(n: number, cells: number[], table: Uint32Array, rows: numbe
 export function prepareHouseMachines(n: number, rules: Rule[]) {
   if (n > 9) return;
   const units = rules.filter((r) => r.distinct);
+  pairHouseClues(n, rules, units);
   let remaining = 16;
   for (let j = 0; j < rules.length; j++) {
     const r = rules[j],
