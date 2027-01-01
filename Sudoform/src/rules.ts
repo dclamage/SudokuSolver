@@ -291,6 +291,19 @@ export function lineClue(e: ElementSpec, unique: boolean, search = false): Rule 
   };
 }
 
+// In a closed three-cell Whisper every pair is separated. A digit
+// must fit the low, middle or high position of the sorted triple.
+export function whisperTriangle(cells: number[], n: number, gap: number): Rule {
+  let mask = 0;
+  for (let d = 1; d <= n; d++)
+    if (d + 2 * gap <= n || (d > gap && d + gap <= n) || d > 2 * gap) mask |= bit(d);
+  return {
+    cells: cells.slice(0, 3),
+    decisionCells: [],
+    filter: (b) => !!((b[cells[0]] &= mask) && (b[cells[1]] &= mask) && (b[cells[2]] &= mask)),
+  };
+}
+
 export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, prefix = 0): Rule[] {
   // These rules are compiled against each actual partition by RegionPlan.
   if (p.chaos && followsRegions(e)) return [];
@@ -581,6 +594,7 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, pr
       chain((a, b) => a < b);
       break;
     case "whispers":
+      if (c.length === 4 && c[0] === c[3]) add(whisperTriangle(c, n, e.value ?? 5));
       chain((a, b) => Math.abs(a - b) >= (e.value ?? 5));
       break;
     case "dot":

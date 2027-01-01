@@ -1490,7 +1490,7 @@ function openCustomGrid(preset?: Preset, size?: number, height?: number) {
   closeEditor = customGridEditor(get("custom-grid"), preset, size, height);
 }
 function selectTool(k: string) {
-  if (k === "grids" || k === "deconstruction" || k === "samurai" || k === "hex" || k === "overlap" || usesFrame(k))
+  if (k === "grids" || k === "doppelganger" || k === "deconstruction" || k === "samurai" || k === "hex" || k === "overlap" || usesFrame(k))
     return openCustomGrid(k === "grids" ? undefined : k);
   if (k === "escape") return openExterior();
   if (k === "library") return openLibrary();
@@ -2429,6 +2429,7 @@ function act(action: string) {
       if (Object.hasOwn(presets, layout)) {
         if (value("givens").trim()) throw Error("Add givens directly to the custom grid.");
         if (layout === "hex" && n % 2 === 0) throw Error("Choose an odd order for a hexagon.");
+        if (layout === "doppelganger" && n > 15) throw Error("Use order 4 to 15 for Doppelganger.");
         if (layout === "deconstruction" && ![4, 6, 9].includes(n))
           throw Error("Use order 4, 6 or 9 for deconstruction.");
         openCustomGrid(layout as Preset, n);
@@ -3655,7 +3656,7 @@ function openLayout() {
       kind === "connect" ||
       kind === "linked" ||
       kind === "library" ||
-      ["grids", "samurai", "hex", "overlap", "deconstruction"].includes(kind) ||
+      ["grids", "samurai", "hex", "overlap", "deconstruction", "doppelganger"].includes(kind) ||
       usesFrame(kind) ||
       kind === "escape" ||
       kind === "chaos" ||

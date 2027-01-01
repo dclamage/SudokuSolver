@@ -1,8 +1,8 @@
 import { center, vertex, midpoint, pairKey } from "./grid-geometry.js";
 import type { Link } from "./grid-loops.js";
-import { type CustomGrid, type GridClue, type GridGeometry, gridName, gridSymbol } from "./custom-grid.js";
+import { type CustomGrid, type GridClue, type GridGeometry, gridSymbol } from "./custom-grid.js";
 import { lockoutPaths } from "./scene.js";
-import { digits, bit } from "./rules.js";
+import { digit, digits, bit } from "./rules.js";
 import { type GridResult } from "./grid-analysis.js";
 
 type Point = [number, number];
@@ -144,6 +144,17 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
     v.selected === undefined ? [] : g.houses.filter((h) => h.includes(v.selected!)).flat(),
   );
   const highlight = new Set(v.path ?? []);
+  const bound = new Set<number>();
+  const slot = new Map<number, string>();
+  if (g.omissions) {
+    const { rows, columns, boxes } = g.omissions.missing;
+    for (const [ids, color] of [[rows, "#fff0da"], [columns, "#e5f3ff"], [boxes, "#d7f4ed"]] as const)
+      for (const i of ids) slot.set(i, color);
+    if (v.selected !== undefined)
+      for (const group of g.omissions.zeroes)
+        if (group.includes(v.selected))
+          for (const i of group) if (i === group[0] || group[0] === v.selected) bound.add(i);
+  }
   if (g.runs && v.selected !== undefined) {
     const pos = g.index.get(v.selected);
     if (pos !== undefined)
@@ -190,10 +201,11 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
           ? "#dcd6ff"
           : empty
             ? "#e1e1e9"
-            : (shade ?? (peers.has(id) ? "#ede9ff" : v.private && shared ? "#e6f5f5" : "#fff"));
+            : (shade ?? (bound.has(id) ? "#dad0ff" : slot.get(id) ??
+              (peers.has(id) ? "#ede9ff" : v.private && shared ? "#e6f5f5" : "#fff")));
     back += `<polygon points="${polygon}" fill="${color}"/>`;
     if (v.private || v.entries)
-      targets += `<polygon points="${polygon}" fill="transparent" data-grid-cell="${id}" aria-label="${gridName(id)}${shared ? ", shared" : ""}${hole ? ", cut out" : ""}"/>`;
+      targets += `<polygon points="${polygon}" fill="transparent" data-grid-cell="${id}" aria-label="${g.name(id)}${shared ? ", shared" : ""}${hole ? ", cut out" : ""}"/>`;
     if (hole) {
       marks += label(point, "+", "#908ca0", 0.4);
       continue;
@@ -214,7 +226,18 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
         sums.has(id) ? 0.54 : 0.64,
         p.clues.length > 0,
       );
-    else if (candidates) {
+    else if (candidates && !(candidates & (candidates - 1))) {
+      // Keep forced digits readable on small screens without making
+      // them look like the setter's givens.
+      const d = digit(candidates);
+      marks += label(
+        [x, y + (sums.has(id) ? 0.08 : 0)],
+        g.packing && d === p.n + 1 ? "×" : gridSymbol(p, d),
+        "#593bc5",
+        sums.has(id) ? 0.42 : 0.52,
+        true,
+      );
+    } else if (candidates) {
       const symbols = g.symbols + Number(!!g.packing),
         count = Math.ceil(Math.sqrt(symbols)),
         height = Math.ceil(symbols / count);
@@ -284,6 +307,19 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
         );
     }
   }
+  if (g.omissions?.missing.boxes.length) {
+    const { boxes } = g.omissions.missing;
+    const [x,y] = g.point(boxes.at(-1)!);
+    const left = x + .9, middle = (left + g.width) / 2;
+    const top = g.point(boxes[0])[1] - .5;
+    const scale = Math.min(.43,(g.width-left)/18);
+    const line = (k: number, text: string, ink: string) =>
+      label([middle, top + (k+.5)*(y+.5-top)/4], text, ink, scale);
+    marks += line(0,"Missing digits","#34314e")
+      + line(1,"Rows · right","#885322")
+      + line(2,"Columns · below","#275a8c")
+      + line(3,"Boxes · mini grid","#17665a");
+  }
   return (
     back +
     `<path d="${thin}" fill="none" stroke="#9996aa" stroke-width=".019"/><path d="${heavy}" stroke-linecap="round" fill="none" stroke="#1d1930" stroke-width=".061"/>` +
@@ -333,7 +369,7 @@ function loopArtwork(p: CustomGrid, g: GridGeometry, v: GridView) {
     const chosen = id === v.selected;
     background += `<polygon points="${polygon}" fill="${hole ? "#eeeef6" : chosen ? "#eee9ff" : "white"}"/>`;
     if (v.private || v.entries)
-      targets += `<polygon points="${polygon}" fill="transparent" data-grid-cell="${id}" aria-label="${gridName(id)}"/>`;
+      targets += `<polygon points="${polygon}" fill="transparent" data-grid-cell="${id}" aria-label="${g.name(id)}"/>`;
     if (hole) {
       clues += label(pos, "+", "#908ca0", 0.35);
       continue;

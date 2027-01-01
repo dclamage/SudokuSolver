@@ -11,8 +11,9 @@ import { sameValueRule } from "../../dist/linked.js";
 import { linkedClue } from "../../dist/link-presets.js";
 import { connectedValues } from "../../dist/connected.js";
 import { namedDigits } from "../../dist/named-digits.js";
+import { doppelganger, zeroOmissions } from "../../dist/doppelganger.js";
 import { sharedDigits } from "../../dist/shared-digits.js";
-import { distinct } from "../../dist/rules.js";
+import { distinct, whisperTriangle } from "../../dist/rules.js";
 import { hiddenSky } from "../../dist/outside-house.js";
 import { rellik } from "../../dist/rellik.js";
 import { sumLine } from "../../dist/sum-line.js";
@@ -104,7 +105,7 @@ function adapt(parsed, api, search) {
   const groups = [],
     additional = [];
   let length = gridLength;
-  if (has("Var") || has("YinYang")) {
+  if (has("Var") || has("YinYang") || has("Doppelganger")) {
     if (!search || !geo.addVarCellsForConstraints) gap("Auxiliary variables");
     geo.addVarCellsForConstraints(parsed.constraints);
     for (const { prefix, cells } of geo.varCellGroups()) {
@@ -129,6 +130,26 @@ function adapt(parsed, api, search) {
   const jigsaw = parsed.constraints.filter((c) => c.type === "Jigsaw").map((c) => c.cells.map(index));
   const regions = boxes.length ? boxes : jigsaw;
   const houses = board ? boardHouses(geo, boxes, jigsaw) : [];
+  if (has("Doppelganger")) {
+    if (!board || geo.gridType !== "Sudoku" || width !== height || width !== n-1 || offset !== -1)
+      gap("Doppelganger geometry");
+    const vars = name => Array.from(geo.varCellsForGroup(name) ?? []);
+    const zero = vars("DGZ"), boxSlots = vars("DGB");
+    if (zero.length !== 1) gap("Doppelganger variables");
+    domains[zero[0]] = 1;
+    if (!boxes.length) for (const i of boxSlots) domains[i] = 1;
+    // ISS names variables after their display strip. DGC runs down
+    // the side of the grid and holds the missing digits of the rows.
+    const missing = {
+      rows: vars("DGC"),
+      columns: vars("DGR"),
+      boxes: boxes.length ? boxSlots : [],
+    };
+    for (const i of [...missing.rows, ...missing.columns, ...missing.boxes]) domains[i] &= ~1;
+    const layout = doppelganger(width, range(gridLength), boxes, missing);
+    houses.splice(0, houses.length, ...layout.houses, ...jigsaw);
+    additional.push(...layout.zeroes.map(zeroOmissions));
+  }
   p.regions = range(gridLength).map((i) => Math.floor(i / width));
   // Only a complete partition can serve as the editor's regular houses.
   // Uncovered cells do not belong to an implicit all-different group.
@@ -360,6 +381,10 @@ function adapt(parsed, api, search) {
     }
     if (Object.hasOwn(global, type)) {
       add(global[type]);
+      return;
+    }
+    if (type === "Doppelganger") {
+      if (conditional || !has("Doppelganger")) gap("Conditional Doppelganger");
       return;
     }
     if (type === "Var") {
@@ -637,6 +662,8 @@ function adapt(parsed, api, search) {
         add("lockout", cells, +t.minDiff);
         return;
       case "Whisper":
+        if (board && !conditional && cells.length === 4 && cells[0] === cells[3])
+          additional.push(whisperTriangle(cells, n, t.difference));
         if (t.difference === 1) chain(cells, (pair) => add("unique", pair));
         else if (new Set(cells).size < cells.length)
           chain(cells, (pair) => add("whispers", pair, t.difference));

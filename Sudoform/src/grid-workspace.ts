@@ -54,6 +54,8 @@ export class GridWorkspace {
             return !!d.runs;
           case "loops":
             return !!d.loops;
+          case "doppelganger":
+            return !!d.doppelganger;
           case "deconstruction":
             return !!d.deconstruction;
           case "hex":
@@ -63,7 +65,7 @@ export class GridWorkspace {
           case "overlap":
             return d.boards.length === 2;
           case "square":
-            return !d.hex && !d.deconstruction && !d.frame && d.boards.length === 1;
+            return !d.hex && !d.deconstruction && !d.doppelganger && !d.frame && d.boards.length === 1;
         }
       });
       if (id < 0) this.add(gridExample(preset));

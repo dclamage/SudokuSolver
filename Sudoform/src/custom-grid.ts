@@ -1,7 +1,8 @@
+import { doppelganger, zeroOmissions } from "./doppelganger.js";
 import { rellik } from "./rellik.js";
 import { lunchbox } from "./lunchbox.js";
 import { emptyLoops, loopGeometry, loopProblem, publicLoops, type Loops, type Layer } from "./grid-loops.js";
-import { coordKey, rowOf, colOf, lattice, runGeometry, type Segment } from "./grid-geometry.js";
+import { coordKey, rowOf, colOf, gridName, lattice, runGeometry, type Segment } from "./grid-geometry.js";
 import { pruneRunDigits } from "./wall-digits.js";
 export { coordKey, rowOf, colOf, gridName } from "./grid-geometry.js";
 import { sharedDigits } from "./shared-digits.js";
@@ -13,6 +14,7 @@ import { binary, bit, compileElement, digits, distinct, equation, type Rule } fr
 import { Engine } from "./engine.js";
 
 export const presets = {
+  doppelganger: "Doppelganger",
   deconstruction: "Deconstruction",
   samurai: "Samurai",
   overlap: "Two boards",
@@ -51,7 +53,8 @@ export interface GridClue {
   values?: number[];
 }
 export interface CustomGrid {
-  format: "sudoform-grid-1" | "pencilshire-grid-2" | "pencilshire-grid-3";
+  format: "sudoform-grid-1" | "pencilshire-grid-2" | "pencilshire-grid-3" | "pencilshire-grid-4";
+  doppelganger?: true;
   sharedSet?: true;
   // Version two includes zero. Givens and value lists store one-based
   // slots. Clue totals and differences use the displayed numbers.
@@ -154,6 +157,7 @@ export function newGrid(
   if (!Number.isInteger(n) || n < 3 || n > 16 || (preset === "hex" && n % 2 !== 1))
     throw Error("Choose an odd size for hexagons and an order from 3 to 16.");
   const [h, w] = box(n);
+  if (preset === "doppelganger" && n > 15) throw Error("Doppelganger needs room for the extra zero. Use order 3 to 15.");
   if (preset === "deconstruction" && ![4, 6, 9].includes(n))
     throw Error("Use order 4, 6 or 9 for deconstruction.");
   const jump = coordKey(n - (h === 1 ? 1 : h), n - (h === 1 ? 1 : w));
@@ -164,7 +168,8 @@ export function newGrid(
         ? [0, jump]
         : [0];
   return {
-    format: "sudoform-grid-1",
+    format: preset === "doppelganger" ? "pencilshire-grid-4" : "sudoform-grid-1",
+    ...(preset === "doppelganger" ? { doppelganger: true, firstDigit: 0, symbols: n + 1 } : {}),
     title: presets[preset] + " " + n,
     n,
     hex: preset === "hex",
@@ -190,6 +195,8 @@ export function gridGeometry(p: CustomGrid) {
   const sets = new Map<number, number[]>(),
     walls = new Map<number, number>();
   const holes = new Set(p.holes);
+  let omissions: ReturnType<typeof doppelganger> | undefined;
+  const names = new Map<number, string>();
   const houses: number[][] = [];
   const dedup = new Set<string>();
   const add = (groups: number[][]) => {
@@ -227,6 +234,24 @@ export function gridGeometry(p: CustomGrid) {
           walls.set(id, (walls.get(id) ?? 0) | thick);
         }
       }
+    if (p.doppelganger) {
+      function strip(label: string, position: (i:number)=>number) {
+        return range(n).map(i => {
+          const id = position(i);
+          names.set(id, label + " " + (i+1) + " missing");
+          sets.set(id,[k]);
+          return id;
+        });
+      }
+      const missing = {
+        rows: strip("Row", i => coordKey(i, n+1)),
+        columns: strip("Column", i => coordKey(n+1, i)),
+        boxes: p.regions ? strip("Box", i => coordKey(n+3+Math.floor(i/h), i%h)) : [],
+      };
+      omissions = doppelganger(n, rows.flat(), p.regions ? regions : [], missing);
+      add(omissions.houses);
+      return;
+    }
     if (p.rows) add(rows);
     if (p.columns) add(columns);
     if (p.regions) add(regions);
@@ -234,10 +259,15 @@ export function gridGeometry(p: CustomGrid) {
   const all = [...sets.keys()].sort((a, b) => a - b);
   const active = all.filter((i) => !holes.has(i));
   const index = new Map(active.map((id, i) => [id, i]));
-  const width = hex ? n : Math.max(...all.map(colOf)) + 1;
-  const height = hex ? ((n - 1) * Math.sqrt(3)) / 2 + 2 / Math.sqrt(3) : Math.max(...all.map(rowOf)) + 1;
+  const width = p.doppelganger ? n + 1.35 : hex ? n : Math.max(...all.map(colOf)) + 1;
+  const height = p.doppelganger ? width + (p.regions ? w + 0.35 : 0) : hex ? ((n - 1) * Math.sqrt(3)) / 2 + 2 / Math.sqrt(3) : Math.max(...all.map(rowOf)) + 1;
+  // A spare row and column keep the clue strips out of the grid's
+  // adjacency graph. Compress those gaps for display only.
   const point = (id: number): [number, number] =>
-    hex
+    p.doppelganger
+      ? [colOf(id) + 0.5 - (colOf(id) > n ? 0.65 : 0),
+         rowOf(id) + 0.5 - (rowOf(id) > n+1 ? 1.30 : rowOf(id) > n ? 0.65 : 0)]
+    : hex
       ? [colOf(id) + 0.5 + (rowOf(id) - m) / 2, (rowOf(id) * Math.sqrt(3)) / 2 + 1 / Math.sqrt(3)]
       : [colOf(id) + 0.5, rowOf(id) + 0.5];
   const directions = hex ? [1, 64, 63, -1, -64, -63] : [1, 64, -1, -64];
@@ -247,6 +277,9 @@ export function gridGeometry(p: CustomGrid) {
   return {
     mesh,
     runs,
+    omissions,
+    name: (id: number) => names.get(id) ?? gridName(id),
+    isOmission: (id: number) => names.has(id),
     loops: p.loops ? loopGeometry(mesh!, p.loops) : undefined,
     symbols: p.symbols ?? p.n,
     firstDigit: p.firstDigit ?? 1,
@@ -283,7 +316,9 @@ export function checkClue(p: CustomGrid, g: GridGeometry, e: GridClue) {
     !e ||
     typeof e.kind !== "string" ||
     !Object.hasOwn(strokes, e.kind) ||
-    !ids(e.cells, e.kind === "connected" ? 1200 : e.kind === "quota" || e.kind === "variety" ? 256 : 32) ||
+    !(e.kind === "whispers" && Array.isArray(e.cells) && e.cells.length >= 4 && e.cells[0] === e.cells.at(-1)
+      ? ids(e.cells.slice(0,-1), 32)
+      : ids(e.cells, e.kind === "connected" ? 1200 : e.kind === "quota" || e.kind === "variety" ? 256 : 32)) ||
     e.cells.some((i) => !g.index.has(i))
   )
     throw Error("Choose active cells without repeats.");
@@ -349,7 +384,8 @@ export function largestHouses(houses: number[][]) {
 export function checkGrid(p: CustomGrid) {
   if (
     !p ||
-    p.format !== gridFormat(p.firstDigit === 0, p.sharedSet) ||
+    p.format !== (p.doppelganger ? "pencilshire-grid-4" : gridFormat(p.firstDigit === 0, p.sharedSet)) ||
+    (p.doppelganger !== undefined && p.doppelganger !== true) ||
     (p.firstDigit !== undefined && p.firstDigit !== 0) ||
     (p.sharedSet !== undefined && p.sharedSet !== true) ||
     ((p.firstDigit === 0 || p.sharedSet) && (p.runs || p.loops || p.deconstruction)) ||
@@ -368,6 +404,10 @@ export function checkGrid(p: CustomGrid) {
     !ids(p.holes, 2304)
   )
     throw Error("Invalid custom grid geometry.");
+  if (p.doppelganger && (p.firstDigit !== 0 || p.symbols !== p.n + 1 ||
+    p.boards.length !== 1 || p.boards[0] !== 0 || p.holes.length || !p.rows || !p.columns ||
+    p.frame || p.hex || p.antiKing || p.paired || p.sharedSet || p.boardTypes || (p.regions && box(p.n)[0]===1)))
+    throw Error("Doppelganger needs one uncut square with all rows, columns and digits from 0 to its order.");
   if (p.frame !== undefined) {
     const f = p.frame;
     if (
@@ -456,6 +496,10 @@ export function checkGrid(p: CustomGrid) {
     )
       throw Error("A digit or intention lies outside the active grid.");
   }
+  if (g.omissions)
+    for (const group of Object.values(g.omissions.missing))
+      if (group.some(i => p.givens[i] === 1 || (p.intentions[i] & 1)))
+        throw Error("A missing digit cannot be zero.");
   if (!Array.isArray(p.clues) || p.clues.length > 512) throw Error("Use at most 512 clues.");
   for (const e of p.clues) checkClue(p, g, e);
   return g;
@@ -533,6 +577,13 @@ export function gridEngine(
   });
   const houses = g.houses.map((h) => h.map((i) => g.index.get(i)!));
   const filters: Rule[] = houses.map((h) => distinct(h, g.symbols));
+  if (g.omissions) {
+    free = 0;
+    for (const group of Object.values(g.omissions.missing))
+      for (const id of group) domains[g.index.get(id)!] &= ~1;
+    for (const ids of g.omissions.zeroes)
+      filters.push(zeroOmissions(ids.map(i => g.index.get(i)!)));
+  }
   if (p.sharedSet) {
     const largest = largestHouses(houses);
     if (largest.length >= 2 && largest[0].length < g.symbols) filters.push(sharedDigits(largest));
@@ -587,6 +638,7 @@ export function publicGrid(p: CustomGrid): CustomGrid {
   const { format, title, n, hex, boards, holes, rows, columns, regions, givens } = p;
   return {
     format,
+    ...(p.doppelganger ? { doppelganger: true as const } : {}),
     ...(p.sharedSet ? { sharedSet: true as const } : {}),
     ...(p.firstDigit === 0 ? { firstDigit: 0 as const } : {}),
     title,
