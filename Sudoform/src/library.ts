@@ -55,6 +55,7 @@ export function parameterSlots(rule: ElementSpec) {
       "whispers",
       "sandwich",
       "sky",
+      "fullRank",
       "xsum",
       "little",
       "distance",

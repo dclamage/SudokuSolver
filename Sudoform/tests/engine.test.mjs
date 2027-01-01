@@ -78,6 +78,15 @@ const consecutive = (a) => separate(a) && Math.max(...a) - Math.min(...a) === a.
 const path = [0, 1, 6];
 const unmarked = (allowed) => (_, v) =>
   v.every((d, i) => (i % 4 === 3 || allowed(d, v[i + 1])) && (i >= 12 || allowed(d, v[i + 4])));
+function rankedLines(grid) {
+  const lines = [];
+  for (let i = 0; i < 4; i++) {
+    const row = grid.slice(i * 4, i * 4 + 4);
+    const column = grid.filter((_, j) => j % 4 === i);
+    lines.push(row.join(""), column.join(""), row.reverse().join(""), column.reverse().join(""));
+  }
+  return lines.sort();
+}
 const cases = [
   ["linked", [0, 1, 2, 5, 6, 7], ([a, b, c, d, e, f]) => a + b + c === d + e + f, undefined,
     linkExample("match", blank(4)).rule],
@@ -187,6 +196,16 @@ const cases = [
   ["min", [0], ([a], v) => a < v[1] && a < v[4]],
   ["max", [0], ([a], v) => a > v[1] && a > v[4]],
   ["sky", [0, 1, 2, 3], (d) => d.filter((x, i) => x > Math.max(...d.slice(0, i))).length === 2, 2],
+  [
+    "fullRank",
+    [0, 4, 8, 12],
+    (d, grid) => {
+      const entries = rankedLines(grid);
+      return entries.indexOf(d.join("")) === 6 && entries.lastIndexOf(d.join("")) === 6;
+    },
+    7,
+  ],
+  ["noRankTies", [], (_, grid) => separate(rankedLines(grid))],
   ["xsum", [0, 4, 8, 12], (d) => sum(d.slice(0, d[0])) === 5, 5],
   [
     "sandwich",

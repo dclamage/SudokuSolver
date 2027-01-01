@@ -49,6 +49,14 @@ Open the puzzle title and choose **Examples**, or append `#examples` to the edit
 4. Under **Fog of war**, paint initial lights. A correct digit clears its neighborhood by default. Adding a dynamic reveal switches to explicit links. Tap a trigger, tap its targets, and apply. Links may reveal distant cells. Include the trigger itself in the initial lights if it should start visible. **Playtest** uses separate entries, notes, and history. Correctness-dependent reveals require a unique solution.
 5. **Export** offers a SudokuPad link, SudokuPad JSON, SVG, and editable Pencilshire JSON. Sharing or opening a link discloses its puzzle and any embedded solution to the recipient or service. SudokuPad may shorten long links. The app itself stores drafts in this browser's local storage. Export an editable file before changing devices or clearing site data.
 
+### Choose an outside clue
+
+Select **Full Rank** (`#full-rank`), **Sandwich**, **X-sum** or **Skyscraper** and tap a margin to look inward. Tap an existing clue to replace it. For **Little killer**, drag diagonally from the edge. Tap a possible value to fill the input or type your own, then press Enter or save. Color and value stay independent.
+
+The small number under each choice counts solutions left. Green marks a proven unique answer. On a small solution set one pass counts all the choices. On open puzzles **≥** marks a lower bound. A bigger lower bound need not mean a less restrictive clue. **Found so far** leaves unlisted values open. When replacing a clue the worker first removes that instance. **Keep all intentions** previews only answers meeting every private goal. It changes neither the public rules nor what gets exported.
+
+**Full Rank** orders all rows and columns read from both ends. On a 9×9, #1 is the smallest of 36 entries and #36 is the largest. A clued entry may never tie. Enable **No Full Rank ties** in Global rules to extend that restriction to every entry.
+
 ## Intentions
 
 Select cells on the board and open **Solver → Intentions** or search for **Intentions** in Tools. Drag to add or remove cells. Choose a set of digits, or a state such as Star, Egg or Dark. Choose **Every cell**, **At least one**, **None**, **Exactly**, **At least** or **At most**. Use **Add intention** to test another goal, then save.
@@ -275,6 +283,8 @@ By default the rule covers the entire board. Select several cells before opening
 On custom digit grids, choose **Draw → Connected values**, choose the digits and press **Apply**. **Whole grid** follows cutouts. Select cells to pin the rule to a particular area, outlined in teal. A hole cannot connect two cells. Hexagons use all six shared sides. Open a placed rule from the clue list to change its area, values or size.
 
 ## Linked clues
+
+**Indexed value** uses a digit B as a position in line A, starting at 1. For `3142 2 1`, the second digit of 3142 is 1, so `at(A,B) == C` passes. **Count different values** checks `countDistinct(A) == B`. A cage reading 1231 has three different digits. Both examples let you change the drawing, test partial inputs and combine the calculation with other checks.
 
 **Linked clues** (`#linked`) lets several markings share one test. Start with **Candy Dots**. A and B are red. Both must use the same interpretation even if one of them is a 1–2 pair. Change the sample from `12 23 24 14 37` to `12 23 24 14 38` and the sixth check fails. Restore the 7 and the four possible meanings each have one color. Use **Count puzzle** and **Load solution** to test a real assignment.
 

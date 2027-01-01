@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Engine } from "../../dist/engine.js";
 import { removeAlternating } from "./removal.mjs";
-import { translate, Unsupported } from "./translate.mjs";
+import { translateForSearch as translate, Unsupported } from "./translate.mjs";
 
 // Only the explicitly supplied, trusted solver checkout is executable.
 // The index directory is data. Do not load generated puzzle.js scripts.
@@ -39,17 +39,21 @@ function prepare(id, edit) {
     if (!solution) throw Error("Missing original solution");
     const engine = new Engine(p);
     const root = engine.root.slice();
+    const n = p.digitGrid ?? p.n;
     if (!engine.propagate(root)) throw Error("Rejected original puzzle");
-    for (let i = 0; i < root.length; i++) {
+    for (let i = 0; i < n * n; i++) {
       if (p.givenMarks?.center[i]) continue;
-      for (let d = 1; d <= p.n; d++) {
+      for (let d = 1; d <= n; d++) {
         const bit = 1 << (d - 1);
         if (solution[i] === d || !(root[i] & bit)) continue;
         const probe = root.slice();
         probe[i] = bit;
         if (!engine.propagate(probe)) continue;
         const cell = parsed.getGeometry().makeCellIdFromIndex(i);
-        const q = new SudokuConstraint.Container([...parsed.constraints, new SudokuConstraint.Given(cell, d)]);
+        const q = new SudokuConstraint.Container([
+          ...parsed.constraints,
+          new SudokuConstraint.Given(cell, d),
+        ]);
         return { parsed: q, p: translate(q, api), given: cell + "_" + d };
       }
     }
@@ -61,12 +65,20 @@ function compare(id, expected) {
   const { parsed, p } = prepare(id);
   const iss = SudokuBuilder.build(parsed);
   const solutions = [];
-  for (let i = 0; i <= expected; i++) {
+  const slots = p.digitGrid ? p.digitGrid ** 2 : 0;
+  const limit = slots ? Math.max(expected, 256) : expected;
+  const grids = new Set();
+  for (let i = 0; i <= limit; i++) {
     const next = iss.nthSolution(i);
     if (!next) break;
     solutions.push(key(next));
+    if (slots) grids.add(key(next.slice(0, slots)));
   }
-  if (solutions.length !== expected) return { status: "reference drift" };
+  // Some index rows count only distinct digit grids. Require independent
+  // exhaustion on both sides and compare every full assignment as well.
+  const joint = solutions.length;
+  if (joint > limit || (joint !== expected && (!slots || grids.size !== expected)))
+    return { status: "reference drift" };
   const engine = new Engine(p);
   for (const solution of solutions) {
     const values = solution.split(",").map(Number);
@@ -74,36 +86,39 @@ function compare(id, expected) {
     if (!engine.propagate(grid)) return { status: "mismatch", reason: "ISS solution rejected" };
   }
   parentPort.postMessage({ stage: "Sudoform search" });
-  const r = engine.search(expected, expected);
+  const r = engine.search(joint, joint);
   const actual = r.samples.map(key).sort();
-  if (r.capped || r.count !== expected || solutions.sort().some((s, i) => s !== actual[i]))
+  if (r.capped || r.count !== joint || solutions.sort().some((s, i) => s !== actual[i]))
     return { status: "mismatch", found: r.count, capped: r.capped };
-  return { status: "matched" };
+  return slots
+    ? { status: "matched", joint, grids: grids.size, variables: p.domains.length - slots }
+    : { status: "matched" };
 }
 // Each trial builds a fresh engine on an already parsed native document.
 let trial;
 function candidates(engine, cap) {
   const { p, parsed, given } = trial;
+  const n = p.digitGrid ?? p.n;
   const start = performance.now();
   let counts, ms;
   if (engine === "ISS") {
     const solver = SudokuBuilder.build(parsed);
     const result = solver.solveAllPossibilities(cap);
     ms = performance.now() - start;
-    counts = Array.from(result.slice(0, p.n ** 3));
+    counts = Array.from(result.slice(0, n ** 3));
   } else {
     const result = new Engine(p).trueCandidates(cap);
     ms = performance.now() - start;
     counts = [];
-    for (let i = 0; i < p.n * p.n; i++)
-      for (let d = 0; d < p.n; d++) {
+    for (let i = 0; i < n * n; i++)
+      for (let d = 0; d < n; d++) {
         const count = result.frequency[i * 16 + d];
         if (!!count !== !!(result.masks[i] & (1 << d))) throw Error("Mask and count differ");
         counts.push(count);
       }
   }
   const marks = counts.filter(Boolean).length;
-  const group = !marks ? "none" : marks > p.n * p.n ? "multiple" : "unique";
+  const group = !marks ? "none" : marks > n * n ? "multiple" : "unique";
   return { ms, solution: key(counts), group, marks, given };
 }
 function measure(engine) {

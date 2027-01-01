@@ -136,21 +136,25 @@ export function linkExpression(
         return total;
       };
     }
-    if (name === "number" || name === "unique") {
+    if (name === "number" || name === "unique" || name === "countDistinct") {
       expect(")");
       return linear(
         (v) => {
-          let out = 0;
+          let out = 0, different = 0;
           for (const i of group) {
             const d = v.values[i];
             if (name === "number") out = safe(10 * out + d);
             else {
               const m = 1 << (d - 1);
-              if (m & out) return 0;
+              if (m & out) {
+                if (name === "unique") return 0;
+                continue;
+              }
+              different++;
               out |= m;
             }
           }
-          return name === "number" ? out : 1;
+          return name === "number" ? out : name === "countDistinct" ? different : 1;
         },
         name === "number" ? linearInput(group, true) : undefined,
       );

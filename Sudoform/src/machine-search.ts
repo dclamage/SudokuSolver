@@ -7,6 +7,7 @@ import { circleTotals } from "./circle-totals.js";
 import { countingCircles, countingGroups } from "./counting-circles.js";
 import { deterministic } from "./deterministic.js";
 import { combineMultisets } from "./multiset.js";
+import { indexedMachines } from "./index-machine.js";
 import type { ElementSpec } from "./model.js";
 import { bit, digit, distinct, low, size, type Rule } from "./rules.js";
 import { sandwich } from "./sandwich.js";
@@ -268,10 +269,13 @@ export function machineSearch(n: number, rules: Rule[]) {
   const tables = new Map<string, Uint16Array>();
   const forbidden = new ForbiddenTuples(n);
   const triple = threeCellMachines(n, units);
+  const indexed = indexedMachines(n, units);
   return mergeRepetitions(n, combined, units).map((r): Rule => {
     const e = r.source;
     if (!e || !(e.kind === "machine" || (e.kind === "group" && e.group?.join === "any"))) return r;
     if (r.segment) return forbidden.rule(r) ?? r;
+    const lookup = indexed(e);
+    if (lookup) return lookup;
     if (e.kind === "machine" && e.cells.length <= 9) {
       const counts = neighborCounts(e, n, units, tables);
       if (counts) return counts;

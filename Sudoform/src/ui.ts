@@ -326,6 +326,8 @@ export function parameterFields(e: ElementSpec, n: number) {
   const k = e.kind;
   if (negatives.includes(k))
     return `<label>Forbidden ${k === "negativeXV" ? "sums" : k === "negativeRatio" ? "ratios" : "differences"} on unmarked edges<input id="numbers" required value="${negativeValues(e).join(", ")}"></label><p class="help">Separate multiple values with commas. ${k === "negativeXV" ? "Use 10 for X, 5 for V, or both." : "Choose which dot colors count in Global rules."}</p>`;
+  if (k === "fullRank")
+    return `<label>Rank (1–${4 * n})<input required id="value" type="number" min="1" max="${4 * n}" value="${e.value ?? ""}"></label>`;
   if (outside.includes(k))
     return `<label>Clue<input required id="value" type="number" min="${k === "sandwich" ? 0 : 1}" max="${n * n}" value="${e.value ?? ""}"></label>`;
   if (k === "killer" || k === "sum" || k === "whispers")
@@ -384,11 +386,17 @@ export function editor(e: ElementSpec, n: number, index: number) {
         "unique",
       ].includes(k);
   const table = e.table ?? range(n).map(() => 0);
+  const ray = outside.includes(k) && e.cells.length > 0;
+  const path = ray ? [e.cells[0], e.cells.at(-1)!] : e.cells;
+  const color = `<label>Color<input id="color" type="color" value="${e.color ?? tools[k][2]}"></label>`;
+  const help = ray && k === "fullRank"
+    ? "Rank rows and columns from both ends. The smallest is 1. A clued entry cannot tie."
+    : negatives.includes(k) ? "Choose which values must be marked." : tools[k][1];
   return (
     heading(custom ? "Custom line" : tools[k][0], "dismiss") +
     `<form class="stack" id="properties" data-index="${index}">
-    <p class="help">${negatives.includes(k) ? "Choose which values must be marked." : tools[k][1]} ${e.cells.map((i) => rc(i, n)).join(" → ")}</p>
-    ${parameterFields(e, n)}
+    <p class="help">${help} ${path.map((i) => rc(i, n)).join(" → ")}</p>
+    ${ray ? `<div class="ov-clue">${parameterFields(e, n)}${color}</div><div id="ov-panel"></div>` : parameterFields(e, n)}
     ${
       k === "pattern"
         ? `<label>Rule name<input required id="label" maxlength="60" value="${esc(e.label ?? "One before two")}"></label>
@@ -427,8 +435,8 @@ export function editor(e: ElementSpec, n: number, index: number) {
         : ""
     }
     ${
-      !globals.includes(k) && !fog.includes(k)
-        ? `<div class="pair"><label>Color<input id="color" type="color" value="${e.color ?? tools[k][2]}"></label>
+      !ray && !globals.includes(k) && !fog.includes(k)
+        ? `<div class="pair">${color}
       ${useWidth ? `<label>${k === "text" ? "Font size" : "Stroke width"}<input id="width" type="number" min="1" max="48" value="${k === "text" ? (e.width ?? 14) : stroke(e)}"></label>` : ""}</div>`
         : ""
     }

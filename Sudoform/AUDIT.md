@@ -4,6 +4,10 @@
 
 ## Progress since the baseline
 
+[Named digits](src/named-digits.ts) extend the developer comparison to extra variables sharing the grid alphabet. [The adapter](tests/iss/translate.mjs) preserves their order and domains. The ordinary puzzle reader still rejects out-of-grid digit references. Extra variables have no implicit row, box, neighbors or artwork. Editable equivalents exist for some individual rules, including [Full Rank](README.md#choose-an-outside-clue) and [indexed values and distinct counts](README.md#linked-clues).
+
+[The group check](tests/iss/answer-groups.mjs) now compares the complete assignments and each separate projection on the original inputs, including all 99 unrestricted slots of `GNu0MnrAtAA`. The corpus worker checks exhaustion of both solvers and equality of all assignments. Some reference counts describe distinct physical grids. For example, `nRUk80-7SvA` gives 16 joint answers and just one grid. The worker allows up to 256 joint assignments or the listed count, whichever is larger, then reports drift if there are more. Candidate timing comparisons use the physical grid.
+
 [Large generated machines](README.md#inspect-a-large-formula) raised the full comparison to **4,596 of 5,755** eligible entries (79.9%). The first pass matched 4,476 at one second per puzzle, another 86 at ten seconds and 34 at 300 seconds. Of 6,345 entries, 1,159 still failed translation and 590 had no completed reference. No disagreements or timeouts remained.
 
 The only changes from `fce7d14` were [106 new matches](PERFORMANCE.md#large-machines--january-1-2027). A hundred had first hit the state limit. Six others have empty segments. The [ISS adapter](tests/iss/empty-segments.mjs) consumes leading, trailing and repeated separator symbols without inventing extra cells. A drawn dot still goes between two cells. These are comparisons of complete answer sets, independent of rendering or publication.

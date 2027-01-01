@@ -42,6 +42,9 @@ export interface DomainProblem {
   filters: Rule[];
   prefer?: Rule["prefer"];
   symbols: number;
+  // All positions use the same digit alphabet, starting with a square
+  // grid. Extra named inputs have no implicit houses of their own.
+  digitGrid?: number;
   interchangeable?: number;
 }
 
@@ -50,6 +53,7 @@ const exhausted = Symbol("probe budget");
 export class Engine {
   private digits?: DigitSearch;
   private readonly digitSize: number = 0;
+  private readonly named: boolean = false;
   private readonly choice?: { puzzle: Puzzle; index: number; alternatives: Rule[][] };
   private maxVisits = Infinity;
   readonly rules: Rule[];
@@ -82,6 +86,11 @@ export class Engine {
       else if (selected) throw Error("This problem has no named groups.");
       this.interchangeable = this.projection ? 0 : input.interchangeable ?? 0;
       this.fullSymmetry = this.interchangeable === (1 << input.symbols) - 1;
+      if (input.digitGrid && input.digitGrid <= 9) {
+        this.digitSize = input.digitGrid;
+        this.named = true;
+        rules = complementCounts(input.digitGrid, rules);
+      }
     } else {
       const p = input;
       const f = p.field;
@@ -410,8 +419,9 @@ export class Engine {
         next.set(b);
         next[i] = (covered && low(m & ~covered[i])) || low(m);
         m ^= next[i];
-        if (this.propagate(next, i))
+        if (this.digits ? this.digits.queue.propagate(next, i, b[i] ^ next[i]) : this.propagate(next, i))
           found += this.walk(next, depth + 1, remaining - found, visit, covered, undefined, patterns);
+        else this.digits?.failed(i, !!covered);
       }
     }
     return found;
@@ -475,12 +485,57 @@ export class Engine {
     return found;
   }
 
+  // Extra clue variables can be much more informative than the selected
+  // grid cells. Try a few full witnesses first. Only exhaustion proves a
+  // small projected count. Many equivalent witnesses favor direct projection.
+  private sparseProjection(b: Board, limit: number, sampleLimit: number): Search | undefined {
+    const { slots } = this.projection!;
+    const rows = new Uint16Array(slots.length * 5);
+    const samples: number[][] = [];
+    let count = 0;
+    const record = (board: Board) => {
+      if (count > limit) return;
+      next: for (let k = 0; k < count; k++) {
+        const start = k * slots.length;
+        for (let i = 0; i < slots.length; i++) if (rows[start + i] !== board[slots[i]]) continue next;
+        return;
+      }
+      const start = count++ * slots.length;
+      for (let i = 0; i < slots.length; i++) rows[start + i] = board[slots[i]];
+      if (samples.length < sampleLimit) samples.push(this.sample(board));
+    };
+    const budget = this.maxVisits;
+    this.maxVisits = Math.min(2048, Math.floor(budget / 4));
+    let seen;
+    try {
+      seen = this.walkJoint(b, 0, 5, record);
+    } catch (error) {
+      if (error !== exhausted) throw error;
+      return;
+    } finally {
+      this.maxVisits = budget;
+    }
+    if (seen === 5 && count <= limit) return;
+    return {
+      count: Math.min(count, limit),
+      capped: count > limit,
+      visits: this.visits,
+      solution: samples[0] ?? [],
+      samples,
+    };
+  }
+
   search(limit = 2, sampleLimit = 1, start = this.root): Search {
     const b = this.expand(start),
       samples: number[][] = [];
     this.visits = 0;
     this.digits?.reset();
-    const count = this.propagate(b)
+    const live = this.propagate(b);
+    if (live && this.named && this.projection && limit) {
+      const result = this.sparseProjection(b, limit, sampleLimit);
+      if (result) return result;
+    }
+    const count = live
       ? this.walk(
           b,
           0,

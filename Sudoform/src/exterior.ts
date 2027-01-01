@@ -1,3 +1,4 @@
+import { indexedValue } from "./sequence-rules.js";
 import { type ElementSpec, type Kind, type Puzzle, blank, enabled, range, validate } from "./model.js";
 import { hasDigits, afterRoute } from "./route.js";
 import { type Rule, type Board, bit, digits, binary, compileElement, lineClue } from "./rules.js";
@@ -150,31 +151,6 @@ export function validateExterior(p: Puzzle, x: Exterior) {
   }
 }
 
-// The first digit indexes the ray and the digit there equals the
-// exterior variable. Carry support for all three roles, including X=1.
-function numberedRooms(out: number, ray: number[], unique: boolean): Rule {
-  const first = ray[0];
-  return {
-    cells: [out, ...ray],
-    filter(b) {
-      let starts = 0,
-        values = 0;
-      for (let j = 0; j < ray.length; j++) {
-        const d = bit(j + 1);
-        if (!(b[first] & d)) continue;
-        const possible = b[out] & b[ray[j]] & (j === 0 ? d : unique ? ~d : -1);
-        if (!possible) continue;
-        starts |= d;
-        values |= possible;
-      }
-      if (!starts) return false;
-      b[first] = starts;
-      b[out] = values;
-      if (!(starts & (starts - 1))) b[ray[31 - Math.clz32(starts)]] &= values;
-      return true;
-    },
-  };
-}
 // For a run of length k the first k digits increase strictly. The next
 // pair, if present, must stop the run. A chain needs only two passes.
 function runningStarts(n: number, ray: number[]) {
@@ -199,7 +175,7 @@ export function variableClue(p: Puzzle, cell: ExteriorCell, out: number): Rule {
     ray = exteriorRay(n, cell.id, cell.direction);
   const h = enabled(p);
   const unique = cell.direction % 2 === 0 && (cell.direction % 4 === 0 ? h.columns : h.rows);
-  if (cell.kind === "room") return numberedRooms(out, ray, unique);
+  if (cell.kind === "room") return indexedValue(out, ray[0], ray, unique);
   if (cell.kind === "little") {
     return compileElement(p, { kind: "arrow", cells: [out, ...ray] })[0];
   }

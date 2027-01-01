@@ -214,6 +214,7 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
       case "sandwich":
       case "xsum":
       case "sky":
+      case "fullRank":
       case "little":
         if (path.length > 1) {
           const y = a[0] - path[1][0],
@@ -224,8 +225,8 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
             width: 0.01,
             height: 0.01,
             rounded: false,
-            text: String(v ?? ""),
-            fontSize: 24,
+            text: (k === "fullRank" ? "#" : "") + String(v ?? ""),
+            fontSize: k === "fullRank" ? 20 : 24,
             color,
           });
           if (k === "little")

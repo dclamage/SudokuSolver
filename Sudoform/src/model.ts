@@ -100,6 +100,16 @@ export const tools = {
     "#14141c",
   ],
   sky: ["Skyscraper", "The clue counts the record highs seen looking along the row or column.", "#14141c"],
+  fullRank: [
+    "Full Rank",
+    "Read every row and column from both ends. Rank the sequences from smallest to largest, starting at 1. Each # clue gives the rank seen from that side. A clued sequence cannot tie.",
+    "#14141c",
+  ],
+  noRankTies: [
+    "No Full Rank ties",
+    "All rows and columns read from both ends must give different sequences, including unclued entries.",
+    "#6253ad",
+  ],
   little: ["Little killer", "The indicated diagonal sums to the clue. Digits may repeat.", "#14141c"],
   knightmare: ["Knightmare", "Cells a knight’s move apart cannot sum to 5 or 15.", "#6253ad"],
   diagonalNC: ["Diagonal nonconsecutive", "Diagonally touching digits cannot be consecutive.", "#6253ad"],
@@ -157,6 +167,7 @@ export const globals: Kind[] = [
   "distance",
   "knightmare",
   "diagonalNC",
+  "noRankTies",
 ];
 export const negatives: Kind[] = ["negativeRatio", "negativeDifference", "negativeXV"];
 export const negativeValues = (e: ElementSpec) =>
@@ -174,7 +185,7 @@ export const isLineDefinition = (k: string) => k === "machine" || k === "custom"
 export const cosmetics: Kind[] = ["shade", "line", "circle", "square", "text"];
 export const fog: Kind[] = ["light", "reveal"];
 export const physical = (k: Kind) => !cosmetics.includes(k) && !fog.includes(k);
-export const outside: Kind[] = ["sandwich", "xsum", "sky", "little"];
+export const outside: Kind[] = ["sandwich", "xsum", "sky", "little", "fullRank"];
 export const edges: Kind[] = ["dot", "xv", "less", "difference", "ratio"];
 export const singles: Kind[] = [
   "values",
@@ -488,6 +499,19 @@ export function block(n: number, i: number) {
 }
 
 export function validate(p: Puzzle): Puzzle {
+  return checkDocument(p, 0);
+}
+
+// Solver-only bindings can refer to digit slots beyond the physical grid.
+// Never relax the address checks on a puzzle file or editor transaction.
+export function checkDigitBindings(p: Puzzle, extra: number) {
+  if (!Number.isSafeInteger(extra) || extra < 1 || extra > 4096 ||
+      p.chaos || p.field || p.route || p.exterior || p.fill || p.oneUp)
+    throw Error("Use named digits with a fixed digit grid and 1 to 4,096 extra positions.");
+  checkDocument(p, extra);
+}
+
+function checkDocument(p: Puzzle, extra: number): Puzzle {
   const { n } = p;
   const integer = (v: number, lo: number, hi: number) => Number.isInteger(v) && v >= lo && v <= hi;
   const array = (a: number[], len: number, lo: number, hi: number) =>
@@ -505,7 +529,7 @@ export function validate(p: Puzzle): Puzzle {
     !array(p.givens, n * n, 0, valueCount(p)) ||
     !array(p.regions, n * n, 0, n - 1) ||
     !Array.isArray(p.elements) ||
-    p.elements.length > 2000 ||
+    p.elements.length > (extra ? 20000 : 2000) ||
     ![p.title, p.author, p.rules].every((s) => typeof s === "string") ||
     !Array.isArray(p.techniques) ||
     !p.techniques.every(
@@ -568,7 +592,9 @@ export function validate(p: Puzzle): Puzzle {
       throw Error("Choose at least one dark and one light digit and valid shading clues.");
   }
   if (p.shadeSketch !== undefined) checkShading(p.shadeSketch);
-  let remaining = 10000;
+  // A replicated constraint can expand to thousands of short branches
+  // when compiled for comparison. The document limits remain unchanged.
+  let remaining = extra ? 150000 : 10000;
   function check(elements: ElementSpec[], depth: number) {
     if (depth > 16 || (remaining -= elements.length) < 0)
       throw Error("This rule group is too large or deeply nested.");
@@ -589,9 +615,9 @@ export function validate(p: Puzzle): Puzzle {
             e.library.name.length > 80)) ||
         (e.crossRegions !== undefined && (k !== "regionSum" || typeof e.crossRegions !== "boolean")) ||
         (e.triggers !== undefined && (k !== "reveal" || !integer(e.triggers, 1, len - 1))) ||
-        !array(e.cells, len, 0, p.perimeterFog && fog.includes(k) ? (n + 2) ** 2 - 1 : n * n - 1) ||
+        !array(e.cells, len, 0, p.perimeterFog && fog.includes(k) ? (n + 2) ** 2 - 1 : n * n + extra - 1) ||
         (k === "reveal" && e.cells.slice(0, e.triggers ?? 1).some((i) => i >= n * n)) ||
-        len > (k === "machine" ? maxVisits : p.perimeterFog && fog.includes(k) ? (n + 2) ** 2 : n * n) ||
+        len > (k === "machine" ? maxVisits : p.perimeterFog && fog.includes(k) ? (n + 2) ** 2 : n * n + extra) ||
         len < minCells(k) ||
         (k !== "machine" && new Set(e.cells).size !== len) ||
         (edges.includes(k) && len !== 2) ||
@@ -601,7 +627,7 @@ export function validate(p: Puzzle): Puzzle {
         (e.label !== undefined && typeof e.label !== "string") ||
         (["sum", "killer"].includes(k) && !integer(e.value!, 1, n * n * n)) ||
         (outside.includes(k) &&
-          (!integer(e.value!, k === "sandwich" ? 0 : 1, n * n) ||
+          (!integer(e.value!, k === "sandwich" ? 0 : 1, k === "fullRank" ? 4 * n : n * n) ||
             ray(n, e.cells[0], e.cells[1], k === "little").join() !== e.cells.join())) ||
         (edges.includes(k) &&
           Math.abs((e.cells[0] % n) - (e.cells[1] % n)) +

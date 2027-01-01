@@ -1,4 +1,5 @@
-// Developer-only adapter. Every output is an ordinary Sudoform puzzle.
+// Developer-only adapter. translate() returns ordinary editable puzzles.
+// translateForSearch() can also compile a solver-only digit layout.
 // Unknown constructs stop translation of the entire puzzle.
 import { ruleGroup, blank, validate, range, symbol } from "../../dist/model.js";
 import { reduceVotes } from "../../dist/branch-truth.js";
@@ -7,11 +8,39 @@ import { preset } from "../../dist/recipe-presets.js";
 import { connectionClue } from "../../dist/connection-clue.js";
 import { generateMachine } from "../../dist/formula.js";
 import { linkedClue } from "../../dist/link-presets.js";
+import { connectedValues } from "../../dist/connected.js";
+import { namedDigits } from "../../dist/named-digits.js";
 import { emptySegments } from "./empty-segments.mjs";
 import { Unsupported } from "./weighted.mjs";
 export { Unsupported };
 function gap(reason) {
   throw new Unsupported(reason);
+}
+// A state records the reachable subset totals strictly below the forbidden
+// sum. The separate all-different rule handles repeated cage digits.
+function rellik(n, target) {
+  const masks = [1],
+    ids = new Map([[1, 0]]),
+    transitions = [];
+  const limit = 1 << target;
+  for (const [from, mask] of masks.entries()) {
+    const edges = new Map();
+    for (let d = 1; d <= n; d++) {
+      const next = mask | (mask << d);
+      if (next & limit) continue;
+      const key = next & (limit - 1);
+      if (!ids.has(key)) {
+        if (masks.length >= maxMachineStates) gap("Rellik state limit");
+        ids.set(key, masks.length);
+        masks.push(key);
+      }
+      const to = ids.get(key);
+      edges.set(to, (edges.get(to) ?? "") + symbol(d));
+    }
+    for (const [to, on] of edges) transitions.push({ from, to, on });
+  }
+  const states = masks.map((m, i) => ({ name: String(m), start: !i, accept: true }));
+  return { states, transitions, examples: [], wide: states.length > 128 || transitions.length > 2048 };
 }
 export function pairTable(key, n, codec) {
   const bytes = codec.decodeTo6BitArray(key);
@@ -50,6 +79,14 @@ export function convertNFA(a, n, segmented) {
 }
 
 export function translate(parsed, api) {
+  return adapt(parsed, api, false);
+}
+
+export function translateForSearch(parsed, api) {
+  return adapt(parsed, api, true);
+}
+
+function adapt(parsed, api, search) {
   const geo = parsed.getGeometry(),
     n = geo.numRows;
   if (
@@ -61,13 +98,31 @@ export function translate(parsed, api) {
     n > 16
   )
     gap("Board or alphabet");
-  const index = (id) => geo.parseCellId(id).cellIndex;
   const p = blank(n);
   const has = (name) => parsed.constraints.some((c) => c.type === name);
   if (has("YinYang")) gap("YinYang");
   if (has("ChaosConstruction")) gap("ChaosConstruction");
-  if (has("Var")) gap("Auxiliary variables");
-  const boxes = has("NoBoxes") ? [] : geo.constructor.boxRegions(geo);
+  const groups = [],
+    additional = [];
+  let length = n * n;
+  if (has("Var")) {
+    if (!search || !geo.addVarCellsForConstraints) gap("Auxiliary variables");
+    geo.addVarCellsForConstraints(parsed.constraints);
+    for (const { prefix, cells } of geo.varCellGroups()) {
+      if (cells.some((cell, j) => cell !== length + j)) gap("Variable order");
+      groups.push({ id: prefix, role: "answer", length: cells.length });
+      length += cells.length;
+    }
+    if (!groups.length || length !== geo.totalCells()) gap("Variable count");
+  }
+  const index = (id) => {
+    const i = geo.parseCellId(id).cellIndex;
+    if (!Number.isInteger(i) || i < 0 || i >= length) gap("Cell address");
+    return i;
+  };
+  const size = parsed.constraints.find((c) => c.type === "RegionSize")?.size;
+  if (size !== undefined && size !== n) gap("Nonstandard region size");
+  const boxes = has("NoBoxes") ? [] : geo.constructor.boxRegions(geo, size);
   const jigsaw = parsed.constraints.filter((c) => c.type === "Jigsaw").map((c) => c.cells.map(index));
   const regions = boxes.length ? boxes : jigsaw;
   p.regions = range(n * n).map((i) => Math.floor(i / n));
@@ -78,14 +133,15 @@ export function translate(parsed, api) {
   }
   function add(kind, cells = [], value, extra = {}) {
     if (kind !== "machine" && new Set(cells).size !== cells.length) gap("Repeated cell · " + kind);
-    if (p.elements.length >= 2000) gap("Element limit");
+    if (p.elements.length >= (groups.length ? 20000 : 2000)) gap("Element limit");
     p.elements.push({ kind, cells, value, ...extra });
   }
   if (boxes.length) for (const cells of jigsaw) add("unique", cells);
   let conditional = 0;
   function fix(i, values) {
+    values = [...new Set(values)];
     if (!values.length || values.some((d) => d < 1 || d > n)) gap("Digit domain");
-    if (conditional) return add("values", [i], undefined, { numbers: values });
+    if (conditional || i >= n * n) return add("values", [i], undefined, { numbers: values });
     p.givenMarks ??= { center: Array(n * n).fill(0), corner: Array(n * n).fill(0) };
     const prev = p.givenMarks.center[i] || (1 << n) - 1;
     const mask = prev & values.reduce((m, d) => m | (1 << (d - 1)), 0);
@@ -202,7 +258,8 @@ export function translate(parsed, api) {
     const type = t.type;
     if (type === "Or") {
       if (t.constraints.length === 2 && segmentComparison(...t.constraints)) return;
-      if (!t.constraints.length || ++conditional > 16) gap("Empty or deeply nested choice");
+      if (!t.constraints.length) return false;
+      if (++conditional > 16) gap("Deeply nested choice");
       const votes = [];
       for (const child of t.constraints) {
         const start = p.elements.length;
@@ -221,7 +278,10 @@ export function translate(parsed, api) {
       p.elements.push(ruleGroup(result.join, result.children));
       return;
     }
-    if (conditional && ["Shape", "NoBoxes", "Jigsaw", "StrictKropki", "StrictXV"].includes(type))
+    if (
+      conditional &&
+      ["Shape", "RegionSize", "Var", "NoBoxes", "Jigsaw", "StrictKropki", "StrictXV"].includes(type)
+    )
       gap("Conditional geometry or negative");
     if (type === "And") {
       let impossible = false,
@@ -257,6 +317,10 @@ export function translate(parsed, api) {
     };
     if (Object.hasOwn(global, type)) {
       add(global[type]);
+      return;
+    }
+    if (type === "Var") {
+      if (!groups.length) gap("Nested variable declaration");
       return;
     }
     if (type === "Given") {
@@ -306,7 +370,15 @@ export function translate(parsed, api) {
       Thermo: "thermo",
     };
     if (Object.hasOwn(direct, type)) {
+      if (type === "Thermo" && cells.length < 2) return true;
       if (type === "Zipper" && cells.length < 3) return true;
+      if (type === "Zipper" && new Set(cells).size < cells.length) {
+        const mid = Math.floor(cells.length / 2);
+        const center = cells.length % 2 ? [cells[mid]] : [cells[0], cells.at(-1)];
+        for (let j = cells.length % 2 ? 0 : 1; j < mid; j++)
+          linear([cells[j], cells.at(-1 - j), ...center], [1, 1, ...center.map(() => -1)], 0);
+        return;
+      }
       if (type === "Renban" && cells.length < 2) return true;
       if (type === "Palindrome" && (cells.length < 2 || new Set(cells).size !== cells.length)) {
         const start = p.elements.length;
@@ -319,12 +391,35 @@ export function translate(parsed, api) {
       return;
     }
     switch (type) {
+      case "CountDistinct":
+      case "ValueIndexing": {
+        const count = type === "CountDistinct";
+        const positions = cells.slice(count ? 1 : 2);
+        if (!positions.length) gap("Empty sequence");
+        const paths = count ? [positions, [cells[0]]] : [positions, [cells[1]], [cells[0]]];
+        const check = count ? "countDistinct(A) == B" : "at(A,B) == C";
+        p.elements.push(linkedClue(type, check, paths, check));
+        return;
+      }
       case "ConnectedValues": {
-        if (t.groupPrefix) gap("Auxiliary variables");
         const values = t.values.split("_").map(Number);
+        if (t.groupPrefix) {
+          if (!groups.length || conditional) gap("Group connectivity inside a choice");
+          const group = geo.varCellsForGroup(t.groupPrefix);
+          if (!group?.length || values.some((d) => !Number.isInteger(d) || d < 1 || d > n))
+            gap("Connected group");
+          const graph = geo.cellGraph();
+          const mask = values.reduce((m, d) => m | (1 << (d - 1)), 0);
+          const neighbors = (i) => Array.from(graph.cellEdges(i)).filter((j) => j !== null);
+          const { cells, filter } = connectedValues(group, group, neighbors, mask, t.size || undefined);
+          // Grid-only house quotas do not apply to this separate layer.
+          additional.push({ cells, filter });
+          return;
+        }
         p.elements.push(connectionClue(p, "digit", values, range(n * n), t.size ?? undefined));
         return;
       }
+      case "RegionSize":
       case "Shape":
       case "Jigsaw":
       case "NoBoxes":
@@ -339,6 +434,11 @@ export function translate(parsed, api) {
       case "Cage":
         add(t.sum ? "killer" : "unique", cells, t.sum);
         return;
+      case "RellikCage": {
+        if (t.sum < 1 || t.sum > 16) gap("Rellik target");
+        if (cells.length > 1) add("unique", cells);
+        return named(cells, rellik(n, t.sum), undefined);
+      }
       case "Sum":
         if (!cells.length && !t.coeffs?.length && Number.isSafeInteger(t.sum)) return t.sum === 0;
         if (t.coeffs) {
@@ -354,6 +454,24 @@ export function translate(parsed, api) {
           );
         add("sum", cells, t.sum);
         return;
+      case "LookAndSay": {
+        const clue = String(t.clue);
+        if (!/^(?:\d[1-9])+$/.test(clue)) gap("Look-and-say clue");
+        const values = [],
+          seen = new Set();
+        let allowed = (1 << n) - 1;
+        for (let j = 0; j < clue.length; j += 2) {
+          const count = Number(clue[j]),
+            d = Number(clue[j + 1]);
+          if (seen.has(d) || d > n) gap("Look-and-say digit");
+          seen.add(d);
+          if (count) values.push(...Array(count).fill(d));
+          else allowed &= ~(1 << (d - 1));
+        }
+        for (const i of cells) if (!allowed || domain(i, allowed) === false) return false;
+        if (values.length) return convert({ type: "ContainExact", cells: t.cells, values: values.join("_") });
+        return;
+      }
       case "ContainAtLeast":
       case "ContainExact": {
         const values = t.values.split("_").map(Number);
@@ -402,6 +520,27 @@ export function translate(parsed, api) {
         const adjacencies = t.adjacentPairs(geo);
         if (!adjacencies.length) gap(type + " adjacency");
         for (const cells of adjacencies) {
+          if (cells.some((i) => i >= n * n)) {
+            const table = range(n).map((i) =>
+              range(n).reduce((m, j) => {
+                const a = i + 1,
+                  b = j + 1;
+                const ok =
+                  type === "GreaterThan"
+                    ? a > b
+                    : type === "V"
+                      ? a + b === 5
+                      : type === "X"
+                        ? a + b === 10
+                        : type === "WhiteDot"
+                          ? Math.abs(a - b) === 1
+                          : a === 2 * b || b === 2 * a;
+                return ok ? m | (1 << j) : m;
+              }, 0),
+            );
+            add("custom", cells, undefined, { table });
+            continue;
+          }
           if (type === "GreaterThan") add("less", cells.toReversed());
           else if (type === "V" || type === "X") add("xv", cells, type === "V" ? 5 : 10);
           else add("dot", cells, type === "WhiteDot" ? 1 : 2);
@@ -459,10 +598,19 @@ export function translate(parsed, api) {
         }
         return;
       }
+      case "FullRankTies":
+        if (conditional || !["none", "only-unclued"].includes(t.ties)) gap("Full Rank tie policy");
+        if (t.ties === "none") add("noRankTies");
+        return;
+      case "FullRank":
+        if (t.value < 1 || t.value > 4 * n) return false;
+        add("fullRank", t.getCells(geo).map(index), t.value);
+        return;
       case "Sandwich":
       case "Skyscraper":
       case "LittleKiller":
       case "XSum":
+        if (type === "Sandwich" && t.value > (n * (n + 1)) / 2 - 1 - n) return false;
         if (type === "XSum" && t.value > n * n) return false;
         add(
           { Sandwich: "sandwich", Skyscraper: "sky", LittleKiller: "little", XSum: "xsum" }[type],
@@ -511,7 +659,7 @@ export function translate(parsed, api) {
               else right.splice(match, 1);
             }
             const len = left.length;
-            if (len !== right.length || len > 6) gap("Multiset size");
+            if (len !== right.length || len > 9) gap("Multiset size");
             if (!len) continue;
             if (len === 1) {
               add("palindrome", [index(left[0]), index(right[0])]);
@@ -564,7 +712,7 @@ export function translate(parsed, api) {
   }
   for (const t of parsed.constraints) if (convert(t) === false) gap("Impossible constant rule");
   try {
-    return validate(p);
+    return groups.length ? namedDigits(p, groups, additional) : validate(p);
   } catch (e) {
     gap("Document · " + e.message);
   }

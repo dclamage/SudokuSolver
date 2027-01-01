@@ -98,6 +98,7 @@ export function sharedHouse(p: Puzzle, cells: number[]) {
   const { n, regions } = p,
     first = cells[0],
     h = enabled(p);
+  if (cells.some((i) => i >= n * n)) return false;
   return (
     (h.regions && cells.every((i) => regions[i] === regions[first])) ||
     (h.rows && cells.every((i) => Math.floor(i / n) === Math.floor(first / n))) ||

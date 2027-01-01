@@ -5065,3 +5065,66 @@ button.ec-line {
   #answer-editor .link { font-size:.88rem; padding-inline:.15rem; }
   #answer-editor #ag-toolbar { justify-content:space-between; }
 }
+
+/* Outside clue choices */
+.ov-clue {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.75em;
+  gap: 0.75em;
+}
+.ov-clue input {
+  height: max(44px, 2.65em);
+}
+#ov-panel {
+  display: grid;
+  gap: 0.35em;
+}
+.ov-intent {
+  display: flex;
+  align-items: center;
+  min-height: 2.25rem;
+}
+.ov-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(46px, 3em), 1fr));
+  gap: 4px;
+  max-height: min(26dvh, 15rem);
+  overflow: auto;
+  padding: 3px;
+}
+.ov-options button {
+  display: grid;
+  justify-items: center;
+  gap: 0;
+  min-height: max(44px, 3.2em);
+  border-radius: 7px;
+  background: #f1f1f7;
+  padding: 0.25em 0;
+  font-variant-numeric: tabular-nums;
+}
+.ov-options small {
+  color: var(--muted);
+  font-size: max(12px, 0.75em);
+}
+.ov-options .unique {
+  color: var(--ok);
+  background: #e4f7eb;
+}
+.ov-options button:hover {
+  background: var(--lavender);
+}
+.ov-options button[aria-pressed="true"] {
+  color: white;
+  background: var(--accent);
+}
+.ov-options .unique small,
+.ov-options [aria-pressed="true"] small {
+  color: inherit;
+}
+.ov-options:empty,
+.ov-message:empty {
+  display: none;
+}
+.ov-message.conflict {
+  color: var(--bad);
+}

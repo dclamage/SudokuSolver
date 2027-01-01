@@ -2,6 +2,9 @@
 // active, even when a missing marker now bans a digit pair.
 const keep = new Set([
   "Shape",
+  "Var",
+  "RegionSize",
+  "FullRankTies",
   "NoBoxes",
   "Jigsaw",
   "StrictXV",

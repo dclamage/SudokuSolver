@@ -114,6 +114,7 @@ import { settingExamples } from "./setting-examples.js";
 import { board, type View } from "./board.js";
 import { padUrl, rulesText, scl, visibleCells } from "./scene.js";
 import { Workspace, Tasks, candidatesFromCheck } from "./session.js";
+import { outsideValueEditor } from "./outside-value-editor.js";
 import { signature, wordmark } from "./brand.js";
 import { icon, escapeHtml as esc } from "./icons.js";
 import {
@@ -609,7 +610,7 @@ function outsideIndex(a: number, b: number) {
     (el) =>
       el.cells[0] === a &&
       el.cells[1] === b &&
-      (["sky", "sandwich", "xsum"].includes(el.kind) ||
+      (["sky", "sandwich", "xsum", "fullRank"].includes(el.kind) ||
         (el.recipe?.type === "groups" && el.recipe.shape === "outside")),
   );
 }
@@ -1387,6 +1388,8 @@ function editElement(e: ElementSpec, index = -1) {
     return;
   }
   dialog(editor(e, p.n, index));
+  if (outside.includes(e.kind) && e.cells.length)
+    closeEditor = outsideValueEditor(get("ov-panel"), p, e, index);
   const first = modal.querySelector<HTMLInputElement | HTMLSelectElement>(
     "#properties input:not([type=color]), #properties select",
   );
@@ -3502,6 +3505,11 @@ document.addEventListener("keydown", (e) => {
 });
 function openLayout() {
   const kind = location.hash.slice(1);
+  if (kind === "full-rank" && !modal.open && !play && !pure() && !p.fill) {
+    window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
+    selectTool("fullRank");
+    return;
+  }
   if (kind === "answer-groups" && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     act("answer-groups");

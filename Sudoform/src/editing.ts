@@ -87,7 +87,7 @@ export const categories: [string, string[]][] = [
   ],
   ["Cages and regions", ["killer", "sum", "multi", "unique", "clone"]],
   ["Cell markers", ["values", "even", "odd", "min", "max", "rowIndex", "colIndex", "boxIndex"]],
-  ["Outside clues", ["sandwich", "xsum", "little", "sky"]],
+  ["Outside clues", ["sandwich", "xsum", "little", "sky", "fullRank"]],
   ["Global constraints", globals],
   ["Custom constraints", ["shading", "group", "linked", "recipe", "machine", "custom", "pattern"]],
 ];

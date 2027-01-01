@@ -2,6 +2,7 @@ import { renban } from "./renban.js";
 import { undecidedEdges } from "./undecided.js";
 import { sandwich } from "./sandwich.js";
 import { signedHouses } from "./signed-houses.js";
+import { fullRank, noRankTies } from "./full-rank.js";
 import { linkProgram } from "./linked.js";
 import { equalTotals, sharedHouse } from "./sum-support.js";
 import { matching } from "./matching.js";
@@ -306,6 +307,12 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, pr
     }
     case "recipe":
       for (const rule of compileRecipe(p, e)) add(rule);
+      break;
+    case "fullRank":
+      add(fullRank(n, c, e.value!, withHouses && enabled(p).rows && enabled(p).columns));
+      break;
+    case "noRankTies":
+      add(noRankTies(n));
       break;
     case "sandwich":
     case "sky":

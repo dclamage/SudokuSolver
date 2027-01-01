@@ -1,6 +1,7 @@
 import type { Puzzle, ElementSpec } from "./model.js";
 import { signedSum } from "./signed-sum.js";
 import { connectedValues, rectangularNeighbors } from "./connected.js";
+import { sequenceCheck } from "./sequence-rules.js";
 import { linkExpression, reserved, type LinkContext } from "./link-expressions.js";
 import { afterExterior, hasDigits, routeOffset, stepVariables } from "./route.js";
 import { type Board, type Rule, bit, digit, low, size } from "./rules.js";
@@ -171,6 +172,8 @@ function parse(p: Puzzle, e: ElementSpec) {
         );
       }
       const expr = linkExpression(line, bound.inputs, names, p.n, flags);
+      const sequence = sequenceCheck(line, bound.inputs, bound.cells);
+      if (sequence) return sequence;
       if (expr.comparison) {
         const { form, op } = expr.comparison;
         return signedSum(

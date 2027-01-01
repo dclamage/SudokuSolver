@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { liveWidth } from "./profile.mjs";
-import { translate, Unsupported } from "./translate.mjs";
+import { translateForSearch as translate, Unsupported } from "./translate.mjs";
 
 const [index, upstream, output, ...auditPaths] = process.argv.slice(2);
 if (!output || !auditPaths.length)

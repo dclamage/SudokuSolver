@@ -16,6 +16,7 @@ import { analyzeGrid, type GridRequest } from "./grid-analysis.js";
 import type { BypassOptions } from "./bypass.js";
 import type { ExteriorKind } from "./exterior.js";
 import { outsideSurvey } from "./exterior-survey.js";
+import { outsideValues } from "./outside-values.js";
 import { variable } from "./exterior.js";
 import { combinations } from "./branch-analysis.js";
 import { review } from "./review.js";
@@ -46,6 +47,7 @@ export type Job =
   | { op: "test-link"; index: number; sample: string }
   | { op: "custom-grid"; request: GridRequest }
   | { op: "outside-survey"; kind: ExteriorKind; value: number }
+  | { op: "outside-values"; e: ElementSpec; index: number; protect: boolean }
   | { op: "branches"; index: number; cap: number }
   | { op: "review"; target: number; area: number[] }
   | { op: "walls"; request: WallRequest }
@@ -103,6 +105,9 @@ function run(p: Puzzle, job: Job, id: number) {
       return testLinked(p, p.elements[job.index], job.sample);
     case "outside-survey":
       return outsideSurvey(p, job.kind, job.value);
+    case "outside-values":
+      return outsideValues(p, job.e, job.index, job.protect, result =>
+        self.postMessage({id, result, progress:true}));
     case "branches":
       return combinations(p, job.index, job.cap);
     case "review":

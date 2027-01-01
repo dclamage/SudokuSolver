@@ -6,7 +6,7 @@ import { resolve, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { setFlagsFromString } from "node:v8";
 import { Engine } from "../../dist/engine.js";
-import { translate } from "./translate.mjs";
+import { translateForSearch as translate } from "./translate.mjs";
 
 const ids = [
   "vm-_mZ-66CI",

@@ -3,6 +3,8 @@ import { bindInputs, type LinkInput } from "./linked.js";
 
 export const linkNames = {
   match: "Matching sums",
+  distinct: "Count different values",
+  index: "Indexed value",
   candy: "Candy Dots",
   cages: "Hidden cage sums",
   trigger: "Rule activation",
@@ -59,6 +61,27 @@ export function linkExample(key: LinkExample, p: Puzzle): { rule: ElementSpec; s
     ...args: Parameters<typeof linkedClue> extends [string, ...infer T] ? T : never
   ) => ({ rule: linkedClue(name, ...args), sample });
   switch (key) {
+    case "distinct": {
+      // Span a box boundary so the two 1s can coexist.
+      const start = Math.max(0, (p.regions.indexOf(1) % n) - 2);
+      return example(
+        ["1231", "3"],
+        "The circled digit counts the different digits in the marked area. Repeats count once.",
+        [[start, start + 1, start + 2, n + start + 2], [2 * n]],
+        "countDistinct(A) == B",
+        "",
+        ["cage", "ring"],
+      );
+    }
+    case "index":
+      return example(
+        ["3142", "2", "1"],
+        "Use the first circled digit as a position on the line. The digit at that position equals the second circled digit. Count from the marked start as position 1.",
+        [row(0, 4), [n * (n - 1)], [n * n - 1]],
+        "at(A,B) == C",
+        "",
+        ["start", "ring", "ring"],
+      );
     case "match":
       return example(
         ["123", "321"],

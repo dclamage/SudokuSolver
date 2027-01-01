@@ -138,3 +138,17 @@ test("Reject malformed indices, expressions and unbounded parameters while keepi
   e.linked.inputs[0].indices = [1];
   assert.throws(() => validate({ ...p, elements: [e] }), /Choose cells/);
 });
+
+test("Indexed value and Count different values examples fit the default houses on each grid size", () => {
+  for (let n = 4; n <= 16; n++) {
+    for (const name of ["index", "distinct"]) {
+      const p = blank(n);
+      const { rule, sample } = linkExample(name, p);
+      p.elements.push(rule);
+      resolveInputs(rule).forEach((cells, i) =>
+        cells.forEach((c, j) => (p.givens[c] = Number(sample[i][j]))),
+      );
+      assert(new Engine(validate(p)).firstAnswer().length, name + " at size " + n);
+    }
+  }
+});
