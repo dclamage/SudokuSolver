@@ -1,3 +1,4 @@
+import { surveyFill } from "../dist/fill-survey.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Engine } from "../dist/engine.js";
@@ -216,4 +217,61 @@ test("an isolated piece needs a viable size even when distant regions still have
   const first = search.search(20, 20);
   assert.equal(search.boundedSearch(20, 20, 2), undefined);
   assert.deepEqual(search.search(20, 20), first);
+});
+
+test("Fillomino impact compares adding, swapping and erasing against exact independent answers", () => {
+  const p = newFill(4, 4);
+  p.givens[0] = p.givens[1] = 1;
+  p.givens[10] = 3;
+  p.fill.borders.push([4, 8]);
+  p.fill.joins.push([2, 3]);
+  validate(p);
+  const before = structuredClone(p);
+  const allowed = answers.filter((a) => a[4] !== a[8] && a[2] === a[3]);
+  const count = (cell, size) =>
+    allowed.filter((a) => p.givens.every((d, i) => (i === cell ? !size || a[i] === size : !d || a[i] === d)))
+      .length;
+  for (const cap of [1, 4, 1000]) {
+    for (const query of [
+      ...range(5).map((brush) => ({ brush })),
+      { cell: 0 },
+      { cell: 1 },
+      { cell: 9 },
+      { cell: 10 },
+    ]) {
+      const s = surveyFill(p, { cap, ...query, prove: true });
+      assert.deepEqual(s.current, { count: 0, capped: false });
+      assert.equal(s.size, s.options.length);
+      if (query.brush === 0)
+        assert.deepEqual(
+          s.options.map((o) => o.cell),
+          [0, 1, 10],
+        );
+      for (const o of s.options) {
+        if (query.brush !== undefined)
+          assert.equal(o.size, p.givens[o.cell] === query.brush ? 0 : query.brush);
+        const k = count(o.cell, o.size);
+        assert.deepEqual(o.total, { count: Math.min(k, cap), capped: k > cap });
+      }
+    }
+  }
+  assert(surveyFill(p, { cell: 0, cap: 1 }).options.some((o) => o.total?.count));
+  assert.deepEqual(p, before);
+});
+test("comparing Fillomino sizes keeps exact counts at the cap, even above size 16", () => {
+  const p = newFill(6, 36);
+  p.givens[0] = 36;
+  const s = surveyFill(p, { cell: 3, cap: 1 });
+  assert.equal(s.options.length, 36);
+  assert.deepEqual(
+    s.options.map((o) => o.total),
+    range(36).map((i) => ({ count: i === 35 ? 1 : 0, capped: false })),
+  );
+  const map = surveyFill(p, { brush: 36, cap: 1 });
+  assert.deepEqual(map.options[0], { cell: 0, size: 0, total: { count: 1, capped: true } });
+  assert.deepEqual(map.options[1], { cell: 1, size: 36, total: { count: 1, capped: false } });
+  assert.throws(() => surveyFill(p, { brush: 37, cap: 1 }), /size/);
+  assert.throws(() => surveyFill(p, { cell: 36, cap: 1 }), /cell/);
+  assert.throws(() => surveyFill(p, { brush: 2, cell: 1, cap: 1 }), /cell/);
+  assert.throws(() => surveyFill(p, { brush: 1, cap: 0 }), /cap/);
 });

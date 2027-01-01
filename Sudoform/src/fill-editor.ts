@@ -6,8 +6,13 @@ import { paintGrid } from "./paint-grid.js";
 import { Tasks } from "./session.js";
 import { heading, options } from "./ui.js";
 import type { RegionResult } from "./region-analysis.js";
-import type { Engine } from "./engine.js";
+import type { FillSurvey } from "./fill-survey.js";
+import type { Tally } from "./edit-outcomes.js";
 import { fillDescription } from "./fillomino.js";
+
+function countText(t?: Tally) {
+  return t ? String(t.count) + (t.capped ? "+" : "") : "?";
+}
 
 export function newFill(n: number, max = 9) {
   const p = blank(n);
@@ -45,8 +50,8 @@ export function fillEditor(
       stroke = 0,
       pending = -1;
     let result: RegionResult | undefined;
-    let candidates: ReturnType<Engine["trueCandidates"]> | undefined;
-    let mode: "map" | "sample" | "impact" = "map",
+    let survey: FillSurvey | undefined;
+    let mode: "map" | "sample" | "impact" | "compare" = "map",
       sample = 0;
     const tools: Record<Tool, string> = {
       inspect: "Inspect",
@@ -69,8 +74,10 @@ export function fillEditor(
       <div id="fi-pen" class="dark-digits"></div>
       <div class="preview-box">
         <div class="spread"><b id="fi-status" role="status"></b><button class="link" id="fi-stop">Stop</button></div>
-        <div class="lab-actions"><button id="fi-map">Regions</button><button id="fi-sample">Example</button><button id="fi-next">Next</button><button id="fi-impact">Impact</button></div>
+        <div class="lab-actions"><button id="fi-map">Regions</button><button id="fi-impact">Impact</button><button id="fi-compare">Compare</button><button id="fi-sample">Example</button><button id="fi-next">Next</button></div>
         <small id="fi-info"></small>
+        <div id="fi-options" hidden></div>
+        <button class="link" id="fi-finish" hidden>Finish pending checks</button>
       </div>
     </section>
     <section class="lab-controls">
@@ -92,7 +99,7 @@ export function fillEditor(
       <label class="flex"><input id="fi-prove" type="checkbox">Prove remaining borders and membership after the cap</label></div>
       <div class="cc-key"><span class="cc-must">Same</span><span class="cc-may">Either</span><span class="cc-never">Apart</span><span class="cc-unknown">Unknown</span></div>
       <small>Inspect a cell to see where its region can go. Purple borders and green bars are forced. Dark borders and teal bars are public clues.</small>
-      <small>Choose a size, then Impact to count solutions per placement. All placement counts use the same cap.</small>
+      <small>Impact maps the next stroke, including replacements and erasures. Compare checks every size in one cell.</small>
       <small id="fi-rules"></small>
     </section>
     </div><div class="lab-foot"><small>${fresh ? "A new puzzle with no Sudoku houses." : "A region may have multiple clues or none."}</small>
@@ -112,12 +119,13 @@ export function fillEditor(
         if (tool === "inspect") {
           if (!start) return;
           anchor = i;
-          mode = "map";
+          if (mode !== "compare") mode = "map";
           run();
           return;
         }
         if (start) {
           snapshot();
+          anchor = i;
           stroke = draft.givens[i] === pen ? 0 : pen;
         }
         draft.givens[i] = stroke;
@@ -140,12 +148,26 @@ export function fillEditor(
         b.setAttribute("aria-pressed", String(b.dataset.fiTool === tool));
       const example = mode === "sample" ? result?.examples[sample] : undefined;
       input("max").value = String(f.max);
+      btn("sample").hidden = btn("next").hidden = mode === "compare" || mode === "impact";
       btn("sample").disabled = !result?.count;
       btn("next").disabled = (result?.examples.length ?? 0) < 2;
       btn("undo").disabled = !history.length;
       btn("clear").disabled = !(f.joins.length + f.borders.length);
-      btn("impact").disabled = !pen;
-      for (const k of ["map", "sample", "impact"]) btn(k).setAttribute("aria-pressed", String(mode === k));
+      const comparing = mode === "compare";
+      const options = get("options");
+      options.hidden = !comparing;
+      get("pen").hidden = comparing;
+      if (comparing)
+        options.innerHTML = (survey?.options ?? [])
+          .map(({ size, total }) => {
+            const active = size === draft.givens[anchor];
+            return `<button class="btn" data-fi-set="${size}" aria-pressed="${active}" ${active ? "disabled" : ""}><b>${size || "Erase"}</b><small>${countText(total)}</small></button>`;
+          })
+          .join("");
+      const impact = mode === "impact";
+      const edits = impact ? new Map(survey?.options.map((o) => [o.cell, o])) : undefined;
+      for (const k of ["map", "sample", "impact", "compare"])
+        btn(k).setAttribute("aria-pressed", String(mode === k));
       get("pen").innerHTML = range(f.max + 1)
         .map((i) => (i === f.max ? 0 : i + 1))
         .map(
@@ -153,9 +175,10 @@ export function fillEditor(
             `<button data-fi-pen="${d}" aria-pressed="${d === pen && tool === "numbers"}">${d || "×"}</button>`,
         )
         .join("");
-      get("reference").textContent = mode === "impact" ? "Size " + pen : rc(anchor, n);
-      get("hint").textContent =
-        tool === "inspect"
+      get("reference").textContent = impact ? (pen ? "Size " + pen : "Erase") : rc(anchor, n);
+      get("hint").textContent = comparing
+        ? "Choose a cell, then tap a size below to apply it."
+        : tool === "inspect"
           ? "Select a reference or choose a number to place."
           : tool === "numbers"
             ? pen
@@ -178,7 +201,6 @@ export function fillEditor(
       }
       grid.querySelector(".region-edges")?.remove();
       grid.insertAdjacentHTML("beforeend", regionOverlay(draft, joins, borders));
-      const cap = input("cap").valueAsNumber;
       cells.forEach((b, i) => {
         const d = draft.givens[i];
         const state = example ? (example.area.includes(i) ? 1 : 2) : (result?.states[i] ?? 0);
@@ -186,42 +208,57 @@ export function fillEditor(
           (result?.count && mode !== "impact" ? ["cc-unknown", "cc-must", "cc-never", "cc-may"][state] : "") +
           (mode !== "impact" && i === anchor ? " cc-reference" : "") +
           (pending === i ? " cc-pending" : "");
-        const count = candidates?.frequency[i * 16 + pen - 1];
-        const display =
-          mode === "impact" && count !== undefined && !d
-            ? count
-              ? String(count) + (count === cap ? "+" : "")
-              : "×"
-            : d || example?.digits?.[i] || "";
-        b.innerHTML = `<strong style="color:${d ? "#181623" : "#47329b"}">${display}</strong>`;
-        if (mode === "impact" && !d && count !== undefined) b.classList.add(count ? "cc-must" : "cc-never");
-        b.style.fontSize = `calc(${String(display).length > 3 ? 24 : String(display).length > 1 ? 36 : 51}cqw / var(--n))`;
-        b.title = rc(i, n) + " " + display;
+        const edit = edits?.get(i);
+        const display = edit
+          ? edit.total?.count === 0
+            ? "×"
+            : countText(edit.total)
+          : d || example?.digits?.[i] || "";
+        const corner = impact && d ? `<span class="fi-old">${d}</span>` : "";
+        b.innerHTML =
+          corner + `<strong style="color:${d && !edit ? "#181623" : "#47329b"}">${display}</strong>`;
+        if (edit) b.classList.add(!edit.total ? "cc-unknown" : edit.total.count ? "cc-must" : "cc-never");
+        const font = String(display).length > 3 ? 23 : String(display).length > 1 ? 34 : 49;
+        b.style.fontSize = `calc(${corner ? Math.min(font, 34) : font}cqw / var(--n))`;
+        b.title =
+          rc(i, n) +
+          " " +
+          (edit
+            ? (edit.size ? "Place " + edit.size : "Erase") +
+              " · " +
+              (edit.total
+                ? countText(edit.total) +
+                  (edit.total.count === 1 && !edit.total.capped ? " solution" : " solutions")
+                : "pending")
+            : display);
         b.setAttribute("aria-label", b.title);
       });
       const info = get("info");
       info.textContent = example
         ? `Example ${sample + 1} of ${result!.examples.length}`
-        : mode === "impact"
-          ? "Numbers count answers after placing the chosen size. × means impossible. A plus indicates the count reached the cap."
-          : !result
-            ? ""
-            : !result.count
-              ? "A region cannot be completed. Try undoing the last stroke."
-              : result.capped && !input("prove").checked
-                ? "The count is capped. Unknowns are unproved."
-                : "All region relationships to this cell and all neighboring pairs checked.";
+        : comparing
+          ? "Solutions after each edit. + means more than the cap. ? means pending."
+          : impact
+            ? "Counts after one tap. Corners show existing clues. × means impossible, + means more than the cap and ? means pending."
+            : !result
+              ? ""
+              : !result.count
+                ? "A region cannot be completed. Try undoing the last stroke."
+                : result.capped && !input("prove").checked
+                  ? "The count is capped. Unknowns are unproved."
+                  : "All region relationships to this cell and all neighboring pairs checked.";
     }
     function message(text: string, busy = false, error = false) {
       get("status").textContent = text;
       get("status").className = error ? "danger" : busy ? "" : "lab-ok";
       btn("stop").hidden = !busy;
     }
-    function run() {
+    function run(prove = false) {
       stop();
       result = undefined;
-      candidates = undefined;
-      if (mode !== "impact") mode = "map";
+      survey = undefined;
+      btn("finish").hidden = true;
+      if (mode === "sample") mode = "map";
       draw();
       try {
         validate(draft);
@@ -235,16 +272,35 @@ export function fillEditor(
         return message("Choose a cap from 1 to 10,000.", false, true);
       message("Checking…", true);
       timer = window.setTimeout(() => {
-        if (mode === "impact") {
-          tasks.run<NonNullable<typeof candidates>>(
+        if (mode === "impact" || mode === "compare") {
+          function show(s: FillSurvey, busy: boolean) {
+            survey = s;
+            const pending = s.options.filter((o) => !o.total).length;
+            btn("finish").hidden = busy || !pending;
+            const base = s.current ? countText(s.current) + " now" : "Current count pending";
+            message(
+              base +
+                " · " +
+                (busy
+                  ? `${s.options.length}/${s.size}`
+                  : pending
+                    ? `${pending} pending`
+                    : s.size
+                      ? `${s.size} checked`
+                      : "No clues to erase"),
+              busy,
+            );
+            draw();
+          }
+          tasks.run<FillSurvey>(
             draft,
-            { op: "candidates", cap },
-            (s) => {
-              candidates = s;
-              message("Solutions per placement");
-              draw();
+            {
+              op: "fill-survey",
+              request: mode === "compare" ? { cap, cell: anchor, prove } : { cap, brush: pen, prove },
             },
+            (s) => show(s, false),
             (err) => message(err, false, true),
+            (s) => show(s, true),
           );
           return;
         }
@@ -279,7 +335,7 @@ export function fillEditor(
       b.onclick = () => {
         tool = b.dataset.fiTool as Tool;
         clearPending();
-        if (mode === "impact" && tool !== "numbers") {
+        if ((mode === "impact" && tool !== "numbers") || mode === "compare") {
           mode = "map";
           run();
         } else {
@@ -293,7 +349,8 @@ export function fillEditor(
       pen = Number(b.dataset.fiPen);
       tool = "numbers";
       clearPending();
-      if (mode === "impact" && !pen) {
+      if (mode === "impact") run();
+      else if (mode === "compare") {
         mode = "map";
         run();
       } else {
@@ -313,8 +370,23 @@ export function fillEditor(
       }
       run();
     };
-    input("cap").oninput = input("prove").onchange = run;
+    input("cap").oninput = input("prove").onchange = () => run();
+    btn("compare").onclick = () => {
+      clearPending();
+      tool = "inspect";
+      mode = "compare";
+      run();
+    };
+    btn("finish").onclick = () => run(true);
+    get("options").onclick = (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-fi-set]");
+      if (!b || b.disabled) return;
+      snapshot();
+      draft.givens[anchor] = Number(b.dataset.fiSet);
+      run();
+    };
     btn("map").onclick = () => {
+      clearPending();
       tool = "inspect";
       mode = "map";
       run();
@@ -330,6 +402,7 @@ export function fillEditor(
       draw();
     };
     btn("impact").onclick = () => {
+      clearPending();
       mode = "impact";
       tool = "numbers";
       run();

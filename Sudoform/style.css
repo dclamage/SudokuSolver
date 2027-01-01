@@ -3810,11 +3810,31 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
   #route-editor .lab-foot button { padding-inline: .4em; }
 }
 
-#fi-pen {
+#fi-pen:not([hidden]) {
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(2.45rem,1fr));
 }
 #fi-grid strong {font-weight:550}
+#fi-grid .fi-old {
+  position:absolute;
+  left:4%;
+  top:2%;
+  font-size:calc(23cqw / var(--n));
+  color:var(--ink);
+  line-height:1;
+}
+#fi-grid .fi-old + strong {display:block; padding-top:12%}
+#fi-options:not([hidden]) {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(3.4rem,1fr));
+  grid-auto-rows:minmax(3.4rem,auto);
+  gap:.3rem;
+  max-height:14.6rem;
+  overflow:auto;
+}
+#fi-options .btn {display:grid; gap:.12rem; padding:.35rem .1rem; height:auto; line-height:1.2}
+#fi-options .btn small {color:inherit}
+#fi-options .btn:disabled {opacity:1}
 #fi-pen button {padding:0;min-height:38px}
 #fill-editor .lab-actions button, #fill-editor .brushes button {
   flex:1;
@@ -3822,6 +3842,7 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
   font-size:.85rem;
   padding-inline:.18em;
 }
+#fill-editor .lab-actions button {min-width:max-content; min-height:38px; padding-inline:.32em}
 #fill-editor .lab-line label {flex:1}
 #fill-editor .lab-line:has(#fi-cap) label:last-child {flex:2}
 #fill-editor .lab-foot button {padding-inline:.45em}

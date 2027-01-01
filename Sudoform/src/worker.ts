@@ -1,3 +1,4 @@
+import { surveyFill, type FillRequest } from "./fill-survey.js";
 import { FillSearch } from "./fill-search.js";
 import { submittedShading } from "./submitted-shading.js";
 import type { MarkerBudget } from "./marker-target.js";
@@ -72,6 +73,7 @@ export type Job =
   | { op: "suggest"; request: Request }
   | { op: "tiles"; cell: number; cap: number }
   | { op: "route"; cap: number; prove: boolean }
+  | { op: "fill-survey"; request: FillRequest }
   | { op: "regions"; request: RegionRequest }
   | { op: "survey"; brush: number; cap: number }
   | { op: "intentions" | "intended" }
@@ -109,6 +111,8 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" }>
   if (!hasDigits(p) && ["moves", "path", "impact", "unique"].includes(job.op))
     throw Error("This analysis requires a digit grid.");
   switch (job.op) {
+    case "fill-survey":
+      return surveyFill(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
     case "area-sizes":
       return areaSizes(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
     case "area-preview":
