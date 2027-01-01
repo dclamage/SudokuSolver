@@ -1404,8 +1404,8 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     run();
   });
   on("check", () => run(undefined, true));
-  on("private", () => file(p, JSON.stringify(p), ".sudoform-grid.json"));
-  on("share", () => file(p, JSON.stringify(publicGrid(p)), ".public.sudoform-grid.json"));
+  on("private", () => file(p, JSON.stringify(p), ".pencilshire-grid.json"));
+  on("share", () => file(p, JSON.stringify(publicGrid(p)), ".public.pencilshire-grid.json"));
   on("svg", () =>
     file(
       p,

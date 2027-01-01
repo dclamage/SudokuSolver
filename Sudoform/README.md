@@ -1,6 +1,6 @@
-# Sudoform
+# Pencilshire *by Rangsk*
 
-Sudoform is a desktop and mobile Sudoku setter. The browser runs the editor and a TypeScript solver locally. It uses Web Workers and SVG, has no runtime package dependencies, and requires no account, solver service, .NET runtime, or WebAssembly.
+Pencilshire is a desktop and mobile app for creating, testing, and solving grid-based logic puzzles. The browser runs the editor and a TypeScript solver locally. It uses Web Workers and SVG, has no runtime package dependencies, and requires no account, solver service, .NET runtime, or WebAssembly.
 
 [Requirements, design decisions and reference puzzles](DESIGN.md)
 
@@ -15,7 +15,13 @@ npm run dev
 
 Open [the local editor](http://127.0.0.1:4173/). Set `PORT` to choose another port. The development server binds to loopback. Rebuild after editing the source.
 
-`npm run build` produces a static site in `dist/` and a self-contained `dist/Sudoform.html` that can be copied to another device. The standalone version includes a separate worker in the file. For phones that only preview downloaded HTML, use the static site in a browser.
+`npm run build` produces a static site in `dist/` and a self-contained `dist/Pencilshire.html` that can be copied to another device. The standalone version includes a separate worker in the file. For phones that only preview downloaded HTML, use the static site in a browser.
+
+### Existing projects
+
+Pencilshire was previously called Sudoform. The original site address, saved puzzles, custom grids, rule library and preferences still work. Editable downloads now use `.pencilshire.json`, `.pencilshire-grid.json` and `.pencilshire-rules.json`. Open older files with the same tools. The JSON format identifiers and browser storage keys stay unchanged.
+
+If you use the offline file, keep the same file name and location to retain access to browser storage where possible. Export important drafts before switching paths or devices. The build also produces `Sudoform.html` for existing bookmarks.
 
 ## Try an edit that changes the answer
 
@@ -40,7 +46,7 @@ Open the puzzle title and choose **Examples**, or append `#examples` to the edit
 2. Select a digit cell and type or use the keypad. Drag through a path in order, or tap cells and choose **Apply**. Start arrows at their circle and thermometers at their bulb. Start outside clues on the edge and drag inward. Use **Select** or the **•••** button in **Elements** to edit a clue. Click an element name to resume drawing with its most recent settings. The eye hides the artwork in Set while its rule remains enforced.
 3. **All constraints** includes line, arithmetic, marker, outside, and global rules. **Custom line** defines a directed table of allowed pairs and a linked color, stroke, and start marker. **Pattern line** matches a sequence across the whole path. **State machine** supports named states, branching transitions and numeric formulas. All three can be reused from the library or selected in a placement survey. Editing one copy leaves the others intact.
 4. Under **Fog of war**, paint initial lights. A correct digit clears its neighborhood by default. Adding a dynamic reveal switches to explicit links. Tap a trigger, tap its targets, and apply. Links may reveal distant cells. Include the trigger itself in the initial lights if it should start visible. **Playtest** uses separate entries, notes, and history. Correctness-dependent reveals require a unique solution.
-5. **Export** offers a SudokuPad link, SudokuPad JSON, SVG, and editable Sudoform JSON. Sharing or opening a link discloses its puzzle and any embedded solution to the recipient or service. SudokuPad may shorten long links. The app itself stores drafts in this browser's local storage. Export an editable file before changing devices or clearing site data.
+5. **Export** offers a SudokuPad link, SudokuPad JSON, SVG, and editable Pencilshire JSON. Sharing or opening a link discloses its puzzle and any embedded solution to the recipient or service. SudokuPad may shorten long links. The app itself stores drafts in this browser's local storage. Export an editable file before changing devices or clearing site data.
 
 ## Intentions
 
@@ -49,7 +55,7 @@ Select cells on the board and open **Solver → Intentions** or search for **Int
 For example, select r1c1 and r1c2 in classic Sudoku, choose 5 and **At least one**. **Intended solution** tries to put a 5 in that pair while meeting every other intention. **Counterexample** shows a public solution with no 5 there, if one exists.
 
 - **Forced** means the public clues already guarantee that outcome. **Still open** means both outcomes are possible. **Impossible** means no public solution achieves it. Two individually possible goals can conflict. The editor checks compatibility separately.
-- **Live** updates the summary as you edit. In Set, **Show solution** respects all saved intentions. Playtest, uniqueness checks, public candidate counts, placement surveys and logical steps ignore them. Intentions are private construction data in the browser and the **editable Sudoform file**. They are absent from SVG and SudokuPad.
+- **Live** updates the summary as you edit. In Set, **Show solution** respects all saved intentions. Playtest, uniqueness checks, public candidate counts, placement surveys and logical steps ignore them. Intentions are private construction data in the browser and the **editable Pencilshire file**. They are absent from SVG and SudokuPad.
 
 ### Private rules and clue suggestions
 
@@ -79,7 +85,7 @@ Select **Snake Egg**, **Star Battle**, **Tapa**, **LITS** or **Yin-Yang** under 
 
 **Clues** shows the public marks. **Forced** tests what all complete answers agree on. **Example** cycles through up to ten witnesses. **Impact** shows how many answers survive adding the active clue, including endpoints and egg sizes. Change the brush to repeat the survey. A cross means impossible, and a plus means at least the displayed count. With the Snake brush, solid links are required, dashed links are possible, and missing links are impossible. Drag to paint and use **Undo stroke** to compare. Large searches can take time. Use **Stop** or change a clue to cancel.
 
-**Count** defaults to layouts for a standalone puzzle and joint answers for hybrids. [Count distinct](#choose-what-counts-as-an-answer) lets you switch layers. **Check digits and layout** tests uniqueness of each part separately and can show an alternative with changed cells highlighted. In **Playtest**, switch between **Layout** and **Digits**. The human logical steps currently cover digit rules only. SudokuPad receives clue graphics and rules, plus a verified digit solution when available. Use Sudoform for layout validation or custom house settings.
+**Count** defaults to layouts for a standalone puzzle and joint answers for hybrids. [Count distinct](#choose-what-counts-as-an-answer) lets you switch layers. **Check digits and layout** tests uniqueness of each part separately and can show an alternative with changed cells highlighted. In **Playtest**, switch between **Layout** and **Digits**. The human logical steps currently cover digit rules only. SudokuPad receives clue graphics and rules, plus a verified digit solution when available. Use Pencilshire for layout validation or custom house settings.
 
 ### Tapa
 
@@ -89,7 +95,7 @@ Choose **Tapa** in New grid or Tools. **Edit Tapa clues** reopens the editor. Th
 - **Place clue** works in the reverse direction. Choose a number group to see where it fits. A 1 marks a unique result and a plus marks several solutions. Tap a marker to add the clue. Tap an existing clue to compare replacements.
 - **Candidates** shows forced shading. **Example** favors a layout satisfying all private intentions. The count and uniqueness label always refer to the public puzzle. A cross on a placement indicates a conflict with intentions. A question mark indicates an unfinished check. Use **Finish check** to try again with an unlimited search budget or **Stop** to cancel.
 - Changing a number group discards every old solution. Removing a clue can recover previously impossible layouts. Try a 4×4 with **1·1** in r1c1. Three clues in r2c3 each give a different unique solution. They are **5**, **6** and **1·5**.
-- **Find clues** can suggest Tapa numbers that support the intended answer. **Review clues** can show an example that breaks a removed clue. SudokuPad receives clue artwork and rules. Playtest the shading in Sudoform.
+- **Find clues** can suggest Tapa numbers that support the intended answer. **Review clues** can show an example that breaks a removed clue. SudokuPad receives clue artwork and rules. Playtest the shading in Pencilshire.
 
 ### Star Battle region impact
 
@@ -182,7 +188,7 @@ Choose **Crossing line** and drag from an interior cell through the perimeter an
 
 **Find positions** tests a fixed digit on every unused exterior square in its default direction. Tap a solution count to place it. A cross means impossible, a question mark means unresolved and >100 is a lower bound. **True Candidates** checks each active exterior variable with the current frequency cap. **Compare inside and outside** tests each part for uniqueness. In **Intentions** the outside choices can share a target with interior digits.
 
-Playtest accepts digits and pencilmarks in the perimeter using the same keys and keypad. Logical steps can use a clue to resolve a crossing path or use the path to determine the clue. SudokuPad export carries perimeter artwork, line geometry and rule text. Interactive outside values require Sudoform.
+Playtest accepts digits and pencilmarks in the perimeter using the same keys and keypad. Logical steps can use a clue to resolve a crossing path or use the path to determine the clue. SudokuPad export carries perimeter artwork, line geometry and rule text. Interactive outside values require Pencilshire.
 
 ### One Up
 
@@ -193,7 +199,7 @@ Choose **One Up** in Grid settings or open **Tools → One Up**. The latter also
 - **Repair** first maps single changes that bring back a solution. When those fail, it searches combinations in order of increasing wall changes. It can also repair a playable grid that misses your private intentions. Check **Keep drawn walls** to allow only additions.
 - Select a suggested repair by its public solution count. **Original**, **Changes** and **Example** compare the draft, the proposed walls and a solution. Green plus signs mark additions and orange minus signs mark removals. Expand **Walls to change** for coordinates. **Use repair** makes one undoable edit in the draft. The fewest-changes label requires a proof that every shorter edit fails. A limited search can leave closer layouts unchecked.
 - **Candidates** compares the draft with the previous edit. Amber cells changed their set of possible digits. **Example** favors a solution matching all intentions. The optional intention filter applies to the map. Every displayed uniqueness result uses public clues alone. **Finish check** retries unfinished work without a search budget. You can stop a long check.
-- **Save walls** commits the whole session as one edit. SudokuPad receives walls and rules, with the solution when included. Keep the editable Sudoform file for wall analysis.
+- **Save walls** commits the whole session as one edit. SudokuPad receives walls and rules, with the solution when included. Keep the editable Pencilshire file for wall analysis.
 
 For a small example, start a 4×4 and tap the borders between r3c1 and r3c2, then r1c1 and r2c1. Next pair r2c4–r3c4 with r2c2–r2c3. Two solutions remain. Pair r1c1–r1c2 with r1c2–r2c2 for a unique puzzle. Both of the earlier solutions vanish. Erase that last wall in **Free draw** and try **Repair**.
 
@@ -232,7 +238,7 @@ Open **Rule library** or `#library`. Choose a clue from the puzzle or save it fr
 
 **Rule group → Insert a saved rule** adds the latest matching version for this grid size as a branch. When inserting a group with adjustable values, select the group to change them together. Change individual branches to customize a copy. Edge symbols support tapping a boundary, tapping adjacent cells, dragging through cells or using the arrow keys.
 
-**Export rule** or **Export all** downloads a `.sudoform-rules.json` file. Import merges versions, skips exact duplicates and stops on conflicting content. A pack contains examples with coordinates, labels, visuals, formulas and any nested rules. It omits the surrounding puzzle, givens and private intentions. A library belongs to this browser and site. Use a pack to transfer definitions between devices or the portable file. Placed rules are self-contained. Updating or deleting a saved version leaves existing puzzles unchanged.
+**Export rule** or **Export all** downloads a `.pencilshire-rules.json` file. Import merges versions, skips exact duplicates and stops on conflicting content. A pack contains examples with coordinates, labels, visuals, formulas and any nested rules. It omits the surrounding puzzle, givens and private intentions. A library belongs to this browser and site. Use a pack to transfer definitions between devices or the portable file. Placed rules are self-contained. Updating or deleting a saved version leaves existing puzzles unchanged.
 
 ## Rule builder
 
@@ -245,7 +251,7 @@ Open **Rule builder** from Tools or use the [direct link](http://127.0.0.1:4173/
 - **Placement** — Draw the path in order, tap an outside margin to select a whole row or column, or drag inward diagonally for Little Killer. **Arrow to grid edge** extends the chosen direction through the last cell, including the first cell in the calculation. Use **Cage** to paint an unordered sum or product. A sequence-sensitive test still reads cells in selection order.
 - **Indexed cells** — **Psycho Killer** applies ordinary killer rules and adds the sum of cells in corresponding positions in regions numbered by the source digits. Positions are one-based in reading order. Referenced values can repeat. Other choices index within a row, column, region or ordered path. Tap the preview and vary the source digit to inspect destinations.
 
-Reuse placed definitions from **All constraints** or **Elements**. Non-global rules can be surveyed in **Analyze**. Sudoform stores definitions with the editable puzzle. SudokuPad receives drawing data, rule text and an optional solution. Use **Custom rules text** to replace the generated explanation for solvers.
+Reuse placed definitions from **All constraints** or **Elements**. Non-global rules can be surveyed in **Analyze**. Pencilshire stores definitions with the editable puzzle. SudokuPad receives drawing data, rule text and an optional solution. Use **Custom rules text** to replace the generated explanation for solvers.
 
 ## Signed sums
 
@@ -277,7 +283,7 @@ On custom digit grids, choose **Draw → Connected values**, choose the digits a
 4. Declare unknowns like `target = 1..9`. A single assignment must pass all checks within the clue. Different assignments for the same filled board count once. Each placed copy has its own unknowns. The limits are eight unknowns, 4,096 assignments, 26 inputs and 32 checks.
 5. Try one string per input, separated by spaces. Use a dot for an unknown value. Partial tests only report contradictions or remaining possibilities. A full sample checks the linked rule in isolation. **Count puzzle** includes every public clue and stops after proving more than 100 answers. Only the clue is saved.
 
-Use the rule library for a reusable stamp or combine a placed clue with other branches. SudokuPad gets the public description and artwork. Sudoform retains the executable checks, ordered inputs and hidden-variable ranges.
+Use the rule library for a reusable stamp or combine a placed clue with other branches. SudokuPad gets the public description and artwork. Pencilshire retains the executable checks, ordered inputs and hidden-variable ranges.
 
 ## Segment dots
 
@@ -292,11 +298,11 @@ Open **Fog of war** or `#fog` on a digit puzzle. Paint the starting lights or ch
 - **+ Link** lets you paint one or more purple triggers. Switch to **Reveal** and paint blue targets, including outside positions. All trigger digits in a link must be entered correctly at once. Givens never cascade. A different link may reveal the same target.
 - **Test** simulates correct entries in any empty interior cells before a solution exists. **Reachability → Inspect** steps through rounds using only lit nongivens. A remaining dark area might require a deduction in a covered cell. The map does not prove a logical path.
 - **Hide diagonal tips** leaves small gaps at grid vertices, so a line joining two hidden cells cannot peek into a neighboring corner. Turn it off for continuous strokes. **Export → Starting fog (SVG)** creates an illustration. Like any layered artwork, it can contain geometry behind the visible mask.
-- SudokuPad fog requires a verified unique solution. The perimeter option shifts clues, regions and solution coordinates, preserves row and column checks inside, and uses a wildcard frame and `setting-nogrid=1`. Outside positions are for clues in this export. Playable Escape the Grid variables stay in Sudoform. Keep the link's display setting when sharing.
+- SudokuPad fog requires a verified unique solution. The perimeter option shifts clues, regions and solution coordinates, preserves row and column checks inside, and uses a wildcard frame and `setting-nogrid=1`. Outside positions are for clues in this export. Playable Escape the Grid variables stay in Pencilshire. Keep the link's display setting when sharing.
 
 ## Sudoku Maker compatibility
 
-Run `npm run catalog` from Sudoform and open `dist/compatibility.html`. Append `-- --json` to also write the results as JSON. The report includes a downloadable Sudoform project for each solver comparison. Open ordinary examples in the puzzle menu and files ending in `.sudoform-grid.json` under Custom grids → Open file. A blank grid with a test constraint can have zero or many full Sudoku solutions.
+Run `npm run catalog` from the `Sudoform` directory and open `dist/compatibility.html`. Append `-- --json` to also write the results as JSON. The report includes a downloadable Pencilshire project for each solver comparison. Open ordinary examples in the puzzle menu and files ending in `.sudoform-grid.json` under Custom grids → Open file. A blank grid with a test constraint can have zero or many full Sudoku solutions.
 
 The [catalog](https://docs.google.com/spreadsheets/d/1C5rQaYlDJb3HVzHJSp5UibgM9uo57fwRdxgUOl8t7nA/edit#gid=0) snapshot covers first-tab rows 2–191, checked December 30, 2026 UTC. The local inventory retains row numbers, short names, families, and source credits. Alternate implementations remain separate. Tests require no network, imported scripts or external puzzle files.
 
@@ -309,7 +315,7 @@ The [catalog](https://docs.google.com/spreadsheets/d/1C5rQaYlDJb3HVzHJSp5UibgM9u
 
 The [coverage audit](AUDIT.md) records 4,395 exact matches and 1,360 rejected translations after retries on the pinned snapshot. It traces overlapping gaps behind the first error and tests three rejected One Up encodings independently. The earlier timings below are historical.
 
-The optional developer audit uses a [local index snapshot](https://github.com/sigh/iss-sudoku-index/tree/674e92b18b8c71ad869148dc434cce50693d8ad4) and a [trusted checkout of ISS](https://github.com/sigh/Interactive-Sudoku-Solver/tree/57ab5f92f9bdf4c4e68580cd5f3b207149262ee3). These links pin the versions used for the original comparison. Extract them separately outside Sudoform. The index supplies `data/mappings.json` and precomputed `puzzle.iss` files. The Node runner imports the solver's JavaScript only from the second directory. It never loads the generated `puzzle.js` scripts. Neither checkout is a dependency of the web app or required by `npm test`.
+The optional developer audit uses a [local index snapshot](https://github.com/sigh/iss-sudoku-index/tree/674e92b18b8c71ad869148dc434cce50693d8ad4) and a [trusted checkout of ISS](https://github.com/sigh/Interactive-Sudoku-Solver/tree/57ab5f92f9bdf4c4e68580cd5f3b207149262ee3). These links pin the versions used for the original comparison. Extract them separately outside Pencilshire. The index supplies `data/mappings.json` and precomputed `puzzle.iss` files. The Node runner imports the solver's JavaScript only from the second directory. It never loads the generated `puzzle.js` scripts. Neither checkout is a dependency of the web app or required by `npm test`.
 
 ```sh
 npm run iss -- /path/to/iss-sudoku-index /path/to/Interactive-Sudoku-Solver /tmp/iss-results.json 1000
@@ -318,11 +324,11 @@ npm run iss-report -- /tmp/iss-results.json
 
 Open `dist/iss-coverage.html`. For a focused rerun append a comma-separated list of puzzle IDs after the time budget on the first command. A run with IDs profiles only those IDs. Keep the JSON output outside the repo. The report lists the first blocking feature, without assuming that resolving it would suffice.
 
-- The runner parses ISS data with the upstream parser. The test adapter builds ordinary validated Sudoform documents, including pair tables, translated automata and signed sums on named inputs. Unsupported constructs stop translation of that puzzle. This is a test adapter, with no public ISS import command in the editor.
-- For validated entries with completed searches, no cap and 1–10 expected solutions, fresh ISS enumeration must reproduce the indexed count. Sudoform checks each returned grid with its own constraints, then independently searches from the original givens. A match requires an identical sorted set of completed grids and no additional solutions. Errors, disagreements or a changed reference fail the audit. Agreement measures the encoded puzzle and cannot establish that generated rules accurately reflect the setter’s intent.
-- Up to six Node workers run at once. The last numeric argument sets a wall-clock budget in milliseconds for each puzzle including translation, reference solving and Sudoform solving. A timed-out worker is terminated and replaced. Totals can vary with system load. Timeouts and unsupported puzzles earn no match credit. The profile separately counts Boolean tree depth, direct OR children and distinct encoded machine strings, including puzzles outside the comparison.
+- The runner parses ISS data with the upstream parser. The test adapter builds ordinary validated Pencilshire documents, including pair tables, translated automata and signed sums on named inputs. Unsupported constructs stop translation of that puzzle. This is a test adapter, with no public ISS import command in the editor.
+- For validated entries with completed searches, no cap and 1–10 expected solutions, fresh ISS enumeration must reproduce the indexed count. Pencilshire checks each returned grid with its own constraints, then independently searches from the original givens. A match requires an identical sorted set of completed grids and no additional solutions. Errors, disagreements or a changed reference fail the audit. Agreement measures the encoded puzzle and cannot establish that generated rules accurately reflect the setter’s intent.
+- Up to six Node workers run at once. The last numeric argument sets a wall-clock budget in milliseconds for each puzzle including translation, reference solving and Pencilshire solving. A timed-out worker is terminated and replaced. Totals can vary with system load. Timeouts and unsupported puzzles earn no match credit. The profile separately counts Boolean tree depth, direct OR children and distinct encoded machine strings, including puzzles outside the comparison.
 
-The 2026-12-25 index snapshot had 6,345 entries, including 5,755 eligible puzzles. With a 1,000 ms budget on the Mac mini (Node 24.22.2 arm64), 3,648 solution sets matched, 1,481 translations were unsupported, and 626 timed out. There were no completed mismatches. For 601 timeouts, Sudoform had already accepted the ISS grids and was still searching independently. These are observations from one run.
+The 2026-12-25 index snapshot had 6,345 entries, including 5,755 eligible puzzles. With a 1,000 ms budget on the Mac mini (Node 24.22.2 arm64), 3,648 solution sets matched, 1,481 translations were unsupported, and 626 timed out. There were no completed mismatches. For 601 timeouts, Pencilshire had already accepted the ISS grids and was still searching independently. These are observations from one run.
 
 On December 30 the same full index with the updated solver matched 3,806 of 5,755 eligible inputs. There were 468 timeouts, 1,481 unsupported translations and no completed mismatches. The remaining 590 entries had no eligible reference.
 
@@ -343,9 +349,9 @@ npm run iss-report -- /tmp/iss-results.json /tmp/speed.json
 
 Open `dist/iss-coverage.html#speed` for timings and filters by tag. The last two benchmark parameters control sample size and the independent wall-clock limit per solver trial. The sample takes the first IDs ordered by SHA-256 of `sudoform-1/` plus the ID across all validated, unique, completed references. It is selected before testing adapter support. Work runs serially on one Node worker, alternating solver order. Each trial uses a fresh native puzzle. Parsing, translation, worker startup and UI rendering are excluded. Timed work covers building the solver, obtaining one solution and proving there is no second solution. A timeout stops further trials for that solver on that puzzle. Completed runs must agree on the exact solution, including warm-up.
 
-On the Apple M6 Mac mini with Node 24.22.2, the December 25 snapshot gave 276 matching pairs out of 400. The adapter rejected 93 cases. Sudoform hit the one-second limit on 31 others, ISS on zero. Across matching pairs only, each puzzle contributed its median of three timed trials after one warm-up. Median times were 0.448 ms for Sudoform and 0.490 ms for ISS. Nearest-rank 90th percentiles were 108.49 ms and 1.90 ms respectively. Sudoform was faster on 141 matched pairs. The long tail and timeouts are the main areas for improvement. These figures measure uniqueness on the shared subset. They do not predict interactive latency, true candidates or logical solving speed.
+On the Apple M6 Mac mini with Node 24.22.2, the December 25 snapshot gave 276 matching pairs out of 400. The adapter rejected 93 cases. Pencilshire hit the one-second limit on 31 others, ISS on zero. Across matching pairs only, each puzzle contributed its median of three timed trials after one warm-up. Median times were 0.448 ms for Pencilshire and 0.490 ms for ISS. Nearest-rank 90th percentiles were 108.49 ms and 1.90 ms respectively. Pencilshire was faster on 141 matched pairs. The long tail and timeouts are the main areas for improvement. These figures measure uniqueness on the shared subset. They do not predict interactive latency, true candidates or logical solving speed.
 
-The December 30 rerun used the same 400 IDs, machine, toolchain, adapter and one-second budget. It matched 290 solutions. The same 93 were unsupported. Sudoform timed out on 17 and ISS on zero. All 12 translated Region Sum cases matched, up from 5. Across the 290 completed pairs, median times were 0.735 ms for Sudoform and 0.626 ms for ISS. The respective 90th percentiles were 63.631 ms and 2.314 ms. Sudoform was faster on 134. The completed subset changed and the machine also performed development work during the run. Treat these as observations, especially near a timeout threshold.
+The December 30 rerun used the same 400 IDs, machine, toolchain, adapter and one-second budget. It matched 290 solutions. The same 93 were unsupported. Pencilshire timed out on 17 and ISS on zero. All 12 translated Region Sum cases matched, up from 5. Across the 290 completed pairs, median times were 0.735 ms for Pencilshire and 0.626 ms for ISS. The respective 90th percentiles were 63.631 ms and 2.314 ms. Pencilshire was faster on 134. The completed subset changed and the machine also performed development work during the run. Treat these as observations, especially near a timeout threshold.
 
 The subsequent December 30 optimization pass matched all 307 translated puzzles with zero timeouts for either solver. The 93 unsupported inputs were unchanged. At `cc43a0f` the full-index audit reached 4,167 matches with 107 timeouts. See the [performance notes](PERFORMANCE.md) for fixed-population timings, the original 17 cases, filter experiments and the allocation replay.
 
@@ -357,13 +363,13 @@ For ambiguity puzzles, choose **Region Sum or Renban** in a new group or open `#
 
 **Check combinations** compares the top-level alternatives of groups with two to five branches. Pick an outcome to see an example. Every answer contributes to one row, including those satisfying multiple branches. After the initial 500-answer cap each permitted combination gets an independent search. An unfinished test shows a lower bound or Unknown. The setter’s private intentions never change these counts.
 
-Use **Move an existing clue** for authored state machines, custom patterns, outside clues, globals and other rules. The original clue becomes conditional only when you save. **Undo** restores the previous board. To edit a specialized clue in its own tool, open the saved group from Elements and choose **Rule text & name → Ungroup into separate constraints**. Conditional cage drawings retain their labels without unconditional SudokuPad cage flags. The exported rule text explains the alternatives. Set custom wording for complex overlaps. Sudoform checks the logic.
+Use **Move an existing clue** for authored state machines, custom patterns, outside clues, globals and other rules. The original clue becomes conditional only when you save. **Undo** restores the previous board. To edit a specialized clue in its own tool, open the saved group from Elements and choose **Rule text & name → Ungroup into separate constraints**. Conditional cage drawings retain their labels without unconditional SudokuPad cage flags. The exported rule text explains the alternatives. Set custom wording for complex overlaps. Pencilshire checks the logic.
 
 ## Sketch shading
 
 Open **Tools → Shading** or `#shading`. Paint dark or light clues, drag to extend a stroke, or tap the same color to erase. Use **Undo stroke** to back up. Choose connectivity and the 2×2 restriction independently for both colors, either color or neither.
 
-- **Shading only** treats the square grid as a two-color puzzle independent of Sudoku rows, givens and clues. **Forced** shows colors shared by all completions up to 100. When there are more, the preview shows only proven local deductions. **Example** previews one completion. **Save sketch** stores a single draft in the Sudoform project, separate from the Sudoku and its export.
+- **Shading only** treats the square grid as a two-color puzzle independent of Sudoku rows, givens and clues. **Forced** shows colors shared by all completions up to 100. When there are more, the preview shows only proven local deductions. **Example** previews one completion. **Save sketch** stores a single draft in the Pencilshire project, separate from the Sudoku and its export.
 - **Link to digits** maps each digit to one color. Choose the dark digits and check the resulting Sudoku count. **Add rule** adds a real constraint with the painted clues. SudokuPad receives clue circles and rule text. Inferred shades stay private. Use **Elements → Shading** to edit a linked rule. For independent color choices, use the Yin-Yang layout. Linked clues can read that layout along with digits and steps.
 
 ## Try the visual rule preview
@@ -417,7 +423,7 @@ Open **Global rules → Draft markers** or **Analyze → Draft markers**. The `#
 - **?** leaves the edge open for this family. Other rules still apply. **Blank** confirms the absence of a clue and activates the negative rule. Choosing a marker applies its positive rule and the configured exemptions. With the default Kropki setting, either color can represent 1–2.
 - **Decide one** advances to the next question mark after each choice. **Paint edges** applies your brush to each crossed edge in a drag, with one undo per stroke. Choose **Undecided** to reopen a decision. **Reopen all blanks** leaves placed markers alone.
 - Use O and B for white and black, X and V for sums, Delete for blank, ? to reopen and N to advance. On the main grid, placing a marker settles that family's question mark. Right-click one with the corresponding marker tool to confirm a blank.
-- Solution counts use public clues. Up to 512 solutions, Sudoform checks all the answers against each local choice. Above that, it checks the selected edge separately. **>512** is a lower bound. **Unknown** means the check ran out of time. Two alternatives can keep the same answer.
+- Solution counts use public clues. Up to 512 solutions, Pencilshire checks all the answers against each local choice. Above that, it checks the selected edge separately. **>512** is a lower bound. **Unknown** means the check ran out of time. Two alternatives can keep the same answer.
 - **Review forced** previews decisions required by every current solution among the offered choices. On larger puzzles the solver only includes decisions proved from the remaining digit possibilities. A red ring means no offered choice fits. **Use an answer** instead shows a consistent completion for one solution, preferring blank when legal. It can require the answer to meet all private intentions. Preview digits never become givens. Chaos Construction and conditional negatives need manual decisions.
 - **Set remaining blank** previews the negative rule on every open edge in this family. The preview shows public counts before and after. Checkmarks indicate blanks and rings indicate markers. Apply the preview and save to commit the whole draft in one undoable change.
 
@@ -456,7 +462,7 @@ Try the **One grid, two star patterns** example. Remove its four givens and leav
 
 - **Live** checks for zero, one, or multiple solutions. **True candidates** shows digits that occur in at least one full solution. With candidates enabled, **Color by solution count** shows choices with one distinct answer in green. Darker blues mean more answers. Under **Count cap**, choose 2–10,000 and press **Apply**. Select a cell to inspect its counts. At the cap the number is a lower bound, so 8+ means at least eight. The default is eight. The frequency view shares this setting. Turning color off uses existence checks alone.
 - Leave True candidates on while editing to refresh after each change. During slow digit checks, gray digits are pending and dark digits have a confirmed solution. With count coloring on, **…** means the digit is still being checked and **+** marks a lower bound. Green appears only after proving exactly one answer for the selected layers. Blue appears when the count is known or reaches the cap. Individual checks start with the cell selected when the request began. The next edit cancels the old request. Undo, redo and lowering the cap can reuse a recent completed result in this tab.
-- Try drawing a clue, undoing it, then trying the other direction or color. On digit grids through 9×9, Sudoform can reuse a fully enumerated list of solutions or carry proven eliminations into a stricter edit. It searches again when changing the rules could restore a candidate, such as placing a dot that exempts an edge from a negative rule. These shortcuts stay in memory and add nothing to your puzzle file.
+- Try drawing a clue, undoing it, then trying the other direction or color. On digit grids through 9×9, Pencilshire can reuse a fully enumerated list of solutions or carry proven eliminations into a stricter edit. It searches again when changing the rules could restore a candidate, such as placing a dot that exempts an edge from a negative rule. These shortcuts stay in memory and add nothing to your puzzle file.
 - If **Live** already has every full solution, turning on **True candidates** uses them immediately. An exhaustive check that finishes during a slower candidate search can also supply the final counts. Seeing **Multiple** alone is insufficient. The check needs the complete set of solutions.
 - **Analyze → Find placements** ranks candidate clues by solutions left. Purple numbers count valid paths beginning at each cell. Select a start to filter, then preview and apply a path in one undoable edit. For example, the default three-cell arrow survey on Ripple Effect examines 3,328 paths and finds 193 valid ones. Remove some givens to compare reductions on a less constrained board.
 - For **Linked clues** and eligible **Rule groups**, open the element layer and choose **Find placements**. Compare translations, rotations and reflections of the complete clue. A shared line can instead be redrawn on each trial path. The original stays in place. Enable **Keep all intentions possible together** to require a joint witness for every proposed placement. The public count still includes answers that violate a goal. When the original set is fully enumerated and a new clue only restricts it, the separate intended count shows how many satisfy all goals together.
@@ -470,7 +476,7 @@ Try the **One grid, two star patterns** example. Remove its four givens and leav
 
 ## Scope
 
-The main editor covers one square board of order 4–16 with independent digit houses, editable regions and up to one binary answer layer plus a route. Unknown regions can also be combined with digit puzzles of order 4–9. [Custom grids](#custom-grids) adds overlapping square boards, hexagons, rectangular boards, cutouts and paired loops with a separate document type. Arbitrary symbols and other topologies remain future work. SudokuPad export covers sizes 4–9. Sudoform and SudokuPad share scene data, but individual renderers can differ in typography, opacity and line caps. Custom constraints travel as visuals, rule text and optionally an embedded solution. SudokuPad does not run the TypeScript rule engine.
+The main editor covers one square board of order 4–16 with independent digit houses, editable regions and up to one binary answer layer plus a route. Unknown regions can also be combined with digit puzzles of order 4–9. [Custom grids](#custom-grids) adds overlapping square boards, hexagons, rectangular boards, cutouts and paired loops with a separate document type. Arbitrary symbols and other topologies remain future work. SudokuPad export covers sizes 4–9. Pencilshire and SudokuPad share scene data, but individual renderers can differ in typography, opacity and line caps. Custom constraints travel as visuals, rule text and optionally an embedded solution. SudokuPad does not run the TypeScript rule engine.
 
 The library includes built-in constraints, rule groups, shading, the rule builder and custom binary, pattern and state-machine paths. The scanner covers three-cell arrows with every adjacent turn, straight paths, selected right-angle bends, single-cell markers, edges and outside clues. Longer arbitrary paths can be drawn directly. Custom rules and techniques are declarative. The engine does not execute user scripts.
 

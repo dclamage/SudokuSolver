@@ -75,7 +75,7 @@ export function libraryEditor(
       new Blob([JSON.stringify({ ...emptyPack(), rules: list })], { type: "application/json" }),
     );
     a.href = url;
-    a.download = (name.replace(/[^a-zA-Z0-9 _-]+/g, "").trim() || "Rules") + ".sudoform-rules.json";
+    a.download = (name.replace(/[^a-zA-Z0-9 _-]+/g, "").trim() || "Rules") + ".pencilshire-rules.json";
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -213,7 +213,7 @@ export function libraryEditor(
         showDetail();
       }
     };
-    button("export").onclick = () => saveFile(saved.rules, "Sudoform library");
+    button("export").onclick = () => saveFile(saved.rules, "Pencilshire library");
     button("import").onclick = () => input("file").click();
     input("file").onchange = async () => {
       const file = input("file").files?.[0];

@@ -498,7 +498,7 @@ export function validate(p: Puzzle): Puzzle {
       (t) => typeof t.name === "string" && isKind(t.kind) && physical(t.kind) && integer(t.depth, 1, 4),
     )
   )
-    throw Error("Invalid Sudoform puzzle.");
+    throw Error("Invalid Pencilshire puzzle.");
   if (p.oneUp !== undefined) {
     if (!p.oneUp || !hasDigits(p) || p.fill) throw Error("One Up walls need a digit grid.");
     validateBoundaries(n, { joins: [], borders: p.oneUp.walls });

@@ -2,7 +2,7 @@
 <html lang="en">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>ISS solution comparisons · Sudoform</title>
+  <title>ISS solution comparisons · Pencilshire</title>
   <style>
     * {
       box-sizing: border-box;
@@ -40,10 +40,11 @@
       letter-spacing: -0.04em;
       font-size: 20px;
     }
-    header b:before {
-      content: "✜";
+    header b em {
       color: #6043ca;
-      margin-right: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: normal;
     }
     h1 {
       font-size: clamp(31px, 5vw, 46px);
@@ -264,7 +265,7 @@
       }
     }
   </style>
-  <header><b>Sudoform</b><a href="compatibility.html">Sudoku Maker comparisons</a></header>
+  <header><b>Pencilshire <em>by Rangsk</em></b><a href="compatibility.html">Sudoku Maker comparisons</a></header>
   <h1>ISS solution comparisons</h1>
   <p id="summary"></p>
   <section hidden id="speed">
@@ -287,7 +288,7 @@
       <thead>
         <tr>
           <th>Metric</th>
-          <th>Sudoform</th>
+          <th>Pencilshire</th>
           <th>ISS</th>
         </tr>
       </thead>
@@ -297,7 +298,7 @@
     <details>
       <summary>Individual trials and timeouts</summary>
       <p>
-        Each time is the median in milliseconds. The slowest Sudoform cases appear first. Select a puzzle ID
+        Each time is the median in milliseconds. The slowest Pencilshire cases appear first. Select a puzzle ID
         to read its original ISS encoding.
       </p>
       <div id="speed-scroll">
@@ -305,7 +306,7 @@
           <thead>
             <tr>
               <th>Puzzle</th>
-              <th>Sudoform</th>
+              <th>Pencilshire</th>
               <th>ISS</th>
             </tr>
           </thead>
@@ -318,7 +319,7 @@
       <p id="speed-environment"></p>
       <p id="edit-method" hidden>
         Clue removal omits alternating top-level clues while retaining grid geometry and global rules.
-        A wrong given is the first incorrect digit accepted by Sudoform’s initial propagation in an
+        A wrong given is the first incorrect digit accepted by Pencilshire’s initial propagation in an
         unrestricted cell. Some puzzles have no eligible edit. Constraint tags describe the original
         puzzle. If just one engine finishes, its result determines the solution category. Unresolved
         means both engines timed out.
@@ -353,7 +354,7 @@
     </p>
     <p>
       Unsupported means the adapter stopped at the first unsupported feature or format limit. A search timeout
-      means Sudoform accepted each ISS solution but the comparison did not finish. Other timeouts can include
+      means Pencilshire accepted each ISS solution but the comparison did not finish. Other timeouts can include
       parsing, translation and running ISS. Unverified, partial, unsupported and unfinished upstream cases
       stay outside the comparison.
     </p>
@@ -378,6 +379,8 @@
   <script>
     const $ = (selector) => document.querySelector(selector);
     const { generated_at, limit, stats, results, speed, setting = {} } = JSON.parse($("#results").textContent);
+    // Keep the original benchmark keys so archived runs still load.
+    for (const r of results) if (r.stage === "Sudoform search") r.stage = "Pencilshire search";
     const number = (n) => n.toLocaleString("en-US");
     const names = {
       all: "All puzzles",
@@ -426,7 +429,7 @@
       number(stats.withinStateLimit) +
       " of " +
       number(stats.machines) +
-      " distinct machine encodings fit Sudoform’s 128-state limit. Other constraints, transitions and repeated cells can still prevent import.";
+      " distinct machine encodings fit Pencilshire’s 128-state limit. Other constraints, transitions and repeated cells can still prevent import.";
     if (speed) {
       $("#speed").hidden = false;
       const picker = $("#speed-tag");

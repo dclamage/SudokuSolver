@@ -2,7 +2,7 @@
 <html lang="en">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Sudoku Maker compatibility · Sudoform</title>
+  <title>Sudoku Maker compatibility · Pencilshire</title>
   <style>
     * {
       box-sizing: border-box;
@@ -39,10 +39,11 @@
       letter-spacing: -0.04em;
       font-size: 20px;
     }
-    header b:before {
-      content: "✜";
+    header b em {
       color: #6043ca;
-      margin-right: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: normal;
     }
     h1 {
       font-size: clamp(31px, 5vw, 46px);
@@ -241,7 +242,7 @@
       }
     }
   </style>
-  <header><b>Sudoform</b><a href="./#builder">Open Rule builder</a></header>
+  <header><b>Pencilshire <em>by Rangsk</em></b><a href="./#builder">Open Rule builder</a></header>
   <h1>Sudoku Maker compatibility</h1>
   <p>
     Each row tests one interpretation and set of parameters. Expand a row to see the scope and examples. A
@@ -265,7 +266,7 @@
   <p>
     <small
       >First tab, rows 2–191 · Snapshot checked December 30, 2026 UTC · <a id="sheet">Source sheet</a>.
-      Reference only means we have a test for the intended behavior and no verified Sudoform definition for
+      Reference only means we have a test for the intended behavior and no verified Pencilshire definition for
       this case. A different encoding may exist.</small
     >
   </p>
@@ -380,7 +381,7 @@
             link.download =
               "maker-" +
               row.id +
-              (row.puzzle.format === "sudoform-grid-1" ? ".sudoform-grid.json" : ".sudoform.json");
+              (row.puzzle.format === "sudoform-grid-1" ? ".pencilshire-grid.json" : ".pencilshire.json");
             link.href = URL.createObjectURL(
               new Blob([JSON.stringify(row.puzzle, null, 2)], { type: "application/json" }),
             );

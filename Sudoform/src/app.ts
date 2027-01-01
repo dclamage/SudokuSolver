@@ -112,6 +112,7 @@ import { settingExamples } from "./setting-examples.js";
 import { board, type View } from "./board.js";
 import { padUrl, rulesText, scl, visibleCells } from "./scene.js";
 import { Workspace, Tasks, candidatesFromCheck } from "./session.js";
+import { signature, wordmark } from "./brand.js";
 import { icon, escapeHtml as esc } from "./icons.js";
 import {
   button,
@@ -362,8 +363,8 @@ function renderDock() {
 function renderHeader() {
   const pending = openCount(p);
   get("header").innerHTML =
-    `<div class="flex grow"><div id="brand">${icon("logo")}<span>Sudoform</span></div><div class="divider"></div>
-    ${button("document", `<span>${esc(p.title)}</span>${icon("down")}`, "", "", 'id="title" title="Puzzle menu"')}
+    `<div class="flex grow">${wordmark}<div class="divider"></div>
+    ${button("document", `<span><small aria-hidden="true">${signature}</small>${esc(p.title)}</span>${icon("down")}`, "", "", 'id="title" title="Puzzle menu"')}
     ${pending ? button("draft-markers", "? " + pending, "", "draft-count", `aria-label="Review ${pending} undecided markers" title="Draft markers"`) : ""}
     <div id="save" title="Browser storage">${icon("save")}${workspace.status}</div></div>
     <div id="mode" class="segment">${button("set", "Set", "set", !play ? "active" : "")}${button("play", "Playtest", "play", play ? "active" : "")}</div>
@@ -372,7 +373,7 @@ function renderHeader() {
     <div class="divider"></div>${ib("help", "Help", "help", "wide")}
     ${button("export", "<span>Export</span>" + icon("down"), "export", "primary", 'aria-label="Export"')}</div>`;
   renderDock();
-  document.title = `${p.title} · Sudoform`;
+  document.title = `${p.title} · Pencilshire`;
 }
 function renderToolList(query = "") {
   get("tools").innerHTML = toolList(p, activeKey(), query);
@@ -1989,11 +1990,11 @@ function exportDialog() {
   let pad = "";
   try {
     const url = padUrl(p, activeSolution());
-    pad = `<p class="help">${activeSolution() ? "Includes the verified unique solution." : "No verified unique solution. The link includes the current clues only."} Visible artwork and rules are included. ${!enabled(p).rows || !enabled(p).columns ? "Only enabled houses are included. Use Sudoform to verify nonstandard rules." : "SudokuPad may not enforce every variant."}</p>
+    pad = `<p class="help">${activeSolution() ? "Includes the verified unique solution." : "No verified unique solution. The link includes the current clues only."} Visible artwork and rules are included. ${!enabled(p).rows || !enabled(p).columns ? "Only enabled houses are included. Use Pencilshire to verify nonstandard rules." : "SudokuPad may not enforce every variant."}</p>
       ${p.perimeterFog ? '<p class="help">Perimeter fog adds a one-cell frame and hides the default grid. For a JSON import, turn off the default grid in SudokuPad.</p>' : ""}
-      ${p.exterior ? '<p class="help">Outside digits export as artwork and rules. Use Sudoform to enter and check exterior values.</p>' : ""}
-      ${p.chaos ? '<p class="help">The link includes region clues and rules. The hidden partition stays in Sudoform.</p>' : ""}
-      ${p.field ? '<p class="help">The link carries layout clues and rules. Layout answers and their validation stay in Sudoform.</p>' : ""}
+      ${p.exterior ? '<p class="help">Outside digits export as artwork and rules. Use Pencilshire to enter and check exterior values.</p>' : ""}
+      ${p.chaos ? '<p class="help">The link includes region clues and rules. The hidden partition stays in Pencilshire.</p>' : ""}
+      ${p.field ? '<p class="help">The link carries layout clues and rules. Layout answers and their validation stay in Pencilshire.</p>' : ""}
       <label>SudokuPad link<input readonly id="url" value="${esc(url)}"></label>
       <div class="pair">${button("copy-url", "Copy link")}<a class="primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open SudokuPad</a></div>
       ${button("scl", "Download SudokuPad JSON")}`;
@@ -2276,7 +2277,7 @@ function act(action: string) {
       break;
     }
     case "file":
-      download(JSON.stringify(p, null, 2), "application/json", ".sudoform.json");
+      download(JSON.stringify(p, null, 2), "application/json", ".pencilshire.json");
       break;
     case "scl":
       download(JSON.stringify(scl(p, activeSolution()), null, 2), "application/json", ".scl.json");
@@ -2941,7 +2942,7 @@ function act(action: string) {
       break;
     case "help":
       dialog(
-        heading("Setting with Sudoform", "dismiss") +
+        `<div class="spread panel-heading"><h2>${wordmark}</h2>${ib("dismiss", "Close", "close")}</div>` +
           `<div class="stack">
       <p>Open the puzzle title to start a new grid, save details, import a project or return to a local puzzle. Changes save in this browser.</p>
       <p>Choose a tool and drag, or tap cells in order and choose Apply. For dots and XV, tap a border. Repeat to remove it. Right-click a mark with its tool to erase it.</p>
@@ -3079,7 +3080,7 @@ document.addEventListener("change", (event) => {
     void el.files[0]
       .text()
       .then((raw) => create(validate(JSON.parse(raw))))
-      .catch(() => warn("Could not read this Sudoform file."));
+      .catch(() => warn("Could not read this Pencilshire file."));
     el.value = "";
   }
 });

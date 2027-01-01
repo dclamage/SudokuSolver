@@ -152,7 +152,7 @@ export function parsePack(text: string): Pack {
     !Array.isArray(pack.rules) ||
     pack.rules.length > 256
   )
-    throw Error("Choose a Sudoform rule pack with at most 256 versions.");
+    throw Error("Choose a Pencilshire rule pack with at most 256 versions.");
   const seen = new Set<string>();
   for (const d of pack.rules) {
     validateDefinition(d);

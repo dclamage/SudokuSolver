@@ -1,15 +1,15 @@
-# Sudoform requirements and design decisions
+# Pencilshire requirements and design decisions
 
 [README](README.md) describes the shipping editor. This document captures the product direction, decisions, test cases and open work. A feature named here is a design target unless the implementation status explicitly says otherwise.
 
 ## Product goals
 
-Sudoform is a setter-first desktop and mobile puzzle editor. A setter should be able to open a normal Sudoku, add a clue, check uniqueness and share it without learning the general puzzle model. The same tools should support inventing new genres by combining rules. Prioritize quick iteration, intelligible deductions and faithful presentation.
+Pencilshire is a setter-first desktop and mobile puzzle editor. A setter should be able to open a normal Sudoku, add a clue, check uniqueness and share it without learning the general puzzle model. The same tools should support inventing new genres by combining rules. Prioritize quick iteration, intelligible deductions and faithful presentation.
 
 - Preserve the familiar gestures of [Sudoku Maker](https://sudokumaker.app/), f-puzzles and the [SudokuSolver user scripts](https://github.com/dclamage/SudokuSolver/wiki). Review click counts, keyboard shortcuts, touch targets, repeated placement and discoverability. Keep preferences optional. A repeated dot should take one edge tap, a new clue one drawing gesture plus its required parameters.
 - Use optimized native TypeScript and local workers, with a portable offline build. The abandoned React/WASM prototype is outside this design. Keep the classic and variant Sudoku path fast. Use specialized solvers or propagators when a puzzle's assumptions differ. No C# runtime dependency.
 - Pursue the solving features of the C# SudokuSolver, including logical and brute-force behavior. Measure correctness against independent oracles and real puzzles. Compare performance against [ISS](https://sigh.github.io/Interactive-Sudoku-Solver/) with disclosed sample selection, limits, unsupported cases and tail latency.
-- Support SudokuPad-style center, corner and given marks, independent cosmetics, editable constraints with linked visuals, dynamic fog, playtesting and faithful SudokuPad export where representable. The versioned Sudoform project is the lossless editable source. Surface limitations when exporting other formats.
+- Support SudokuPad-style center, corner and given marks, independent cosmetics, editable constraints with linked visuals, dynamic fog, playtesting and faithful SudokuPad export where representable. The versioned Pencilshire project is the lossless editable source. Surface limitations when exporting other formats.
 
 ## Scope and status
 
@@ -193,7 +193,7 @@ Use [Rangsk's gdc is chaos](https://logic-masters.de/Raetselportal/Raetsel/zeige
 
 - The [coverage and architecture audit](AUDIT.md) covers unsupported ISS encodings and design decisions from the private GM inventory. Next, make answer roles and named scopes explicit before generalizing draft choices. The GM inventory is complete for the inspected snapshot. Source adapters, rule interpretation and puzzle-level correctness and performance comparisons remain open. Keep GM data out of the repository and public reports.
 
-- Preserve the baseline and rerun the [documented comparison](README.md#compare-uniqueness-speed). The baseline's paired median was competitive. The main gap was the long tail, including 31 Sudoform timeouts among 307 translated cases and seven of twelve Region Sum Line cases. Profile before attributing a slowdown to a tag.
+- Preserve the baseline and rerun the [documented comparison](README.md#compare-uniqueness-speed). The baseline's paired median was competitive. The main gap was the long tail, including 31 Pencilshire timeouts among 307 translated cases and seven of twelve Region Sum Line cases. Profile before attributing a slowdown to a tag.
 - Gate each increment on independent positive and negative examples, exhaustive small cases when practical, saved project reload, desktop and touch interaction, standalone behavior and export validation. Distinguish solver, authoring, playtest and export coverage.
 - Open design questions include projected counting at scale, the representation of overlapping and arbitrary geometry, which custom definitions merit native acceleration, packaging and moderation for shared libraries, and how to express changes that depend on player action order. Keep those decisions reversible.
 

@@ -24,7 +24,6 @@ const paths: Record<string, string> = {
   group:'<g stroke="#6546cd"><rect x="2" y="3" width="7" height="7" rx="2"/><rect x="2" y="14" width="7" height="7" rx="2"/><path d="M9 6.5h4v11H9m4-5.5h4"/><circle cx="20" cy="12" r="2.8" fill="#6546cd"/></g>',
   values:'<rect x="2" y="2" width="20" height="20" rx="3"/><path d="M6 10l2-2v8m5-8h4l-3 4q6 5-1 4"/>',
   shading:'<circle cx="12" cy="12" r="10"/><path fill="currentColor" d="M12 2a10 10 0 0 0 0 20c-7-3 7-14 0-20"/>',
-  logo: '<g fill="currentColor" stroke="none"><rect x="1" y="1" width="10" height="10" rx="2"/><rect x="13" y="1" width="10" height="10" rx="2"/><rect x="1" y="13" width="10" height="10" rx="2"/><rect x="13" y="13" width="10" height="10" rx="2"/></g>',
   down: "M6 9l6 6 6-6",
   right: "M9 6l6 6-6 6",
   close: "M6 6l12 12M6 18L18 6",

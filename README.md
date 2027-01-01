@@ -16,7 +16,7 @@
 
 ## Web setter
 
-[Sudoform](Sudoform/README.md) is a standalone desktop and mobile puzzle editor with a TypeScript solver, constraint placement analysis, dynamic fog, and SudokuPad export.
+[Pencilshire](Sudoform/README.md) *by Rangsk* is a desktop and mobile logic puzzle editor with a TypeScript solver, constraint placement analysis, dynamic fog, and SudokuPad export.
 
 ## First-Time Setup Guides
 * [Installation Guide](https://github.com/dclamage/SudokuSolver/wiki/installation-guide)

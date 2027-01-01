@@ -846,7 +846,7 @@ export function scl(p: Puzzle, solution?: number[]) {
   };
   if (p.fill && p.fill.max > 9)
     throw Error("For Fillomino sizes above 9, export an SVG or an editable file.");
-  if (n > 9) throw Error("SudokuPad export supports sizes 4–9 here. Save a Sudoform file for larger grids.");
+  if (n > 9) throw Error("SudokuPad export supports sizes 4–9 here. Save a Pencilshire file for larger grids.");
   if (lights && solution?.length !== n * n)
     throw Error("Fog needs a unique solution. Run the live check first.");
   const sceneData = scene(n, p.elements);
