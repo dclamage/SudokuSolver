@@ -1,3 +1,4 @@
+import { orderedPairs } from "./ordered-pairs.js";
 import { houseComplement } from "./house-sums.js";
 import { neighborCounts } from "./neighbor-counts.js";
 import { ForbiddenTuples } from "./forbidden-tuples.js";
@@ -406,6 +407,7 @@ export function machineSearch(n: number, rules: Rule[]) {
   const forbidden = new ForbiddenTuples(n, rules);
   const triple = threeCellMachines(n, units);
   const indexed = indexedMachines(n, units);
+  const compare = orderedPairs(n, units);
   return mergeRepetitions(n, combined, units).map((r): Rule => {
     const e = r.source;
     if (!e || !(e.kind === "machine" || (e.kind === "group" && e.group?.join === "any"))) return r;
@@ -420,6 +422,8 @@ export function machineSearch(n: number, rules: Rule[]) {
       const negative = forbidden.rule(e);
       if (negative) return negative;
     }
+    const order = compare(e);
+    if (order) return order;
     const short = triple(e);
     if (short) return short;
     const variants = e.kind === "machine" ? [e] : e.group!.children;

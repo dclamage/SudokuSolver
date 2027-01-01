@@ -1,3 +1,4 @@
+import { orderedPairs } from "../dist/ordered-pairs.js";
 import { selectedDigits } from "../dist/selected-digits.js";
 import { signedSum } from "../dist/signed-sum.js";
 import { classTables, prepareClasses, preparePairClasses } from "../dist/class-table.js";
@@ -1195,4 +1196,58 @@ test("one marked digit contributes the shared total only with proved defaults an
     [exactly(1), binary(10, (f, v) => f === 2 || v === 3 || v === 4)(0, 3), ...links.slice(1), sum(-6)],
   ])
     assert.equal(selectedDigits(10, partial), partial);
+});
+
+test("ordered pairs prove the full comparison, including ties, aliases and terminal digits", () => {
+  // Three interleaved digit pairs, followed by an optional result symbol.
+  const make = (cells, exception = false) =>
+    machine(
+      cells,
+      40,
+      (s) => (cells.length === 6 ? s === 37 || s === 38 : s === 39),
+      (s, d) => {
+        if (s >= 36)
+          return s !== 39 && ((s === 37 && d !== 2) || (s === 38 && d === 2) || (s === 36 && d === 3))
+            ? 39
+            : 40;
+        const stage = s - (s % 12),
+          k = s % 12;
+        if (k < 3) return stage + 3 + 3 * k + d - 1;
+        const order = Math.floor((k - 3) / 3),
+          a = 1 + (k % 3);
+        if (exception && stage === 24 && order === 1 && a === 2 && d === 3) return 40;
+        return stage + 12 + (order || (a === d ? 0 : a < d ? 1 : 2));
+      },
+      3,
+    );
+  const compare = orderedPairs(3, []);
+  for (const cells of [range(6), range(7), [0, 1, 2, 2, 4, 5, 0], [0, 0, 2, 2, 3, 3, 4]]) {
+    const spec = make(cells),
+      rule = compare(spec);
+    assert(rule);
+    const all = [];
+    for (const code of range(3 ** 7)) {
+      const ds = range(7).map((i) => 1 + (Math.floor(code / 3 ** i) % 3));
+      const a = 100 * ds[cells[0]] + 10 * ds[cells[2]] + ds[cells[4]];
+      const z = 100 * ds[cells[1]] + 10 * ds[cells[3]] + ds[cells[5]];
+      const v = ds[cells[6]];
+      const ok = cells.length === 6 ? a !== z : a < z ? v !== 2 : a > z ? v === 2 : v === 3;
+      const b = Uint16Array.from(ds, bit);
+      assert.equal(rule.filter(b), ok);
+      if (ok) all.push(b);
+    }
+    for (let t = 0; t < 45; t++) {
+      const b = Uint16Array.from(range(7), () => 1 + random(7));
+      const support = new Uint16Array(7);
+      for (const word of all) if (word.every((m, i) => m & b[i])) word.forEach((m, i) => (support[i] |= m));
+      if (!rule.filter(b)) assert(!support.some(Boolean));
+      else for (let k = 0; k < b.length; k++) assert.equal(support[k] & ~b[k], 0);
+    }
+  }
+  const e = make(range(7));
+  assert.equal(compare({ ...e, cuts: [2] }), undefined);
+  assert.equal(compare(make(range(7), true)), undefined);
+  const peer = orderedPairs(3, [{ cells: [2, 3], distinct: true }]);
+  assert.deepEqual(peer(e).cells, [0, 1, 2, 3, 6]);
+  assert.deepEqual(peer(make(range(6))).cells, []);
 });

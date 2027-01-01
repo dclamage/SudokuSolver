@@ -95,12 +95,13 @@ test("index and distinct count propagation preserve every brute-force witness wi
     const control = rand(5),
       out = rand(5);
     const indexed = attempt % 2 === 0;
-    const rule = indexed ? indexedValue(out, control, list) : countDistinct(out, list);
+    const offset = Math.floor(attempt / 200) - 1;
+    const rule = indexed ? indexedValue(out, control, list) : countDistinct(out, list, offset);
     const support = new Uint16Array(5),
       values = new Uint8Array(5);
     function enumerate(k) {
       if (k === 5) {
-        const value = indexed ? values[list[values[control] - 1]] : new Set(list.map((i) => values[i])).size;
+        const value = indexed ? values[list[values[control] - 1]] : new Set(list.map((i) => values[i])).size + offset;
         if (value !== values[out]) return;
         for (let i = 0; i < 5; i++) support[i] |= bit(values[i]);
         return;
