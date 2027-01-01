@@ -29,6 +29,7 @@ interface SettingExample {
     | "coloring"
     | "hints"
     | "identity"
+    | "deduction"
     | "balance";
   make: () => Puzzle;
 }
@@ -224,6 +225,22 @@ export const settingExamples: SettingExample[] = [
       p.elements = [[17, 31], [0, 9, 28], [12, 21, 29]].map((cells, i) => ({
         kind: "clone", cells, label: "ABC"[i],
       }));
+      return p;
+    },
+  },
+  {
+    name: "Why is the bulb odd?",
+    tool: "deduction",
+    prompt: "The arrow alone allows an even bulb. Inspect the counterexample, then cite the white dot. Does the same argument work around a corner?",
+    make() {
+      const p = blank(9);
+      p.title = "Why is the bulb odd?";
+      p.elements = [
+        { kind: "arrow", cells: [2, 1, 0] },
+        { kind: "dot", cells: [1, 0], value: 1 },
+        { kind: "arrow", cells: [48, 57, 58] },
+        { kind: "dot", cells: [58, 57], value: 1 },
+      ];
       return p;
     },
   },

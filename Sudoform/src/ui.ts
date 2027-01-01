@@ -1,4 +1,5 @@
 import { operators } from "./tomtom.js";
+import { canTest } from "./deduction.js";
 import { openCount } from "./undecided.js";
 import { movable, isRigid } from "./impact.js";
 import { boardSpan } from "./fog.js";
@@ -884,6 +885,7 @@ export function logicalPanel(
     <label>Bypass search limit<select id="logic-budget">${[24, 96, 512].map((n) => `<option value="${n}" ${n === (options.budget ?? 96) ? "selected" : ""}>${n} positions</option>`).join("")}</select></label>
     <small>A different reason for the same conclusion counts as a bypass. A failed search is inconclusive.</small>
     </details>
+    ${canTest(p) ? button("deduction", "Test a deduction", "analyze", "btn") : ""}
     ${button("technique", "Custom technique", "plus", "btn")}
     </div>${moves.map((move, i) => button("move:" + i, `${esc(move.title)}<small>${describe(move, p.n)}</small>`, "", "choice" + (selected === i ? " active" : ""))).join("")}`
   );

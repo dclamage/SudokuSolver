@@ -110,6 +110,18 @@ In **Solver → Logical steps**, choose any available digit step and press **Wri
 
 In **Playtest → Hint**, reveal **Where to look**, then **Explain**, then optionally **Apply step**. You can undo steps and close and reopen the walkthrough on the same entries. The walkthrough is separate from your grid and notes. A bounded worker check looks for a consistent solution before offering a hint. If unfinished, it withholds guidance. Digit hints are unavailable with fog and Fillomino. Save the editable file to keep hints. They are absent from SudokuPad and SVG exports.
 
+### Test a deduction
+
+Open `#deduction` or **Solver → Logical steps → Test a deduction**. Tap a target and choose its allowed digits. **Compare cells** tests whether two digits must match, differ or share or split parity. Select clues, houses and current candidates independently. **Add touching clues** expands the selection by one layer.
+
+Try **Why is the bulb odd?** Open the local counterexample. The arrow permits 1 + 1 = 2 when no house is selected. Cite the white dot between the addends. Consecutive numbers have opposite parity, so the sum must be odd even without Sudoku houses.
+
+- **Cited premises** uses only the checked rules. An unchecked given or candidate list is absent. Only highlighted cells participate in the local example.
+- **Whole puzzle** uses the public puzzle and current logical position. Neither check assumes private intentions. Tap either verdict to inspect a witness on the grid.
+- A proof requires a consistent starting point and no counterexample. An unfinished search stays open. Try **Check deeper** or a smaller scope. **Trim premises** tests removing one item at a time and may find a smaller sufficient set. Other proofs can exist.
+
+This first version checks conclusions on fixed digit grids without fog. Global and negative constraints still count in the whole puzzle. Local selections include self-contained clues such as arrows, dots, machine paths and custom pairs. A checked candidate list is an assumption in this proof. Its own derivation and any written explanation need separate review.
+
 ### Choose a clue value
 
 Select **Full Rank** (`#full-rank`), **Sandwich**, **X-sum**, **Skyscraper** or **Hidden Skyscraper** and tap a margin to look inward. Tap an existing clue to replace it. For **Little killer**, drag diagonally from the edge. Tap a possible value to fill the input or type your own, then press Enter or save. Color and value stay independent.

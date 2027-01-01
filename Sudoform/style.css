@@ -6027,3 +6027,29 @@ button.ec-line {
 .cw-dot {position:absolute;width:calc(23% / var(--n));aspect-ratio:1;border-radius:50%;border:1px solid var(--ink);transform:translate(-50%,-50%);pointer-events:none}
 #cw-inspect {background:#f7f6fb;border-radius:8px;padding:.65rem;font-size:.93rem;font-variant-numeric:tabular-nums}
 #cw-inspect,#cw-why {overflow-wrap:anywhere}
+
+#pd-grid .pd-target {
+  background: #fff0b5;
+  box-shadow: inset 0 0 0 2px #bc720b;
+}
+#pd-grid .paint-context { opacity: .87 }
+#pd-grid.pd-dim .paint-context:first-of-type { opacity: .22 }
+#pd-grid span { position:relative; z-index:1; font-weight:650; text-shadow:0 0 4px white }
+#pd-digits { flex-wrap:wrap; gap:.15rem }
+#pd-digits button { min-width: 1.65rem; padding-inline:0 }
+#pd-premises details { border-top:1px solid var(--line) }
+#pd-premises details > div { max-height:12.5rem; overflow:auto }
+#pd-premises label { display:flex; align-items:center; gap:.6em; padding:.5em; cursor:pointer; min-height:40px; overflow-wrap:anywhere }
+#pd-premises label:has(:checked) { background:var(--lavender); color:var(--ink); border-radius:.4rem }
+#pd-premises input { flex:none }
+#pd-premises summary span { float:right; color:var(--muted) }
+#proof-editor .pair button { display:flex; flex-direction:column; padding:.45rem .2rem; gap:.2rem; min-width:0; white-space:normal; opacity:1 }
+#proof-editor .pair button[aria-pressed=true] { border-color:var(--accent); background:var(--lavender) }
+#proof-editor .pair b { font-size:clamp(.78rem,3.6vw,1rem) }
+#proof-editor .pair .proved { color:var(--ok) }
+#proof-editor .pair :is(.refuted,.inconsistent) { color:#ab3628 }
+#proof-editor .link { padding-inline:.15rem }
+#proof-editor .spread { flex-wrap:wrap; gap:.25rem }
+#proof-editor #pd-claim { font-size:1rem; overflow-wrap:anywhere }
+#pd-mode { margin:0 }
+#proof-editor #pd-hide { padding-block:0 }

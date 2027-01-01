@@ -28,7 +28,9 @@ Row 3 has a [solution-backed color view](README.md#color-facts) and a separate [
 
 Row 3 also has [label tracking](README.md#tracking-an-unknown-digit) for placements, exclusions and merges. The [6×6 example](tests/label-logic.test.mjs) has 57,600 solutions with every digit possible in every cell. Two names still provably refer to one unknown. The logical tracker only considers its learned facts. [Compare cells](README.md#comparing-cells-across-solutions) checks true support for the relationship across answers and lets setters keep private intentions about identities and groups. The [checks](tests/relation-survey.test.mjs) cover budgets, both directions, examples and contradictions.
 
-Row 4 starts with [guided hints](README.md#guided-hints) captured from the main logical solver. [Matching checks](tests/logical-hints.test.mjs) cover alternate orders, partial progress, evidence changes, worker consistency, export and fog. A matching live step is necessary. An unavailable step might become available later. This does not certify prose or prove a route is mandatory. Let setters test original deductions against cited premises next.
+Row 4 starts with [guided hints](README.md#guided-hints) captured from the main logical solver. [Matching checks](tests/logical-hints.test.mjs) cover alternate orders, partial progress, evidence changes, worker consistency, export and fog. A matching live step is necessary. An unavailable step might become available later. This does not certify prose or prove a route is mandatory.
+
+The [deduction inspector](README.md#test-a-deduction) checks original digit and relation claims against selected premises and the public position independently. The [local checks](tests/deduction.test.mjs) include witness replay against independent enumeration. Next, capture a checked deduction as a reusable method, match it on a bent arrow and recheck live premises after edits.
 
 ### Library and authoring
 

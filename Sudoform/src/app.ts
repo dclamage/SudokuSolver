@@ -92,6 +92,7 @@ import { colorView } from "./color-view.js";
 import { colorGroups, type Category } from "./color-facts.js";
 import { relationView } from "./relation-view.js";
 import { colorWalk } from "./color-walk.js";
+import { deductionEditor } from "./deduction-editor.js";
 import { combineHouseMoves } from "./color-logic.js";
 import { matchHints, suggestHint } from "./logical-hints.js";
 import { addedLabels, inspectLabel } from "./label-logic.js";
@@ -2589,6 +2590,7 @@ function act(action: string) {
       create(example.make());
       if (example.tool === "compare-markers") compareMarkers([0, 1]);
       else if (example.tool === "identity") logical();
+      else if (example.tool === "deduction") act("deduction:2");
       else if (example.tool === "hints") {
         act("play");
         act("guide");
@@ -3275,6 +3277,11 @@ function act(action: string) {
       pathIndex = i;
       renderRight(true);
       renderBoard();
+      break;
+    case "deduction":
+      dialog('<div class="lab" id="proof-editor"></div>');
+      closeEditor = deductionEditor(get("proof-editor"), play ? playBoard() : p, logic ?? firstPosition(),
+        arg ? i : moveCell >= 0 ? moveCell : moves[moveIndex]?.remove[0]?.[0] ?? moves[moveIndex]?.place?.[0]);
       break;
     case "technique":
       dialog(
@@ -4008,7 +4015,7 @@ function openLayout() {
     editDrafts();
     return;
   }
-  if (["answers", "connected", "balance", "return-line", "star-digits", "coloring", "hints", "identity"].includes(kind) && !modal.open && !play) {
+  if (["answers", "connected", "balance", "return-line", "star-digits", "coloring", "hints", "identity", "deduction"].includes(kind) && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     const index = settingExamples.findIndex((e) => e.tool === kind);
     const example = settingExamples[index];
