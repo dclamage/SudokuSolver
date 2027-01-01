@@ -1,3 +1,5 @@
+import { fillCounts, fillCandidates } from "../dist/fill-candidates.js";
+import { candidatesFromCheck } from "../dist/session.js";
 import { surveyFill } from "../dist/fill-survey.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -380,4 +382,94 @@ test("large open region witnesses start with the reference piece and finish with
     assert(s?.capped);
     assert.notEqual(s.solution[i], s.solution[i + 9]);
   }
+});
+
+test("size probes share witnesses without double-counting or carrying any state across searches", () => {
+  for (const cap of [1, 2, 100, 1300]) {
+    const p = newFill(4, 4);
+    if (cap > 100) p.givens[0] = 2;
+    const all = cap > 100 ? answers.filter((a) => a[0] === 2) : answers;
+    const expected = fillCounts(p, all, cap);
+    for (const i of [0, 1, 7, 15])
+      for (const d of [1, 2, 3, 4]) {
+        assert.equal(expected.frequency[i * 16 + d - 1], Math.min(cap, all.filter((a) => a[i] === d).length));
+      }
+    assert.deepEqual(fillCandidates(p, cap, 13), expected);
+  }
+  const q = newFill(4, 4);
+  q.fill.joins = [[1, 2]];
+  q.fill.borders = [[2, 3]];
+  q.givenMarks = { center: Array(16).fill(0), corner: Array(16).fill(0) };
+  q.givenMarks.center[2] = 6;
+  const match = answers.filter((a) => a[1] === a[2] && a[2] !== a[3] && [2, 3].includes(a[2]));
+  assert.deepEqual(fillCandidates(q, 12), fillCounts(q, match, 12));
+  const s = new FillSearch(q);
+  s.prepareSizes();
+  assert.equal(s.withSize(2, 4, 2, 0, 1000).count, 0);
+  assert.equal(s.withSize(1, 3, 4, 1, 1), undefined);
+  assert.equal(s.search(11000, 0).count, match.length);
+  q.givens[1] = 1;
+  assert.deepEqual(fillCandidates(q, 1), fillCounts(q, [], 1));
+});
+test("size 35, 36 and 256 never alias a smaller value in live or counted candidates", () => {
+  for (const n of [6, 16]) {
+    const p = newFill(n, n * n);
+    p.givens[n] = n * n;
+    const r = fillCandidates(p, 1);
+    assert(r.fillSizes.every((row) => row.length === 1 && row[0] === n * n));
+    assert(!r.masks.some(Boolean));
+    assert.deepEqual(
+      r.frequency,
+      range(n ** 4).map((i) => +((i + 1) % (n * n) === 0)),
+    );
+    assert.deepEqual(candidatesFromCheck(p, new FillSearch(p).search(2, 2), 1), r);
+  }
+  const p = newFill(6, 36);
+  p.givens[0] = 35;
+  const r = fillCandidates(p, 100);
+  assert.deepEqual(r.fillSizes[0], [35]);
+  for (const i of range(36)) {
+    assert.equal(r.frequency[i * 36 + 34], i ? 34 : 35);
+    assert.equal(r.frequency[i * 36], i ? 1 : 0);
+    assert.equal(r.frequency[i * 36 + 2], 0);
+  }
+  assert.throws(() => fillCandidates(p, 10001), /cap/);
+});
+
+test("selected Fillomino cells count each tuple once while preserving all support outside that selection", () => {
+  const p = newFill(4, 4);
+  p.fill.joins = [[0, 1]];
+  const ok = answers.filter((a) => a[0] === a[1]);
+  for (const selected of [Uint32Array.of(0), Uint32Array.of(1, 0), Uint32Array.of(2, 6, 10)]) {
+    const key = (a) => Array.from(selected, (i) => a[i]).join();
+    const expected = [...new Set(ok.map(key))].sort();
+    const e = new FillSearch(p, [], selected);
+    const r = e.search(1000, 1000);
+    assert.equal(r.count, expected.length);
+    assert.deepEqual(r.samples.map(key).sort(), expected);
+    for (const cap of [1, 2, 100]) {
+      const counts = fillCandidates(p, cap, 4, undefined, selected);
+      for (let i = 0; i < 16; i++)
+        for (let d = 1; d <= 4; d++) {
+          const frequency = new Set(ok.filter((a) => a[i] === d).map(key)).size;
+          assert.equal(counts.frequency[i * 16 + d - 1], Math.min(cap, frequency));
+        }
+    }
+  }
+});
+test("Fillomino estimates weight decisions without counting multiple completions per selected answer", () => {
+  const p = newFill(4, 4);
+  const e = new FillSearch(p, [], Uint32Array.of(0));
+  let k = 0;
+  assert.deepEqual(
+    e.estimate(4, () => k++ / 4),
+    { estimate: 4, hits: 4, trials: 4 },
+  );
+  assert.equal(e.search(10).count, 4);
+  const q = newFill(16, 256);
+  q.givens[0] = 256;
+  const single = new FillSearch(q);
+  assert.deepEqual(single.estimate(8), { estimate: 1, hits: 8, trials: 8 });
+  q.givens[1] = 2;
+  assert.deepEqual(new FillSearch(q).estimate(8), { estimate: 0, hits: 0, trials: 8 });
 });

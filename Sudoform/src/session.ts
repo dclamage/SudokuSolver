@@ -1,3 +1,4 @@
+import { fillCounts } from "./fill-candidates.js";
 import { sampleCounts } from "./sample-counts.js";
 import { savedScopes, type AnswerScope } from "./answer-scope.js";
 import { savedBudgets, type MarkerBudgets } from "./marker-target.js";
@@ -179,7 +180,7 @@ export function candidatesFromCheck(
     }
     if (knownMultiplicity(layers, groups, proof) === "Unique") cap = 1;
   }
-  return sampleCounts(proof.samples, cells, cap);
+  return p.fill ? fillCounts(p, proof.samples, cap) : sampleCounts(proof.samples, cells, cap);
 }
 
 // Short checks reuse a warm worker. An edit can interrupt expensive searches
@@ -230,7 +231,7 @@ export class Tasks {
     const id = this.id;
     this.pending = true;
     const workers = Math.min(4, (navigator.hardwareConcurrency || 2) - 1);
-    if (p && !p.chaos && job.op === "count" && job.cap >= 100000 && workers > 1) {
+    if (p && !p.chaos && !p.fill && job.op === "count" && job.cap >= 100000 && workers > 1) {
       this.parallelCount(p, job.cap, job.groups, workers, (r, ms) => success(r as T, ms), failure);
       return;
     }

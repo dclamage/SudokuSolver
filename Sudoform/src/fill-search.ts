@@ -102,6 +102,7 @@ export class FillSearch {
   constructor(
     p: Pick<Puzzle, "n" | "givens" | "fill" | "givenMarks" | "centerHints">,
     tests: FillTest[] = [],
+    private readonly selected?: Uint32Array,
   ) {
     const { n, fill: f, givens } = p;
     if (
@@ -512,6 +513,91 @@ export class FillSearch {
     }
   }
 
+  // Branch only on the selected answers. Once they are fixed, a single
+  // completion certifies that tuple regardless of the hidden remainder.
+  private selectedPiece() {
+    for (let j = 0; j < this.selected!.length; j++) {
+      const i = this.graph.group[this.selected![j]];
+      if (!this.value[i]) return i;
+    }
+    return -1;
+  }
+
+  private completeOnce() {
+    const left = this.remaining;
+    this.remaining = 1;
+    this.walk();
+    const hit = this.remaining === 0;
+    this.remaining = left - Number(hit);
+    return hit;
+  }
+
+  private projected() {
+    if (++this.visits > this.limit) throw exhausted;
+    if (!this.propagate()) return;
+    const i = this.selectedPiece();
+    if (i < 0) {
+      this.completeOnce();
+      return;
+    }
+    const start = this.cursor;
+    for (let d = this.graph.weight[i]; d <= this.maximum && this.remaining; d++) {
+      if (this.assign(i, d)) this.projected();
+      this.restore(start);
+    }
+  }
+
+  // Each random path contributes the reciprocal of its probability if
+  // it completes. Projected answers need only one hidden completion.
+  estimate(trials = 512, random = Math.random) {
+    let hits = 0,
+      total = 0;
+    this.keep = this.visits = this.found = 0;
+    this.remaining = trials;
+    const base = this.cursor;
+    try {
+      if (this.graph.valid)
+        for (let t = 0; t < trials; t++) {
+          this.restore(base);
+          let weight = 1;
+          while (this.propagate()) {
+            const i = this.selected ? this.selectedPiece() : this.pivot;
+            if (i < 0) {
+              if (!this.selected || this.completeOnce()) {
+                total += weight;
+                hits++;
+              }
+              break;
+            }
+            const d = this.choice;
+            if (!this.selected && d) {
+              weight *= 2;
+              const valid = random() < 0.5 ? this.assign(i, d) : this.exclude(i, d);
+              if (!valid) break;
+            } else {
+              const end = this.selected ? this.maximum : this.bound;
+              const first = this.graph.weight[i];
+              let count = 0;
+              for (let k = first; k <= end; k++) if (!this.banned[k * this.length + i]) count++;
+              if (!count) break;
+              let skip = Math.floor(random() * count);
+              let v = first;
+              for (; v <= end; v++) {
+                if (this.banned[v * this.length + i]) continue;
+                if (skip === 0) break;
+                skip--;
+              }
+              weight *= count;
+              if (v > end || !this.assign(i, v)) break;
+            }
+          }
+        }
+    } finally {
+      this.restore(base);
+    }
+    return { estimate: total / trials, hits, trials };
+  }
+
   search(cap = 2, keep = 1): Search {
     this.visits = this.found = 0;
     this.keep = keep;
@@ -520,7 +606,10 @@ export class FillSearch {
     this.remaining = cap + 1;
     const base = this.cursor;
     try {
-      if (this.graph.valid) this.walk();
+      if (this.graph.valid) {
+        if (this.selected) this.projected();
+        else this.walk();
+      }
       return {
         count: Math.min(cap, this.found),
         capped: this.found > cap,
@@ -528,6 +617,43 @@ export class FillSearch {
         solution: this.samples[0] ?? [],
         samples: this.samples,
       };
+    } finally {
+      this.restore(base);
+    }
+  }
+
+  // Commit only deterministic root deductions. Candidate probes share
+  // this state and its exclusions even when a probe exhausts its budget.
+  prepareSizes() {
+    if (this.graph.valid && !this.propagate()) this.graph.valid = false;
+    const allowed = new Uint8Array(this.graph.group.length * this.maximum);
+    if (!this.graph.valid) return allowed;
+    for (let i = 0; i < this.graph.group.length; i++) {
+      const g = this.graph.group[i],
+        v = this.value[g];
+      if (v) allowed[i * this.maximum + v - 1] = 1;
+      else
+        for (let d = this.graph.weight[g]; d <= this.maximum; d++) {
+          if (!this.banned[d * this.length + g]) allowed[i * this.maximum + d - 1] = 1;
+        }
+    }
+    return allowed;
+  }
+
+  withSize(cell: number, d: number, cap: number, keep: number, limit: number) {
+    if (
+      !Number.isInteger(cell) ||
+      cell < 0 ||
+      cell >= this.graph.group.length ||
+      !Number.isInteger(d) ||
+      d < 1
+    )
+      throw Error("Choose a valid cell and size.");
+    const base = this.cursor;
+    try {
+      if (!this.assign(this.graph.group[cell], d))
+        return { count: 0, capped: false, samples: [], solution: [], visits: 0 };
+      return this.boundedSearch(cap, keep, limit);
     } finally {
       this.restore(base);
     }

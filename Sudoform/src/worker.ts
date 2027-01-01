@@ -1,4 +1,6 @@
 import { surveyFill, type FillRequest } from "./fill-survey.js";
+import { fillCandidates } from "./fill-candidates.js";
+import { answerProjection, puzzleGroups } from "./answer-groups.js";
 import { FillSearch } from "./fill-search.js";
 import { submittedShading } from "./submitted-shading.js";
 import type { MarkerBudget } from "./marker-target.js";
@@ -45,6 +47,8 @@ import { movesFor, startLogic, trace, type Move, type Position } from "./logic.j
 export type CandidateUpdate = ReturnType<Engine["trueCandidates"]> & {
   pending?: number[];
   counting?: number[];
+  fillSizes?: number[][];
+  fillPending?: number[];
   check?: { result: Search; ms: number };
 };
 
@@ -104,6 +108,10 @@ export type Job =
       bend: boolean;
       anchor?: number;
     };
+
+function selectedSizes(p: Puzzle, groups?: AnswerSelection) {
+  return groups ? answerProjection(puzzleGroups(p), groups, p.givens.length, false)?.slots : undefined;
+}
 
 let previousCandidates: CandidateIndex | undefined;
 
@@ -195,7 +203,7 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" }>
       const limit = job.op === "count" ? job.cap : 2;
       const samples = job.op === "check" ? 2 : 10;
       const groups = job.op === "count" ? job.groups : undefined;
-      if (p.fill && !groups) return new FillSearch(p).search(limit, samples);
+      if (p.fill) return new FillSearch(p, [], selectedSizes(p, groups)).search(limit, samples);
       const fast = !groups && (loopCounts(p, limit, "count", samples) ?? starSearch(p, limit, samples));
       if (fast) return fast;
       const engine = new Engine(p, undefined, groups);
@@ -216,12 +224,21 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" }>
     case "unique":
       return makeUnique(p);
     case "estimate":
+      if (p.fill) return new FillSearch(p, [], selectedSizes(p, job.groups)).estimate();
       return new Engine(p, undefined, job.groups).estimate();
     case "candidates": {
       const start = performance.now();
       // With cap one only existence matters. Reuse the standard search
       // order and specialized layout solvers for that question.
       const groups = job.cap > 1 ? job.groups : undefined;
+      if (p.fill)
+        return fillCandidates(
+          p,
+          job.cap,
+          job.priority,
+          job.preview ? (result) => self.postMessage({ id, result, progress: true }) : undefined,
+          selectedSizes(p, groups),
+        );
       const loop = !groups && loopCounts(p, job.cap, "edges", 0);
       if (loop) return { masks: loop.masks, frequency: loop.frequency };
       const stars = !groups && starCounts(p, job.cap, [], false, 0);
@@ -231,7 +248,7 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" }>
       const first = job.exteriorOnly ? afterRoute(p) : job.layoutOnly && p.field?.digits ? p.n * p.n : 0;
       // Binary layouts and paths have their own forced-state visuals.
       // Only digit grids can display a separate pending mark per value.
-      if (job.groups || !job.preview || p.field || p.route || p.chaos || p.fill || p.exterior)
+      if (job.groups || !job.preview || p.field || p.route || p.chaos || p.exterior)
         return engine.trueCandidates(job.cap, first);
       const reuse = job.reuse !== false && p.n <= 9 && !first;
       const indexed = reuse && previousCandidates?.restrict(p, engine, job.cap);
