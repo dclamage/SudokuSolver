@@ -437,6 +437,10 @@ The initial index build can cost more than a single general search. The largest 
 
 After building, run `node tests/star-regions-exhaustive.mjs` to check 62,741 connected partitions of the 4×4 grid and 2,017,712 individual edits. The check compares shared, lost and gained layouts, including 107,328 repairs. It also tests 1,040 equal-size swaps in Sudoku hybrids.
 
+The general search now checks neighboring lines together. It looks up which positions can still hold stars at maximum density and compares room capacity before and after excluding a neighborhood. It caches room masks through 32 cells. Larger rooms retain the ordinary quota check. Standalone multi-star searches finish a strip before moving across the board.
+
+Run `node tests/star-bench.mjs 50000` after building to exercise up to 50,000 visits per case with a two-solution cutoff. The 126 generated boards span orders 9–16, including a mix of untouched regions, partial marks and restricted rooms. In one Node 24.22.2 comparison with f8b1048, unfinished boards fell from 41 to 10 and visits fell from 2,307,720 to 587,692. Total time increased from 6.50 to 6.69 seconds. The extra work at each node can make visit-limited searches slower. The 42 restricted rooms all failed before branching. This measures general search, separate from the index above.
+
 ### Whole-grid placement scans
 
 A scan asks where a new clue will fit and how many solutions will remain. For the three-cell arrow, the bulb and both shaft cells can each connect diagonally. The scanner scores 3,328 ordered paths on a 9×9 grid.

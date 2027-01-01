@@ -98,6 +98,7 @@ export class Engine {
   private readonly previous: Board;
   private readonly stack: Board[] = [];
   private readonly shadingPriority?: Uint32Array;
+  private readonly scanStars?: boolean;
   private readonly pickRoute?: (b: Board) => number;
   private readonly prefer?: Rule["prefer"];
   visits = 0;
@@ -147,6 +148,8 @@ export class Engine {
         const start = afterRoute(p);
         p.exterior.cells.forEach((e, i) => (this.root[start + i] = e.value ? bit(e.value) : (1 << p.n) - 1));
       }
+      this.scanStars =
+        f?.kind === "stars" && f.count >= 2 && !digits && !p.route && !p.exterior && !p.chaos && !p.fill;
       if (p.route) {
         seedRoute(p, this.root);
         this.pickRoute = routePicker(p);
@@ -222,7 +225,7 @@ export class Engine {
     this.watchers = Array.from({ length }, () => []);
     rules.forEach((r, j) => {
       // A rule can read a variable many times. Queue it once per change.
-      for (const i of r.cells) {
+      for (const i of r.watchCells ?? r.cells) {
         const list = this.watchers[i];
         if (!list.length || list[list.length - 1] !== j) list.push(j);
       }
@@ -298,6 +301,9 @@ export class Engine {
   }
 
   private branch(b: Board, length = b.length) {
+    // Stay in a single strip until its stars are resolved. Degree ties
+    // otherwise favor interior cells and leave the boundaries for last.
+    if (this.scanStars && !this.sums) return b.indexOf(3);
     if (this.pickRoute) {
       const edge = this.pickRoute(b);
       if (edge >= 0) return edge;

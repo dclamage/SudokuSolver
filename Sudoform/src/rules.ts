@@ -63,6 +63,8 @@ export interface Rule {
   // Count direct inputs for branch ordering. A lookup still watches
   // all possible targets even though each assignment reads just one.
   decisionCells?: number[];
+  // Restrict requeuing to inputs when the other slots only receive eliminations.
+  watchCells?: number[];
   prefer?: (board: Board) => [number, number] | undefined;
   regionProbe?: import("./region-plan.js").RegionProbe;
   regionCheck?: import("./region-plan.js").RegionPlan;

@@ -1,4 +1,6 @@
 import { tapaBase, tapaRule } from "./tapa.js";
+import { starStrip } from "./star-lines.js";
+import { starPacking } from "./star-packing.js";
 import { litsRule } from "./lits.js";
 import type { Field } from "./fields.js";
 import { type Puzzle, enabled, geometry, range } from "./model.js";
@@ -19,6 +21,19 @@ export function quota(b: Board, cells: number[], count: number) {
 function stars(p: Puzzle, f: Field & { kind: "stars" }, offset: number): Rule[] {
   const { n } = p;
   const areas = geometry(p, false).slice(0, (f.regions && !p.chaos ? 3 : 2) * n);
+  if (n >= 8 && f.count >= 2) {
+    const packing = starPacking(n, f.count, offset);
+    const rules: Rule[] = [];
+    for (let i = 0; i < 2 * n; i++)
+      if ((i + 1) % n) rules.push(starStrip(areas[i], areas[i + 1], f.count, offset));
+    return rules.concat(
+      areas.slice(2 * n).map((area): Rule => {
+        if (area.length <= 32) return packing(area);
+        const cells = area.map((i) => i + offset);
+        return { cells, filter: (b) => quota(b, cells, f.count) };
+      }),
+    );
+  }
   const rules: Rule[] = areas.map((area) => {
     const cells = area.map((i) => i + offset);
     return { cells, filter: (b) => quota(b, cells, f.count) };
