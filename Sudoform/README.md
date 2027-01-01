@@ -68,6 +68,14 @@ Open the puzzle title and choose **Examples**, or append `#examples` to the edit
 4. Under **Fog of war**, paint initial lights. A correct digit clears its neighborhood by default. Adding a dynamic reveal switches to explicit links. Tap a trigger, tap its targets, and apply. Links may reveal distant cells. Include the trigger itself in the initial lights if it should start visible. **Playtest** uses separate entries, notes, and history. Correctness-dependent reveals require a unique solution.
 5. **Export** offers a SudokuPad link, SudokuPad JSON, SVG, and editable Pencilshire JSON. Sharing or opening a link discloses its puzzle and any embedded solution to the recipient or service. SudokuPad may shorten long links. The app itself stores drafts in this browser's local storage. Export an editable file before changing devices or clearing site data.
 
+### Color facts
+
+Turn on **True candidates** on a digit grid, then open **Color facts** in Solver. Tap a cell to see all cells linked by its clone labels and the digits still possible for them. Tap a group in the legend to highlight cells known to belong to it. **Select** brings the highlighted cells back to the editor without adding a rule or changing the puzzle artwork.
+
+Choose parity, thirds on compatible sizes, remainders modulo 3, primality or **My groups**. For instance, `123 / 456 / 789` groups a 9×9 grid into thirds. Use each symbol once. A cell gets a color only when every confirmed candidate belongs to that group. A dot leaves the group unresolved. This reads the completed True Candidates analysis and waits on unfinished candidates. It gives the result across solutions without claiming a human derivation. The current view excludes fog, One Up and Fillomino.
+
+Try `#coloring` or **Setting examples → Color before digits**. The nine labels admit eight assignments with 45 known parities and no fixed digit. Select E to see its nine positions. A Little Killer of 28 from R1C5 toward R5C1 includes E twice and leaves a single solution.
+
 ### Choose a clue value
 
 Select **Full Rank** (`#full-rank`), **Sandwich**, **X-sum**, **Skyscraper** or **Hidden Skyscraper** and tap a margin to look inward. Tap an existing clue to replace it. For **Little killer**, drag diagonally from the edge. Tap a possible value to fill the input or type your own, then press Enter or save. Color and value stay independent.

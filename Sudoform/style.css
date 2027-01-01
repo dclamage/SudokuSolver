@@ -5930,3 +5930,36 @@ button.ec-line {
   .ct-tabs .link {font-size:.89rem;padding:.5rem .3rem}
   #ct-preview .ct-stencil {width:min(100%,172px)}
 }
+/* Color facts reuse the confirmed digit masks from True Candidates. */
+.cf-grid {
+  display:grid;
+  grid-template-columns:repeat(var(--n),1fr);
+  grid-template-rows:repeat(var(--n),1fr);
+  aspect-ratio:1;
+  gap:1px;
+  background:#aaaaba;
+  border:2px solid var(--ink);
+  container-type:inline-size;
+}
+.cf-grid button {
+  flex-direction:column;
+  padding:0;
+  background:var(--cf-tint,white);
+  border-radius:0;
+  font-size:calc(36cqi / var(--n));
+  line-height:1.04;
+  gap:.1em;
+  min-height:0;
+}
+.cf-grid button:hover {background:var(--lavender)}
+.cf-grid button[aria-pressed=true] {box-shadow:inset 0 0 0 2px var(--accent)}
+.cf-grid b + span {font-size:.76em}
+#cf-selected {background:#f7f6fb;border-radius:8px;padding:.75rem;overflow-wrap:anywhere}
+#cf-error:empty {display:none}
+#cf-key {display:flex;gap:.4rem;flex-wrap:wrap}
+#cf-key button {display:flex;align-items:center;gap:.4em;font-size:.88em;padding:.25rem;border:1px solid var(--line)}
+#cf-key b {display:grid;place-items:center;width:2em;aspect-ratio:1;background:var(--cf-tint);border-radius:6px}
+@media(max-width:720px){
+  #color-view .lab-body {grid-template-columns:minmax(0,1fr)}
+  .cf-grid {width:min(100%,36dvh);margin:auto}
+}

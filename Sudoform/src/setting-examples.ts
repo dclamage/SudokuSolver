@@ -23,6 +23,7 @@ interface SettingExample {
     | "star-digits"
     | "connected"
     | "return-line"
+    | "coloring"
     | "balance";
   make: () => Puzzle;
 }
@@ -199,6 +200,25 @@ export const settingExamples: SettingExample[] = [
           ],
         },
       });
+      return p;
+    },
+  },
+  {
+    name: "Color before digits",
+    prompt: "Matching letters share a digit. Which letters already have known parity? Try a Little Killer of 28 from R1C5 toward R5C1.",
+    tool: "coloring",
+    make() {
+      const p = blank(9);
+      p.title = "Color before digits";
+      for (const i of range(9)) {
+        const cells = range(81).filter((j) => {
+          const row = Math.floor(j / 9);
+          return (j % 9 + 3 * (row % 3) + Math.floor(row / 3)) % 9 === i;
+        });
+        p.elements.push({ kind: "clone", cells, label: "ABCDEFGHI"[i] });
+      }
+      for (const i of [0, 1, 2, 4, 5, 6, 7])
+        p.elements.push({ kind: "dot", cells: [i, i + 1], value: 1 });
       return p;
     },
   },

@@ -87,6 +87,7 @@ import { fieldEditor, standalone } from "./field-editor.js";
 import { typeStudio } from "./type-editor.js";
 import { countHint } from "./count-hint.js";
 import { setTip } from "./count-logic.js";
+import { colorView } from "./color-view.js";
 import { bankSummary } from "./inventory-controls.js";
 import { pieceSize } from "./pieces.js";
 import { fieldName, fieldTitles, type Genre } from "./fields.js";
@@ -197,6 +198,7 @@ let layoutEntries = p.givens.map(() => 0),
   brush = 1,
   layoutInk = false;
 const pure = () => !hasDigits(p);
+const canGroupDigits = () => !pure() && !p.fill && !p.oneUp && !visibleCells(p, [], []);
 const painting = () => p.field && (play ? pure() || layoutInk : pure() && tool === "given");
 let boundaries: Boundaries = { joins: [], borders: [] };
 let routeNotes: RouteNotes = { links: [], blocked: [] };
@@ -871,6 +873,7 @@ function renderRight(reset = false) {
           !!p.fill,
           simpleLoop(p) ? "Loop edges" : "Forced cells",
           answerPicker(groups, countGroups, play ? "" : groupStatus, !play),
+          showCandidates && canGroupDigits(),
         ) +
         (wideFill(p) && showCandidates && !colorCounts
           ? '<div id="cell-counts" class="precise"></div>'
@@ -2285,7 +2288,17 @@ function cellCount(i: number, d: number) {
   const counting = (data.counting?.[i] ?? 0) & bit(d);
   return count === candidateCap || counting ? count + "+" : String(count);
 }
+function showColorFacts() {
+  colorView(get("color-view"), p, candidateData, selected[0], (cells) => {
+    modal.close();
+    drawer();
+    selected = cells;
+    render();
+  });
+}
 function renderCounts() {
+  if (modal.open && get("color-wait") && !tasks.pending)
+    showColorFacts();
   const shortcut = get("right").querySelector<HTMLButtonElement>('[data-do="count-selection"]');
   if (shortcut) shortcut.hidden = selected.length < 2;
   const pending = showCandidates && candidateData?.pending;
@@ -2477,6 +2490,11 @@ function act(action: string) {
       if (example.tool === "compare-markers") compareMarkers([0, 1]);
       else if (example.tool === "connected") openQuickRule("connect", 0);
       else if (example.tool === "balance") openQuickRule("signed", 0);
+      else if (example.tool === "coloring") {
+        selected = [4];
+        act("candidates");
+        act("color-facts");
+      }
       else if (example.tool === "return-line" || example.tool === "star-digits") editElement(p.elements[0], 0);
       else if (example.tool === "answers") {
         act("count-group:digits");
@@ -3015,6 +3033,15 @@ function act(action: string) {
       savePreferences();
       candidates();
       renderBoard();
+      break;
+    case "color-facts":
+      if (showCandidates && canGroupDigits()) {
+        dialog('<div class="lab" id="color-view"></div>');
+        if (tasks.pending)
+          get("color-view").innerHTML = heading("Color facts", "dismiss") +
+            '<p id="color-wait" class="ct-result" role="status">Checking True Candidates…</p>';
+        else showColorFacts();
+      }
       break;
     case "candidates":
       stickyCandidates = !showCandidates;
@@ -3805,7 +3832,7 @@ function openLayout() {
     editDrafts();
     return;
   }
-  if (["answers", "connected", "balance", "return-line", "star-digits"].includes(kind) && !modal.open && !play) {
+  if (["answers", "connected", "balance", "return-line", "star-digits", "coloring"].includes(kind) && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     const index = settingExamples.findIndex((e) => e.tool === kind);
     const example = settingExamples[index];
