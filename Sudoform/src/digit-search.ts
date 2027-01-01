@@ -63,15 +63,19 @@ export class DigitSearch {
   readonly extraDepth: number;
   private readonly connection?: { active: boolean };
   private readonly denseNegatives: boolean;
+  private readonly conflicts?: Uint32Array;
+  private multiple = false;
+  private frequent = 0;
+  private bonus = 0;
   private failures = 0;
   split = 0;
 
   readonly queue: DigitQueue;
-  constructor(n: number, length: number, rules: Rule[]) {
+  constructor(n: number, length: number, rules: Rule[], root?: Board) {
     // Preserve specialized house and counter rules. Only replace the
     // transition filter on deterministic paths left after those rewrites.
     let search = machineSearch(n, rules);
-    if (search !== rules) {
+    if (n <= 9 && search !== rules) {
       this.classes = prepareClasses(n, search);
       prepareHouseMachines(n, search);
     }
@@ -92,9 +96,24 @@ export class DigitSearch {
     this.trigger = triggerDigit(n, rules);
     this.pivots = rules.find((r) => r.pivots?.length)?.pivots;
     this.weights = new Uint32Array(length).fill(1);
+    let triples = 0;
     for (const rule of rules) {
+      if (rule.cells.length === 3 && rule.source?.kind === "machine" && !rule.segment) triples++;
       if (rule.house) this.houses.push(rule.cells);
       else for (const i of rule.decisionCells ?? rule.cells) this.weights[i]++;
+    }
+    // Hundreds of linked triples often share the same few control
+    // symbols. Learn which symbol causes failures across different cells.
+    // Keep the ordinary degree ordering if a hub already participates
+    // in more constraints than there are symbols.
+    if (n > 9 && triples >= length && this.weights.every((w) => w <= n)) {
+      this.conflicts = new Uint32Array(n);
+      // Once a house has an anchor, prefer cells shared by longer rules
+      // (including the houses) over equally frequent control symbols.
+      if (root && this.houses.some((cells) => cells.some((i) => size[root[i]] === 1))) {
+        this.weights.fill(0);
+        for (const rule of rules) for (const i of rule.cells) this.weights[i] += rule.cells.length;
+      }
     }
     this.denseNegatives = this.queue.initialPriorities(this.weights, this.houses);
     this.initial = this.weights.slice();
@@ -103,21 +122,47 @@ export class DigitSearch {
   reset() {
     this.weights.set(this.initial);
     this.failures = 0;
+    this.multiple = false;
+    this.conflicts?.fill(0);
+    this.frequent = this.bonus = 0;
     if (this.connection) this.connection.active = false;
     if (this.pairClasses) this.pairClasses.active = false;
   }
 
-  // Leave the initial solution and contradiction searches in digit order.
+  // After the first few answers, favor covering unseen candidates.
   markMultiple() {
+    this.multiple = true;
     if (this.pairClasses) this.pairClasses.active = true;
   }
 
-  failed(i: number, seekingCandidates = false) {
+  failed(i: number, seekingCandidates = false, guess = 0) {
+    // Credit only an actual placement, never the whole complement of a
+    // binary choice. Propagation may already have emptied the trial cell.
+    const conflicts = !this.multiple && this.conflicts;
+    if (conflicts && size[guess] === 1) {
+      conflicts[digit(guess) - 1]++;
+      let max = 0,
+        min = Infinity,
+        best = 0;
+      for (let d = 0; d < conflicts.length; d++) {
+        const count = conflicts[d];
+        if (count > max) {
+          max = count;
+          best = d;
+        }
+        if (count && count < min) min = count;
+      }
+      this.frequent = max >= conflicts.length && max > min * 1.5 ? 1 << best : 0;
+      this.bonus = max / 5;
+    }
     // Keep the conflict history long enough to outgrow the scope of
     // large layout rules. Candidate probes still adapt to each target.
-    if (this.denseNegatives && !seekingCandidates) {
+    if (conflicts || (this.denseNegatives && !seekingCandidates)) {
       this.weights[i]++;
-      if (++this.failures % 16384 === 0) for (let j = 0; j < this.weights.length; j++) this.weights[j] >>>= 1;
+      if (++this.failures % 16384 === 0) {
+        for (let j = 0; j < this.weights.length; j++) this.weights[j] >>>= 1;
+        if (conflicts) for (let d = 0; d < conflicts.length; d++) conflicts[d] >>>= 2;
+      }
       return;
     }
     this.weights[i] += 2;
@@ -161,7 +206,24 @@ export class DigitSearch {
     return best;
   }
 
+  private pickConflict(b: Board) {
+    let best = -1,
+      score = -1;
+    for (let i = 0; i < b.length; i++) {
+      const count = size[b[i]];
+      if (count < 2) continue;
+      const s = (this.weights[i] + (b[i] & this.frequent ? this.bonus : 0)) / count;
+      if (s > score) {
+        score = s;
+        best = i;
+      }
+    }
+    this.split = best < 0 ? 0 : low(b[best]);
+    return best;
+  }
+
   pick(b: Board) {
+    if (this.conflicts && !this.multiple) return this.pickConflict(b);
     // Decide whether a conditional pattern can still use its forced
     // digit. The other branch explores every remaining digit together.
     if (this.pivots) {

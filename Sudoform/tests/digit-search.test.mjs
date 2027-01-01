@@ -152,13 +152,13 @@ test("independent custom pairs, short all-different sets and shared sums preserv
   );
 });
 
-function machine(cells, count, accept, next) {
+function machine(cells, count, accept, next, n = 4) {
   const states = range(count).map((i) => ({ name: String(i), start: i === 0, accept: accept(i) }));
   const transitions = [];
   for (const from of range(count))
-    for (let d = 1; d <= 4; d++) {
+    for (let d = 1; d <= n; d++) {
       const to = next(from, d);
-      if (to < count) transitions.push({ from, to, on: String(d) });
+      if (to < count) transitions.push({ from, to, on: d.toString(17) });
     }
   return { kind: "machine", cells, machine: { states, transitions, examples: [] } };
 }
@@ -680,6 +680,54 @@ test("three-cell lookups keep exact support for each arrangement of shared house
     assert.equal(compileTriple({ ...e, cuts: [1] }), undefined);
     assert.equal(compileTriple({ ...e, cells: [0, 1, 0] }), undefined);
   }
+});
+
+test("three-cell lookups combine both bytes of wide masks with pair exclusions", () => {
+  const cells = [0, 1, 2];
+  const step = (s, d) => (5 * s + d) % 7;
+  for (const n of [10, 11, 13, 16]) {
+    const compileTriple = threeCellMachines(n, [{ cells: [0, 2] }]);
+    const rule = compileTriple(machine(cells, 7, (s) => s === 2, step, n));
+    const b = new Uint16Array(3);
+    for (let trial = 0; trial < 160; trial++) {
+      for (const i of cells) b[i] = trial < n ? bit(1 + ((trial + i) % n)) : 1 + random((1 << n) - 1);
+      const masks = [0, 0, 0];
+      for (let x = 1; x <= n; x++)
+        for (let y = 1; y <= n; y++)
+          for (let z = 1; z <= n; z++) {
+            if (!(bit(x) & b[0]) || !(bit(y) & b[1]) || !(bit(z) & b[2])) continue;
+            if (x === z || step(step(step(0, x), y), z) !== 2) continue;
+            masks[0] |= bit(x);
+            masks[1] |= bit(y);
+            masks[2] |= bit(z);
+          }
+      assert.equal(rule.filter(b), !!masks[0]);
+      if (masks[0]) assert.deepEqual(Array.from(b), masks);
+    }
+  }
+});
+
+test("dense wide machine paths partition every answer and reset after capped candidate probes", () => {
+  const n = 16;
+  const paths = [[0, 1, 2], [2, 1, 3], [1, 3, 0], [0, 3, 2]];
+  const step = (s, d) => (2 * s + d) % 5;
+  const choices = [1, 8, 9, 13, 16];
+  const mask = choices.reduce((m, d) => m | bit(d), 0);
+  const filters = paths.flatMap((cells) =>
+    compileElement(blank(n), machine(cells, 5, (s) => s <= 2, step, n)),
+  );
+  const engine = new Engine({ symbols: n, uniformDigits: true, domains: new Uint16Array(4).fill(mask), filters });
+  const expected = range(choices.length ** 4)
+    .map((code) => range(4).map((i) => choices[Math.floor(code / choices.length ** i) % choices.length]))
+    .filter((v) => paths.every((cells) => cells.map((i) => v[i]).reduce(step, 0) <= 2));
+  const result = engine.search(1000, 1000);
+  assert.ok(expected.length > 5);
+  assert.deepEqual(result.samples.map(String).sort(), expected.map(String).sort());
+  const tc = engine.trueCandidates(5);
+  for (const i of range(4))
+    for (const d of choices)
+      assert.equal(tc.frequency[i * 16 + d - 1], Math.min(5, expected.filter((v) => v[i] === d).length));
+  assert.deepEqual(engine.search(1000, 1000), result);
 });
 
 test("three-cell machine options on different paths share only their common eliminations", () => {

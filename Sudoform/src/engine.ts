@@ -429,7 +429,7 @@ export class Engine {
   // Views share one allocation. Keep lazy growth for unusually large inputs.
   private prepareDigits(b: Board) {
     if (!this.digitSize || this.digits || this.branch(b) < 0) return;
-    this.digits = new DigitSearch(this.digitSize, b.length, this.schedule);
+    this.digits = new DigitSearch(this.digitSize, b.length, this.schedule, b);
     if (b.length > 256) return;
     const levels = b.length + this.digits.extraDepth;
     const pool = new Uint16Array(b.length * levels);
@@ -489,11 +489,12 @@ export class Engine {
     } else {
       for (let m = b[i]; m && found < remaining;) {
         next.set(b);
-        next[i] = (covered && low(m & ~covered[i])) || low(m);
+        const guess = (covered && low(m & ~covered[i])) || low(m);
+        next[i] = guess;
         m ^= next[i];
         if (this.digits ? this.digits.queue.propagate(next, i, b[i] ^ next[i]) : this.propagate(next, i))
           found += this.walk(next, depth + 1, remaining - found, visit, covered, undefined, patterns);
-        else this.digits?.failed(i, !!covered);
+        else this.digits?.failed(i, !!covered, guess);
       }
     }
     return found;
@@ -545,13 +546,14 @@ export class Engine {
     let first = choice?.[1] ?? (split || (covered ? low(b[i] & ~covered[i]) : 0));
     for (let m = b[i]; m && found < remaining;) {
       next.set(b);
-      next[i] = first || low(m);
+      const guess = first || low(m);
+      next[i] = guess;
       m ^= next[i];
       first = split ? m : 0;
       if (digits ? digits.queue.propagate(next, i, b[i] ^ next[i]) : this.propagate(next, i)) {
         found += this.walkJoint(next, depth + 1, remaining - found, visit, covered, targets);
         if (targets?.switchToProbes) break;
-      } else digits?.failed(i, !!covered);
+      } else digits?.failed(i, !!covered, guess);
     }
     if (!found && this.shadingPriority) this.shadingPriority[i]++;
     return found;

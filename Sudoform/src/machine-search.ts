@@ -263,7 +263,12 @@ function mergeRepetitions(n: number, rules: Rule[], units: Rule[]) {
 }
 
 export function machineSearch(n: number, rules: Rule[]) {
-  if (n > 9 || !rules.some((r) => r.source?.kind === "machine" || r.source?.kind === "group")) return rules;
+  if (n > 9) {
+    if (!rules.some((r) => r.source?.kind === "machine" && r.cells.length === 3)) return rules;
+    const triple = threeCellMachines(n, rules.filter((r) => r.distinct));
+    return rules.map((r) => (!r.segment && r.source?.kind === "machine" ? triple(r.source) ?? r : r));
+  }
+  if (!rules.some((r) => r.source?.kind === "machine" || r.source?.kind === "group")) return rules;
   const units = rules.filter((r) => r.distinct);
   const combined = combineMultisets(n, combineCounts(n, rules, units));
   const tables = new Map<string, Uint16Array>();

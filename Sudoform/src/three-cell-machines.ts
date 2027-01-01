@@ -10,7 +10,11 @@ type DFA = NonNullable<ReturnType<typeof deterministic>>;
 // accepted triples, including any pair exclusions from shared houses.
 function build(n: number, machine: DFA, xy: boolean, xz: boolean, yz: boolean) {
   const { start, next, accept } = machine;
-  const width = 1 << n;
+  // Split a wide candidate mask into bytes. The two lookups OR
+  // together exactly, and even 16 symbols need only 32 KiB per table pair.
+  const wide = n > 9;
+  const width = wide ? 512 : 1 << n;
+  const slot = (d: number) => (wide && d >= 8 ? 256 + (1 << (d - 8)) : 1 << d);
   const forward = new Uint16Array(n * width);
   const reverse = new Uint16Array(n * width);
   for (let x = 0; x < n; x++) {
@@ -20,16 +24,18 @@ function build(n: number, machine: DFA, xy: boolean, xz: boolean, yz: boolean) {
       const state = next[next[start * n + x] * n + y];
       for (let z = 0; z < n; z++) {
         if ((xz && x === z) || (yz && y === z) || !accept[next[state * n + z]]) continue;
-        forward[offset + (1 << y)] |= 1 << z;
-        reverse[offset + (1 << z)] |= 1 << y;
+        forward[offset + slot(y)] |= 1 << z;
+        reverse[offset + slot(z)] |= 1 << y;
       }
     }
-    for (let m = 3; m < width; m++) {
-      const one = offset + low(m);
-      const rest = offset + (m & (m - 1));
-      forward[offset + m] = forward[one] | forward[rest];
-      reverse[offset + m] = reverse[one] | reverse[rest];
-    }
+    const span = wide ? 256 : width;
+    for (let start = offset; start < offset + width; start += span)
+      for (let m = 3; m < span; m++) {
+        const one = start + low(m);
+        const rest = start + (m & (m - 1));
+        forward[start + m] = forward[one] | forward[rest];
+        reverse[start + m] = reverse[one] | reverse[rest];
+      }
   }
   return { forward, reverse };
 }
@@ -49,12 +55,13 @@ export function threeCellMachines(n: number, units: Rule[]) {
     const key = [xy, xz, yz, a.start, a.accept.join(""), a.next.join()].join("/");
     let tablesForRule = tables.get(key);
     if (!tablesForRule) {
-      // Keep the lookup arrays below 1 MiB per solver even with nine digits.
+      // At most 864 KiB for nine digits, or 1.5 MiB for 16.
       if (tables.size >= 48) return;
       tablesForRule = build(n, a, xy, xz, yz);
       tables.set(key, tablesForRule);
     }
     const { forward, reverse } = tablesForRule;
+    const wide = n > 9;
     return {
       cells,
       filter(b) {
@@ -65,11 +72,13 @@ export function threeCellMachines(n: number, units: Rule[]) {
           zs = 0;
         for (let m = b[i]; m; m &= m - 1) {
           const x = low(m);
-          const offset = (digit(x) - 1) << n;
-          const support = forward[offset + y] & z;
+          const offset = (digit(x) - 1) << (wide ? 9 : n);
+          const support =
+            (wide ? forward[offset + (y & 255)] | forward[offset + 256 + (y >>> 8)] : forward[offset + y]) &
+            z;
           if (!support) continue;
           xs |= x;
-          ys |= reverse[offset + z];
+          ys |= wide ? reverse[offset + (z & 255)] | reverse[offset + 256 + (z >>> 8)] : reverse[offset + z];
           zs |= support;
         }
         if (!xs) return false;
