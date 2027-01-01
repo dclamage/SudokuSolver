@@ -412,6 +412,8 @@ In **Try inputs**, `matchSums(A,B,C)` compares the digits in A with the sums of 
 
 The declaration `shared rose = 1..45` links every clue that shares that name, including branches in nested rule groups. Public declarations must have overlapping ranges. A name without `shared` stays local. Each connected set of shared names can have up to 4,096 combinations. Separate sets have separate limits.
 
+Use **Check values** in **Linked clues** to test each value of a shared unknown against the whole puzzle. The count cap applies separately to each value. Tap a viable value to load an example into **Try inputs**. If an intention is compatible, the example satisfies it along with all other intentions. A grid can support more than one value. An ellipsis marks an unfinished check. Choose **Finish check** to run without a visit limit.
+
 All branches vote under the same assignment. For example, if Row 1 has two different digits, either one can equal an unknown `rose`, but both cannot equal it at once. **Check combinations** counts each grid once per case. Several cases can show the same grid with different values for `rose`. Tap a case to inspect a matching assignment. The public total counts each grid only once.
 
 **Intentions** can keep a clue using `rose` private. A suggested answer must satisfy every intention under one assignment that also fits the public clues. The tool tests each intention for forcedness separately over all public assignments. The same grid may demonstrate both a match and a counterexample. The displayed shared values explain which interpretation is shown. Private declarations never narrow public ranges or enter the exported puzzle.

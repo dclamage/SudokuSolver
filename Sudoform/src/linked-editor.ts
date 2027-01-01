@@ -1,3 +1,4 @@
+import { keyControls, keyPanel } from "./key-controls.js";
 import { declarations, sharesParameters } from "./link-parameters.js";
 import { clueOverlay } from "./board.js";
 import type { Search } from "./engine.js";
@@ -101,7 +102,8 @@ export function linkedEditor(
           <b>Share across clues</b>
           <div id="lk-shared"></div>
           <div id="lk-available" class="lab-actions"></div>
-          <small>Checked names have one value across the puzzle, including stamped copies. Use Count puzzle to test them together.</small>
+          <small>Checked names have one value across the puzzle, including stamped copies. Check values to see which ones work across all clues.</small>
+          ${keyPanel}
         </div>
         <label>Checks · one per line<textarea id="lk-checks" rows="3" maxlength="4096" spellcheck="false" autocapitalize="off" placeholder="sum(A) == target"></textarea></label>
         <details id="lk-help"><summary>Insert a check or look up syntax</summary>
@@ -222,6 +224,7 @@ export function linkedEditor(
     clearTimeout(timer);
     tester.cancel();
     count.cancel();
+    keys.close();
   };
   let e: ElementSpec,
     paths: number[][],
@@ -439,6 +442,7 @@ export function linkedEditor(
     );
   }
   const draft = () => ({ ...p, elements: [...p.elements.filter((_, i) => i !== index), e] });
+  const keys = keyControls(host, draft, loadSample);
   function update() {
     if (!active && matchingArrows(e.linked!)) {
       resizeArrows(e.linked!, paths);
@@ -490,6 +494,7 @@ export function linkedEditor(
       if (empty >= 0) throw Error("Draw input " + letter(empty) + " on the grid.");
       if (!e.label?.trim()) throw Error("Name this clue.");
       validate(draft());
+      keys.update(e.linked!.unknowns);
       const copies = compareAll() && paths.every((path, i) =>
         e.linked!.inputs[i].read === "digit" && path.toSorted().join() === paths[0].toSorted().join());
       status.textContent = copies ? "All groups use the same cells and always match." : "Ready to test on the puzzle";
@@ -572,6 +577,7 @@ export function linkedEditor(
     return "";
   }
   function test() {
+    keys.clearExample();
     showValues();
     clearTimeout(timer);
     tester.cancel();
@@ -743,6 +749,19 @@ export function linkedEditor(
     test();
     input("sample").focus();
   };
+  function loadSample(answer: number[]) {
+    input("sample").value = linkProgram(p, e)
+      .read(answer)
+      .map((group) => group.map(symbol).join(""))
+      .join(" ");
+    if (
+      e.linked!.checks.split(/[;\n]/).some(digitSelection) ||
+      e.linked!.inputs.some((a) => a.read === "region" || a.read === "border")
+    )
+      input("preview").checked = true;
+    test();
+    return input("sample").value;
+  }
   get("count").onclick = () => {
     if (count.pending) {
       count.cancel();
@@ -764,17 +783,8 @@ export function linkedEditor(
         get("answer").textContent = "Load solution";
         get("answer").onclick = () => {
           const answer = r.samples[next++ % r.samples.length];
-          input("sample").value = linkProgram(p, e)
-            .read(answer)
-            .map((group) => group.map(symbol).join(""))
-            .join(" ");
+          loadSample(answer);
           if (r.samples.length > 1) get("answer").textContent = "Next solution";
-          if (
-            e.linked!.checks.split(/[;\n]/).some(digitSelection) ||
-            e.linked!.inputs.some((a) => a.read === "region" || a.read === "border")
-          )
-            input("preview").checked = true;
-          test();
         };
         get("count").textContent = "Count puzzle";
       },

@@ -5832,3 +5832,28 @@ button.ec-line {
 
 #choice-results .case-help {display:block;margin:.25rem 0 .4rem}
 #case-keys:not([hidden]) {color:#453097;background:var(--lavender);padding:.42rem .6rem;border-radius:.45rem}
+
+/* Per-value counts in the linked clue tester */
+#lk-keys {margin-top:.5rem}
+#lk-keys .lab-actions {margin:.5rem 0}
+#lk-keys .lab-line label {min-width:0}
+#lk-keys .lab-line label:last-child {flex:0 1 6.3rem}
+#lk-key-list {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(3.3rem,1fr));
+  gap:.2rem;
+  max-height:10rem;
+  overflow:auto;
+}
+#lk-key-list:not(:empty) {margin:.38rem 0}
+#lk-key-list button {
+  display:grid;
+  gap:0;
+  justify-items:center;
+  background:white;
+  font-size:.82rem;
+  min-height:44px;
+  padding:.25rem;
+}
+#lk-key-list button:disabled {opacity:.78;color:#754264}
+#lk-key-list button[aria-pressed=true] {background:var(--accent);color:white}

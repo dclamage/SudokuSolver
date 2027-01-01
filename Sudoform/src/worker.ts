@@ -17,6 +17,7 @@ import { surveyStarRegions, type StarRequest } from "./star-analysis.js";
 import { areaEngine, areaSizes, type AreaRequest } from "./area-sizes.js";
 import { findTotals } from "./sum-totals.js";
 import type { Term } from "./sum-clue.js";
+import { surveyKey } from "./key-survey.js";
 import { testLinked } from "./linked.js";
 import { surveyLoopClues, type LoopSurveyRequest } from "./loop-survey.js";
 import { analyzeGrid, type GridRequest } from "./grid-analysis.js";
@@ -59,6 +60,7 @@ export type Job =
   | { op: "area-sizes"; request: AreaRequest }
   | { op: "area-preview"; protect: boolean; groups?: AnswerSelection }
   | { op: "sum-totals"; terms: Term[] }
+  | { op: "key-survey"; index: number; name: string; cap: number; finish: boolean }
   | { op: "test-link"; index: number; sample: string }
   | { op: "custom-grid"; request: GridRequest }
   | { op: "loop-survey"; request: LoopSurveyRequest }
@@ -133,6 +135,10 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" }>
       return areaEngine(p, job.protect, job.groups).search(100, 10);
     case "sum-totals":
       return findTotals(p, job.terms);
+    case "key-survey":
+      return surveyKey(p, job.index, job.name, job.cap, job.finish, (result) =>
+        self.postMessage({ id, result, progress: true }),
+      );
     case "test-link":
       return testLinked(p, p.elements[job.index], job.sample);
     case "outside-survey":
