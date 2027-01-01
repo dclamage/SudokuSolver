@@ -179,6 +179,40 @@ export function repetition(e: ElementSpec, n: number, limit = e.cells.length) {
   return { d: active, mask };
 }
 
+// If k different digits are each required on the same k positions,
+// each occurs exactly once. Only remove predicates that accept that
+// count. Other counts and restrictions still have to be satisfied.
+export function countHouses(n: number, rules: Rule[]) {
+  const groups = new Map<string, { cells: number[]; required: number; rules: Rule[] }>();
+  for (const rule of rules) {
+    const e = rule.source;
+    if (rule.segment || e?.kind !== "machine" || e.cells.length < 2 || e.cells.length > n) continue;
+    const count = repetition(e, n);
+    if (!count || count.mask & 1 || !(count.mask & 2)) continue;
+    const cells = e.cells.slice().sort((a, b) => a - b);
+    const key = cells.join();
+    if (!groups.has(key)) groups.set(key, { cells, required: 0, rules: [] });
+    const group = groups.get(key)!;
+    group.required |= count.d;
+    group.rules.push(rule);
+  }
+  const replaced = new Set<Rule>(),
+    houses: Rule[] = [];
+  for (const { cells, required, rules: group } of groups.values()) {
+    if (size[required] !== cells.length) continue;
+    for (const rule of group) replaced.add(rule);
+    const house = distinct(cells, cells.length);
+    houses.push({
+      ...house,
+      filter(b) {
+        for (let j = 0; j < cells.length; j++) if (!(b[cells[j]] &= required)) return false;
+        return house.filter(b);
+      },
+    });
+  }
+  return houses.length ? rules.filter((r) => !replaced.has(r)).concat(houses) : rules;
+}
+
 // Each alternative specifies the multiplicity of every digit on the same
 // cells. Across k complete houses each digit occurs k times. If each is
 // used k or k - 1 times, the remaining cells form a distinct set.

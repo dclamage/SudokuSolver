@@ -13,7 +13,7 @@ import { renban } from "../dist/renban.js";
 import { sandwich } from "../dist/sandwich.js";
 import { equalTotals, searchSum } from "../dist/sum-support.js";
 import { countingCircles } from "../dist/counting-circles.js";
-import { complementCounts, machineSearch } from "../dist/machine-search.js";
+import { complementCounts, countHouses, machineSearch } from "../dist/machine-search.js";
 
 const classic = new Engine(blank(4)).search(300, 300).samples;
 const total = (ds) => ds.reduce((a, b) => a + b, 0);
@@ -650,6 +650,33 @@ test("Short negative machines check every missing position and fully fixed words
     assert.equal(tables.rule({ ...e, cells: [0, 5, 0] }), undefined);
     assert.equal(tables.rule(machine(cells, 4, (s) => s > 1, step)), undefined);
   }
+});
+
+test("complete occurrence lists become houses over their actual digits only", () => {
+  const p = blank(16);
+  const digits = [2, 5, 10, 16];
+  const filters = digits.flatMap((d, j) => {
+    const cells = range(4).map((i) => (i + j) % 4);
+    const e = machine(cells, 2, (s) => s === 1, (s, v) => v === d ? s + 1 : s, p.n);
+    return compileElement(p, e);
+  });
+  const rules = countHouses(p.n, filters);
+  assert.equal(rules.length, 1);
+  assert.ok(rules[0].house && rules[0].distinct);
+  const domains = new Uint16Array(4).fill(65535);
+  const problem = { domains, filters, symbols: p.n, uniformDigits: true };
+  const e = new Engine(problem);
+  const b = domains.slice();
+  assert.ok(e.propagate(b));
+  const mask = digits.reduce((m, d) => m | bit(d), 0);
+  assert.deepEqual(Array.from(b), Array(4).fill(mask));
+  assert.equal(e.search(100).count, 24);
+  assert.deepEqual(e.trueCandidates(3).masks, Array(4).fill(mask));
+  const partial = filters.slice(0, 3);
+  assert.equal(countHouses(p.n, partial), partial);
+  assert.equal(new Engine({ ...problem, filters: partial }).search(400).count, 24 * 13);
+  const conflict = machine(range(4), 3, (s) => s === 2, (s, d) => d === 5 ? s + 1 : s, p.n);
+  assert.equal(new Engine({ ...problem, filters: filters.concat(compileElement(p, conflict)) }).search(1).count, 0);
 });
 
 test("three-cell lookups keep exact support for each arrangement of shared houses", () => {

@@ -183,13 +183,23 @@ export function houseComplement(n: number, cells: number[], houses: Rule[], limi
 // to distinctness. Partition equal coefficients by their largest shared
 // exclusions, leaving unrelated variables as independent terms.
 export function signedPartitions(rules: Rule[]) {
-  if (!rules.some((r) => r.signed && r.cells.length >= 4)) return rules;
+  if (!rules.some((r) => (r.signed || r.source?.kind === "sum") && r.cells.length >= 3)) return rules;
   const units = rules.filter((r) => r.distinct);
   return rules.map((rule): Rule => {
-    const { signed, cells } = rule;
+    const { cells, source } = rule;
+    let { signed } = rule;
+    if (
+      !signed &&
+      source?.kind === "sum" &&
+      source.cells.length === cells.length &&
+      new Set(source.cells).size === cells.length &&
+      source.cells.every((i) => cells.includes(i))
+    ) {
+      signed = { weights: cells.map(() => 1), target: source.value! };
+    }
     if (
       !signed ||
-      cells.length < 4 ||
+      cells.length < 3 ||
       cells.length !== signed.weights.length ||
       signed.weights.some((w) => Math.abs(w) !== 1)
     )

@@ -5,7 +5,7 @@ import { hasSight } from "./sight-lines.js";
 import { PatternPool } from "./pattern-pool.js";
 import { answerProjection, puzzleGroups, type VariableGroup, type AnswerSelection } from "./answer-groups.js";
 import { shortTotals } from "./sum-support.js";
-import { complementCounts, combineCounts } from "./machine-search.js";
+import { complementCounts, combineCounts, countHouses } from "./machine-search.js";
 import { DigitSearch } from "./digit-search.js";
 import { digitCover } from "./digit-cover.js";
 import { CandidateTargets } from "./candidate-targets.js";
@@ -128,8 +128,10 @@ export class Engine {
         this.digitSize = input.symbols;
         this.explicitBoard = true;
         rules = explicitHouses(this.root, rules);
-        if (input.symbols > 9 && rules.some(r=>r.source?.kind==="machine"))
-          rules = combineCounts(input.symbols, rules, rules.filter(r=>r.distinct));
+        if (input.symbols > 9 && rules.some((r) => r.source?.kind === "machine")) {
+          rules = combineCounts(input.symbols, rules, rules.filter((r) => r.distinct));
+          rules = countHouses(input.symbols, rules);
+        }
       }
       if (input.digitGrid && input.digitGrid <= 9) {
         this.digitSize = input.digitGrid;
