@@ -7,6 +7,7 @@ import {
   pentominoes,
   tetrominoes,
 } from "./pieces.js";
+import { rooms } from "./lits.js";
 import { hasSight } from "./sight-lines.js";
 import { mineBase } from "./mines.js";
 import { blankCircle, circleBase } from "./kurotto.js";
@@ -23,6 +24,7 @@ export type Field = Layer &
   (
     | { kind: "ships"; pieces: string[]; totals: number[]; allowed: number[] }
     | { kind: "park"; pieces: string[]; allowed: number[] }
+    | { kind: "aqre"; areas: number[]; counts: number[]; allowed: number[] }
     | { kind: "lits"; areas: number[]; allowed: number[] }
     | { kind: "snake"; sizes: number[] }
     | { kind: "stars"; count: number; regions: boolean; allowed: number[] }
@@ -37,6 +39,7 @@ export type Field = Layer &
 export const fieldTitles = {
   ships: "Battleships",
   park: "Statue Park",
+  aqre: "Aqre",
   lits: "LITS",
   snake: "Snake Egg",
   stars: "Star Battle",
@@ -52,6 +55,7 @@ export type Genre = keyof typeof fieldTitles;
 export const fieldNames = {
   ships: partNames,
   park: ["Unknown", "Shape", "Clear"],
+  aqre: ["Unknown", "Dark", "Light"],
   lits: ["Unknown", "Dark", "Light"],
   snake: ["Unknown", "Snake", "Egg", "End"],
   stars: ["Unknown", "Star", "No star"],
@@ -116,6 +120,8 @@ export function newField(n: number, kind: Genre, digits = false): Field {
   if (kind === "kurotto") return { kind, clues, digits, allowed: all };
   if (kind === "nurikabe") return { kind, clues, digits, allowed: all };
   if (kind === "tapa") return { kind, clues, digits, allowed: all };
+  if (kind === "aqre")
+    return { kind, clues, digits, allowed: all, areas: defaultAreas(n), counts: Array(n * n).fill(-1) };
   if (kind === "lits") return { kind, clues, digits, allowed: all, areas: defaultAreas(n) };
   if (kind === "snake") return { kind, clues, digits, sizes: n === 4 ? [1, 2, 4] : all.slice(0, n - 1) };
   if (kind === "stars") return { kind, clues, digits, count: n >= 9 ? 2 : 1, regions: true, allowed: all };
@@ -170,12 +176,28 @@ export function validateField(p: Puzzle, f: Field) {
   if (!list(f.allowed, n) || new Set(f.allowed).size !== f.allowed.length)
     throw Error("Choose allowed digits.");
   if (
-    f.kind === "lits" &&
+    (f.kind === "aqre" || f.kind === "lits") &&
     Array.isArray(f.areas) &&
     f.areas.length === n * n &&
     f.areas.every((i) => within(i, 0, n * n - 1))
-  )
+  ) {
+    if (f.kind === "aqre") {
+      if (
+        !Array.isArray(f.counts) ||
+        f.counts.length !== n * n ||
+        !f.counts.every((v) => within(v, -1, n * n))
+      )
+        throw Error("Use a blank or whole number for each Aqre room.");
+      for (const area of rooms(n, f.areas)) {
+        const marked = area.filter((i) => f.counts[i] >= 0);
+        if (marked.length > 1)
+          throw Error("Two counts share a room. Select it with Count and choose one number.");
+        if (f.counts[marked[0]] > area.length)
+          throw Error("A room count exceeds its area. Extend the room or change the count.");
+      }
+    }
     return;
+  }
   if (f.kind === "ships" || f.kind === "park") {
     if (
       !Array.isArray(f.pieces) ||
@@ -264,6 +286,11 @@ export function fieldDescription(f: Field, n: number) {
         ? "Place mines in empty cells. "
         : `Place exactly ${f.total} mine${f.total === 1 ? "" : "s"}. `) +
       "Each number counts mines in neighboring cells, including diagonals. Numbered cells are safe. Filled dots mark mines and hollow dots mark safe cells. " +
+      link
+    ).trim();
+  if (f.kind === "aqre")
+    return (
+      "Connect all dark cells through shared sides. Shade at least one cell. Each numbered room contains exactly that many dark cells. The numbered cell may be dark. No four consecutive cells in a row or column may have the same color, even across room borders. Filled dots mark dark cells and hollow dots mark light cells. " +
       link
     ).trim();
   if (f.kind === "kurotto")

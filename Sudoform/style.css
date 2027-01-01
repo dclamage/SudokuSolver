@@ -5730,3 +5730,42 @@ button.ec-line {
 #keypad .bank-strip {contain:inline-size;width:100%;min-width:0;justify-content:safe center}
 .bank-strip b {white-space:nowrap}
 #pp-grid .bank-strip {justify-content:center;margin-top:.35rem}
+
+#field-editor .aqre-controls {
+  gap: .3rem;
+}
+#field-editor .aqre-controls [aria-pressed="true"] {
+  background: var(--lavender);
+  border-color: var(--accent);
+  color: #432795;
+}
+#aq-cap {
+  max-width: 5.4rem;
+  margin: 0;
+}
+#aq-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(3.4rem, 1fr));
+  gap: .2rem;
+  max-height: 8rem;
+  overflow: auto;
+  margin-block: .25rem;
+}
+#aq-list button {
+  display: grid;
+  justify-items: center;
+  padding: .2rem;
+  min-height: 44px;
+  font-size: .87rem;
+}
+#aq-list span {
+  font-size: .8rem;
+  overflow-wrap: anywhere;
+}
+#aq-list .never span { color: #a23535; }
+#aq-list .single span { color: #006552; font-weight: 700; }
+#aq-options label {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+}

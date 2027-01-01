@@ -488,7 +488,22 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
 
 // Construction clues and private entries use the same drawing vocabulary,
 // but only the former are serialized for external solvers.
-export function litsArt(s: Scene, n: number, areas: number[]) {
+export function litsArt(s: Scene, n: number, areas: number[], counts?: number[]) {
+  counts?.forEach((v, i) => {
+    if (v < 0) return;
+    const [y, x] = coord(i, n);
+    const width = v < 10 ? 0.34 : v < 100 ? 0.48 : 0.59;
+    s.overlays.push({
+      rounded: false,
+      center: [y + 0.22, x + 0.055 + width / 2],
+      width,
+      height: 0.34,
+      text: String(v),
+      color: "#482893",
+      backgroundColor: "#ffffff",
+      fontSize: v < 100 ? 19 : 16,
+    });
+  });
   for (let i = 0; i < n * n; i++) {
     const [y, x] = coord(i, n);
     const line = (end: Point) => s.lines.push({ wayPoints: [[y, x], end], color: "#604195", thickness: 4.5 });
@@ -550,7 +565,7 @@ export function layoutArt(
   masks?: number[],
   gap = 0,
 ) {
-  if (f.kind === "lits") litsArt(s, n, f.areas);
+  if ("areas" in f) litsArt(s, n, f.areas, f.kind === "aqre" ? f.counts : undefined);
   if (f.kind === "ships")
     f.totals.forEach((total, i) => {
       if (total >= 0)

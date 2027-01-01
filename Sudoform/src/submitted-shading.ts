@@ -12,6 +12,7 @@ export function submittedShading(p: Puzzle) {
     (!hasSight(f.kind) &&
       f.kind !== "mines" &&
       f.kind !== "tapa" &&
+      f.kind !== "aqre" &&
       f.kind !== "lits" &&
       f.kind !== "nurikabe" &&
       f.kind !== "kurotto") ||

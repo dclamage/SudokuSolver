@@ -120,16 +120,17 @@ export function clueOverlay(p: Puzzle, answer?: number[], routeNotes?: RouteNote
   const drawing = scene(p.n, p.elements);
   if (p.oneUp) regionArt(drawing, p.n, { joins: [], borders: p.oneUp.walls });
   if (p.chaos || p.fill) regionArt(drawing, p.n, (p.chaos ?? p.fill)!);
-  if (p.field?.kind === "lits") litsArt(drawing, p.n, p.field.areas);
+  if (p.field && "areas" in p.field)
+    litsArt(drawing, p.n, p.field.areas, p.field.kind === "aqre" ? p.field.counts : undefined);
   if (p.route) routeArt(drawing, p, answer, undefined, routeNotes);
-  return p.field?.kind === "lits" || p.elements.length || p.chaos || p.fill || p.oneUp || p.route
+  return (p.field && "areas" in p.field) || p.elements.length || p.chaos || p.fill || p.oneUp || p.route
     ? `<svg class="paint-context" viewBox="0 0 ${p.n} ${p.n}" aria-hidden="true">${art(drawing)}</svg>`
     : "";
 }
 
-export function roomOverlay(n: number, areas: number[]) {
+export function roomOverlay(n: number, areas: number[], counts?: number[]) {
   const s = scene(n, []);
-  litsArt(s, n, areas);
+  litsArt(s, n, areas, counts);
   return `<svg class="paint-context room-edges" viewBox="0 0 ${n} ${n}" aria-hidden="true">${art(s)}</svg>`;
 }
 

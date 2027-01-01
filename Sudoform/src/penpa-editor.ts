@@ -1,3 +1,4 @@
+import { canBeAqre, penpaAqre } from "./penpa-aqre.js";
 import { inventoryKind, penpaPieces } from "./penpa-pieces.js";
 import { bankSummary } from "./inventory-controls.js";
 import { hasArithmeticCages, penpaTomTom } from "./penpa-tomtom.js";
@@ -34,7 +35,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
     `
     <div class="stack">
     <label>Direct link<textarea id="pp-link" maxlength="${penpaLimit}" rows="2" spellcheck="false" autocapitalize="none" autocomplete="off" placeholder="Paste a Penpa+ solve link"></textarea></label>
-    <small id="pp-help">For Minesweeper, Battleships, Statue Park, Tapa, Star Battle, LITS, Masyu, Slitherlink, Yajilin, Nurikabe, Kurotto, Cave, Kuromasu, Fillomino, TomTom and Skyscrapers. The link is read on this device. Only the editable puzzle is saved.</small>
+    <small id="pp-help">For Aqre, Minesweeper, Battleships, Statue Park, Tapa, Star Battle, LITS, Masyu, Slitherlink, Yajilin, Nurikabe, Kurotto, Cave, Kuromasu, Fillomino, TomTom and Skyscrapers. The link is read on this device. Only the editable puzzle is saved.</small>
     <label id="pp-park" hidden>Gray cells in Statue Park<select id="pp-surface">
     <option value="">Choose their meaning…</option><option value="clear">Must be clear</option><option value="art">Artwork only</option></select></label>
     <label id="pp-blocks" class="flex" hidden><input type="checkbox" id="pp-gray">Treat gray cells without arrows as Yajilin blocks.</label>
@@ -49,8 +50,12 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
       <option value="fill">Fillomino sizes</option>
       <option value="slitherlink">Slitherlink counts</option>
     </select></label>
+    <label id="pp-cages" hidden>Read these room numbers as<select id="pp-cage-game">
+      <option value="">Choose a puzzle type…</option>
+      <option value="aqre">Aqre dark counts</option><option value="tomtom">TomTom results</option>
+    </select></label>
     <label id="pp-rooms" hidden>Use the outlined rooms for<select id="pp-type">
-      <option value="stars">Star Battle</option><option value="lits">LITS</option>
+      <option value="stars">Star Battle</option><option value="lits">LITS</option><option value="aqre">Aqre</option>
     </select></label>
     <label id="pp-choice" hidden>Stars per row, column and region<select id="pp-stars"></select></label>
     <div id="pp-message" role="status"></div>
@@ -73,6 +78,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
    </div>`;
   const get = (id: string) => host.querySelector<HTMLElement>("#pp-" + id)!;
   const link = get("link") as HTMLTextAreaElement;
+  const cages = get("cage-game") as HTMLSelectElement;
   const numbers = get("numbers") as HTMLSelectElement;
   const type = get("type") as HTMLSelectElement;
   const stars = get("stars") as HTMLSelectElement;
@@ -128,6 +134,29 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
           `<svg viewBox="-.05 -.05 ${size} ${size}" role="img" aria-label="Puzzle preview">${board(p, { selected: [], hidden: new Set() })}</svg><div class="bank-strip">${bankSummary(f)}</div>`;
         finishPreview(title, checked, "Check the piece inventory and rules below.");
         get("omitted").className = "help";
+        return;
+      }
+      const aqre = canBeAqre(data);
+      if (aqre && hasArithmeticCages(data)) {
+        get("cages").hidden = false;
+        if (!cages.value) {
+          status.textContent = "Choose what the room numbers mean before checking the answer.";
+          return;
+        }
+      }
+      if ((aqre && cages.value !== "tomtom") || (!get("rooms").hidden && type.value === "aqre")) {
+        get("choice").hidden = true;
+        const { p, checked } = penpaAqre(data);
+        puzzle = p;
+        const f = p.field!;
+        if (f.kind !== "aqre") throw Error("Choose Aqre.");
+        get("size").textContent =
+          `Aqre · ${p.n}×${p.n} · ${f.counts.filter((v) => v >= 0).length} numbered rooms`;
+        get("title").textContent = [p.title, p.author].filter(Boolean).join(" · ");
+        get("rules").textContent = rulesText(p);
+        get("grid").innerHTML =
+          `<svg viewBox="-.05 -.05 ${p.n + 0.1} ${p.n + 0.1}" role="img" aria-label="Puzzle preview">${board(p, { selected: [], hidden: new Set() })}</svg>`;
+        finishPreview("Aqre", checked, "");
         return;
       }
       if (hasArithmeticCages(data)) {
@@ -297,7 +326,8 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
     get("open").textContent = "Open as " + title;
     preview.hidden = false;
   }
-  surface.onchange =
+  cages.onchange =
+    surface.onchange =
     gray.onchange =
     numbers.onchange =
     positive.onchange =
@@ -309,6 +339,8 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
     data = undefined;
     cancel();
     get("park").hidden = true;
+    cages.value = "";
+    get("cages").hidden = true;
     surface.value = "";
     gray.checked = positive.checked = false;
     get("blocks").hidden = true;
@@ -325,6 +357,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
       link.blur();
       if (
         inventoryKind(next) ||
+        canBeAqre(next) ||
         hasArithmeticCages(next) ||
         hasSkyMargin(next) ||
         hasKurottoCircles(next) ||

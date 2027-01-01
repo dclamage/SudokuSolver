@@ -36,6 +36,7 @@ import { analyzeRoute } from "./route-analysis.js";
 import { hasDigits, afterRoute } from "./route.js";
 import { type ElementSpec, type Puzzle, validate } from "./model.js";
 import { shadeRule } from "./shading.js";
+import { compareRoom } from "./room-survey.js";
 import { compareIslands } from "./island-survey.js";
 import { survey, alternatives } from "./layout-analysis.js";
 import { checkIntentions, intendedAnswer } from "./intentions.js";
@@ -80,6 +81,7 @@ export type Job =
   | { op: "route"; cap: number; prove: boolean }
   | { op: "fill-survey"; request: FillRequest }
   | { op: "regions"; request: RegionRequest }
+  | { op: "room-compare"; cell: number; cap: number; prove?: boolean }
   | { op: "island-compare"; cell: number; cap: number; prove?: boolean }
   | { op: "survey"; brush: number; cap: number; prove?: boolean }
   | { op: "intentions" | "intended" }
@@ -176,6 +178,10 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" }>
       return checkIntentions(p);
     case "intended":
       return intendedAnswer(p);
+    case "room-compare":
+      return compareRoom(p, job.cell, job.cap, job.prove, (result) =>
+        self.postMessage({ id, result, progress: true }),
+      );
     case "island-compare":
       return compareIslands(p, job.cell, job.cap, job.prove, (result) =>
         self.postMessage({ id, result, progress: true }),

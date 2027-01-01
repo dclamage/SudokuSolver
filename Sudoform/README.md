@@ -28,6 +28,7 @@ If you use the offline file, keep the same file name and location to retain acce
 Choose the puzzle title → **Import from Penpa+** or open `#penpa`. Paste a direct [Penpa+](https://github.com/opt-pan/penpa-edit) solve link. The browser decodes it locally, including in the portable app. Open a shortened link yourself first and copy its full address.
 
 - Use a supported puzzle type on a complete square grid from 4×4 through 16×16. Extra canvas margins are fine. The star quota comes from the number above the grid. If it is missing, select the quota.
+- **Aqre** reads room borders with centered or upper-left counts. If the drawing could be a TomTom, choose how to interpret the numbers. When only the outlines are present, choose Aqre in the room menu.
 - **Minesweeper** reads plain counts, including zero, with optional mine-symbol checks. Choose the game if those numbers could also be another kind of clue. The drawing supplies no overall mine total.
 - **Battleships** reads the drawn fleet, ship parts, water and totals along the right and bottom. **Statue Park** reads the piece bank and circles. Choose how to interpret any additional gray cells. The answer never supplies a missing piece or decides what gray means.
 - **TomTom** reads small corner results inside bordered cages, including zero, explicit operations and hidden operations. A question mark or a blank outline has no arithmetic effect. Tap a cage to try possible results, or choose **Save without a result** to keep an outline. Review the preview for omitted marks, repositioned clues and decorative gray cells. A supplied Latin square is checked against every numbered cage.
@@ -145,6 +146,12 @@ Choose **Tapa** in New grid or Tools. **Edit Tapa clues** reopens the editor. Th
 - **Candidates** shows forced shading. **Example** favors a layout satisfying all private intentions. The count and uniqueness label always refer to the public puzzle. A cross on a placement indicates a conflict with intentions. An ellipsis indicates an unfinished check. Use **Finish check** to try again with an unlimited search budget or **Stop** to cancel.
 - Changing a number group discards every old solution. Removing a clue can recover previously impossible layouts. Try a 4×4 with **1·1** in r1c1. Three clues in r2c3 each give a different unique solution. They are **5**, **6** and **1·5**.
 - **Find clues** can suggest Tapa numbers that support the intended answer. **Review clues** can show an example that breaks a removed clue. SudokuPad receives clue artwork and rules. Playtest the shading in Pencilshire.
+
+### Aqre
+
+Choose **Aqre** under **New grid** or open `#aqre`. Draw with **New room** or drag out from inside a room with **Extend room**. Under the [standard rules](https://www.gmpuzzles.com/blog/aqre-rules-and-info/), shaded cells connect through their sides, a count may sit on a shaded cell and neither color can run four cells in a straight line, even across a border.
+
+Select **Count** and tap a room. Each total shows how many answers remain after replacing the existing count. **Blank** removes the count and **0** keeps the whole room light. To move a label within its room, tap the new location and choose the same total. Type a single digit on a focused cell, or use Delete to remove a count. **Example** can fill all missing room counts in one undoable step. **Clear** keeps the room outlines. **Reset rooms** restores the initial outlines and removes their counts.
 
 ### Minesweeper
 

@@ -1,3 +1,4 @@
+import { aqreRules } from "./aqre.js";
 import { mineRules } from "./mines.js";
 import { inventoryRule } from "./inventory.js";
 import { hasSight, sightRule, separateDark } from "./sight-lines.js";
@@ -311,6 +312,7 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
   if (f.kind === "stars") rules.push(...stars(p, f, offset));
   else {
     if (f.kind === "nurikabe") rules.push(nurikabeRule(p.n, f.clues, offset));
+    if (f.kind === "aqre") rules.push(...aqreRules(p.n, f, offset));
     if (f.kind === "lits") rules.push(litsRule(p.n, f.areas, offset));
     if (f.kind === "tapa")
       f.clues.forEach((v, i) => {
@@ -326,7 +328,7 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
               clues:
                 f.kind === "nurikabe" || f.kind === "tapa" ? f.clues.map((v) => (v > 2 ? 2 : v)) : f.clues,
               connected: 1,
-              noSquare: 1,
+              noSquare: f.kind === "aqre" ? 0 : 1,
             },
       ),
     );
