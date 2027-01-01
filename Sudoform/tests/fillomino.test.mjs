@@ -473,3 +473,25 @@ test("Fillomino estimates weight decisions without counting multiple completions
   q.givens[1] = 2;
   assert.deepEqual(new FillSearch(q).estimate(8), { estimate: 0, hits: 0, trials: 8 });
 });
+
+test("an interrupted extension pass preserves every answer exactly once and uses the original visit budget", () => {
+  const p = newFill(8, 16);
+  const cells = "1....23....14....a1...a29.aa.3.3.9...94.9...99.4..49...694.22.6.";
+  for (const i of [-1, 17, 47, 60]) {
+    p.givens = Array.from(cells, (d) => (d === "." ? 0 : parseInt(d, 17)));
+    if (i >= 0) p.givens[i] = 0;
+    const expected = new Engine(validate(p)).search(50, 50);
+    assert(!expected.capped);
+    const e = new FillSearch(p);
+    assert.equal(e.boundedSearch(50, 50, 220), undefined);
+    const full = e.search(50, 50);
+    assert.equal(full.count, expected.count);
+    assert.deepEqual(full.samples.map(String).sort(), expected.samples.map(String).sort());
+    assert(full.visits > 220);
+    if (full.visits > 500) {
+      assert.equal(e.boundedSearch(50, 50, full.visits - 1), undefined);
+      assert.equal(e.visits, full.visits);
+      assert.deepEqual(e.boundedSearch(50, 50, full.visits), full);
+    }
+  }
+});

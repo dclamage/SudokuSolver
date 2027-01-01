@@ -65,12 +65,15 @@ function compileTest(test: FillTest, group: Uint16Array, maximum: number) {
 
 type Condition = ReturnType<typeof compileTest>;
 
+const restart = Symbol("Retry with Fillomino extension checks");
 const exhausted = Symbol("Fillomino search budget");
 
 // Standalone Fillomino has no digit houses. Grow numbered components first,
 // then choose sizes in remaining pockets. A size can be as large as the
 // whole board. An empty cell can start a region with no given whatsoever.
 export class FillSearch {
+  private readonly contact = new Uint8Array(257);
+  private readonly external = new Uint16Array(256);
   private readonly graph: ReturnType<typeof pieces>;
   private readonly length: number;
   private readonly maximum: number;
@@ -327,24 +330,55 @@ export class FillSearch {
     this.bound = Math.min(this.bound, this.maximum);
   }
 
-  // An isolated empty piece can only stand alone or join one of the
-  // numbered regions touching it. Its own size may already be excluded.
-  private isolated() {
-    const { value, banned, length } = this;
+  // A size larger than an empty pocket has to extend an existing
+  // numbered component. Only a size reaching its perimeter can do so.
+  private blanks() {
+    const { value, seen, queue, banned, length, maximum } = this;
     const { adjacent, weight } = this.graph;
-    pieces: for (let i = 0; i < length; i++) {
-      if (value[i]) continue;
-      const own = weight[i];
-      let d = own <= this.maximum && !banned[own * length + i] ? own : 0;
-      const near = adjacent[i];
-      for (let k = 0; k < near.length; k++) {
-        const v = value[near[k]];
-        if (!v) continue pieces;
-        if (banned[v * length + i]) continue;
-        if (d && d !== v) continue pieces;
-        d = v;
+    const stamp = this.mark();
+    for (let i = 0; i < length; i++) {
+      if (value[i] || seen[i] === stamp) continue;
+      let end = 1,
+        total = 0,
+        extra = 0;
+      queue[0] = i;
+      seen[i] = stamp;
+      this.contact.fill(0);
+      for (let k = 0; k < end; k++) {
+        const j = queue[k],
+          near = adjacent[j];
+        total += weight[j];
+        for (let h = 0; h < near.length; h++) {
+          const t = near[h],
+            d = value[t];
+          if (d) {
+            if (!banned[d * length + j] && !this.contact[d]) {
+              this.contact[d] = 1;
+              this.external[extra++] = d;
+            }
+          } else if (seen[t] !== stamp) {
+            queue[end++] = t;
+            seen[t] = stamp;
+          }
+        }
       }
-      if (!d || !this.assign(i, d)) return false;
+      const high = Math.min(total, maximum);
+      cell: for (let k = 0; k < end; k++) {
+        const j = queue[k];
+        let choice = 0;
+        for (let d = weight[j]; d <= high; d++) {
+          if (banned[d * length + j]) continue;
+          if (choice) continue cell;
+          choice = d;
+        }
+        for (let l = 0; l < extra; l++) {
+          const d = this.external[l];
+          if (d <= high || banned[d * length + j]) continue;
+          if (choice) continue cell;
+          choice = d;
+        }
+        if (!choice || !this.assign(j, choice)) return false;
+      }
     }
     return true;
   }
@@ -461,7 +495,7 @@ export class FillSearch {
         }
       }
       if (this.cursor !== start) continue;
-      if (!this.isolated()) return false;
+      if (!this.blanks()) return false;
       if (this.cursor !== start) continue;
       if (pick < 0) {
         this.pocket();
@@ -487,9 +521,46 @@ export class FillSearch {
     if (this.visits === visits + 1 && this.found === found) this.activity[i]++;
   }
 
-  private walk() {
+  // A single failed extension, or a failed exclusion, fixes that choice
+  // for the whole search. Run this extra pass only after a stalled start.
+  private reduceExtensions() {
+    const { value, banned, length } = this;
+    for (let i = 0; i < length; i++) {
+      if (value[i]) continue;
+      const near = this.graph.adjacent[i];
+      for (let j = 0; j < near.length; j++) {
+        const d = value[near[j]];
+        if (!d || banned[d * length + i]) continue;
+        let repeat = false;
+        for (let k = 0; k < j; k++) if (value[near[k]] === d) repeat = true;
+        if (repeat) continue;
+        if (++this.visits > this.limit) throw exhausted;
+        const start = this.cursor;
+        const fits = this.assign(i, d) && this.propagate();
+        this.restore(start);
+        if (!fits) {
+          this.exclude(i, d);
+          if (!this.propagate()) return false;
+          if (value[i]) break;
+        } else {
+          if (++this.visits > this.limit) throw exhausted;
+          const skip = this.exclude(i, d) && this.propagate();
+          this.restore(start);
+          if (!skip) {
+            if (!this.assign(i, d) || !this.propagate()) return false;
+            break;
+          }
+        }
+      }
+    }
+    return this.propagate();
+  }
+
+  private walk(deduce = false) {
     if (++this.visits > this.limit) throw exhausted;
+    if (this.visits === 221 && this.limit >= 500 && !this.selected && this.found < 2) throw restart;
     if (!this.propagate()) return;
+    if (deduce && !this.reduceExtensions()) return;
     const i = this.pivot,
       d = this.choice;
     if (i < 0) {
@@ -602,7 +673,18 @@ export class FillSearch {
   }
 
   search(cap = 2, keep = 1): Search {
-    this.visits = this.found = 0;
+    this.visits = 0;
+    try {
+      return this.count(cap, keep, false);
+    } catch (error) {
+      if (error !== restart) throw error;
+    }
+    // The previous pass is fully unwound. Discard its samples but keep
+    // all its visits against the same budget.
+    return this.count(cap, keep, true);
+  }
+  private count(cap: number, keep: number, deduce: boolean): Search {
+    this.found = 0;
     this.keep = keep;
     this.activity.fill(0);
     this.samples = [];
@@ -611,7 +693,7 @@ export class FillSearch {
     try {
       if (this.graph.valid) {
         if (this.selected) this.projected();
-        else this.walk();
+        else this.walk(deduce);
       }
       return {
         count: Math.min(cap, this.found),
