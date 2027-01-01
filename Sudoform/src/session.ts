@@ -1,3 +1,4 @@
+import { sampleCounts } from "./sample-counts.js";
 import { savedScopes, type AnswerScope } from "./answer-scope.js";
 import { savedBudgets, type MarkerBudgets } from "./marker-target.js";
 import { type Puzzle, validate } from "./model.js";
@@ -178,17 +179,7 @@ export function candidatesFromCheck(
     }
     if (knownMultiplicity(layers, groups, proof) === "Unique") cap = 1;
   }
-  const masks = new Array<number>(cells).fill(0);
-  const frequency = new Array<number>(cells * 16).fill(0);
-  for (const sample of proof.samples) {
-    for (let i = 0; i < cells; i++) {
-      const d = sample[i] - 1;
-      masks[i] |= 1 << d;
-      const index = i * 16 + d;
-      if (frequency[index] < cap) frequency[index]++;
-    }
-  }
-  return { masks, frequency };
+  return sampleCounts(proof.samples, cells, cap);
 }
 
 // Short checks reuse a warm worker. An edit can interrupt expensive searches

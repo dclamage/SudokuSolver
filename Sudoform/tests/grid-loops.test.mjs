@@ -5,6 +5,7 @@ import { gridExample } from "../dist/grid-workspace.js";
 import { gridSVG } from "../dist/grid-svg.js";
 import { analyzeGrid } from "../dist/grid-analysis.js";
 import { setLink } from "../dist/grid-loops.js";
+import { loopCounter } from "../dist/loop-search.js";
 import { surveyLoopClues } from "../dist/loop-survey.js";
 
 // Walk all simple cycles starting at the smallest point. The same cycle
@@ -485,4 +486,19 @@ test("shared witnesses after a cap agree with fresh edits and are private in exp
     assert.match(privateSvg, /solutions/);
     assert.equal(gridSVG(grid, g, { loopSurvey: report }), gridSVG(grid, g));
   }
+});
+
+test("loop count retries discard partial answers and restore the normal branch choice", () => {
+  const grid = framedGrid("slitherlink", 16, 16);
+  const g = checkGrid(grid);
+  const base = gridEngine(grid, g);
+  const counter = loopCounter(grid.loops, g.loops);
+  const first = base.search(1, 1);
+  const answers = counter.count(128, 128);
+  assert.equal(answers.capped, true);
+  assert.equal(answers.count, 128);
+  assert.equal(new Set(answers.samples.map(String)).size, 128);
+  for (const answer of answers.samples) assert(base.propagate(Uint16Array.from(answer)));
+  assert.deepEqual(counter.engine.search(1, 1).samples, first.samples);
+  assert.deepEqual(analyzeGrid({ grid, cap: 128 }).examples, answers.samples.slice(0, 10));
 });

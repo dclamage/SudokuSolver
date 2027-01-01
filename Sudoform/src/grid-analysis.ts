@@ -1,3 +1,5 @@
+import { loopCounter } from "./loop-search.js";
+import { sampleCounts } from "./sample-counts.js";
 import { type Layer } from "./grid-loops.js";
 import { wallMap, type WallMap } from "./grid-wall-map.js";
 import {
@@ -68,8 +70,10 @@ export function analyzeGrid(request: GridRequest): GridResult {
     g = checkGrid(p);
   if (!Number.isInteger(cap) || cap < 1 || cap > 10000) throw Error("Choose a cap from 1 to 10,000.");
   if (request.layer && !g.loops) throw Error("Choose a loop layer on a loop grid.");
-  const engine = gridEngine(p, g, false, [], request.layer),
-    s = engine.search(cap, Math.max(2, Math.min(10, cap)));
+  const loop = p.loops?.only && g.loops && !request.layer ? loopCounter(p.loops, g.loops) : undefined;
+  const engine = loop?.engine ?? gridEngine(p, g, false, [], request.layer);
+  const keep = Math.max(2, Math.min(10, cap));
+  const s = loop ? loop.count(cap, keep)! : engine.search(cap, keep);
   const result: GridResult = { count: s.count, capped: s.capped, examples: s.samples, goals: [], trials: [] };
   if (request.wallMap && g.runs) result.walls = wallMap(p, g, cap);
   if (!s.count) return result;
@@ -113,8 +117,15 @@ export function analyzeGrid(request: GridRequest): GridResult {
       });
     }
   }
-  if (request.candidates)
-    Object.assign(result, engine.trueCandidates(cap, request.boxesOnly ? g.active.length : 0));
+  if (request.candidates) {
+    const complete = loop && !s.capped && s.count === s.samples.length;
+    Object.assign(
+      result,
+      complete
+        ? sampleCounts(s.samples, s.solution.length, cap)
+        : engine.trueCandidates(cap, request.boxesOnly ? g.active.length : 0),
+    );
+  }
   if (request.candidates && g.packing) {
     const cells = g.packing.slots.map((slot) => slot[0].index);
     const other = gridEngine(p, g, false, [

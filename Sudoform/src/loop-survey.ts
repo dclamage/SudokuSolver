@@ -1,7 +1,7 @@
 import { checkGrid, type CustomGrid } from "./custom-grid.js";
 import { exact, tally, type Tally } from "./edit-outcomes.js";
-import { Engine } from "./engine.js";
-import { loopProblem, type Loops, type LoopGeometry } from "./grid-loops.js";
+import { loopCounter } from "./loop-search.js";
+import type { Loops, LoopGeometry } from "./grid-loops.js";
 import { pearlRule, type Pearl } from "./pearls.js";
 
 export type LoopClue = Pearl | number | "erase";
@@ -76,34 +76,10 @@ export function surveyLoopClues(
   const goals = game.intentions.map((m) => ({ index: g.loops!.slot(m), value: m.value }));
   const budget = prove ? Infinity : 16000;
   const samples = Math.min(cap + 1, Math.floor(500000 / g.loops[game.only].length));
-  // Try the usual order first, following a known border loop where
-  // possible. A stalled probe restarts on the most constrained edges.
-  // Each attempt is a fresh count. Never add partial counts together.
   const graph = g.loops;
   let seed: number[] | undefined;
   function probe(q: CustomGrid, take: number, limit: number, honor = false) {
-    const problem = loopProblem(q.loops!, graph, honor);
-    const order = problem.prefer!;
-    let byDegree = false;
-    problem.prefer = (board) => {
-      if (byDegree) return;
-      const pick = order(board);
-      if (pick && seed) pick[1] = seed[pick[0]];
-      return pick;
-    };
-    const engine = new Engine(problem);
-    const goal = honor ? 0 : cap;
-    const first = Math.max(480, 3 * goal);
-    let result = engine.boundedSearch(goal, take, first);
-    if (!result) {
-      byDegree = true;
-      result = engine.boundedSearch(goal, take, Math.min(limit, Math.max(3000, first)));
-      if (!result && limit > Math.max(3000, first)) {
-        byDegree = false;
-        result = engine.boundedSearch(goal, take, limit);
-      }
-    }
-    return result;
+    return loopCounter(q.loops!, graph, honor, seed).count(honor ? 0 : cap, take, limit);
   }
   const current = probe(p, samples, budget);
   if (game.only === "borders" && current?.capped) seed = current.solution;
