@@ -4851,6 +4851,23 @@ button.ec-line {
   border-color: #b2a2fe;
   background: var(--lavender);
 }
+#connection-editor .cv-survey {
+  gap: .25rem .85rem;
+}
+#connection-editor .cv-survey label {
+  flex: none;
+}
+#cv-survey {
+  padding-inline: 0;
+  text-align: left;
+}
+#cv-choices {
+  max-height: min(20dvh, 11rem);
+  margin-top: .25rem;
+}
+#cv-status {
+  display: block;
+}
 #cv-values {
   display: grid;
   grid-template-columns: repeat(var(--cols), minmax(0, 1fr));

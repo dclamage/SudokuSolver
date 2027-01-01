@@ -630,7 +630,9 @@ export class Engine {
   // Whole-grid placement scans can reuse a complete set of answers across
   // thousands of clues. After proving the public count is capped, allow
   // another search of comparable cost to finish a nearly exhausted tree.
-  sampleSpace(cap: number, limit: number) {
+  // A survey can budget even the first answers. Keep any witnesses
+  // already found if the search runs out of visits.
+  sampleSpace(cap: number, limit: number, budget = Infinity) {
     limit = Math.max(limit, cap);
     const samples: number[][] = [];
     const b = this.expand(this.root);
@@ -638,9 +640,11 @@ export class Engine {
     this.digits?.reset();
     if (!this.propagate(b)) return { samples, complete: true };
     try {
+      this.maxVisits = budget;
       const found = this.walk(b, 0, limit + 1, (solution) => {
         samples.push(this.sample(solution));
-        if (samples.length === cap + 1) this.maxVisits = this.visits + Math.max(8192, this.visits);
+        if (samples.length === cap + 1)
+          this.maxVisits = Math.min(budget, this.visits + Math.max(8192, this.visits));
       });
       return { samples, complete: found <= limit };
     } catch (error) {

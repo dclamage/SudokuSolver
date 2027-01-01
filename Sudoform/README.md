@@ -289,6 +289,10 @@ Choose **Connected values** (`#connect`) on the current puzzle. Choose the digit
 
 By default the rule covers the entire board. Select several cells before opening the tool, or tap and drag on its board to change the area. Connections can only use cells inside it. A diagonal touch doesn't count. Leave **Exact size** blank to accept any positive size. The preview counts up to 100 answers under all public rules. Use **Clues** to hide the example or **Next** to compare solutions. On hybrids, switch the count between complete answers and individual layers without changing the rule.
 
+Choose **Find sizes** to try the selected area without its old size limit. Tap a size to see an example and try the rule before saving. Each number underneath counts answers for that size. You can switch between complete solutions and an individual layer. The same layout can occur at several sizes. **≥** marks a lower bound and **Partial list** means other sizes might work. **Keep intentions** filters both the size survey and the example privately.
+
+Try `#connected` and choose **Find sizes**. With four light cells, one shading supports two routes. With five light cells, there are no solutions. Six light cells allow three routes. Switch back to **Any** to remove the size limit without dropping connectivity.
+
 **Edit as linked clue** lets you add checks or change the artwork. Put `connected(A,1,3) == 5` on its own line to require exactly five cells containing 1 or 3 in input A, connected as a single group. Omit `== 5` to drop the size limit. Use `connected(B,2)` for the absent state on a binary input. Each position may appear once per connectivity check. Draw order has no effect. A check reads digits, layout states or visits. Route steps are edges and cannot be used here.
 
 On custom digit grids, choose **Draw → Connected values**, choose the digits and press **Apply**. **Whole grid** follows cutouts. Select cells to pin the rule to a particular area, outlined in teal. A hole cannot connect two cells. Hexagons use all six shared sides. Open a placed rule from the clue list to change its area, values or size.

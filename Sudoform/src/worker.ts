@@ -9,6 +9,7 @@ import { surveyBlocks, type LoopRequest } from "./loop-analysis.js";
 import { loopCounts } from "./simple-loop.js";
 import { starSearch, starCounts } from "./star-counts.js";
 import { surveyStarRegions, type StarRequest } from "./star-analysis.js";
+import { areaEngine, areaSizes, type AreaRequest } from "./area-sizes.js";
 import { findTotals } from "./sum-totals.js";
 import type { Term } from "./sum-clue.js";
 import { testLinked } from "./linked.js";
@@ -43,6 +44,8 @@ export type CandidateUpdate = ReturnType<Engine["trueCandidates"]> & {
 };
 
 export type Job =
+  | { op: "area-sizes"; request: AreaRequest }
+  | { op: "area-preview"; protect: boolean; groups?: AnswerSelection }
   | { op: "sum-totals"; terms: Term[] }
   | { op: "test-link"; index: number; sample: string }
   | { op: "custom-grid"; request: GridRequest }
@@ -99,6 +102,10 @@ function run(p: Puzzle, job: Job, id: number) {
   if (!hasDigits(p) && ["moves", "path", "impact", "unique"].includes(job.op))
     throw Error("This analysis requires a digit grid.");
   switch (job.op) {
+    case "area-sizes":
+      return areaSizes(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
+    case "area-preview":
+      return areaEngine(p, job.protect, job.groups).search(100, 10);
     case "sum-totals":
       return findTotals(p, job.terms);
     case "test-link":

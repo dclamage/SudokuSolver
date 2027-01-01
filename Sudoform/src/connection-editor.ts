@@ -1,3 +1,4 @@
+import type { AreaSizes } from "./area-sizes.js";
 import { connectionClue, plainConnection, states, type Source } from "./connection-clue.js";
 import { type ElementSpec, type Puzzle, range, symbol, validate } from "./model.js";
 import { puzzleGroups } from "./answer-groups.js";
@@ -64,6 +65,14 @@ export function connectionEditor(
           <input id="cv-size" aria-label="Exact size" type="number" min="1" max="${n * n}" inputmode="numeric" placeholder="Any">
           <button class="btn" id="cv-more" aria-label="Increase size">+</button><button class="link" id="cv-any">Any</button></div>
         </div>
+        <div class="spread wrap cv-survey">
+          <button class="link" id="cv-survey" aria-expanded="false" aria-controls="cv-sizes">Find sizes</button>
+          ${p.intentions?.length ? '<label class="ov-intent"><input type="checkbox" id="cv-protect">Keep intentions</label>' : ""}
+        </div>
+        <div id="cv-sizes" hidden>
+          <small id="cv-status" role="status"></small>
+          <div class="ov-options" role="group" id="cv-choices" aria-label="Possible sizes"></div>
+        </div>
         <small id="cv-description"></small>
         <div class="preview-box">
           <div class="spread"><strong id="cv-count" role="status" title="Preview counts up to 100"></strong><div class="lab-actions" id="cv-examples"><button class="link" id="cv-clues">Clues</button><button class="link" id="cv-next">Example</button></div><button id="cv-stop" class="link">Stop</button></div>
@@ -110,6 +119,96 @@ export function connectionEditor(
     undo.push(new Set(area));
     if (undo.length > 80) undo.shift();
   }
+  const survey = new Tasks();
+  const protect = get("protect") as HTMLInputElement | null;
+  const panel = get("sizes"),
+    options = get("choices"),
+    status = get("status");
+  let previous = "",
+    surveyTimer = 0,
+    latest: AreaSizes | undefined;
+  function cancelSurvey() {
+    clearTimeout(surveyTimer);
+    survey.cancel();
+    latest = undefined;
+    previous = "";
+  }
+  function markSize() {
+    if (!latest) return;
+    const ids = group ? [group] : undefined;
+    const unit = answerUnit(groups, ids);
+    const value = size.valueAsNumber;
+    const { complete, rows } = latest;
+    const impossible = complete && Number.isInteger(value) && rows.every((row) => row.size !== value);
+    status.className = complete && (!rows.length || impossible) ? "danger" : "";
+    status.textContent = !complete
+      ? rows.length
+        ? `Partial list. Counts show ${unit}. More sizes may work.`
+        : "No size confirmed yet. Enter one to test it."
+      : !rows.length
+        ? "No size leaves a solution."
+        : impossible
+          ? `Size ${value} leaves no solution. Try one below.`
+          : `Choose a size. Counts show ${unit}.${rows.some((row) => !row.exact) ? " ≥ means at least." : ""}`;
+    for (const el of options.querySelectorAll("button"))
+      el.setAttribute("aria-pressed", String(+el.value === value));
+  }
+  function showSizes(result: AreaSizes) {
+    latest = result;
+    const ids = group ? [group] : undefined;
+    const rows = result.rows;
+    // Keep a focused button alive if a later batch fills in other sizes.
+    let next = options.firstElementChild as HTMLButtonElement | null;
+    for (const row of rows) {
+      const el: HTMLButtonElement = next && +next.value === row.size ? next : document.createElement("button");
+      if (el !== next) {
+        options.insertBefore(el, next);
+        el.value = String(row.size);
+        el.onclick = () => {
+          size.value = el.value;
+          update();
+        };
+      }
+      el.className = row.count === 1 && row.exact ? "unique" : "";
+      el.innerHTML = `<strong>${row.size}</strong><small>${row.exact ? "" : "≥"}${row.count}</small>`;
+      el.setAttribute("aria-label", `Size ${row.size}, ${row.exact ? "" : "at least "}${row.count} ${answerUnit(groups, ids, row.count !== 1 || !row.exact)}`);
+      next = el.nextElementSibling as HTMLButtonElement | null;
+    }
+    markSize();
+  }
+  function refreshSurvey() {
+    const possible = area.size > 0 && choices[read].length > 0;
+    btn("survey").disabled = !possible && !!panel.hidden;
+    if (panel.hidden) return;
+    const request = {
+      cells: Array.from(area).sort((a, b) => a - b),
+      read,
+      values: choices[read],
+      groups: group ? [group] : undefined,
+      protect: !!protect?.checked,
+    };
+    const key = JSON.stringify(request);
+    if (previous === key) return markSize();
+    cancelSurvey();
+    previous = key;
+    options.replaceChildren();
+    status.className = "";
+    status.textContent = possible ? "Checking sizes…" : "Select cells and values to find sizes.";
+    if (!possible) return;
+    surveyTimer = window.setTimeout(() =>
+      survey.run<AreaSizes>(base, { op: "area-sizes", request }, showSizes, (message) => {
+        status.textContent = message;
+      }, showSizes), 140);
+  }
+  get("survey").onclick = () => {
+    panel.hidden = !panel.hidden;
+    btn("survey").setAttribute("aria-expanded", String(!panel.hidden));
+    btn("survey").textContent = panel.hidden ? "Find sizes" : "Hide sizes";
+    if (panel.hidden) cancelSurvey();
+    else refreshSurvey();
+  };
+  if (protect) protect.onchange = () => update();
+
   function stop() {
     clearTimeout(timer);
     worker.cancel();
@@ -174,6 +273,7 @@ export function connectionEditor(
         String(d.group === (group ?? "all") || d.source === read || choices[read].includes(Number(d.value))),
       );
     }
+    refreshSurvey();
     const label = get("count");
     label.className = "";
     get("description").textContent = "";
@@ -200,7 +300,7 @@ export function connectionEditor(
       () =>
         worker.run<Search>(
           draft,
-          { op: "count", cap: 100, groups: ids },
+          { op: "area-preview", protect: !!protect?.checked, groups: ids },
           (r) => {
             get("stop").hidden = true;
             label.textContent = `${r.count}${r.capped ? "+" : ""} ${answerUnit(groups, ids, r.count !== 1 || r.capped)}`;
@@ -278,8 +378,12 @@ export function connectionEditor(
   get("save").onclick = () => save(clue());
   get("advanced").onclick = () => {
     stop();
+    cancelSurvey();
     advanced(clue());
   };
   update();
-  return stop;
+  return () => {
+    cancelSurvey();
+    stop();
+  };
 }

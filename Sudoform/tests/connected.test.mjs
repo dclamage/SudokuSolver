@@ -1,3 +1,4 @@
+import { areaSizes } from "../dist/area-sizes.js";
 import { DigitQueue } from "../dist/digit-queue.js";
 import { checkGrid, framedGrid, gridEngine, newGrid, publicGrid } from "../dist/custom-grid.js";
 import { gridSVG } from "../dist/grid-svg.js";
@@ -412,4 +413,85 @@ test("connection scheduling reacts to changes in membership only", () => {
       const status = (m) => (!(m & 5) ? "out" : m & ~5 ? "both" : "in");
       assert.equal(calls, Number(status(subset) !== status(start)));
     }
+});
+
+test("the size picker counts each layout or route once at each supported size", () => {
+  const p = demo();
+  p.elements = [];
+  const answers = loops(p);
+  const all = range(16);
+  for (const read of ["field", "visit"])
+    for (const id of [undefined, "layout", "route"])
+      for (const goal of [undefined, 6, 5]) {
+        const groups = id ? [id] : undefined;
+        p.intentions = goal
+          ? [{ layer: "layout", cells: all, mode: "exactly", mask: 2, count: goal }]
+          : undefined;
+        const saved = JSON.stringify(p);
+        const bySize = new Map();
+        for (const sol of answers) {
+          const size = sol.slice(0, 16).filter((d) => d === 2).length;
+          if (goal && size !== goal) continue;
+          const key = String(id === "layout" ? sol.slice(0, 16) : id === "route" ? sol.slice(16) : sol);
+          if (!bySize.has(size)) bySize.set(size, new Set());
+          bySize.get(size).add(key);
+        }
+        const spec = { read, cells: all, values: [2], groups, protect: true };
+        const partial = [];
+        const actual = areaSizes(validate(p), spec, (b) => partial.push(b));
+        const rows = Array.from(bySize, ([size, keys]) => ({ size, count: keys.size, exact: true })).sort(
+          (a, b) => a.size - b.size,
+        );
+        assert.deepEqual(actual, { complete: true, rows });
+        for (const batch of partial)
+          for (const r of batch.rows) {
+            assert(r.count > 0);
+            assert(r.count <= bySize.get(r.size).size);
+            if (r.exact) assert.equal(r.count, bySize.get(r.size).size);
+          }
+        if (goal) assert.equal(areaSizes(p, { ...spec, protect: false }).rows.length, 5);
+        assert.equal(JSON.stringify(p), saved);
+      }
+});
+
+test("a marked scope can contain a partial house and works with row and column rules disabled", () => {
+  const p = blank(4);
+  const cells = [0, 1, 2, 3, 4, 5];
+  for (const open of [false, true]) {
+    if (open) {
+      p.houses = { rows: false, columns: false, regions: false };
+      p.givens.fill(1, 6);
+    }
+    const boards = new Engine(p).search(5000, 5000).samples;
+    for (const values of [[1], [1, 3], [1, 2, 4], [1, 2, 3, 4]]) {
+      const counts = new Map();
+      for (const b of boards) {
+        const inside = cells.filter((i) => values.includes(b[i]));
+        if (connected(inside, 4)) counts.set(inside.length, (counts.get(inside.length) ?? 0) + 1);
+      }
+      const result = areaSizes(p, { read: "digit", cells, values });
+      assert(result.complete);
+      assert.equal(result.rows.length, counts.size);
+      for (const row of result.rows) {
+        const count = counts.get(row.size);
+        assert.equal(row.count, Math.min(100, count));
+        assert.equal(row.exact, count <= 100);
+      }
+    }
+  }
+});
+
+test("a bounded sample retains distinct witnesses and resets its visit budget", () => {
+  const engine = new Engine(blank(4));
+  const early = engine.sampleSpace(4, 250, 30);
+  assert(!early.complete);
+  assert(early.samples.length > 4 && early.samples.length < 250);
+  const all = engine.search(300, 300);
+  assert.equal(all.count, 288);
+  assert(!all.capped);
+  const keys = new Set(all.samples.map((s) => s.join()));
+  assert.equal(new Set(early.samples.map((s) => s.join())).size, early.samples.length);
+  for (const s of early.samples) assert(keys.has(s.join()));
+  const none = engine.sampleSpace(1, 1, 0);
+  assert.deepEqual(none, { samples: [], complete: false });
 });
