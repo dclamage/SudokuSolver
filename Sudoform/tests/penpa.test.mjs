@@ -22,7 +22,10 @@ function example(kind = "tapa", o = {}) {
     edges = {},
     surface = {},
     hide = {};
-  if (kind === "yajilin") {
+  if (kind === "nurikabe") {
+    numbers[at(0)] = [o.large ? "15" : "3", 1, "1"];
+    if (!o.large) numbers[at(2)] = ["3", 1, "1"];
+  } else if (kind === "yajilin") {
     surface[at(6)] = 3;
     surface[at(9)] = 6;
     if (!o.plain) {
@@ -92,6 +95,10 @@ function example(kind = "tapa", o = {}) {
     return url + "&a=" + zip(JSON.stringify([sizes, borders]));
   }
   const a = [[], [], [], [], [], []];
+  if (kind === "nurikabe") {
+    a[0] = (o.large ? [15] : [1, 3, 5, 7, 9, 11, 12, 13, 14, 15]).map((i) => String(at(i)));
+    return url + "&a=" + zip(JSON.stringify(o.answer ?? a));
+  }
   if (kind === "masyu" || kind === "slitherlink" || kind === "yajilin") {
     const center = kind !== "slitherlink";
     if (kind === "yajilin") a[0] = [String(at(5)), String(at(10))];
@@ -535,5 +542,40 @@ test("Penpa Yajilin validates both answer layers and rejects ambiguous or extra 
     q.number[arrow][0] = String(count);
     q.symbol[arrow][0] = Array.from({ length: 8 }, (_, i) => +(i === position));
     assert.deepEqual(penpaLoop({ ...d, q }).p.loops.yajilin.arrows[66], { direction, count });
+  }
+});
+
+import { penpaNurikabe } from "../dist/penpa-islands.js";
+test("Nurikabe reads island sizes and validates the complete sea without saving answers", async () => {
+  for (const o of [{}, { query: true, left: 2, bottom: 1, large: true }]) {
+    const d = await penpaData(example("nurikabe", o));
+    assert.ok(canBeFill(d));
+    assert.throws(() => penpaFill(d));
+    const { p, checked } = penpaNurikabe(d);
+    assert.ok(checked);
+    assert.deepEqual(p, penpaNurikabe({ ...d, answer: undefined }).p);
+    assert.equal(p.field.kind, "nurikabe");
+    assert.equal(p.field.digits, false);
+    assert.deepEqual(p.field.clues.filter(Boolean), o.large ? [18] : [6, 6]);
+    assert.ok(p.givens.every((v) => !v));
+  }
+});
+test("Nurikabe rejects shaded clues, mis-sized islands, extra drawing layers and mixed answers", async () => {
+  const d = await penpaData(example("nurikabe"));
+  for (const change of [
+    (a) => a[0].pop(),
+    (a) => a[0].push(String(d.origin)),
+    (a) => a[1].push("x"),
+    (a) => a[0].push(a[0][0]),
+  ]) {
+    const answer = structuredClone(d.answer);
+    change(answer);
+    assert.throws(() => penpaNurikabe({ ...d, answer }));
+  }
+  assert.throws(() => penpaNurikabe({ ...d, q: { ...d.q, number: {} } }));
+  assert.throws(() => penpaNurikabe({ ...d, q: { ...d.q, line: { x: 1 } } }));
+  for (const kind of ["yajilin", "masyu", "slitherlink", "stars", "tapa", "lits"]) {
+    const other = await penpaData(example(kind, { omit: true }));
+    assert.throws(() => penpaNurikabe(other));
   }
 });

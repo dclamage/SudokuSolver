@@ -1,3 +1,5 @@
+import { penpaNurikabe } from "./penpa-islands.js";
+import { plainNumbers } from "./penpa-numbers.js";
 import { yajilinRules } from "./yajilin.js";
 import { canBeFill, penpaFill } from "./penpa-fill.js";
 import { fillDescription } from "./fillomino.js";
@@ -20,11 +22,12 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
     `
     <div class="stack">
     <label>Direct link<textarea id="pp-link" maxlength="${penpaLimit}" rows="2" spellcheck="false" autocapitalize="none" autocomplete="off" placeholder="Paste a Penpa+ solve link"></textarea></label>
-    <small id="pp-help">For Tapa, Star Battle, LITS, Masyu, Slitherlink, Yajilin, Fillomino and Skyscrapers. The link is read on this device. Only the editable puzzle is saved.</small>
+    <small id="pp-help">For Tapa, Star Battle, LITS, Masyu, Slitherlink, Yajilin, Nurikabe, Fillomino and Skyscrapers. The link is read on this device. Only the editable puzzle is saved.</small>
     <label id="pp-blocks" class="flex" hidden><input type="checkbox" id="pp-gray">Treat gray cells without arrows as Yajilin blocks.</label>
     <label id="pp-wildcard" class="flex" hidden><input type="checkbox" id="pp-positive">Each ? means one shaded run of positive length. Zero is excluded.</label>
     <label id="pp-plain" hidden>Read these numbers as<select id="pp-numbers">
       <option value="">Choose a puzzle type…</option>
+      <option value="nurikabe">Nurikabe islands</option>
       <option value="fill">Fillomino sizes</option>
       <option value="slitherlink">Slitherlink counts</option>
     </select></label>
@@ -99,23 +102,35 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
         return;
       }
       if (canBeFill(data)) {
-        const ambiguous = penpaLoopKind(data) === "slitherlink";
+        const borders = penpaLoopKind(data) === "slitherlink";
+        // A valid island layout leaves room for a nonempty sea. Resolve
+        // ambiguous clues by choice, without consulting the answer key.
+        const islands =
+          plainNumbers(data, data.n * data.n).reduce((sum, [, size]) => sum + size, 0) < data.n * data.n;
+        const ambiguous = borders || islands;
+        for (const option of numbers.options) {
+          const eligible =
+            option.value === "nurikabe" ? islands : option.value === "slitherlink" ? borders : true;
+          option.hidden = option.disabled = !eligible;
+        }
         get("plain").hidden = !ambiguous;
         if (ambiguous && !numbers.value) {
           status.textContent =
-            "These clues could be sizes or loop counts. Choose the rules above." +
+            "Choose what the numbers mean before checking the answer." +
             (data.instructions ? " From the link — " + data.instructions : "");
           return;
         }
-        if (!ambiguous || numbers.value === "fill") {
-          const { p, checked } = penpaFill(data);
+        if (!ambiguous || numbers.value === "fill" || numbers.value === "nurikabe") {
+          const { p, checked } = numbers.value === "nurikabe" ? penpaNurikabe(data) : penpaFill(data);
           puzzle = p;
-          get("size").textContent = `Fillomino · ${p.n}×${p.n} · ${p.givens.filter(Boolean).length} sizes`;
+          const title = p.field ? "Nurikabe" : "Fillomino";
+          get("size").textContent =
+            `${title} · ${p.n}×${p.n} · ${(p.field?.clues ?? p.givens).filter(Boolean).length} sizes`;
           get("title").textContent = [p.title, p.author].filter(Boolean).join(" · ");
-          get("rules").textContent = fillDescription(p.fill!);
+          get("rules").textContent = p.field ? fieldDescription(p.field, p.n) : fillDescription(p.fill!);
           get("grid").innerHTML =
             `<svg viewBox="-.05 -.05 ${p.n + 0.1} ${p.n + 0.1}" role="img" aria-label="Puzzle preview">${board(p, { selected: [], hidden: new Set() })}</svg>`;
-          finishPreview("Fillomino", checked, "Numbers give region sizes. Confirm the rules below.");
+          finishPreview(title, checked, p.field ? "" : "Numbers give region sizes. Confirm the rules below.");
           return;
         }
       }

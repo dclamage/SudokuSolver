@@ -171,7 +171,7 @@ function litsClues(data: PenpaData, p: Puzzle) {
 
 // A solution key is only an independent check on the conversion. It does
 // not supply givens, choose rules or prove that the solution is unique.
-function checkAnswer(data: PenpaData, p: Puzzle) {
+export function checkAnswer(data: PenpaData, p: Puzzle) {
   const { answer, n } = data;
   if (answer === undefined) return false;
   const field = p.field!;
