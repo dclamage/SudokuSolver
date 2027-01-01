@@ -4892,6 +4892,44 @@ button.ec-line {
   margin: 0.45rem 0 0.23rem;
   color: var(--muted);
 }
+#cg-loop-checks .btn {
+  min-height: 44px;
+  padding-inline: .12rem;
+}
+#cg-compare-rows {
+  display: flex;
+  gap: .2rem;
+}
+#cg-compare-rows .btn {
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: .12rem;
+  font-size: .87rem;
+}
+#cg-compare-rows .btn small {
+  font-size: .76rem;
+}
+#cg-compare-rows .btn[aria-pressed="true"] {
+  background: var(--lavender);
+  color: #4325a8;
+  opacity: 1;
+}
+#cg-compare-rows .btn:disabled:not([aria-pressed="true"]) {
+  color: var(--muted);
+  opacity: .82;
+}
+#cg-compare-rows .btn.unique:not(:disabled) {
+  background: #edf8f6;
+  border-color: #68b4a8;
+  color: #086b62;
+}
+@media (max-width: 380px) {
+  #cg-compare-rows:has(:nth-child(5)) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 #cg-tools button {
   white-space: nowrap;
 }

@@ -5,6 +5,7 @@ import { gridExample } from "../dist/grid-workspace.js";
 import { gridSVG } from "../dist/grid-svg.js";
 import { analyzeGrid } from "../dist/grid-analysis.js";
 import { setLink } from "../dist/grid-loops.js";
+import { surveyLoopClues } from "../dist/loop-survey.js";
 
 // Walk all simple cycles starting at the smallest point. The same cycle
 // walked in reverse has exactly the same set of undirected segments.
@@ -384,5 +385,104 @@ test("distinct loop witnesses count once at each cap, including beyond the share
         const expected = all.filter((a) => a[i] === v).length;
         assert.equal(result.frequency[16 * i + v - 1], Math.min(cap, expected));
       }
+  }
+});
+
+test("loop maps and selected cells count additions, swaps and deletions against independent cycles", () => {
+  for (const kind of ["masyu", "slitherlink"]) {
+    const grid = framedGrid(kind, kind === "masyu" ? 4 : 3, kind === "masyu" ? 4 : 2);
+    const game = grid.loops,
+      graph = checkGrid(grid).loops,
+      layer = game.only,
+      edges = graph[layer];
+    const all = cycles(edges);
+    const pearl = kind === "masyu";
+    const clues = pearl ? ["white", "black"] : [0, 1, 2, 3, 4];
+    const field = pearl ? "pearls" : "numbers";
+    game[field][0] = pearl ? "black" : 2;
+    game[field][1] = pearl ? "white" : 0;
+    game.intentions = [
+      { layer, edge: edges[0], value: 1 },
+      { layer, edge: edges[4], value: 2 },
+    ];
+    const before = structuredClone(grid);
+    for (const cap of [1, 1000]) {
+      for (const request of [
+        ...clues.concat("erase").map((brush) => ({ brush })),
+        { cell: 0 },
+        { cell: 1 },
+        { cell: 65 },
+      ]) {
+        const report = surveyLoopClues({ grid, cap, ...request });
+        assert.equal(report.options.length, report.size);
+        for (const { cell, clue, total, intended } of report.options) {
+          const changes = { ...game[field] };
+          if ("brush" in request)
+            assert.equal(clue, changes[cell] === request.brush ? "erase" : request.brush);
+          if (clue === "erase") delete changes[cell];
+          else changes[cell] = clue;
+          const ok = all.filter((path) =>
+            pearl
+              ? matchesPearls(edges, path, changes)
+              : Object.entries(changes).every(([i, n]) => {
+                  const vertices = [+i, +i + 1, +i + 64, +i + 65];
+                  return (
+                    edges.filter(([a, b], k) => path[k] === 1 && vertices.includes(a) && vertices.includes(b))
+                      .length === n
+                  );
+                }),
+          );
+          assert.deepEqual(total, { count: Math.min(cap, ok.length), capped: ok.length > cap });
+          assert.equal(
+            intended,
+            ok.some((path) => path[0] === 1 && path[4] === 2),
+          );
+        }
+      }
+    }
+    assert.deepEqual(grid, before);
+  }
+});
+
+test("clue surveys recover a dead loop and reject unrelated or ambiguous requests", () => {
+  const grid = framedGrid("masyu", 4, 4);
+  grid.loops.pearls[0] = "white";
+  const report = surveyLoopClues({ grid, cap: 1, cell: 0 });
+  assert.equal(report.current.count, 0);
+  assert.deepEqual(
+    report.options.map((o) => o.total.count),
+    [0, 1, 1],
+  );
+  for (const request of [
+    {},
+    { cell: 4 },
+    { brush: 3 },
+    { cell: 1, brush: "black" },
+    { brush: "white", cap: 0 },
+  ])
+    assert.throws(() => surveyLoopClues({ grid, cap: 1, ...request }));
+  assert.throws(() => surveyLoopClues({ grid: framedGrid("loops", 4, 4), cap: 1, cell: 0 }));
+});
+
+test("shared witnesses after a cap agree with fresh edits and are private in exported artwork", () => {
+  for (const kind of ["masyu", "slitherlink"]) {
+    const grid = framedGrid(kind, 5, 5),
+      g = checkGrid(grid),
+      game = grid.loops;
+    const layer = game.only;
+    game.intentions.push({ layer, edge: g.loops[layer][3], value: 1 });
+    const brush = kind === "masyu" ? "white" : 2;
+    const report = surveyLoopClues({ grid, brush, cap: 4 });
+    assert.equal(report.current.capped, true);
+    for (const row of report.options) {
+      const q = structuredClone(grid);
+      q.loops[kind === "masyu" ? "pearls" : "numbers"][row.cell] = brush;
+      const { count, capped } = gridEngine(q).search(4, 0);
+      assert.deepEqual(row.total, { count, capped });
+      assert.equal(row.intended, !!gridEngine(q, checkGrid(q), true).firstAnswer().length);
+    }
+    const privateSvg = gridSVG(grid, g, { private: true, loopSurvey: report });
+    assert.match(privateSvg, /solutions/);
+    assert.equal(gridSVG(grid, g, { loopSurvey: report }), gridSVG(grid, g));
   }
 });

@@ -1,4 +1,6 @@
 import { center, vertex, midpoint, pairKey } from "./grid-geometry.js";
+import type { LoopSurvey } from "./loop-survey.js";
+import { loopMarker, optionText } from "./loop-options.js";
 import type { Link } from "./grid-loops.js";
 import { type CustomGrid, type GridClue, type GridGeometry, gridSymbol } from "./custom-grid.js";
 import { lockoutPaths } from "./scene.js";
@@ -122,6 +124,7 @@ export interface GridView {
   showWalls?: boolean;
   links?: Link[];
   loopSlot?: number;
+  loopSurvey?: LoopSurvey;
   inspectLayer?: "cells" | "borders";
   preview?: GridClue;
   path?: number[];
@@ -356,6 +359,8 @@ function wallArtwork(g: GridGeometry, v: GridView) {
 function loopArtwork(p: CustomGrid, g: GridGeometry, v: GridView) {
   const game = p.loops!,
     graph = g.loops!;
+  const survey = v.private ? v.loopSurvey : undefined;
+  const trials = new Map(survey?.options.map((o) => [o.cell, o]));
   const vertices = new Set<number>();
   let background = "",
     lines = "",
@@ -368,8 +373,10 @@ function loopArtwork(p: CustomGrid, g: GridGeometry, v: GridView) {
     const hole = g.holes.has(id);
     const chosen = id === v.selected;
     background += `<polygon points="${polygon}" fill="${hole ? "#eeeef6" : chosen ? "#eee9ff" : "white"}"/>`;
+    const option = trials.get(id);
+    const name = option ? g.name(id) + " · " + optionText(option, survey!.goals) : g.name(id);
     if (v.private || v.entries)
-      targets += `<polygon points="${polygon}" fill="transparent" data-grid-cell="${id}" aria-label="${g.name(id)}"/>`;
+      targets += `<polygon points="${polygon}" fill="transparent" data-grid-cell="${id}" aria-label="${name}">${option ? "<title>" + name + "</title>" : ""}</polygon>`;
     if (hole) {
       clues += label(pos, "+", "#908ca0", 0.35);
       continue;
@@ -377,8 +384,19 @@ function loopArtwork(p: CustomGrid, g: GridGeometry, v: GridView) {
     if (game.only === "cells")
       background += `<polygon points="${polygon}" fill="none" stroke="#c7ccd6" stroke-width=".016"/>`;
     const pearl = game.pearls?.[id];
+    if (option) {
+      const marker = loopMarker(option, survey!.goals);
+      if (marker) {
+        const occupied = !!pearl || game.numbers[id] !== undefined;
+        const point: Point = occupied ? [pos[0] + 0.286, pos[1] - 0.284] : pos;
+        const color = marker === "1" ? "#08736a" : marker === "+" ? "#5941c8" : "#76536e";
+        const radius = occupied ? 0.18 : 0.276;
+        clues += circle(point, radius, color, "white", 0.024) + label(point, marker, "white", radius * 1.5);
+      }
+    }
     if (pearl) clues += circle(pos, 0.288, pearl === "white" ? "#fff" : "#202336", "#202336", 0.047);
-    else if (game.only !== "borders") nodes += circle(pos, chosen ? 0.082 : 0.056, "#6a4add", "#fff", 0.014);
+    else if (game.only !== "borders" && !option)
+      nodes += circle(pos, chosen ? 0.082 : 0.056, "#6a4add", "#fff", 0.014);
     if (game.numbers[id] !== undefined) {
       if (game.only === "borders") {
         clues += label(pos, String(game.numbers[id]), "#12282c", 0.53);

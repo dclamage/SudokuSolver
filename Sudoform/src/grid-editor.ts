@@ -1,6 +1,8 @@
 import { pairKey } from "./grid-geometry.js";
 import { setWall } from "./grid-wall-map.js";
 import { startStroke, type StrokePath } from "./grid-stroke.js";
+import { loopClue, writeLoopClue, type LoopClue, type LoopSurvey } from "./loop-survey.js";
+import { canApply, loopChoices, loopClueName, loopCount, optionText } from "./loop-options.js";
 import { setLink, pearlRules, borderRules, loopNames, type Layer, type Link } from "./grid-loops.js";
 import {
   checkClue,
@@ -98,6 +100,9 @@ export function customGridEditor(
     zoom = 0,
     candidates = false;
   let countPen = 2;
+  let surveyMode: "cell" | "map" | undefined,
+    survey: LoopSurvey | undefined,
+    surveyBusy = false;
   let layer: Layer = p.loops?.only ?? "cells",
     scope: Layer | undefined,
     pen: "line" | "block" | "inspect" = "line";
@@ -154,6 +159,11 @@ export function customGridEditor(
  <button id="cg-undo" class="link">Undo</button><button id="cg-redo" class="link">Redo</button></div>
  <div id="cg-scroll"><svg id="cg-grid" tabindex="0" role="group" aria-label="Puzzle grid. Use arrow keys to select and type a digit."></svg></div>
  <div id="cg-numbers" class="dark-digits">${[0, 1, 2, 3, 4].map((i) => `<button data-count="${i}">${i}</button>`).join("")}<button data-count="-1" aria-label="Clear count">⌫</button></div>
+ <div id="cg-loop-checks" class="stack" hidden>
+ <div class="brushes"><button class="btn" id="cg-compare">Compare cell</button><button class="btn" id="cg-clue-map">Map clue</button></div>
+ <div id="cg-compare-rows" hidden></div>
+ <button class="link" id="cg-complete" hidden>Finish check</button>
+ </div>
  <div id="cg-pad" class="dark-digits"></div>
  <div class="lab-actions" id="cg-occupancy"><button class="btn" id="cg-empty">× Empty</button><button class="btn" id="cg-filled">● Contains a digit</button></div>
  <small id="cg-help"></small><small role="alert" class="danger" id="cg-warning"></small>
@@ -437,6 +447,7 @@ export function customGridEditor(
       showWalls: mode === "wall",
       inspectLayer: layer,
       links: active() ? playLinks : undefined,
+      loopSurvey: surveyMode === "map" ? survey : undefined,
       loopSlot: g.loops && chosen ? g.loops.slots[chosen.layer].get(pairKey(...chosen.edge)) : undefined,
       path,
       area: kind === "connected",
@@ -565,7 +576,7 @@ export function customGridEditor(
     input("length").disabled = kind === "dot" || kind === "ratio";
     button("next").disabled = (result?.examples.length ?? 0) < 2;
     button("example").disabled = !result?.count;
-    pressed("public", !answer && !candidates);
+    pressed("public", !surveyMode && !answer && !candidates);
     pressed("candidates", candidates);
     pressed("example", !!answer);
     get("wallbar").hidden = mode !== "wall";
@@ -579,11 +590,13 @@ export function customGridEditor(
     get("limit").querySelector("small")!.textContent = p.loops
       ? "Applies to loop counts and segment frequencies."
       : "Applies to total solutions, each candidate and line trials.";
-    get("numbers").hidden = mode !== "number";
+    get("numbers").hidden = mode !== "number" || surveyMode === "cell";
     get("scope").hidden = !p.loops || !!p.loops.only || active();
     if (mode === "wall" || p.loops) get("pad").hidden = true;
+    get("loop-checks").hidden = true;
     if (p.loops) {
       drawLoops();
+      drawClueChecks();
       return;
     }
     if (p.frame && mode === "hole")
@@ -650,6 +663,96 @@ export function customGridEditor(
       .map((i) => (m.layer === "cells" ? g.name(i) : "V" + (rowOf(i) + 1) + "." + (colOf(i) + 1)))
       .join("–");
   }
+  function brushClue(): LoopClue | undefined {
+    if (!p.loops?.only) return;
+    if (mode === "white" || mode === "black") return mode;
+    if (mode === "number") return countPen < 0 ? "erase" : countPen;
+  }
+
+  function drawClueChecks() {
+    const brush = brushClue();
+    get("loop-checks").hidden = brush === undefined;
+    if (brush === undefined) return;
+    pressed("compare", surveyMode === "cell");
+    pressed("clue-map", surveyMode === "map");
+    button("clue-map").textContent = "Map " + loopClueName(brush);
+    get("compare-rows").hidden = surveyMode !== "cell";
+    const missing =
+      !survey?.current ||
+      survey.options.length !== survey.size ||
+      survey.options.some((o) => !o.total || (survey!.goals && o.intended === undefined));
+    button("complete").hidden = !surveyMode || !missing || surveyBusy;
+    if (!surveyMode) return;
+    const goals = p.loops!.intentions.length;
+    if (surveyMode === "cell") {
+      const current = loopClue(p.loops!, selected);
+      const content = survey ? loopChoices(survey, current) : "";
+      const row = get("compare-rows");
+      if (row.dataset.content !== content) {
+        row.innerHTML = content;
+        row.dataset.content = content;
+      }
+      get("help").textContent =
+        `Tap a cell to compare. Choose a clue to apply it at ${g.name(selected)}. Counts are after the edit.` +
+        (goals ? " × conflicts with intentions." : "");
+    } else {
+      get("help").textContent =
+        "Tap 1 (unique) or + (multiple) to apply. Tap other cells to compare. " +
+        (brush === "erase" ? "" : "Matching clues erase. ") +
+        (goals ? "× conflicts. " : "") +
+        "… unfinished.";
+      const item = survey?.options.find((o) => o.cell === selected);
+      get("frequency").textContent = item ? g.name(selected) + " · " + optionText(item, !!goals) : "";
+    }
+  }
+
+  function checkClues(prove: boolean) {
+    const checking = surveyMode === "cell" ? { cell: selected } : { brush: brushClue() };
+    const request = { grid: p, cap, prove, ...checking };
+    function display(data: LoopSurvey, busy: boolean) {
+      survey = data;
+      surveyBusy = busy;
+      const n = data.current?.count;
+      const label =
+        n === undefined
+          ? "Count incomplete"
+          : loopCount(data.current) + (n === 1 && !data.current?.capped ? " solution" : " solutions");
+      status(label + (busy ? ` · ${data.options.length}/${data.size}` : ""), n === 0, busy);
+      draw();
+    }
+    surveyBusy = true;
+    status("Checking clues…", false, true);
+    drawClueChecks();
+    timer = window.setTimeout(
+      () =>
+        tasks.run<LoopSurvey>(
+          undefined,
+          { op: "loop-survey", request },
+          (data) => display(data, false),
+          (message) => {
+            surveyBusy = false;
+            status(message, true);
+            drawClueChecks();
+          },
+          (data) => display(data, true),
+        ),
+      65,
+    );
+  }
+
+  function toggleSurvey(next: "cell" | "map") {
+    surveyMode = surveyMode === next ? undefined : next;
+    candidates = false;
+    run();
+  }
+
+  function applyOption(k: number) {
+    const o = survey?.options[k];
+    if (!o || !survey || !canApply(o, survey.goals)) return;
+    selected = o.cell;
+    edit((q) => writeLoopClue(q.loops!, o.cell, o.clue));
+  }
+
   function drawLoops() {
     const game = p.loops!,
       graph = g.loops!;
@@ -855,8 +958,10 @@ export function customGridEditor(
     path = [];
     draw();
   }
-  function run(trial?: GridRequest["trial"], checking = false) {
+  function run(trial?: GridRequest["trial"], checking = false, prove = false) {
     cancel();
+    survey = undefined;
+    surveyBusy = false;
     answer = undefined;
     sample = -1;
     result = undefined;
@@ -869,6 +974,7 @@ export function customGridEditor(
     }
     cap = input("cap").valueAsNumber;
     if (!Number.isInteger(cap) || cap < 1 || cap > 10000) return status("Use a cap from 1 to 10,000.", true);
+    if (surveyMode) return checkClues(prove);
     const grid = active() ? { ...publicGrid(p), givens: { ...p.givens, ...entries } } : p;
     if (active() && grid.loops) grid.loops.marks.push(...playLinks);
     const request = {
@@ -934,6 +1040,7 @@ export function customGridEditor(
     portalStart = undefined;
     if (chosen && !g.loops?.slots[chosen.layer].has(pairKey(...chosen.edge))) chosen = undefined;
     if (reset) {
+      surveyMode = undefined;
       mode = defaultMode(p);
       chosen = undefined;
       scope = undefined;
@@ -963,11 +1070,13 @@ export function customGridEditor(
     say();
     const boxes = !!g.packing && next === "hole";
     const changed =
+      !!surveyMode ||
       (!!p.runs && mapWalls && next === "wall" && !result?.walls) ||
       active() !== (next === "play") ||
       boxes ||
       (!!g.packing && mode === "hole");
     mode = next;
+    if (brushClue() === undefined || surveyMode === "cell") surveyMode = undefined;
     editingArea = -1;
     if (p.loops) {
       answer = undefined;
@@ -1103,12 +1212,21 @@ export function customGridEditor(
       zoom = 0;
       input("view").value = "0";
     }
-    draw();
+    if (surveyMode === "cell") run();
+    else draw();
     if (zoom < 0)
       svg.querySelector(`[data-grid-cell="${id}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
   function selectCell(i: number) {
     selected = i;
+    if (surveyMode) {
+      if (surveyMode === "map" && survey) {
+        const k = survey.options.findIndex((o) => o.cell === i);
+        if (k >= 0 && canApply(survey.options[k], survey.goals)) return applyOption(k);
+      }
+      surveyMode = "cell";
+      return run();
+    }
     if (mode === "white" || mode === "black") return setPearl(mode);
     if (mode === "number" && p.loops?.only === "borders") return countClue(countPen);
     if (mode === "portal") {
@@ -1298,6 +1416,12 @@ export function customGridEditor(
       guard(() => setPearl(k === "w" ? "white" : k === "b" ? "black" : undefined));
       return;
     }
+    if (k === "escape" && surveyMode) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleSurvey(surveyMode);
+      return;
+    }
     if (k === "escape" && (path.length || preview)) {
       e.preventDefault();
       e.stopPropagation();
@@ -1348,6 +1472,7 @@ export function customGridEditor(
           : [...connectedDigits, d].sort((a, b) => a - b);
         draw();
       }
+      if (a.loopChoice !== undefined) applyOption(+a.loopChoice);
       if (a.mode) choose(a.mode as Mode);
       if (a.layer) {
         layer = a.layer as Layer;
@@ -1364,7 +1489,8 @@ export function customGridEditor(
       if (a.count !== undefined) {
         if (p.loops?.only === "borders") {
           countPen = +a.count;
-          draw();
+          if (surveyMode === "map") run();
+          else draw();
         } else countClue(+a.count);
       }
       if (a.scope) {
@@ -1539,19 +1665,26 @@ export function customGridEditor(
   on("empty", () => enter(p.n + 1));
   on("filled", () => enter(p.n + 2));
   on("other-boxes", () => show(result?.otherPacking));
+  on("compare", () => toggleSurvey("cell"));
+  on("clue-map", () => toggleSurvey("map"));
+  on("complete", () => run(undefined, false, true));
   on("stop", () => {
     cancel();
+    surveyBusy = false;
+    drawClueChecks();
     status("Stopped");
   });
   on("undo", () => undo());
   on("redo", () => undo(true));
   on("public", () => {
-    if (tasks.pending && candidates) {
+    if (surveyMode || (tasks.pending && candidates)) {
+      surveyMode = undefined;
       candidates = false;
       run();
     } else show();
   });
   on("candidates", () => {
+    surveyMode = undefined;
     candidates = true;
     inspect = 0;
     run();

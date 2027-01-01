@@ -180,6 +180,9 @@ Open **Masyu** (#masyu) or **Slitherlink** (#slitherlink) under Tools. Both star
 
 - In Masyu, choose **White** or **Black** and tap to place pearls. Tap the same color again to erase. With a pearl brush active, move with the arrow keys and use W, B or Delete. One loop visits every pearl. It goes straight through white and turns directly before or after it, or both. It turns at black and continues straight through both adjacent cells.
 - In Slitherlink, select a number and tap squares, or type at the cursor. Each number counts sides of that square on the single border loop. Zero means no sides. Tap a matching clue again to erase.
+- **Compare cell** shows the solution count after each possible clue change, even on a broken grid. Tap a square, then a pearl, number or **Erase** to apply. The current clue stays highlighted. **Count up to** controls the limit.
+- **Map** checks the active brush across the grid. Tap **1** for a unique answer or **+** for multiple. On an occupied square a different clue replaces the old one. A matching clue erases it. Tap an unmarked square to compare other options.
+- **×** means the edit would break your private intentions. Counts always describe the public puzzle. **…** means the check is unfinished. Choose **Finish check** for a longer search, or compare just the square you care about. Use **Clues** to return to unrestricted drawing.
 - **Segments** lets you draw or block lines and record private intentions. **Candidates** shows possible and forced segments. **Inspect** compares answers with and without a segment. **Playtest** keeps solving marks separate. Save an editable file, a public file without intentions, or SVG artwork.
 
 Standalone loops use the version 5 custom grid format. Existing paired loops still use their original format.

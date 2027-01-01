@@ -14,6 +14,7 @@ import { areaEngine, areaSizes, type AreaRequest } from "./area-sizes.js";
 import { findTotals } from "./sum-totals.js";
 import type { Term } from "./sum-clue.js";
 import { testLinked } from "./linked.js";
+import { surveyLoopClues, type LoopSurveyRequest } from "./loop-survey.js";
 import { analyzeGrid, type GridRequest } from "./grid-analysis.js";
 import type { BypassOptions } from "./bypass.js";
 import type { ExteriorKind } from "./exterior.js";
@@ -51,6 +52,7 @@ export type Job =
   | { op: "sum-totals"; terms: Term[] }
   | { op: "test-link"; index: number; sample: string }
   | { op: "custom-grid"; request: GridRequest }
+  | { op: "loop-survey"; request: LoopSurveyRequest }
   | { op: "outside-survey"; kind: ExteriorKind; value: number }
   | { op: "outside-values"; e: ElementSpec; index: number; protect: boolean }
   | { op: "grow-region"; request: GrowRequest }
@@ -102,7 +104,7 @@ export type Job =
 
 let previousCandidates: CandidateIndex | undefined;
 
-function run(p: Puzzle, job: Job, id: number) {
+function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" }>, id: number) {
   if (!hasDigits(p) && ["moves", "path", "impact", "unique"].includes(job.op))
     throw Error("This analysis requires a digit grid.");
   switch (job.op) {
@@ -293,7 +295,11 @@ self.onmessage = ({ data }: { data: { id: number; puzzle: Puzzle; job: Job } }) 
     const result =
       data.job.op === "custom-grid"
         ? analyzeGrid(data.job.request)
-        : run(validate(data.puzzle), data.job, data.id);
+        : data.job.op === "loop-survey"
+          ? surveyLoopClues(data.job.request, (result) =>
+              self.postMessage({ id: data.id, result, progress: true }),
+            )
+          : run(validate(data.puzzle), data.job, data.id);
     self.postMessage({ id: data.id, result, ms: performance.now() - start });
   } catch (err) {
     self.postMessage({ id: data.id, error: err instanceof Error ? err.message : String(err) });
