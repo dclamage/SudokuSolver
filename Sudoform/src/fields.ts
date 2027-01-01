@@ -14,8 +14,8 @@ export type Field = Layer &
     | { kind: "lits"; areas: number[]; allowed: number[] }
     | { kind: "snake"; sizes: number[] }
     | { kind: "stars"; count: number; regions: boolean; allowed: number[] }
-    | { kind: "cave"; allowed: number[] }
-    | { kind: "kuromasu"; allowed: number[] }
+    | { kind: "cave"; allowed: number[]; circled?: boolean }
+    | { kind: "kuromasu"; allowed: number[]; circled?: boolean }
     | { kind: "kurotto"; allowed: number[] }
     | { kind: "nurikabe"; allowed: number[] }
     | { kind: "tapa"; allowed: number[] }
@@ -112,6 +112,12 @@ export function validateField(p: Puzzle, f: Field) {
     )
   )
     throw Error("Invalid layout clues.");
+  if (
+    (f.kind === "cave" || f.kind === "kuromasu") &&
+    f.circled !== undefined &&
+    typeof f.circled !== "boolean"
+  )
+    throw Error("Choose plain or circled numbers.");
   if (f.kind === "snake") {
     if (!list(f.sizes, n * n) || f.sizes.reduce((a, b) => a + b, 0) > n * n - 2)
       throw Error(`Use egg sizes from 1 to ${n} and leave at least two cells for the snake.`);

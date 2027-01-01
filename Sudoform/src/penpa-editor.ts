@@ -1,4 +1,4 @@
-import { penpaKurotto, hasKurottoCircles, penpaNurikabe } from "./penpa-islands.js";
+import { penpaSight, sightStyle, penpaKurotto, hasKurottoCircles, penpaNurikabe } from "./penpa-islands.js";
 import { plainNumbers } from "./penpa-numbers.js";
 import { yajilinRules } from "./yajilin.js";
 import { canBeFill, penpaFill } from "./penpa-fill.js";
@@ -22,11 +22,14 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
     `
     <div class="stack">
     <label>Direct link<textarea id="pp-link" maxlength="${penpaLimit}" rows="2" spellcheck="false" autocapitalize="none" autocomplete="off" placeholder="Paste a Penpa+ solve link"></textarea></label>
-    <small id="pp-help">For Tapa, Star Battle, LITS, Masyu, Slitherlink, Yajilin, Nurikabe, Kurotto, Fillomino and Skyscrapers. The link is read on this device. Only the editable puzzle is saved.</small>
+    <small id="pp-help">For Tapa, Star Battle, LITS, Masyu, Slitherlink, Yajilin, Nurikabe, Kurotto, Cave, Kuromasu, Fillomino and Skyscrapers. The link is read on this device. Only the editable puzzle is saved.</small>
     <label id="pp-blocks" class="flex" hidden><input type="checkbox" id="pp-gray">Treat gray cells without arrows as Yajilin blocks.</label>
     <label id="pp-wildcard" class="flex" hidden><input type="checkbox" id="pp-positive">Each ? means one shaded run of positive length. Zero is excluded.</label>
     <label id="pp-plain" hidden>Read these numbers as<select id="pp-numbers">
       <option value="">Choose a puzzle type…</option>
+      <option value="cave">Cave sight lines</option>
+      <option value="kuromasu">Kuromasu sight lines</option>
+      <option value="kurotto">Kurotto group sizes</option>
       <option value="nurikabe">Nurikabe islands</option>
       <option value="fill">Fillomino sizes</option>
       <option value="slitherlink">Slitherlink counts</option>
@@ -101,30 +104,22 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
         );
         return;
       }
-      if (hasKurottoCircles(data)) {
-        const { p, checked } = penpaKurotto(data);
-        puzzle = p;
-        get("size").textContent =
-          `Kurotto · ${p.n}×${p.n} · ${p.field!.clues.filter(Boolean).length} circles`;
-        get("title").textContent = [p.title, p.author].filter(Boolean).join(" · ");
-        get("rules").textContent = fieldDescription(p.field!, p.n);
-        get("grid").innerHTML =
-          `<svg viewBox="-.05 -.05 ${p.n + 0.1} ${p.n + 0.1}" role="img" aria-label="Puzzle preview">${board(p, { selected: [], hidden: new Set() })}</svg>`;
-        finishPreview("Kurotto", checked, "Blank circles stay light and have no count.");
-        return;
-      }
-      if (canBeFill(data)) {
-        const borders = penpaLoopKind(data) === "slitherlink";
-        // A valid island layout leaves room for a nonempty sea. Resolve
-        // ambiguous clues by choice, without consulting the answer key.
-        const islands =
-          plainNumbers(data, data.n * data.n).reduce((sum, [, size]) => sum + size, 0) < data.n * data.n;
-        const ambiguous = borders || islands;
-        for (const option of numbers.options) {
-          const eligible =
-            option.value === "nurikabe" ? islands : option.value === "slitherlink" ? borders : true;
-          option.hidden = option.disabled = !eligible;
+      const style = sightStyle(data);
+      const circles = hasKurottoCircles(data);
+      if (circles || canBeFill(data)) {
+        const types: string[] = [];
+        if (style) types.push("cave", "kuromasu");
+        if (circles) types.push("kurotto");
+        else {
+          types.push("fill");
+          // A valid island layout leaves room for a nonempty sea.
+          if (plainNumbers(data, data.n * data.n).reduce((sum, [, size]) => sum + size, 0) < data.n * data.n)
+            types.push("nurikabe");
+          if (penpaLoopKind(data) === "slitherlink") types.push("slitherlink");
         }
+        const ambiguous = types.length > 1;
+        for (const option of numbers.options)
+          option.hidden = option.disabled = !!option.value && !types.includes(option.value);
         get("plain").hidden = !ambiguous;
         if (ambiguous && !numbers.value) {
           status.textContent =
@@ -132,17 +127,35 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
             (data.instructions ? " From the link — " + data.instructions : "");
           return;
         }
-        if (!ambiguous || numbers.value === "fill" || numbers.value === "nurikabe") {
-          const { p, checked } = numbers.value === "nurikabe" ? penpaNurikabe(data) : penpaFill(data);
+        const type = ambiguous ? numbers.value : types[0];
+        if (type !== "slitherlink") {
+          const { p, checked } =
+            type === "cave" || type === "kuromasu"
+              ? penpaSight(data, type)
+              : type === "kurotto"
+                ? penpaKurotto(data)
+                : type === "nurikabe"
+                  ? penpaNurikabe(data)
+                  : penpaFill(data);
           puzzle = p;
-          const title = p.field ? "Nurikabe" : "Fillomino";
+          const title = p.field ? fieldTitles[p.field.kind] : "Fillomino";
+          const unit =
+            type === "kurotto" ? "circles" : type === "cave" || type === "kuromasu" ? "sight clues" : "sizes";
           get("size").textContent =
-            `${title} · ${p.n}×${p.n} · ${(p.field?.clues ?? p.givens).filter(Boolean).length} sizes`;
+            `${title} · ${p.n}×${p.n} · ${(p.field?.clues ?? p.givens).filter(Boolean).length} ${unit}`;
           get("title").textContent = [p.title, p.author].filter(Boolean).join(" · ");
           get("rules").textContent = p.field ? fieldDescription(p.field, p.n) : fillDescription(p.fill!);
           get("grid").innerHTML =
             `<svg viewBox="-.05 -.05 ${p.n + 0.1} ${p.n + 0.1}" role="img" aria-label="Puzzle preview">${board(p, { selected: [], hidden: new Set() })}</svg>`;
-          finishPreview(title, checked, p.field ? "" : "Numbers give region sizes. Confirm the rules below.");
+          finishPreview(
+            title,
+            checked,
+            type === "kurotto"
+              ? "Blank circles stay light and have no count."
+              : p.field
+                ? ""
+                : "Numbers give region sizes. Confirm the rules below.",
+          );
           return;
         }
       }

@@ -22,7 +22,10 @@ function example(kind = "tapa", o = {}) {
     edges = {},
     surface = {},
     hide = {};
-  if (kind === "kurotto") {
+  if (kind === "cave" || kind === "kuromasu") {
+    for (let i = 1; i < n * n; i++)
+      numbers[at(i)] = [String(2 * n - 1 - Number(i < n || i % n === 0)), kind === "kuromasu" ? 6 : 1, "1"];
+  } else if (kind === "kurotto") {
     if (o.large) {
       symbols[at(0)] = [1, "circle_L", 2];
       numbers[at(0)] = ["15", 1, "10"];
@@ -109,6 +112,10 @@ function example(kind = "tapa", o = {}) {
     return url + "&a=" + zip(JSON.stringify([sizes, borders]));
   }
   const a = [[], [], [], [], [], []];
+  if (kind === "cave" || kind === "kuromasu") {
+    a[0] = [String(at(0))];
+    return url + "&a=" + zip(JSON.stringify(o.answer ?? a));
+  }
   if (kind === "kurotto") {
     a[0] = (o.large ? ids.slice(1) : [at(0), at(1), at(4)]).map(String);
     return url + "&a=" + zip(JSON.stringify(o.answer ?? a));
@@ -633,4 +640,43 @@ test("Kurotto must check each count and reject unknown decoration and corrupted 
   }
   d.answer[0].push(String(mark));
   assert.throws(() => penpaKurotto(d));
+});
+
+import { penpaSight, sightStyle } from "../dist/penpa-islands.js";
+test("Plain and circled sight clues preserve style independently of genre or answer", async () => {
+  for (const kind of ["cave", "kuromasu"]) {
+    for (const o of [{}, { left: 1, query: true, n: 10 }]) {
+      const d = await penpaData(example(kind, o));
+      assert.equal(sightStyle(d), kind === "cave" ? 1 : 6);
+      assert.equal(hasKurottoCircles(d), kind === "kuromasu");
+      const { p, checked } = penpaSight(d, kind);
+      assert.ok(checked);
+      assert.equal(p.field.kind, kind);
+      assert.equal(p.field.circled, kind === "kuromasu");
+      assert.equal(p.field.clues[0], 0);
+      assert.equal(p.field.clues[1], 2 * p.n + 1);
+      assert.deepEqual(p, penpaSight({ ...d, answer: undefined }, kind).p);
+      assert.equal(new Engine(p).search().count, 1);
+      const changed = structuredClone(d.answer);
+      changed[0] = [String(d.origin + 1)];
+      assert.throws(() => penpaSight({ ...d, answer: changed }, kind));
+    }
+  }
+});
+test("Sight import rejects unsupported layers, mixed number styles and impossible counts", async () => {
+  const d = await penpaData(example("cave"));
+  const id = d.origin + 1;
+  for (const bad of [
+    ["0", 1, "1"],
+    ["8", 1, "1"],
+    ["3", 1, "4"],
+    ["3", 6, "1"],
+    ["?", 1, "1"],
+  ]) {
+    const q = { ...d.q, number: { ...d.q.number, [id]: bad } };
+    assert.equal(sightStyle({ ...d, q }), undefined);
+    assert.throws(() => penpaSight({ ...d, q }, "cave"));
+  }
+  assert.throws(() => penpaSight({ ...d, q: { ...d.q, line: { x: 1 } } }, "kuromasu"));
+  assert.equal(sightStyle(await penpaData(example("kurotto", { style: true }))), undefined);
 });

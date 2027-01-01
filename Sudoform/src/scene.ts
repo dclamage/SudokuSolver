@@ -524,7 +524,7 @@ export function layoutArt(
       }
     }
     if ((hasSight(f.kind) || f.kind === "nurikabe" || f.kind === "kurotto") && clue > 3) {
-      const ring = f.kind === "kurotto";
+      const ring = f.kind === "kurotto" || ("circled" in f && !!f.circled);
       const text = fieldSymbol(f, clue);
       const scale = f.digits ? 0.37 : ring ? 0.83 : 0.92;
       s.overlays.push({

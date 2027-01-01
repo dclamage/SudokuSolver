@@ -70,3 +70,48 @@ export function penpaKurotto(data: PenpaData) {
   validate(p);
   return { p, checked: checkAnswer(data, p) };
 }
+
+// Style 6 is a circled number. Positive counts alone cannot tell a
+// visibility puzzle from Kurotto. The answer never selects the rules.
+export function sightStyle(data: PenpaData) {
+  const numbers = entries(data, "number");
+  if (!numbers.length || entries(data, "symbol").length || entries(data, "lineE").length) return;
+  let style: 1 | 6 | undefined;
+  for (const [id, v] of numbers) {
+    if (
+      !/^\d+$/.test(id) ||
+      String(+id) !== id ||
+      data.cell(+id) < 0 ||
+      !Array.isArray(v) ||
+      v.length !== 3 ||
+      (v[1] !== 1 && v[1] !== 6) ||
+      (style !== undefined && v[1] !== style) ||
+      v[2] !== "1" ||
+      typeof v[0] !== "string" ||
+      !/^[1-9]\d*$/.test(v[0]) ||
+      +v[0] > 2 * data.n - 1
+    )
+      return;
+    style = v[1];
+  }
+  return style;
+}
+
+export function penpaSight(data: PenpaData, kind: "cave" | "kuromasu") {
+  guard(data, ["number"]);
+  const style = sightStyle(data);
+  if (!style) throw Error("Use plain or circled sight counts within the grid.");
+  const p = standalone(kind, data.n),
+    f = p.field!;
+  if (f.kind !== "cave" && f.kind !== "kuromasu") throw Error("Choose Cave or Kuromasu.");
+  if (data.title) p.title = data.title.slice(0, 100);
+  p.author = data.author.slice(0, 100);
+  f.circled = style === 6;
+  for (const [id, v] of entries(data, "number")) {
+    const i = data.cell(+id);
+    if (f.clues[i]) throw Error("Use one sight count per cell.");
+    f.clues[i] = 3 + Number((v as string[])[0]);
+  }
+  validate(p);
+  return { p, checked: checkAnswer(data, p) };
+}

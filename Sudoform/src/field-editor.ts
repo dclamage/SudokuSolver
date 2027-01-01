@@ -135,6 +135,7 @@ export function fieldEditor(
             }</div>`
       }
       ${rules}
+      ${f.kind === "cave" || f.kind === "kuromasu" ? `<label class="flex"><input type="checkbox" id="field-circled" ${f.circled ? "checked" : ""}>Circle the numbers</label>` : ""}
       ${f.digits && f.kind !== "snake" ? `<div class="spread"><b>Allowed on ${kind === "stars" ? "stars" : "dark cells"}</b><button class="link" id="field-odd">Odd</button><button class="link" id="field-any">Any</button></div><div class="dark-digits">${digits.map((d) => `<button data-allow="${d}">${symbol(d)}</button>`).join("")}</div>` : ""}
       <div class="preview-box">
         <div class="spread"><b role="status" id="field-status"></b>${numbered ? '<button id="field-compare">Compare cell</button>' : ""}<button class="link" id="field-cancel">Stop</button></div>
@@ -294,7 +295,7 @@ export function fieldEditor(
         b.className =
           (v === 1 || v === 3 ? "on" : v ? "off" : "") +
           (f.clues[i] ? " clue" : "") +
-          (rings && v >= blankCircle ? " ring" : "") +
+          ((rings || ("circled" in f && f.circled)) && v >= blankCircle ? " ring" : "") +
           (rings && v >= circleBase + 100 ? " long-count" : "") +
           (comparing && i === anchor ? " comparing" : "") +
           (f.digits ? " hybrid" : "");
@@ -578,6 +579,13 @@ export function fieldEditor(
           .filter(Boolean)
           .map(Number);
         check();
+      };
+    }
+    if (f.kind === "cave" || f.kind === "kuromasu") {
+      const circles = get("field-circled") as HTMLInputElement;
+      circles.onchange = () => {
+        f.circled = circles.checked;
+        paint();
       };
     }
     if (f.kind === "stars") {
