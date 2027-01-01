@@ -664,6 +664,24 @@ dialog {
   color: inherit;
 }
 #penpa-editor .stack {gap:.75em;overflow-wrap:anywhere}
+#puzzlink-editor .stack,.pl-export {display:grid;gap:.72rem;min-width:0;overflow-wrap:anywhere}
+#pl-link {width:100%;resize:vertical;font-size:1rem;min-height:3.2rem}
+#pl-error:empty,#pl-result:empty {display:none}
+#pl-summary {margin:0;font-size:1rem}
+#pl-grid svg {display:block;margin:auto;width:min(100%,36dvh);pointer-events:none}
+#pl-note,.pl-export small {color:var(--muted)}
+#pl-result {font-weight:650;margin-top:.65rem}
+.pl-examples {display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.6rem;align-items:center}
+.pl-examples::before {content:"Try an example";font-size:.9em;color:var(--muted)}
+.pl-examples .link {padding:.25rem;font-size:.9rem}
+.pl-export {padding-top:.8rem;border-top:1px solid var(--line)}
+.pl-blocker summary {font-size:.9rem;color:var(--muted)}
+@media(max-width:420px) {
+  dialog:has(#puzzlink-editor) {padding:1rem}
+  #pl-grid svg {width:min(100%,29dvh)}
+  #pl-link:not(:placeholder-shown) {height:3.2rem}
+  .pl-export .pair>* {font-size:.89rem;padding-inline:.25rem}
+}
 #pp-link {width:100%;min-height:3.5rem;font-size:1rem;resize:vertical}
 #penpa-editor select {
   appearance:none;
@@ -1086,7 +1104,7 @@ dialog .tool {
     }
   }
 }
-a.primary {
+a.primary,.pl-export a.btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1094,6 +1112,8 @@ a.primary {
   text-decoration: none;
   text-align: center;
 }
+.pl-export a.btn {color:var(--accent)}
+.pl-export a.btn:hover {background:var(--lavender)}
 /* Keep the frequent setting actions in fixed positions across tool changes. */
 #left .search {
   margin: 0.7rem 0;

@@ -4,7 +4,7 @@
 
 ## puzz.link on January 1, 2027 UTC
 
-The [inventory and plan](PUZZLINK.md) cover all 245 player types. The upstream player validated one Pencilshire answer for each of 28 types. The [exhaustive shading comparison](PUZZLINK.md#where-matching-answers-can-mislead) found different answer sets even when counts agreed. Use those counterexamples to test source-specific rules, True Candidates and edits that remove the last clue. Direct URL support is pending.
+The [inventory and plan](PUZZLINK.md) cover all 245 player types. The upstream player validated one Pencilshire answer for each of 28 types. The [exhaustive shading comparison](PUZZLINK.md#where-matching-answers-can-mislead) found different answer sets even when counts agreed. Use those counterexamples to test source-specific rules, True Candidates and edits that remove the last clue. [Application checks](PUZZLINK.md#application-checks) now cover direct URLs for the first three types.
 
 ## Full comparison on January 1, 2027 UTC
 

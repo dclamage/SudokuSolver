@@ -23,6 +23,14 @@ Pencilshire was previously called Sudoform. The original site address, saved puz
 
 If you use the offline file, keep the same file name and location to retain access to browser storage where possible. Export important drafts before switching paths or devices. The build also produces `Sudoform.html` for existing bookmarks.
 
+### Open a puzzle link
+
+Paste a direct player URL on the setting board, use **Puzzle menu → Paste puzzle link**, or open `#puzzlink`. The preview works locally, including in the portable build. Try one of the three examples, check uniqueness if useful, add author credit under **Rules and credit**, then choose **Open a copy**. Canceling leaves the active puzzle alone. Penpa+ links go to the existing import options.
+
+- **Sudoku** accepts 4×4, 6×6, 9×9 and 16×16 standard boxes. Six uses two rows by three columns per box.
+- **Minesweeper** and **Nurikabe** accept square grids from 4×4 to 16×16. A printed zero is a safe cell with no neighboring mines. A blank has no count. Nurikabe numbers must be positive. The player accepts an empty sea for a single island covering the whole board. **Allow an empty sea** preserves this rule as you edit, while older projects still require sea cells.
+- **Export → Copy puzz.link** writes the current clues. The original link stays in the puzzle menu after edits. Unrepresentable rules, given marks, hybrids, a global mine total and fixed shading block player export. The export panel explains why. The link omits the title, credit, private intentions, solving notes, answers and play progress. Keep an editable file for the full project.
+
 ### Open a Penpa+ puzzle
 
 Choose the puzzle title → **Import from Penpa+** or open `#penpa`. Paste a direct [Penpa+](https://github.com/opt-pan/penpa-edit) solve link. The browser decodes it locally, including in the portable app. Open a shortened link yourself first and copy its full address.

@@ -286,6 +286,7 @@ export interface Houses {
   regions: boolean;
 }
 export interface Puzzle {
+  puzzLinkSource?: string;
   perimeterFog?: boolean;
   trimFog?: boolean;
   exterior?: Exterior;
@@ -587,6 +588,9 @@ function checkDocument(p: Puzzle, extra: number, expanded = extra > 0): Puzzle {
     Array.isArray(a) && a.length === len && a.every((v) => integer(v, lo, hi));
   if (
     p.version !== 1 ||
+    (p.puzzLinkSource !== undefined &&
+      (typeof p.puzzLinkSource !== "string" || p.puzzLinkSource.length > 16384 ||
+        !/^https:\/\/puzz\.link\/p\?[a-z0-9_-]+\/[a-zA-Z0-9.\/+@$=*%_-]+$/.test(p.puzzLinkSource))) ||
     (p.houses !== undefined &&
       (!p.houses ||
         ![p.houses.rows, p.houses.columns, p.houses.regions].every((x) => typeof x === "boolean"))) ||

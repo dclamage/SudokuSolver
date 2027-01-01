@@ -36,7 +36,9 @@ Row 5 starts with a [technique library](README.md#technique-library) sharing the
 
 [Cross Creek](README.md#puzzle-types-creek-and-count-hints) combines two tools over one answer layer. The same count inference can use both in a single deduction even when the two clues count different colors. [Independent tests](tests/mixed-counts.test.mjs) compare all 65,536 colorings for the opening pair against search, true candidates and replacement surveys.
 
-[Hybrid templates](README.md#combine-shading-with-digits) add independently editable digit permissions to either color. Setters can compare replacement counts across full answers, layouts or digit grids and write hints for overlaps between clues and house quotas. [Hybrid checks](tests/hybrid-counts.test.mjs) enumerate every 4×4 Sudoku and test projected counts, entry-to-color and color-to-entry moves. Next, use the source compatibility plan to test real player links and identify the next tool primitives.
+[Hybrid templates](README.md#combine-shading-with-digits) add independently editable digit permissions to either color. Setters can compare replacement counts across full answers, layouts or digit grids and write hints for overlaps between clues and house quotas. [Hybrid checks](tests/hybrid-counts.test.mjs) enumerate every 4×4 Sudoku and test projected counts, entry-to-color and color-to-entry moves.
+
+Row 6 starts with the [player link preview](README.md#open-a-puzzle-link). [Independent comparisons](PUZZLINK.md#application-checks) check public clue round trips and small solution sets. Next, exercise rectangular geometry and orientation in both directions for the existing loop editors.
 
 ### Library and authoring
 

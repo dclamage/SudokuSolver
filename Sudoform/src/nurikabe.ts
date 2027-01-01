@@ -4,13 +4,14 @@ import type { Rule } from "./rules.js";
 // An island consists of one numbered light cell and exactly enough
 // additional light cells to reach its size. Other light marks are
 // members with no owner yet. Regions are determined by the shading.
-export function nurikabeRule(n: number, clues: number[], offset = 0): Rule {
+export function nurikabeRule(n: number, clues: number[], offset = 0, emptySea = false): Rule {
   const length = n * n,
     cells = Array.from({ length }, (_, i) => i + offset);
   const neighbors = rectangularNeighbors(n);
   const around = cells.map((_, i) => neighbors(i).filter((j) => j >= 0 && j < length));
   const seeds = cells.map((_, i) => i).filter((i) => clues[i] > 3);
   const total = seeds.reduce((s, i) => s + clues[i] - 3, 0);
+  const capacity = length - Number(!emptySea);
   const largest = seeds.reduce((s, i) => Math.max(s, clues[i] - 3), 0);
   const group = new Uint16Array(length),
     sizes = new Uint16Array(length + 1),
@@ -58,7 +59,7 @@ export function nurikabeRule(n: number, clues: number[], offset = 0): Rule {
       return choice;
     },
     filter(b) {
-      if (!seeds.length || total >= length) return false;
+      if (!seeds.length || total > capacity) return false;
       let missing = total,
         free = 0;
       for (let i = 0; i < length; i++) {

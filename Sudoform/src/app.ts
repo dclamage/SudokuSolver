@@ -46,6 +46,7 @@ import { plainSum } from "./sum-clue.js";
 import { connectionEditor } from "./connection-editor.js";
 import { plainConnection } from "./connection-clue.js";
 import { penpaEditor } from "./penpa-editor.js";
+import { isPenpaLink, puzzlePaste, playerExportControls } from "./puzzlink-editor.js";
 import { linkedEditor } from "./linked-editor.js";
 import { libraryEditor } from "./library-editor.js";
 import { reviewEditor } from "./review-editor.js";
@@ -2204,7 +2205,7 @@ function exampleDialog() {
   modal.querySelector<HTMLButtonElement>(".setting-example")?.focus({ preventScroll: true });
 }
 
-function importPenpa() {
+function importPenpa(value = "") {
   closeEditor?.();
   dialog('<div id="penpa-editor"></div>');
   closeEditor = penpaEditor(
@@ -2216,7 +2217,33 @@ function importPenpa() {
     },
     (grid) => openCustomGrid(undefined, undefined, undefined, grid),
   );
+  if (value) {
+    input("pp-link").value = value;
+    input("pp-link").dispatchEvent(new Event("input"));
+  }
 }
+
+function pastePuzzle(value = "") {
+  closeEditor?.();
+  dialog('<div id="puzzlink-editor"></div>');
+  closeEditor = puzzlePaste(get("puzzlink-editor"), (q) => {
+    create(q);
+    if (q.field) selectTool(q.field.kind);
+    else changeTool("given");
+  }, importPenpa);
+  if (value) {
+    input("pl-link").value = value;
+    input("pl-link").dispatchEvent(new Event("input"));
+  }
+}
+
+document.addEventListener("paste", (e) => {
+  if (modal.open || play || (e.target as HTMLElement)?.closest?.("input, textarea, [contenteditable]")) return;
+  const text = e.clipboardData?.getData("text/plain")?.trim();
+  if (!text || (!/^(?:https?:\/\/)?(?:puzz\.link\/p(?:\.html)?|pzv\.jp\/p\.html)\?/i.test(text) && !isPenpaLink(text))) return;
+  e.preventDefault();
+  pastePuzzle(text);
+});
 
 function documentDialog() {
   dialog(
@@ -2229,7 +2256,9 @@ function documentDialog() {
     ${button("metadata", "Save details", "", "primary")}
     <div class="pair">${button("tool:grid", "New grid", "plus")}${button("open", "Open file")}</div>
     <div class="pair">${button("copy", "Duplicate")}${button("examples", "Examples")}</div>
+    ${button("puzzlink", "Paste puzzle link")}
     ${button("penpa", "Import from Penpa+")}
+    ${p.puzzLinkSource ? `<details><summary>Original puzz.link puzzle</summary><label>Source before edits<input readonly value="${esc(p.puzzLinkSource)}"></label></details>` : ""}
     <hr><h3>Local puzzles</h3><div>${workspace
       .recent()
       .map((doc) =>
@@ -2271,7 +2300,7 @@ function exportDialog() {
   }
   dialog(
     heading("Export", "dismiss") +
-      `<div class="stack">${pad}<hr>${button("file", "Save editable puzzle", "export")}${button("svg", "Download artwork (SVG)")}${visibleCells(p, [], []) ? button("svg-fog", "Starting fog (SVG)") : ""}<p class="help">Export includes hidden layers. ${p.intentions?.length ? "Editable files include private intentions. " : ""}${p.hints?.length ? "Only editable files include setter hints. " : ""}Given marks go to SudokuPad. Working notes, solver annotations and playtest entries stay here.</p></div>`,
+      `<div class="stack">${pad}${playerExportControls(p)}<hr>${button("file", "Save editable puzzle", "export")}${button("svg", "Download artwork (SVG)")}${visibleCells(p, [], []) ? button("svg-fog", "Starting fog (SVG)") : ""}<p class="help">Export includes hidden layers. ${p.intentions?.length ? "Editable files include private intentions. " : ""}${p.hints?.length ? "Only editable files include setter hints. " : ""}Given marks go to SudokuPad. Working notes, solver annotations and playtest entries stay here.</p></div>`,
   );
 }
 function download(data: string, type: string, ext: string) {
@@ -2620,6 +2649,9 @@ function act(action: string) {
     case "penpa":
       importPenpa();
       break;
+    case "puzzlink":
+      pastePuzzle();
+      break;
     case "open":
       input("import").click();
       break;
@@ -2660,13 +2692,19 @@ function act(action: string) {
     case "export":
       exportDialog();
       break;
+    case "copy-player":
     case "copy-url": {
-      const url = input("url");
+      const player = cmd === "copy-player";
+      const url = input(player ? "pl-url" : "url");
       url.select();
+      if (!navigator.clipboard?.writeText) {
+        warn("Select the link and copy it manually.");
+        break;
+      }
       void navigator.clipboard.writeText(url.value).then(
         () => {
-          modal.close();
-          notify("SudokuPad link copied.");
+          if (url.isConnected) modal.close();
+          notify((player ? "puzz.link" : "SudokuPad") + " link copied.");
         },
         () => warn("Select the link and copy it manually."),
       );
@@ -4070,6 +4108,10 @@ function openLayout() {
     input("layout").value = kind;
     input("size").value = "6";
     return;
+  }
+  if (kind === "puzzlink" && !modal.open && !play) {
+    window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
+    return pastePuzzle();
   }
   if (kind === "penpa" && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);

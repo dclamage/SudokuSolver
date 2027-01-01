@@ -31,12 +31,13 @@ export function shadeRule(n: number, s: Shading, linked = true): Rule {
 export function shadeArea(
   width: number,
   cells: number[],
-  s: Pick<Shading, "connected" | "noSquare" | "clues">,
+  s: Pick<Shading, "connected" | "noSquare" | "clues"> & { requiredColors?: number },
   dark = 1,
   light = 2,
   outsideDark = false,
 ): Rule {
   const length = cells.length;
+  const required = s.requiredColors ?? s.connected;
   if (!Number.isInteger(width) || width < 1 || !length || length % width || new Set(cells).size !== length)
     throw Error("Choose a rectangular area of different cells.");
   const height = length / width;
@@ -112,7 +113,7 @@ export function shadeArea(
   }
   function connected(v: number) {
     const start = color.indexOf(v);
-    if (start < 0) return color.includes(3);
+    if (start < 0) return !(required & v) || color.includes(3);
     order.fill(0);
     time = 0;
     visit(start, -1, v);
@@ -145,7 +146,11 @@ export function shadeArea(
           color[k] = keep >> 6;
         }
       }
-      for (let v = 1; v <= 2; v++) if (s.connected & v && !connected(v)) return false;
+      for (let v = 1; v <= 2; v++) {
+        if (s.connected & v) {
+          if (!connected(v)) return false;
+        } else if (required & v && !color.includes(v) && !color.includes(3)) return false;
+      }
       for (let i = 0; i < length; i++) if (color[i] !== 3) board[cells[i]] &= color[i] === 1 ? dark : light;
       return true;
     },

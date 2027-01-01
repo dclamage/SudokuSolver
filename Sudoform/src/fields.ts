@@ -36,7 +36,7 @@ export type Field = Layer &
     | { kind: "kuromasu"; allowed: number[]; circled?: boolean }
     | { kind: "mines"; total?: number; allowed: number[] }
     | { kind: "kurotto"; allowed: number[] }
-    | { kind: "nurikabe"; allowed: number[] }
+    | { kind: "nurikabe"; allowed: number[]; emptySea?: boolean }
     | { kind: "tapa"; allowed: number[] }
     | { kind: "yin"; connected: number; noSquare: number; allowed: number[] }
   );
@@ -169,6 +169,8 @@ export function validateField(p: Puzzle, f: Field) {
     )
   )
     throw Error("Invalid layout clues.");
+  if (f.kind === "nurikabe" && f.emptySea !== undefined && typeof f.emptySea !== "boolean")
+    throw Error("Choose whether the sea may be empty.");
   if (
     (f.kind === "cave" || f.kind === "kuromasu") &&
     f.circled !== undefined &&
@@ -334,7 +336,9 @@ export function fieldDescription(f: Field, n: number) {
     ).trim();
   if (f.kind === "nurikabe")
     return (
-      "Shade one orthogonally connected sea with no solid 2×2. Each island of unshaded cells contains exactly one number giving its size. Islands may touch diagonally. Filled dots mark sea and hollow dots mark land. " +
+      (f.emptySea ? "Any sea cells must be orthogonally connected with no solid 2×2. The sea may be empty. " :
+        "Shade one orthogonally connected sea with no solid 2×2. ") +
+      "Each island of unshaded cells contains exactly one number giving its size. Islands may touch diagonally. Filled dots mark sea and hollow dots mark land. " +
       link
     ).trim();
   if (f.kind === "tapa")

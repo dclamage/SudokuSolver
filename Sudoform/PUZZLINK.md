@@ -1,6 +1,12 @@
 # puzz.link coverage and setting plan
 
-**Start with pasted player links for Sudoku, Minesweeper and Nurikabe.** They use the same number encoding and exercise three different answer models. Add a checked return trip to puzz.link for the supported subset. Keep the Pencilshire project as the editable original. The current comparison is a developer tool. The editor does not yet open or generate puzz.link URLs.
+**[Player links](README.md#open-a-puzzle-link) now work for standard Sudoku, Minesweeper and Nurikabe.** The editor reads and writes the supported public clue formats locally. The project retains the original URL and creator credit. The 245-type inventory below is a separate feasibility study.
+
+### Application checks
+
+The [native number codec](src/puzzlink-codec.ts) reads a bounded raw query. It distinguishes zero, blank, extended integers and question marks. The [type adapter](src/puzzlink.ts) rejects unsupported options, sizes, types, unnumbered clues and unconsumed data. A configurable sea rule keeps the Nurikabe player’s empty-sea behavior through clue removal, replacement surveys, search and reload. New Pencilshire Nurikabe drafts still require a nonempty sea unless explicitly changed.
+
+Run `npm test` for local [round-trip and rejection tests](tests/puzzlink.test.mjs). On January 1, 2027 UTC, `node tests/puzzlink/links.mjs /path/to/pzprjs --sets` against the pinned build below matched all 96 player round trips and all 168,448 shadings across six small cases. The upstream player accepted all six solved examples and rejected all six deliberately damaged controls. The small cases include contradictory clues, a blank board, a real zero and a single island filling the board. The count excludes shadings on a fixed light clue.
 
 ## Evidence on January 1, 2027 UTC
 

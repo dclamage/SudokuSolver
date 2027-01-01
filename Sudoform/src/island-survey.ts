@@ -35,7 +35,7 @@ export function islandTrial(p: Puzzle, i: number, after: number, cap: number, bu
 
 // The land area changes when an island number changes. A member cannot
 // pass through another island or border its seed, even on an empty grid.
-function islandLimit(clues: number[], cell: number, around: number[][]) {
+function islandLimit(clues: number[], cell: number, around: number[][], emptySea: boolean) {
   const blocked = new Uint8Array(clues.length);
   let other = 0,
     sea = 0;
@@ -59,7 +59,7 @@ function islandLimit(clues: number[], cell: number, around: number[][]) {
         blocked[j] = 1;
         area.push(j);
       }
-  return Math.min(area.length, clues.length - other - Math.max(1, sea));
+  return Math.min(area.length, clues.length - other - Math.max(Number(!emptySea), sea));
 }
 
 export function compareIslands(
@@ -109,7 +109,7 @@ export function compareIslands(
     row.capped = count > cap;
   }
   if (!rings && !sight && !mines) {
-    const max = islandLimit(f.clues, cell, around);
+    const max = islandLimit(f.clues, cell, around, f.kind === "nurikabe" && !!f.emptySea);
     // Every 2×2 must touch land. Each island starts by covering the
     // blocks at its seed. Each connected step covers at most two more.
     const blocks = (i: number) => 1 << (around[i].length - 2);

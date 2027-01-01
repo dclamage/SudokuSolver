@@ -167,6 +167,7 @@ export function fieldEditor(
             }</div>`
       }
       ${rules}
+      ${f.kind==="nurikabe" ? `<label class="flex"><input type="checkbox" id="empty-sea" ${f.emptySea ? "checked" : ""}>Allow an empty sea (puzz.link)</label>` : ""}
       ${mines ? `<label class="flex">Total mines<input type="number" id="mine-total" inputmode="numeric" min="0" max="${n * n}" placeholder="Optional" value="${f.total ?? ""}"></label>` : ""}
       ${f.kind === "cave" || f.kind === "kuromasu" ? `<label class="flex"><input type="checkbox" id="field-circled" ${f.circled ? "checked" : ""}>Circle the numbers</label>` : ""}
       ${f.digits && f.kind !== "snake" ? `<div class="spread"><b>Allowed on ${mines ? "mines" : kind === "stars" ? "stars" : "dark cells"}</b><button class="link" id="field-odd">Odd</button><button class="link" id="field-any">Any</button></div><div class="dark-digits">${digits.map((d) => `<button data-allow="${d}">${symbol(d)}</button>`).join("")}</div>` : ""}
@@ -681,6 +682,13 @@ export function fieldEditor(
       areas.onchange = count.onchange = () => {
         f.count = +count.value;
         f.regions = areas.checked;
+        check();
+      };
+    }
+    if (f.kind === "nurikabe") {
+      const empty = get("empty-sea") as HTMLInputElement;
+      empty.onchange = () => {
+        f.emptySea = empty.checked;
         check();
       };
     }

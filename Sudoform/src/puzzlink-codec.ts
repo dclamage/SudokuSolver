@@ -1,0 +1,118 @@
+// puzz.link uses the query itself as positional data. A form parser would
+// translate '+' to a space and could unescape literal % markers in numbers.
+export const linkLimit = 16384;
+export interface PlayerLink {
+  id: string;
+  width: number;
+  height: number;
+  body: string;
+  flag: string;
+}
+
+export function playerLink(input: string): PlayerLink {
+  if (typeof input !== "string" || input.length > linkLimit)
+    throw Error("Paste one direct player link of at most 16,384 characters.");
+  const raw = input.trim();
+  if (/^(?:[^?]*\?)?(?:type=\w+&)?pzprv[\d.]*[/%]/i.test(raw))
+    throw Error("This is a saved player file. Use its puzzle URL without play progress.");
+  const prefix = /^(?:https?:\/\/)?(?:puzz\.link\/p(?:\.html)?|pzv\.jp\/p\.html)\?/i.exec(raw);
+  if (!prefix) throw Error("Paste a direct puzz.link player URL beginning with https://puzz.link/p?");
+  const query = raw.slice(prefix[0].length);
+  if (/[^!-~]|[&#?]/.test(query))
+    throw Error("Paste only the player URL, without extra parameters or a fragment.");
+  const parts = query.split("/");
+  const id = parts.shift()!.replace(/_(edit|play)$/, "");
+  if (!/^[a-z0-9_-]{1,48}$/.test(id)) throw Error("The link needs a puzzle type.");
+  if (parts[0]?.startsWith("v:")) throw Error("This link uses a rule variant that is not supported.");
+  const flag = parts[0] && !/^\d+$/.test(parts[0]) ? parts.shift()! : "";
+  if (flag && !/^[a-zA-Z]+$/.test(flag)) throw Error("Invalid player flags or dimensions.");
+  const dimension = () => {
+    const raw = parts.shift();
+    if (!raw || !/^\d{1,3}$/.test(raw) || Number(raw) < 1) throw Error("Use a positive width and height.");
+    return Number(raw);
+  };
+  const width = dimension(),
+    height = dimension();
+  if (parts.at(-1) === "") parts.pop();
+  return { id, width, height, flag, body: parts.join("/") };
+}
+
+export function writeLink({ id, width, height, body, flag }: PlayerLink) {
+  return (
+    "https://puzz.link/p?" +
+    [id, ...(flag ? [flag] : []), width, height, body].join("/") +
+    (/[^a-z0-9]$/i.test(body) ? "/" : "")
+  );
+}
+
+export const absent = -1,
+  question = -2;
+const formats = [
+  ["-", 2, 0],
+  ["+", 3, 0],
+  ["=", 3, 4096],
+  ["@", 3, 8192],
+  ["*", 4, 12240],
+  ["$", 5, 77776],
+] as const;
+const validLength = (n: number) => {
+  if (!Number.isSafeInteger(n) || n < 1 || n > 4096) throw Error("This number list is too large.");
+};
+
+// Return the next position for genres that follow their numbers with
+// another encoded section. Only the outer codec may accept trailing data.
+export function readNumbers(body: string, length: number) {
+  validLength(length);
+  const values: number[] = [];
+  let cursor = 0;
+  while (values.length < length) {
+    const c = body[cursor++];
+    if (!c) throw Error(`The link ends after ${values.length} of ${length} positions.`);
+    if (c >= "g" && c <= "z") {
+      const skip = c.charCodeAt(0) - 102;
+      if (values.length + skip > length) throw Error("A blank run goes past the last position.");
+      for (let i = 0; i < skip; i++) values.push(absent);
+    } else if (c === ".") values.push(question);
+    else if (/^[0-9a-f]$/.test(c)) values.push(parseInt(c, 16));
+    else {
+      const format = formats.find(([prefix]) => prefix === (c === "%" ? "@" : c));
+      if (!format) throw Error(`Unexpected number code at character ${cursor}.`);
+      const [, digits, base] = format;
+      const hex = body.slice(cursor, cursor + digits);
+      if (hex.length !== digits || !/^[0-9a-f]+$/i.test(hex))
+        throw Error(`Invalid extended number at character ${cursor}.`);
+      values.push(base + parseInt(hex, 16));
+      cursor += digits;
+    }
+  }
+  return { values, cursor };
+}
+export function writeNumbers(values: number[]) {
+  validLength(values.length);
+  let result = "",
+    run = 0;
+  function flush() {
+    if (run) result += String.fromCharCode(102 + run);
+    run = 0;
+  }
+  for (const v of values) {
+    if (v === absent) {
+      if (++run === 20) flush();
+      continue;
+    }
+    flush();
+    if (v === question) {
+      result += ".";
+      continue;
+    }
+    if (!Number.isInteger(v) || v < 0 || v > 1126351) throw Error("Number outside the player range.");
+    if (v < 16) result += v.toString(16);
+    else {
+      const [prefix, width, base] =
+        formats[v < 256 ? 0 : v < 4096 ? 1 : v < 8192 ? 2 : v < 12240 ? 3 : v < 77776 ? 4 : 5];
+      result += prefix + (v - base).toString(16).padStart(width, "0");
+    }
+  }
+  flush();
+  return result;
+}
