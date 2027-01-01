@@ -226,3 +226,120 @@ test("cutouts can separate required segments, and one portal across a cut is sti
   assert(gridEngine(p).search(1).count);
   compare(p);
 });
+
+// Read turns by walking the two physical edges at each visited center.
+// This reference never inspects the solver's continuation masks.
+function matchesPearls(edges, path, pearls) {
+  const adjacent = new Map();
+  edges.forEach(([a, b], i) => {
+    if (path[i] !== 1) return;
+    for (const [u, v] of [
+      [a, b],
+      [b, a],
+    ]) {
+      if (!adjacent.has(u)) adjacent.set(u, []);
+      adjacent.get(u).push(v);
+    }
+  });
+  function turns(i) {
+    const [a, b] = adjacent.get(i);
+    return a + b !== 2 * i;
+  }
+  return Object.entries(pearls).every(([id, color]) => {
+    const i = +id;
+    if (!adjacent.has(i)) return false;
+    return color === "black"
+      ? turns(i) && !adjacent.get(i).some(turns)
+      : !turns(i) && adjacent.get(i).some(turns);
+  });
+}
+function compareSingle(p, all) {
+  const g = checkGrid(p),
+    graph = g.loops,
+    game = p.loops;
+  const edges = graph[game.only];
+  const expected = all.filter((path) => {
+    if (game.marks.some((m) => path[graph.slot(m)] !== m.value)) return false;
+    if (game.only === "cells") return matchesPearls(edges, path, game.pearls);
+    return Object.entries(game.numbers).every(([id, n]) => {
+      const corners = [+id, +id + 1, +id + 64, +id + 65];
+      return (
+        edges.filter(([a, b], i) => path[i] === 1 && corners.includes(a) && corners.includes(b)).length === n
+      );
+    });
+  });
+  const engine = gridEngine(p, g);
+  assert.equal(engine.root.length, edges.length);
+  const r = engine.search(10000, 10000);
+  assert.deepEqual(r.samples.map(String).sort(), expected.map(String).sort());
+  const report = analyzeGrid({ grid: p, candidates: true, cap: 3 });
+  assert.equal(report.count, Math.min(3, expected.length));
+  if (!expected.length) return;
+  for (let i = 0; i < edges.length; i++)
+    for (const v of [1, 2]) {
+      const count = expected.filter((path) => path[i] === v).length;
+      assert.equal(report.frequency[i * 16 + v - 1], Math.min(count, 3));
+      assert.equal(!!(report.masks[i] & v), count > 0);
+    }
+}
+
+test("Masyu checks both neighbors of every pearl, including edges and cutouts", () => {
+  for (const holes of [[], [65], [0, 195]]) {
+    const p = framedGrid("masyu", 4, 4);
+    p.holes = holes;
+    const g = checkGrid(p);
+    const all = cycles(g.loops.cells);
+    assert.ok(all.length > 0);
+    for (const i of g.active)
+      for (const color of ["white", "black"]) {
+        p.loops.pearls = { [i]: color };
+        compareSingle(p, all);
+      }
+    if (!holes.length) {
+      p.loops.pearls = { 0: "black", 1: "white", 195: "black" };
+      compareSingle(p, all);
+      p.loops.marks.push({ layer: "cells", edge: [0, 1], value: 2 });
+      compareSingle(p, all);
+    }
+  }
+});
+test("Slitherlink counts only border cycles, including zero and rectangular cutouts", () => {
+  for (const holes of [[], [64]]) {
+    const p = framedGrid("slitherlink", 3, 2);
+    p.holes = holes;
+    const g = checkGrid(p);
+    const all = cycles(g.loops.borders);
+    assert.ok(all.length > 0);
+    for (const id of g.active)
+      for (let v = 0; v <= 4; v++) {
+        p.loops.numbers = { [id]: v };
+        compareSingle(p, all);
+      }
+    p.loops.numbers = { 0: 2, 66: 2 };
+    p.loops.marks.push({ layer: "borders", edge: [0, 1], value: 1 });
+    compareSingle(p, all);
+  }
+});
+test("single-loop documents isolate clues and public copies exclude intentions", () => {
+  const p = framedGrid("masyu", 3, 3);
+  p.loops.pearls = { 0: "black" };
+  p.loops.intentions.push({ layer: "cells", edge: [0, 1], value: 1 });
+  const published = publicGrid(p);
+  assert.deepEqual(published.loops.intentions, []);
+  assert.equal(published.loops.only, "cells");
+  assert.deepEqual(published.loops.pearls, p.loops.pearls);
+  checkGrid(JSON.parse(JSON.stringify(published)));
+  assert.throws(() => checkGrid({ ...p, format: "sudoform-grid-1" }));
+  for (const patch of [
+    { numbers: { 1: 2 } },
+    { only: "rings" },
+    { separate: true },
+    { portals: [[0, 2]] },
+    { pearls: { 999: "black" } },
+    { pearls: { 0: "red" } },
+  ])
+    assert.throws(() => checkGrid({ ...p, loops: { ...p.loops, ...patch } }));
+  const q = framedGrid("slitherlink", 3, 3);
+  q.loops.marks = [{ layer: "cells", edge: [0, 1], value: 1 }];
+  assert.throws(() => checkGrid(q));
+});

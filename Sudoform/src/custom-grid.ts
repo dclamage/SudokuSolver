@@ -23,6 +23,8 @@ export const presets = {
   rectangle: "Rectangle",
   runs: "Masked One Up",
   loops: "Paired loops",
+  masyu: "Masyu",
+  slitherlink: "Slitherlink",
 };
 export type Preset = keyof typeof presets;
 export const strokes = {
@@ -53,7 +55,12 @@ export interface GridClue {
   values?: number[];
 }
 export interface CustomGrid {
-  format: "sudoform-grid-1" | "pencilshire-grid-2" | "pencilshire-grid-3" | "pencilshire-grid-4";
+  format:
+    | "sudoform-grid-1"
+    | "pencilshire-grid-2"
+    | "pencilshire-grid-3"
+    | "pencilshire-grid-4"
+    | "pencilshire-grid-5";
   doppelganger?: true;
   sharedSet?: true;
   // Version two includes zero. Givens and value lists store one-based
@@ -133,9 +140,11 @@ export function box(n: number) {
   while (n % h) h--;
   return [h, n / h];
 }
-type Framed = "runs" | "loops" | "rectangle";
+type Framed = "runs" | "loops" | "masyu" | "slitherlink" | "rectangle";
 export function usesFrame(name: string): name is Framed {
-  return name === "runs" || name === "loops" || name === "rectangle";
+  return (
+    name === "runs" || name === "loops" || name === "masyu" || name === "slitherlink" || name === "rectangle"
+  );
 }
 export function framedGrid(preset: Framed, width: number, height: number): CustomGrid {
   if (!integer(width, 2, 16) || !integer(height, 2, 16)) throw Error("Use a width and height from 2 to 16.");
@@ -146,11 +155,23 @@ export function framedGrid(preset: Framed, width: number, height: number): Custo
   p.rows = p.columns = p.regions = false;
   if (preset === "runs") p.runs = { walls: [] };
   if (preset === "loops") p.loops = emptyLoops();
+  if (preset === "masyu" || preset === "slitherlink") {
+    p.format = "pencilshire-grid-5";
+    p.loops = emptyLoops(preset === "masyu" ? "cells" : "borders");
+  }
   return p;
 }
 export function newGrid(
   preset: Preset = "samurai",
-  n = preset === "hex" ? 7 : preset === "runs" ? 4 : preset === "loops" ? 3 : 9,
+  n = preset === "masyu" || preset === "slitherlink"
+    ? 10
+    : preset === "hex"
+      ? 7
+      : preset === "runs"
+        ? 4
+        : preset === "loops"
+          ? 3
+          : 9,
   height = n,
 ): CustomGrid {
   if (usesFrame(preset)) return framedGrid(preset, n, height);
@@ -384,7 +405,12 @@ export function largestHouses(houses: number[][]) {
 export function checkGrid(p: CustomGrid) {
   if (
     !p ||
-    p.format !== (p.doppelganger ? "pencilshire-grid-4" : gridFormat(p.firstDigit === 0, p.sharedSet)) ||
+    p.format !==
+      (p.loops?.only
+        ? "pencilshire-grid-5"
+        : p.doppelganger
+          ? "pencilshire-grid-4"
+          : gridFormat(p.firstDigit === 0, p.sharedSet)) ||
     (p.doppelganger !== undefined && p.doppelganger !== true) ||
     (p.firstDigit !== undefined && p.firstDigit !== 0) ||
     (p.sharedSet !== undefined && p.sharedSet !== true) ||
@@ -439,7 +465,7 @@ export function checkGrid(p: CustomGrid) {
       Object.keys(p.intentions ?? {}).length ||
       Object.keys(p.givens ?? {}).length)
   )
-    throw Error("Paired loops use their own edge marks and counts.");
+    throw Error("Loops use their own edge marks and clues.");
   const d = p.deconstruction;
   if (
     d !== undefined &&
@@ -459,7 +485,8 @@ export function checkGrid(p: CustomGrid) {
   )
     throw Error("Invalid deconstruction setup.");
   const g = gridGeometry(p);
-  if (g.loops && !g.loops.cells.length) throw Error("Keep at least two neighboring cells.");
+  if (g.loops && p.loops?.only !== "borders" && !g.loops.cells.length)
+    throw Error("Keep at least two neighboring cells.");
   if (
     d &&
     ([...d.fixed, ...d.excluded, ...d.goals].some((i) => !g.packing!.byStart.has(i)) ||

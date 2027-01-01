@@ -1,4 +1,5 @@
 import { type Segment, type Lattice, checkSegment, pairKey } from "./grid-geometry.js";
+import { pearlRule, type Pearl } from "./pearls.js";
 import { groupedProblem } from "./answer-groups.js";
 import type { Board, Rule } from "./rules.js";
 
@@ -10,13 +11,17 @@ export interface Link {
   value: 1 | 2;
 }
 export interface Loops {
+  only?: Layer;
+  pearls?: Record<number, Pearl>;
   numbers: Record<number, number>;
   portals: Segment[];
   marks: Link[];
   intentions: Link[];
   separate: boolean;
 }
-export const emptyLoops = (): Loops => ({
+export const emptyLoops = (only?: Layer): Loops => ({
+  ...(only ? { only } : {}),
+  ...(only === "cells" ? { pearls: {} } : {}),
   numbers: {},
   portals: [],
   marks: [],
@@ -25,14 +30,31 @@ export const emptyLoops = (): Loops => ({
 });
 
 export function loopGeometry(board: Lattice, p: Loops) {
-  const cells = board.inside.map((s) => s.cells as Segment);
-  const borders = Array.from(board.sides.values(), (s) => s.corners);
+  const cells = p?.only === "borders" ? [] : board.inside.map((s) => s.cells as Segment);
+  const borders = p?.only === "cells" ? [] : Array.from(board.sides.values(), (s) => s.corners);
   const slots = {
     cells: new Map(cells.map((e, i) => [pairKey(...e), i])),
     borders: new Map<number, number>(),
   };
   if (!p || typeof p.separate !== "boolean" || !Array.isArray(p.portals) || p.portals.length > 26)
     throw Error("Invalid loop setup.");
+  if (
+    p.only !== undefined &&
+    ((p.only !== "cells" && p.only !== "borders") || p.separate || p.portals.length)
+  )
+    throw Error("Single loops use adjacent points without portals.");
+  if (p.only === "cells") {
+    if (
+      !p.pearls ||
+      typeof p.pearls !== "object" ||
+      Array.isArray(p.pearls) ||
+      Object.entries(p.pearls).some(
+        ([id, color]) =>
+          String(+id) !== id || !board.index.has(+id) || (color !== "black" && color !== "white"),
+      )
+    )
+      throw Error("Put black and white pearls on active cells.");
+  } else if (p.pearls !== undefined) throw Error("Use a Masyu board for pearl clues.");
   const ends = new Set<number>();
   for (const edge of p.portals) {
     checkSegment(edge);
@@ -45,11 +67,12 @@ export function loopGeometry(board: Lattice, p: Loops) {
   }
   borders.forEach((e, i) => slots.borders.set(pairKey(...e), i + cells.length));
   const rings = new Map<number, number[]>();
-  for (const [id, sides] of board.around)
-    rings.set(
-      id,
-      sides.map((s) => slots.borders.get(s.key)!),
-    );
+  if (borders.length)
+    for (const [id, sides] of board.around)
+      rings.set(
+        id,
+        sides.map((s) => slots.borders.get(s.key)!),
+      );
   if (
     !p.numbers ||
     typeof p.numbers !== "object" ||
@@ -79,6 +102,8 @@ export type LoopGeometry = ReturnType<typeof loopGeometry>;
 
 export function publicLoops(p: Loops): Loops {
   return {
+    ...(p.only ? { only: p.only } : {}),
+    ...(p.pearls ? { pearls: { ...p.pearls } } : {}),
     numbers: { ...p.numbers },
     portals: p.portals.map(([a, b]) => [a, b]),
     separate: p.separate,
@@ -219,16 +244,20 @@ function cycle(edges: Segment[], start: number, filters: Rule[]) {
 export function loopProblem(p: Loops, g: LoopGeometry, honor = false) {
   const cells = new Uint16Array(g.cells.length).fill(3),
     borders = new Uint16Array(g.borders.length).fill(3);
-  if (!cells.length) throw Error("Keep at least two neighboring cells.");
+  if (p.only !== "borders" && !cells.length) throw Error("Keep at least two neighboring cells.");
   const prepare: ((board: Board) => void)[] = [];
   const problem = groupedProblem(
     [
-      { id: "cells", role: "answer", domains: cells },
-      { id: "borders", role: "answer", domains: borders },
-    ],
+      { id: "cells", role: "answer" as const, domains: cells },
+      { id: "borders", role: "answer" as const, domains: borders },
+    ].filter((group) => group.domains.length),
     (slot) => {
       const filters: Rule[] = [];
-      prepare.push(cycle(g.cells, slot("cells"), filters), cycle(g.borders, slot("borders"), filters));
+      if (cells.length) prepare.push(cycle(g.cells, slot("cells"), filters));
+      if (borders.length) prepare.push(cycle(g.borders, slot("borders"), filters));
+      if (p.pearls)
+        for (const [id, color] of Object.entries(p.pearls))
+          filters.push(pearlRule(g.slots.cells, +id, color));
       for (const [id, n] of Object.entries(p.numbers)) filters.push(degree(g.rings.get(+id)!, n));
       if (p.separate)
         g.inside.forEach((side, i) => {

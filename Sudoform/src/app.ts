@@ -1658,8 +1658,9 @@ function selectTool(k: string) {
       get("frame-size").hidden = !frame;
       get("given-string").hidden = frame;
       if (frame) {
-        input("frame-width").value = name === "loops" ? "3" : name === "runs" ? "4" : "6";
-        input("frame-height").value = name === "loops" ? "3" : "4";
+        const single = name === "masyu" || name === "slitherlink";
+        input("frame-width").value = single ? "10" : name === "loops" ? "3" : name === "runs" ? "4" : "6";
+        input("frame-height").value = single ? "10" : name === "loops" ? "3" : "4";
       }
     };
     return;

@@ -164,12 +164,22 @@ Open **Tools → Custom grids** (`#grids`) or choose **Samurai**, **Two boards**
 
 ### Rectangles and cutouts
 
-Choose **Rectangle**, **Masked One Up** or **Paired loops** in **Grid settings**. Choose width and height independently from 2 to 16. **Create** starts blank. The shortcuts below reopen a saved grid of that type or start with an editable example. In **Cutout**, drag to remove or restore multiple squares with one undo. Clues and intentions stay at their coordinates. Clear anything attached to a square before cutting it away.
+Choose **Rectangle**, **Masked One Up**, **Masyu**, **Slitherlink** or **Paired loops** in **Grid settings**. Choose width and height independently from 2 to 16. **Create** starts blank. The shortcuts below reopen a saved grid of that type or start with an editable example. In **Cutout**, drag to remove or restore multiple squares with one undo. Clues and intentions stay at their coordinates. Clear anything attached to a square before cutting it away.
 
 - **Rectangle** (`#rectangle`) starts with free digits. Use **Edit digits** to choose the range. Enable row and column uniqueness under **Title, rules and board positions**.
 - **Masked One Up** (`#runs`) ends runs at holes, walls and the perimeter. A run of length L uses 1 through L once each. Tap a border from either side, drag along it or use Shift plus an arrow from the selected cell. In **Draw**, select a cell and choose **Across run** or **Down run** to grab its current span for a clue. Later wall edits leave the placed clue on those cells.
 - **Find pairs** marks first edits with a viable partner. Once the horizontal and vertical run lengths fall out of balance, **Find fixes** shows counts after adding or removing a wall. A green **1** leaves a unique answer. Amber warns of a conflict with private intentions. A partial scan leaves some possibilities unchecked. The map starts on for up to 36 active cells.
 - Try the 6×4 example. Tap between R2C3 and R2C4 to go from six answers to zero. Tap the green **1** between R1C6 and R2C6 to get a unique answer. Tap the **6** instead to undo the first wall.
+
+### Masyu and Slitherlink
+
+Open **Masyu** (#masyu) or **Slitherlink** (#slitherlink) under Tools. Both start on a 10×10 board. Choose width and height independently under **New grid**. **Cutout** removes squares.
+
+- In Masyu, choose **White** or **Black** and tap to place pearls. Tap the same color again to erase. With a pearl brush active, move with the arrow keys and use W, B or Delete. One loop visits every pearl. It goes straight through white and turns directly before or after it, or both. It turns at black and continues straight through both adjacent cells.
+- In Slitherlink, select a number and tap squares, or type at the cursor. Each number counts sides of that square on the single border loop. Zero means no sides. Tap a matching clue again to erase.
+- **Segments** lets you draw or block lines and record private intentions. **Candidates** shows possible and forced segments. **Inspect** compares answers with and without a segment. **Playtest** keeps solving marks separate. Save an editable file, a public file without intentions, or SVG artwork.
+
+Standalone loops use the version 5 custom grid format. Existing paired loops still use their original format.
 
 ### Paired loops
 

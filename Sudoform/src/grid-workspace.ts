@@ -52,8 +52,12 @@ export class GridWorkspace {
             return !!d.frame && !d.runs && !d.loops;
           case "runs":
             return !!d.runs;
+          case "masyu":
+            return d.loops?.only==="cells";
+          case "slitherlink":
+            return d.loops?.only==="borders";
           case "loops":
-            return !!d.loops;
+            return !!d.loops && !d.loops.only;
           case "doppelganger":
             return !!d.doppelganger;
           case "deconstruction":

@@ -4901,6 +4901,11 @@ button.ec-line {
 #custom-grid .lab-line:has(#cg-height-label:not([hidden])) label:first-child {
   grid-column: 1/-1;
 }
+#custom-grid #cg-tools:has([data-mode="track"]) button,
+#custom-grid #cg-loopbar button,
+#custom-grid #cg-numbers button {
+  min-height: 44px;
+}
 @media (max-width: 620px) {
   #custom-grid #cg-tools:has([data-mode="wall"]) {
     display: grid;
@@ -4913,6 +4918,16 @@ button.ec-line {
   }
   #custom-grid #cg-tools:has([data-mode="track"]) button {
     font-size: clamp(0.68rem, 3.15vw, 0.86rem);
+  }
+  #custom-grid #cg-tools:has([data-mode="white"]) {
+    grid-template-columns: 1fr 1fr 1.3fr 1fr 1fr;
+  }
+  #custom-grid #cg-tools:has([data-mode="number"]):not(:has([data-mode="portal"])) {
+    grid-template-columns: 1fr 1.35fr 1fr 1fr;
+  }
+  #custom-grid #cg-tools:has([data-mode="track"]) button {
+    padding-inline: 0.1rem;
+    min-width: 0;
   }
   #cg-loopbar button,
   #cg-scope button {

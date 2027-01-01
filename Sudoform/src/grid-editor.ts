@@ -40,8 +40,22 @@ const loopModes = {
   hole: "Cutout",
   play: "Playtest",
 };
-type Mode = keyof typeof modes | keyof typeof loopModes | "wall";
-const defaultMode = (q: CustomGrid): Mode => (q.runs ? "wall" : q.loops ? "track" : "given");
+const singleModes = { track: "Segments", hole: "Cutout", play: "Playtest" };
+const pearlModes = { white: "○ White", black: "● Black", ...singleModes };
+const countModes = { number: "Counts", ...singleModes };
+type Mode = keyof typeof modes | keyof typeof loopModes | keyof typeof pearlModes | "wall";
+function defaultMode(q: CustomGrid): Mode {
+  if (q.loops?.only === "cells") return "white";
+  if (q.loops?.only === "borders") return "number";
+  return q.runs ? "wall" : q.loops ? "track" : "given";
+}
+function loopPreset(q: CustomGrid): Preset {
+  return q.loops?.only === "cells" ? "masyu" : q.loops?.only === "borders" ? "slitherlink" : "loops";
+}
+const pearlRules =
+  "Draw one loop through all pearls. Go straight through white and turn in at least one adjacent cell. Turn at black and go straight in both adjacent cells.";
+const borderRules =
+  "Draw a single loop along cell borders. Each number counts how many of the four sides the loop uses.";
 function select(values: Record<string, string>, chosen: string) {
   return Object.entries(values)
     .map(([k, v]) => `<option value="${k}" ${chosen === k ? "selected" : ""}>${v}</option>`)
@@ -81,7 +95,8 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     inspect = 0,
     zoom = 0,
     candidates = false;
-  let layer: Layer = "cells",
+  let countPen = 2;
+  let layer: Layer = p.loops?.only ?? "cells",
     scope: Layer | undefined,
     pen: "line" | "block" | "inspect" = "line";
   let privatePen = false,
@@ -157,13 +172,13 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
  </div>
  </div>
  <div id="cg-loop-rules" class="stack"><label class="flex"><input type="checkbox" id="cg-separate">Loops cannot cross</label>
- <small>Draw one closed loop through purple centers and another along teal borders. Each loop may skip points. Numbers count the four borders around a square. Matching letters allow a jump between centers.</small></div>
+ <small></small></div>
  <div id="cg-setup" class="stack">
  <div class="lab-line">
  <label>Saved grids<select id="cg-docs"></select></label>
  <button class="btn" id="cg-copy">Duplicate</button>
  </div>
- <div class="lab-line"><label>New grid<select id="cg-shape">${select(presets, preset ?? (p.doppelganger ? "doppelganger" : p.runs ? "runs" : p.loops ? "loops" : p.frame ? "rectangle" : p.hex ? "hex" : "samurai"))}</select></label><label><span id="cg-width">Order</span><select id="cg-size"></select></label><label id="cg-height-label">Height<select id="cg-height"></select></label><button class="primary" id="cg-create">Create</button></div>
+ <div class="lab-line"><label>New grid<select id="cg-shape">${select(presets, preset ?? (p.doppelganger ? "doppelganger" : p.runs ? "runs" : p.loops ? loopPreset(p) : p.frame ? "rectangle" : p.hex ? "hex" : "samurai"))}</select></label><label><span id="cg-width">Order</span><select id="cg-size"></select></label><label id="cg-height-label">Height<select id="cg-height"></select></label><button class="primary" id="cg-create">Create</button></div>
  <details id="cg-details"><summary>Title, rules and board positions</summary>
  <div class="stack">
  <label>Title<input id="cg-name" maxlength="100"></label>
@@ -209,7 +224,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     get("height-label").hidden = !framed;
     if (framed) {
       const sizes = range(15).map((i) => i + 2);
-      const size = shape === "loops" ? 3 : 4;
+      const size = shape === "loops" ? 3 : shape === "masyu" || shape === "slitherlink" ? 10 : 4;
       input("size").innerHTML = options(sizes, p.frame?.width ?? size);
       input("height").innerHTML = options(sizes, p.frame?.height ?? size);
       return;
@@ -232,7 +247,20 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
   input("shape").onchange = selectSizes;
   selectSizes();
   function lists() {
-    get("tools").innerHTML = buttons(p.loops ? loopModes : p.runs ? { wall: "Walls", ...modes } : modes);
+    host.querySelector(".panel-heading h2")!.textContent = p.loops?.only
+      ? presets[loopPreset(p)]
+      : "Custom grids";
+    const tools =
+      p.loops?.only === "cells" ? pearlModes : p.loops?.only === "borders" ? countModes : loopModes;
+    get("tools").innerHTML = buttons(p.loops ? tools : p.runs ? { wall: "Walls", ...modes } : modes);
+    get("layers").hidden = !!p.loops?.only;
+    input("separate").parentElement!.hidden = !!p.loops?.only;
+    get("loop-rules").querySelector("small")!.textContent =
+      p.loops?.only === "cells"
+        ? pearlRules
+        : p.loops?.only === "borders"
+          ? borderRules
+          : "Draw one closed loop through purple centers and another along teal borders. Each loop may skip points. Numbers count the four borders around a square. Matching letters allow a jump between centers.";
     input("separate").checked = !!p.loops?.separate;
     get("houses").hidden = !!p.loops;
     get("docs").innerHTML = workspace.documents
@@ -248,10 +276,10 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     get("summary").textContent = p.doppelganger
       ? `Doppelganger · ${p.n}×${p.n} · ${alphabet}`
       : p.frame
-      ? `${p.frame.width}×${p.frame.height} · ${g.active.length} cells · ${p.loops ? "Paired loops" : p.runs ? "One Up · " + p.runs.walls.length + (p.runs.walls.length === 1 ? " wall" : " walls") : alphabet}`
-      : g.packing
-        ? `${g.width}×${g.height} · place ${p.n} boxes of ${g.packing.height}×${g.packing.width} · 1–${p.n}`
-        : `${p.hex ? "Hexagon" : p.boards.length === 1 ? "Square" : p.boards.length + " boards"} · ${g.active.length} cells${shared ? " · " + shared + " shared" : ""} · ${alphabet}`;
+        ? `${p.frame.width}×${p.frame.height} · ${g.active.length} cells · ${p.loops ? presets[loopPreset(p)] : p.runs ? "One Up · " + p.runs.walls.length + (p.runs.walls.length === 1 ? " wall" : " walls") : alphabet}`
+        : g.packing
+          ? `${g.width}×${g.height} · place ${p.n} boxes of ${g.packing.height}×${g.packing.width} · 1–${p.n}`
+          : `${p.hex ? "Hexagon" : p.boards.length === 1 ? "Square" : p.boards.length + " boards"} · ${g.active.length} cells${shared ? " · " + shared + " shared" : ""} · ${alphabet}`;
     const largest = largestHouses(g.houses);
     const length = largest[0]?.length ?? 0;
     const useful = largest.length > 1 && length < g.symbols;
@@ -323,14 +351,18 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     get("rules").textContent = p.doppelganger
       ? `Each row, column${p.regions ? " and box" : ""} contains 0 and all but one of 1–${symbol(g.symbols)}. Rows all miss different digits, as do columns${p.regions ? " and boxes" : ""}. At each zero the missing digits must differ.`
       : p.loops
-      ? "Numbered squares are clues. Leave other squares unnumbered."
-      : p.runs
-        ? "Each horizontal and vertical run uses 1 through its length once each. Walls, holes and the outside edge end a run. Row and column rules are optional extras."
-        : g.packing
-          ? "Each box contains every digit. Other cells stay empty. Lines skip empty cells. Empty cells count as zero on arrows and in cages. Dots and Lockout diamonds need digits. Box clues mark upper left corners."
-          : p.hex
-            ? "Checked axes cannot repeat a digit, even along short lines."
-            : "Each checked group must have distinct digits on each board. Teal cells belong to multiple boards.";
+        ? p.loops.only === "cells"
+          ? pearlRules
+          : p.loops.only === "borders"
+            ? borderRules
+            : "Numbered squares are clues. Leave other squares unnumbered."
+        : p.runs
+          ? "Each horizontal and vertical run uses 1 through its length once each. Walls, holes and the outside edge end a run. Row and column rules are optional extras."
+          : g.packing
+            ? "Each box contains every digit. Other cells stay empty. Lines skip empty cells. Empty cells count as zero on arrows and in cages. Dots and Lockout diamonds need digits. Box clues mark upper left corners."
+            : p.hex
+              ? "Checked axes cannot repeat a digit, even along short lines."
+              : "Each checked group must have distinct digits on each board. Teal cells belong to multiple boards.";
     get("overlap").hidden = !!p.doppelganger || p.hex || !!g.packing || !!p.frame;
     get("positions").innerHTML = p.boards
       .map(
@@ -396,7 +428,10 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
         ? "none"
         : "pan-x pan-y";
     svg.innerHTML = gridSVG(p, g, {
-      selected: p.loops && mode !== "number" && mode !== "hole" ? portalStart : selected,
+      selected:
+        p.loops && mode !== "number" && mode !== "hole" && mode !== "white" && mode !== "black"
+          ? portalStart
+          : selected,
       showWalls: mode === "wall",
       inspectLayer: layer,
       links: active() ? playLinks : undefined,
@@ -534,14 +569,16 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     get("wallbar").hidden = mode !== "wall";
     get("loopbar").hidden = !p.loops || (mode !== "track" && !active());
     get("loop-rules").hidden = !p.loops || active();
-    get("play").querySelector("small")!.textContent = p.loops
-      ? "Draw both complete loops. Click Check entries to test the current lines. Playtest marks stay separate."
-      : "Entries are separate from givens. Leave Playtest to edit the puzzle.";
+    get("play").querySelector("small")!.textContent = p.loops?.only
+      ? (p.loops.only === "cells" ? pearlRules : borderRules) + " Check entries tests your lines."
+      : p.loops
+        ? "Draw both complete loops. Click Check entries to test the current lines. Playtest marks stay separate."
+        : "Entries are separate from givens. Leave Playtest to edit the puzzle.";
     get("limit").querySelector("small")!.textContent = p.loops
       ? "Applies to loop counts and segment frequencies."
       : "Applies to total solutions, each candidate and line trials.";
     get("numbers").hidden = mode !== "number";
-    get("scope").hidden = !p.loops || active();
+    get("scope").hidden = !p.loops || !!p.loops.only || active();
     if (mode === "wall" || p.loops) get("pad").hidden = true;
     if (p.loops) {
       drawLoops();
@@ -626,7 +663,8 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
           d.layer === layer ||
             d.pen === pen ||
             d.scope === (scope ?? "all") ||
-            (d.count !== undefined && +d.count === game.numbers[selected]),
+            (d.count !== undefined &&
+              +d.count === (game.only === "borders" ? countPen : game.numbers[selected])),
         ),
       );
     }
@@ -635,22 +673,30 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     if (mode === "portal")
       get("cell").textContent = portalStart === undefined ? "Choose a pair" : g.name(portalStart);
     get("help").textContent = answer
-      ? "Each example shows both complete loops. Choose Clues to return to setting."
-      : mode === "number"
-        ? "Tap a square, then 0–4 to count its borders. Use ⌫ to remove the clue."
-        : mode === "portal"
-          ? "Tap two nonadjacent centers. Tap a paired center to remove its portal."
-          : mode === "hole"
-            ? "Drag to cut or restore squares. Clear attached marks first."
-            : pen === "inspect"
-              ? "Tap a segment for counts with and without it."
-              : (privatePen ? "Private intention. " : "") +
-                (layer === "cells"
-                  ? "Draw between centers. Tap a letter for a portal."
-                  : "Draw along the edges between teal dots.") +
-                (candidates
-                  ? " Dashed lines are possible. Faint × means impossible."
-                  : " Tap again to erase.");
+      ? game.only
+        ? "Choose Clues to return to setting."
+        : "Each example shows both complete loops. Choose Clues to return to setting."
+      : mode === "white" || mode === "black"
+        ? "Tap to place a " + mode + " pearl. Tap again to erase. W and B place pearls at the cursor."
+        : mode === "number" && game.only === "borders"
+          ? "Choose a number, then tap squares to place it. Tap again to erase, or type 0–4."
+          : mode === "number"
+            ? "Tap a square, then 0–4 to count its borders. Use ⌫ to remove the clue."
+            : mode === "portal"
+              ? "Tap two nonadjacent centers. Tap a paired center to remove its portal."
+              : mode === "hole"
+                ? "Drag to cut or restore squares. Clear attached marks first."
+                : pen === "inspect"
+                  ? "Tap a segment for counts with and without it."
+                  : (privatePen ? "Private intention. " : "") +
+                    (layer === "cells"
+                      ? game.only
+                        ? "Draw between centers."
+                        : "Draw between centers. Tap a letter for a portal."
+                      : "Draw along the edges between teal dots.") +
+                    (candidates
+                      ? " Dashed lines are possible. Faint × means impossible."
+                      : " Tap again to erase.");
     get("frequency").textContent = "";
     if (link !== undefined && result?.frequency && candidates) {
       const freq = result.frequency;
@@ -659,6 +705,14 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
         `With ${count(0)} · Without ${count(1)} · ${scope ? loopNames[scope].toLowerCase() : "full solutions"}`;
     } else if (sample >= 0 && answer)
       get("frequency").textContent = `Example ${sample + 1} of ${result?.examples.length}`;
+  }
+  function setPearl(color?: "white" | "black") {
+    if (!g.index.has(selected)) return;
+    edit((q) => {
+      const pearls = q.loops!.pearls!;
+      if (!color || pearls[selected] === color) delete pearls[selected];
+      else pearls[selected] = color;
+    });
   }
   function countClue(n: number) {
     if (n > 4 || !g.index.has(selected)) return;
@@ -881,12 +935,13 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       mode = defaultMode(p);
       chosen = undefined;
       scope = undefined;
-      layer = "cells";
+      layer = p.loops?.only ?? "cells";
+      countPen = 2;
       pen = "line";
       privatePen = false;
       mapWalls = !!p.runs && g.active.length <= 36;
       if (p.doppelganger) input("shape").value = "doppelganger";
-      else if (p.frame) input("shape").value = p.loops ? "loops" : p.runs ? "runs" : "rectangle";
+      else if (p.frame) input("shape").value = p.loops ? loopPreset(p) : p.runs ? "runs" : "rectangle";
       else if (usesFrame(input("shape").value) || input("shape").value === "doppelganger")
         input("shape").value = p.hex ? "hex" : p.deconstruction ? "deconstruction" : "square";
       zoom = 0;
@@ -933,7 +988,10 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
   }
   function enter(d: number) {
     if (p.loops) {
-      if (mode === "number") countClue(d);
+      if (mode === "number") {
+        if (p.loops.only === "borders" && d <= 4) countPen = d;
+        countClue(d);
+      }
       return;
     }
     if (d === 1 && g.isOmission(selected)) {
@@ -1049,6 +1107,8 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
   }
   function selectCell(i: number) {
     selected = i;
+    if (mode === "white" || mode === "black") return setPearl(mode);
+    if (mode === "number" && p.loops?.only === "borders") return countClue(countPen);
     if (mode === "portal") {
       portal(i);
       return;
@@ -1230,6 +1290,12 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((mode === "white" || mode === "black") && ["w", "b", "delete", "backspace"].includes(k)) {
+      e.preventDefault();
+      e.stopPropagation();
+      guard(() => setPearl(k === "w" ? "white" : k === "b" ? "black" : undefined));
+      return;
+    }
     if (k === "escape" && (path.length || preview)) {
       e.preventDefault();
       e.stopPropagation();
@@ -1293,7 +1359,12 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
           run();
         } else draw();
       }
-      if (a.count !== undefined) countClue(+a.count);
+      if (a.count !== undefined) {
+        if (p.loops?.only === "borders") {
+          countPen = +a.count;
+          draw();
+        } else countClue(+a.count);
+      }
       if (a.scope) {
         scope = a.scope === "all" ? undefined : (a.scope as Layer);
         run();

@@ -374,8 +374,16 @@ function loopArtwork(p: CustomGrid, g: GridGeometry, v: GridView) {
       clues += label(pos, "+", "#908ca0", 0.35);
       continue;
     }
-    nodes += circle(pos, chosen ? 0.082 : 0.056, "#6a4add", "#fff", 0.014);
+    if (game.only === "cells")
+      background += `<polygon points="${polygon}" fill="none" stroke="#c7ccd6" stroke-width=".016"/>`;
+    const pearl = game.pearls?.[id];
+    if (pearl) clues += circle(pos, 0.288, pearl === "white" ? "#fff" : "#202336", "#202336", 0.047);
+    else if (game.only !== "borders") nodes += circle(pos, chosen ? 0.082 : 0.056, "#6a4add", "#fff", 0.014);
     if (game.numbers[id] !== undefined) {
+      if (game.only === "borders") {
+        clues += label(pos, String(game.numbers[id]), "#12282c", 0.53);
+        continue;
+      }
       const q: Point = [pos[0] - 0.267, pos[1] - 0.257];
       clues += label(q, String(game.numbers[id]), "#12282c", 0.293, true);
     }

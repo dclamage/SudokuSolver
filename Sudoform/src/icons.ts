@@ -12,6 +12,8 @@ const paths: Record<string, string> = {
   intentions:'<g stroke="#7557c8"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill="#7557c8"/></g>',
   route:'<path d="M4 5h12a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h12" stroke="#087970" stroke-width="2.5"/><circle cx="4" cy="5" r="3" fill="#5741bb"/><circle cx="20" cy="19" r="3" fill="#5741bb"/>',
   'simple-loop':'<path d="M3 3h18v18H3z" stroke="#9893b8"/><path d="M4 4h15v7h-8v8H4Z" stroke="#087970" stroke-width="2.6"/><rect x="15" y="15" width="7" height="7" fill="#30374a" stroke="none"/>',
+  masyu:'<path d="M5 19V6h14v13Z" stroke="#6a43dc" stroke-width="2.4"/><circle cx="5" cy="6" r="3.7" fill="#27253b"/><circle cx="12" cy="19" r="3.7" fill="white" stroke="#27253b" stroke-width="1.9"/>',
+  slitherlink:'<path d="M4 20V4h16v16" stroke="#017b74" stroke-width="2.6"/><text x="12" y="16" text-anchor="middle" font-weight="700" font-size="12" fill="#182c32" stroke="none">3</text>',
   loops:'<path d="M3 3h18v18H3z" stroke="#017b74" stroke-width="2.3"/><path d="M7 7h10v10H7z" stroke="#6940dc" stroke-width="2.3"/>',
   runs:'<path d="M2 4h20v16H2zM2 12h20M9 4v16M16 4v16" stroke="#9693b5"/><path d="M9 4v8H2m14 0v8" stroke="#4c34ad" stroke-width="2.7"/><path fill="#383452" d="M16 4h6v8h-6z"/>',
   'one-up':'<path d="M2 2h20v20H2zM2 8h20M2 15h20M9 2v20M16 2v20" stroke="#9693b5"/><path d="M9 2v6H2m7 14v-7h13M16 2v6" stroke="#4c34ad" stroke-width="2.8"/>',
