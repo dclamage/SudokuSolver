@@ -1,3 +1,4 @@
+import { shipPart } from "./pieces.js";
 import { hasSight } from "./sight-lines.js";
 import { islandTrial, type IslandOption } from "./island-survey.js";
 import { type Puzzle, range } from "./model.js";
@@ -80,6 +81,39 @@ function adjacent(i: number, n: number) {
 export function survey(p: Puzzle, brush: number, cap: number, prove = false): Survey {
   const f = p.field,
     n = p.n;
+  if (f && (f.kind === "ships" || f.kind === "park")) {
+    if (
+      !Number.isInteger(brush) ||
+      brush < 0 ||
+      brush > (f.kind === "ships" ? 8 : 2) ||
+      !Number.isInteger(cap) ||
+      cap < 1 ||
+      cap > 10000
+    )
+      throw Error("Choose a piece clue and a cap from 1 to 10,000.");
+    // A new mark on an empty cell can use existing witnesses. A swap
+    // or erasure can bring back layouts, so recheck the changed board.
+    const offset = f.digits ? n * n : 0,
+      budget = prove ? Infinity : Math.max(280, Math.floor(32000 / (n * n)));
+    const { samples, complete } = new Engine(p).sampleSpace(1, 256, 2000);
+    const edits: NonNullable<Survey["edits"]> = f.clues.map((old, i) => {
+      const after = old === brush ? 0 : brush;
+      if (!old) {
+        if (!after) return { after };
+        let count = 0;
+        for (const s of samples) {
+          const v = s[i + offset];
+          if (v === after || (after > 2 && v === 1 && shipPart(n, i, (j) => s[j + offset] === 1) === after))
+            count++;
+          if (count > cap) break;
+        }
+        if ((complete || count > cap) && (!count || !p.intentions?.length))
+          return { after, count: Math.min(count, cap), capped: count > cap };
+      }
+      return islandTrial(p, i, after, cap, budget);
+    });
+    return { cells: edits.map((x) => x.count ?? -1), edits, edges: [] };
+  }
   if (f && (hasSight(f.kind) || f.kind === "nurikabe" || f.kind === "kurotto")) {
     if (
       !Number.isInteger(brush) ||

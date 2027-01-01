@@ -1,3 +1,4 @@
+import { piecePattern } from "./pieces.js";
 import { arithmeticLabel } from "./tomtom.js";
 import { hasSight } from "./sight-lines.js";
 import { tapaBase, tapaDigits } from "./tapa.js";
@@ -21,6 +22,7 @@ import { chaosDescription, type Chaos } from "./chaos.js";
 import { fieldDescription, fieldSymbol, type Field } from "./fields.js";
 import { needsValue, outsideRecipe } from "./recipe.js";
 import {
+  outside,
   type Puzzle,
   type ElementSpec,
   tools,
@@ -495,6 +497,50 @@ export function litsArt(s: Scene, n: number, areas: number[]) {
   }
 }
 
+export function totalMargin(p: Puzzle) {
+  return p.perimeterFog ||
+    p.exterior ||
+    p.elements.some((e) => outside.includes(e.kind) || outsideRecipe(e.recipe))
+    ? 1
+    : 0;
+}
+
+// Export one silhouette per copy. The bank sits below the grid and
+// outside any playable frame. It never creates cells or answer slots.
+export function inventoryArt(p: Puzzle) {
+  const marks: Shape[] = [];
+  const f = p.field;
+  if (f?.kind !== "ships" && f?.kind !== "park") return { marks, height: 0 };
+  const gap = totalMargin(p);
+  const step = Math.min(0.31, p.n / 17);
+  let x = 0,
+    y = 0,
+    line = 0;
+  for (const name of f.pieces) {
+    const rows = piecePattern(name)!.split("/");
+    const width = Math.max(...rows.map((r) => r.length));
+    if ((x + width) * step > p.n && x) {
+      x = 0;
+      y += line + 1;
+      line = 0;
+    }
+    for (let j = 0; j < rows.length; j++)
+      for (let k = 0; k < rows[j].length; k++)
+        if (rows[j][k] === "#") {
+          marks.push({
+            center: [p.n + gap + 0.96 + (y + j + 0.5) * step, (x + k + 0.5) * step],
+            width: step * 0.94,
+            height: step * 0.94,
+            rounded: false,
+            backgroundColor: "#17685f",
+          });
+        }
+    x += width + 1;
+    line = Math.max(line, rows.length);
+  }
+  return { marks, height: gap + 1.1 + (y + line) * step };
+}
+
 export function layoutArt(
   s: Scene,
   n: number,
@@ -502,8 +548,22 @@ export function layoutArt(
   answers?: number[],
   marks?: number[],
   masks?: number[],
+  gap = 0,
 ) {
   if (f.kind === "lits") litsArt(s, n, f.areas);
+  if (f.kind === "ships")
+    f.totals.forEach((total, i) => {
+      if (total >= 0)
+        s.overlays.push({
+          center: i < n ? [i + 0.5, n + gap + 0.42] : [n + gap + 0.42, i - n + 0.5],
+          width: 0.7,
+          height: 0.7,
+          rounded: false,
+          text: String(total),
+          color: "#1a3959",
+          fontSize: 34,
+        });
+    });
   const offset = f.digits ? n * n : 0;
   const state = f.clues.map((clue, i) => {
     const mask = masks?.[offset + i];
@@ -514,7 +574,7 @@ export function layoutArt(
     if (!v) continue;
     const pos = center(i, n);
     const clue = f.clues[i],
-      occupied = v === 1 || v === 3;
+      occupied = v === 1 || v === 3 || (f.kind === "ships" && v > 3);
     const color = clue ? "#19243c" : "#5142b0";
     if (!clue || answers || marks || masks) {
       s.underlays.push({
@@ -570,7 +630,7 @@ export function layoutArt(
       }
       continue;
     }
-    const scale = f.digits ? 0.31 : 0.63;
+    const scale = f.digits ? 0.31 : f.kind === "ships" && v === 1 ? 0.39 : 0.63;
     const at: Point = f.digits ? [pos[0] - 0.31, pos[1] + 0.31] : pos;
     s.overlays.push({
       center: at,
@@ -580,8 +640,8 @@ export function layoutArt(
       text: fieldSymbol(f, v),
       color,
       fontSize: Math.round(scale * (v > 12 ? 38 : 56)),
-      backgroundColor: f.digits || v > 3 ? "#ffffff" : undefined,
-      borderColor: v > 3 ? color : undefined,
+      backgroundColor: f.digits || (f.kind !== "ships" && v > 3) ? "#ffffff" : undefined,
+      borderColor: f.kind !== "ships" && v > 3 ? color : undefined,
     });
   }
 }
@@ -995,7 +1055,10 @@ export function scl(p: Puzzle, solution?: number[]) {
   const sceneData = scene(n, p.elements);
   if (p.oneUp) regionArt(sceneData, n, { joins: [], borders: p.oneUp.walls });
   exteriorArt(sceneData, p);
-  if (p.field) layoutArt(sceneData, n, p.field);
+  if (p.field) {
+    layoutArt(sceneData, n, p.field, undefined, undefined, undefined, totalMargin(p));
+    sceneData.overlays.push(...inventoryArt(p).marks);
+  }
   routeArt(sceneData, p);
   // Keep area boundaries visible without exporting them as uniqueness houses.
   if (p.chaos || p.fill) regionArt(sceneData, n, (p.chaos ?? p.fill)!);

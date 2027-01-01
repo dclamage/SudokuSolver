@@ -24,6 +24,8 @@ const paths: Record<string, string> = {
   snake:'<g stroke="#137d75"><path d="M5 19h12a3.5 3.5 0 0 0 0-7H7a3.5 3.5 0 0 1 0-7h10" stroke-width="3"/><circle cx="18" cy="5" r="3" fill="#137d75"/></g>',
   stars:'<path d="m12 2 3 6.5 7 .9-5.2 5.1 1.4 7L12 18l-6.2 3.5 1.4-7L2 9.4l7-.9z" stroke="#b27910" fill="#f9cf70"/>',
   cave:'<path d="M2 2h13v6H8v8H2zm14 13h6v7H9v-6z" fill="#43776e" stroke="none"/><path d="M12 11h9M12 11v3" stroke="#6e44df" stroke-width="2"/>',
+  ships:'<path d="M6 3h9l6 4-6 4H6a4 4 0 0 1 0-8" stroke="none" fill="#5142b0"/><path d="M8 3v8m6-8v8" stroke="#fff"/><path d="M2 16q3-3 6 0t6 0 7 0M2 21q3-3 6 0t6 0 7 0" stroke="#218678"/>',
+  park:'<path d="M2 2h6v14h7v6H2z" stroke="none" fill="#5142b0"/><path d="M10 2h12v6h-5v6h-6z" fill="#218678" stroke="none"/><circle cx="19" cy="19" r="2.4" stroke="#403b65"/>',
   kuromasu:'<path d="M2 2h6v6H2zm14 14h6v6h-6z" fill="#403b65" stroke="none"/><path d="M3 12h18M12 3v18" stroke="#218678"/><circle cx="12" cy="12" r="4" fill="#fcfbff" stroke="#6e44df"/>',
   kurotto:'<circle cx="10" cy="10" r="8" fill="white" stroke="#29294c"/><text x="10" y="14" stroke="none" font-size="11" font-weight="700" text-anchor="middle" fill="#29294c">4</text><path d="M18 14h5v9h-9v-5h4z" fill="#379890" stroke="none"/>',
   nurikabe:'<path d="M2 3h6v6h7V3h7v12H9v7H2z" fill="#479795" stroke="none"/><text x="17" y="23" stroke="none" font-size="10" font-weight="700" text-anchor="middle" fill="#31295a">3</text>',

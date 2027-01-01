@@ -70,10 +70,25 @@ export function compareIslands(
 ) {
   const { n, field: f } = p,
     length = n * n;
-  if (!f || (!hasSight(f.kind) && f.kind !== "nurikabe" && f.kind !== "kurotto"))
+  if (
+    !f ||
+    (f.kind !== "ships" &&
+      f.kind !== "park" &&
+      !hasSight(f.kind) &&
+      f.kind !== "nurikabe" &&
+      f.kind !== "kurotto")
+  )
     throw Error("Choose a numbered shading puzzle.");
   if (!Number.isInteger(cell) || cell < 0 || cell >= length) throw Error("Select a cell to compare.");
   if (!Number.isInteger(cap) || cap < 1 || cap > 10000) throw Error("Choose a cap from 1 to 10,000.");
+  if (f.kind === "ships" || f.kind === "park") {
+    const options: IslandOption[] = [];
+    for (const after of range(f.kind === "ships" ? 9 : 3)) {
+      options.push(islandTrial(p, cell, after, cap, prove ? Infinity : 1600));
+      progress?.(options);
+    }
+    return options;
+  }
   const rings = f.kind === "kurotto",
     sight = hasSight(f.kind);
   const neighbors = rectangularNeighbors(n);

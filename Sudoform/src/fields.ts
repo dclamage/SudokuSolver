@@ -1,3 +1,12 @@
+import {
+  defaultFleet,
+  partMarks,
+  partNames,
+  piecePattern,
+  pieceSize,
+  pentominoes,
+  tetrominoes,
+} from "./pieces.js";
 import { hasSight } from "./sight-lines.js";
 import { blankCircle, circleBase } from "./kurotto.js";
 import { tapaBase, tapaLabel, allTapaValues, tapaWildcards } from "./tapa.js";
@@ -11,6 +20,8 @@ interface Layer {
 }
 export type Field = Layer &
   (
+    | { kind: "ships"; pieces: string[]; totals: number[]; allowed: number[] }
+    | { kind: "park"; pieces: string[]; allowed: number[] }
     | { kind: "lits"; areas: number[]; allowed: number[] }
     | { kind: "snake"; sizes: number[] }
     | { kind: "stars"; count: number; regions: boolean; allowed: number[] }
@@ -22,6 +33,8 @@ export type Field = Layer &
     | { kind: "yin"; connected: number; noSquare: number; allowed: number[] }
   );
 export const fieldTitles = {
+  ships: "Battleships",
+  park: "Statue Park",
   lits: "LITS",
   snake: "Snake Egg",
   stars: "Star Battle",
@@ -34,6 +47,8 @@ export const fieldTitles = {
 };
 export type Genre = keyof typeof fieldTitles;
 export const fieldNames = {
+  ships: partNames,
+  park: ["Unknown", "Shape", "Clear"],
   lits: ["Unknown", "Dark", "Light"],
   snake: ["Unknown", "Snake", "Egg", "End"],
   stars: ["Unknown", "Star", "No star"],
@@ -45,6 +60,7 @@ export const fieldNames = {
   yin: ["Unknown", "Dark", "Light"],
 };
 export function fieldName(f: Field, v: number) {
+  if (f.kind === "ships") return v ? partNames[v] : "Unknown";
   if (hasSight(f.kind) && v > 3) return "Sees " + (v - 3);
   if (f.kind === "kurotto" && v >= blankCircle)
     return v === blankCircle ? "Blank circle" : "Circle " + (v - circleBase);
@@ -53,6 +69,7 @@ export function fieldName(f: Field, v: number) {
 }
 export function fieldSymbol(f: Field, v: number) {
   if (!v) return "";
+  if (f.kind === "ships") return partMarks[v];
   if (f.kind === "kurotto" && v >= blankCircle) return v === blankCircle ? "" : String(v - circleBase);
   if (f.kind === "tapa" && v >= tapaBase) return tapaLabel(v);
   if (f.kind === "stars") return v === 1 ? "★" : "×";
@@ -73,6 +90,21 @@ export function defaultAreas(n: number) {
 export function newField(n: number, kind: Genre, digits = false): Field {
   const clues = Array(n * n).fill(0);
   const all = Array.from({ length: n }, (_, i) => i + 1);
+  if (kind === "ships")
+    return { kind, clues, digits, pieces: defaultFleet(n), totals: Array(2 * n).fill(-1), allowed: all };
+  if (kind === "park") {
+    const pieces =
+      n < 6
+        ? ["I3", "L3"]
+        : n === 6
+          ? ["I4", "O4", "S4"]
+          : n < 10
+            ? tetrominoes
+            : n < 12
+              ? [...tetrominoes, ...tetrominoes]
+              : pentominoes;
+    return { kind, clues, digits, pieces: pieces.slice(), allowed: all };
+  }
   if (kind === "cave" || kind === "kuromasu") return { kind, clues, digits, allowed: all };
   if (kind === "kurotto") return { kind, clues, digits, allowed: all };
   if (kind === "nurikabe") return { kind, clues, digits, allowed: all };
@@ -105,6 +137,7 @@ export function validateField(p: Puzzle, f: Field) {
     !f.clues.every(
       (v) =>
         within(v, 0, f.kind === "snake" ? n + 3 : 2) ||
+        (f.kind === "ships" && within(v, 3, 8)) ||
         (f.kind === "tapa" && allTapaValues.includes(v)) ||
         (f.kind === "kurotto" && within(v, blankCircle, n * n - 1 + circleBase)) ||
         (hasSight(f.kind) && within(v, 4, 2 * n + 2)) ||
@@ -135,6 +168,26 @@ export function validateField(p: Puzzle, f: Field) {
     f.areas.every((i) => within(i, 0, n * n - 1))
   )
     return;
+  if (f.kind === "ships" || f.kind === "park") {
+    if (
+      !Array.isArray(f.pieces) ||
+      !within(f.pieces.length, 1, n * n) ||
+      !f.pieces.every(
+        (x) =>
+          typeof x === "string" &&
+          !!piecePattern(x) &&
+          (f.kind === "park" || (x.startsWith("I") && pieceSize(x) <= n)),
+      ) ||
+      f.pieces.reduce((s, x) => s + pieceSize(x), 0) > n * n
+    )
+      throw Error("Choose an inventory that fits the board.");
+    if (
+      f.kind === "ships" &&
+      (!Array.isArray(f.totals) || f.totals.length !== 2 * n || !f.totals.every((v) => within(v, -1, n)))
+    )
+      throw Error("Give one total or blank for each row and column.");
+    return;
+  }
   if (hasSight(f.kind) || f.kind === "tapa" || f.kind === "nurikabe" || f.kind === "kurotto") return;
   if (f.kind === "stars" && typeof f.regions === "boolean" && within(f.count, 1, Math.ceil(n / 2))) return;
   if (f.kind === "yin" && within(f.connected, 0, 3) && within(f.noSquare, 0, 3)) return;
@@ -160,6 +213,25 @@ export function fieldDescription(f: Field, n: number) {
         f.allowed.join(", ") +
         ". Other cells may contain any digit."
       : "";
+  if (f.kind === "ships" || f.kind === "park") {
+    const ships = f.kind === "ships";
+    const bank = [...new Set(f.pieces)]
+      .map((name) => {
+        const count = f.pieces.filter((x) => x === name).length;
+        return count + " × " + (ships ? "length " + pieceSize(name) : name);
+      })
+      .join(", ");
+    return (
+      (ships
+        ? "Place straight ships horizontally or vertically. Ships cannot touch, even diagonally. The fleet has " +
+          bank +
+          ". Totals count occupied cells. Waves mark water, large circles are submarines, triangles point out from ends, squares mark middles and small dots mark any ship cell. "
+        : "Place the following pieces, allowing rotations and reflections. " +
+          bank +
+          ". Different pieces may only touch diagonally. Keep all unoccupied cells connected by sides. Filled circles must be covered and hollow circles must be clear. ") +
+      link
+    );
+  }
   if (f.kind === "stars")
     return `Place ${f.count} star${f.count === 1 ? "" : "s"} per row and column${f.regions ? " and in each outlined region" : ""}. Stars cannot touch, even diagonally. A cross excludes a star. ${link}`.trim();
   if (f.kind === "cave" || f.kind === "kuromasu")

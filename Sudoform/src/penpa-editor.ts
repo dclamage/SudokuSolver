@@ -1,3 +1,5 @@
+import { inventoryKind, penpaPieces } from "./penpa-pieces.js";
+import { bankSummary } from "./inventory-controls.js";
 import { hasArithmeticCages, penpaTomTom } from "./penpa-tomtom.js";
 import { rulesText } from "./scene.js";
 import { penpaSight, sightStyle, penpaKurotto, hasKurottoCircles, penpaNurikabe } from "./penpa-islands.js";
@@ -24,7 +26,9 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
     `
     <div class="stack">
     <label>Direct link<textarea id="pp-link" maxlength="${penpaLimit}" rows="2" spellcheck="false" autocapitalize="none" autocomplete="off" placeholder="Paste a Penpa+ solve link"></textarea></label>
-    <small id="pp-help">For Tapa, Star Battle, LITS, Masyu, Slitherlink, Yajilin, Nurikabe, Kurotto, Cave, Kuromasu, Fillomino, TomTom and Skyscrapers. The link is read on this device. Only the editable puzzle is saved.</small>
+    <small id="pp-help">For Battleships, Statue Park, Tapa, Star Battle, LITS, Masyu, Slitherlink, Yajilin, Nurikabe, Kurotto, Cave, Kuromasu, Fillomino, TomTom and Skyscrapers. The link is read on this device. Only the editable puzzle is saved.</small>
+    <label id="pp-park" hidden>Gray cells in Statue Park<select id="pp-surface">
+    <option value="">Choose their meaning…</option><option value="clear">Must be clear</option><option value="art">Artwork only</option></select></label>
     <label id="pp-blocks" class="flex" hidden><input type="checkbox" id="pp-gray">Treat gray cells without arrows as Yajilin blocks.</label>
     <label id="pp-wildcard" class="flex" hidden><input type="checkbox" id="pp-positive">Each ? means one shaded run of positive length. Zero is excluded.</label>
     <label id="pp-plain" hidden>Read these numbers as<select id="pp-numbers">
@@ -67,6 +71,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
     status = get("message"),
     result = get("result"),
     check = get("check");
+  const surface = get("surface") as HTMLSelectElement;
   const gray = get("gray") as HTMLInputElement;
   const positive = get("positive") as HTMLInputElement;
   let data: PenpaData | undefined,
@@ -91,6 +96,31 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
     cancel();
     if (!data) return;
     try {
+      const bank = inventoryKind(data);
+      if (bank) {
+        if (bank === "park" && data.q.surface && Object.keys(data.q.surface).length) {
+          get("park").hidden = false;
+          if (!surface.value) throw Error("Choose whether gray cells must stay clear.");
+        }
+        const { p, checked } = penpaPieces(
+          data,
+          bank,
+          surface.value === "art" ? "art" : surface.value === "clear" ? "clear" : undefined,
+        );
+        puzzle = p;
+        const f = p.field!;
+        if (f.kind !== "ships" && f.kind !== "park") throw Error("Choose an inventory puzzle.");
+        const title = fieldTitles[bank],
+          size = p.n + (bank === "ships" ? 0.9 : 0.1);
+        get("size").textContent = `${title} · ${p.n}×${p.n} · ${f.pieces.length} piece${f.pieces.length === 1 ? "" : "s"}`;
+        get("title").textContent = [p.title, p.author].filter(Boolean).join(" · ");
+        get("rules").textContent = rulesText(p);
+        get("grid").innerHTML =
+          `<svg viewBox="-.05 -.05 ${size} ${size}" role="img" aria-label="Puzzle preview">${board(p, { selected: [], hidden: new Set() })}</svg><div class="bank-strip">${bankSummary(f)}</div>`;
+        finishPreview(title, checked, "Check the piece inventory and rules below.");
+        get("omitted").className = "help";
+        return;
+      }
       if (hasArithmeticCages(data)) {
         const { p, checked, notes, numeric } = penpaTomTom(data);
         puzzle = p;
@@ -245,11 +275,19 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
     get("open").textContent = "Open as " + title;
     preview.hidden = false;
   }
-  gray.onchange = numbers.onchange = positive.onchange = type.onchange = stars.onchange = show;
+  surface.onchange =
+    gray.onchange =
+    numbers.onchange =
+    positive.onchange =
+    type.onchange =
+    stars.onchange =
+      show;
   link.oninput = async () => {
     const current = ++version;
     data = undefined;
     cancel();
+    get("park").hidden = true;
+    surface.value = "";
     gray.checked = positive.checked = false;
     get("blocks").hidden = true;
     numbers.value = "";
@@ -264,6 +302,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
       data = next;
       link.blur();
       if (
+        inventoryKind(next) ||
         hasArithmeticCages(next) ||
         hasSkyMargin(next) ||
         hasKurottoCircles(next) ||

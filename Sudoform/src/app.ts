@@ -84,6 +84,8 @@ import { emptyChaos, boundariesComplete, withBoundaries, type Boundaries } from 
 import { growEditor } from "./grow-editor.js";
 import { regionEditor } from "./region-editor.js";
 import { fieldEditor, standalone } from "./field-editor.js";
+import { bankSummary } from "./inventory-controls.js";
+import { pieceSize } from "./pieces.js";
 import { fieldName, fieldTitles, type Genre } from "./fields.js";
 import { shadeEditor } from "./shade-editor.js";
 import { choiceEditor } from "./choice-editor.js";
@@ -119,7 +121,7 @@ import {
 } from "./editing.js";
 import { settingExamples } from "./setting-examples.js";
 import { board, type View } from "./board.js";
-import { padUrl, rulesText, scl, visibleCells } from "./scene.js";
+import { inventoryArt, totalMargin, padUrl, rulesText, scl, visibleCells } from "./scene.js";
 import { Workspace, Tasks, candidatesFromCheck } from "./session.js";
 import { outsideValueEditor } from "./outside-value-editor.js";
 import { signature, wordmark } from "./brand.js";
@@ -511,7 +513,7 @@ function toolbar() {
       button("field-brush:" + v, label, "", brush === v ? "primary" : "btn", `aria-pressed="${v === brush}"`);
     get("below").classList.add("drawing");
     get("keypad").innerHTML =
-      `<div class="context-actions">${toggle(1, fieldName(f, 1))}${toggle(2, fieldName(f, 2))}${!play && f.kind === "snake" ? toggle(3, "End") : ""}${toggle(0, "Erase")}${toggle(-1, "Inspect")}</div>`;
+      `${"pieces" in f ? `<div class="bank-strip">${bankSummary(f)}</div>` : ""}<div class="context-actions">${toggle(1, fieldName(f, 1))}${toggle(2, fieldName(f, 2))}${!play && f.kind === "snake" ? toggle(3, "End") : ""}${toggle(0, "Erase")}${toggle(-1, "Inspect")}</div>`;
     get("hint").innerHTML = play
       ? (f.digits ? button("layout-ink", "Digits", "given") : "") +
         button("play-check", "Check") +
@@ -672,13 +674,15 @@ function placed(e: ElementSpec, cells: number[]): ElementSpec {
 }
 function extent() {
   const padding =
-    p.exterior || p.perimeterFog
-      ? 1.04
-      : outsideTool() ||
-          leaves(p.elements).some((e) => outside.includes(e.kind) || outsideRecipe(e.recipe)) ||
-          (preview && (outside.includes(preview.kind) || outsideRecipe(preview.recipe)))
-        ? 0.8
-        : 0;
+    p.field?.kind === "ships" && p.field.totals.some((t) => t >= 0)
+      ? 0.8 + totalMargin(p)
+      : p.exterior || p.perimeterFog
+        ? 1.04
+        : outsideTool() ||
+            leaves(p.elements).some((e) => outside.includes(e.kind) || outsideRecipe(e.recipe)) ||
+            (preview && (outside.includes(preview.kind) || outsideRecipe(preview.recipe)))
+          ? 0.8
+          : 0;
   return { padding, scale: p.n + padding * 2 };
 }
 function renderBoard() {
@@ -893,7 +897,7 @@ function renderRight(reset = false) {
           ? `<div class="stack field-card">${play ? button("region-notes", "Draw regions", "chaos") : button("tool:chaos", "Region candidates", "chaos") + (p.chaos.marks?.length ? button("tool:counting", "Counting circles", "counting") : "")}${button("compare", "Compare digits and regions", "analyze")}<small>Logical moves cover digits.</small></div>`
           : "") +
         (p.field
-          ? `<div class="stack field-card">${play ? "" : button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind)}${!play && starBorders(p) ? button("tool:star-regions", "Region impact", "stars") : ""}${p.field.digits && !p.chaos && !p.route ? button("compare", "Check digits and layout", "analyze") : ""}<small>${p.field.digits ? "Logical steps cover digits only." : p.route ? "Different routes may share a layout." : "Each solution is one layout."}${showCandidates ? " Forced states are marked. Blank cells allow both." : ""}</small></div>`
+          ? `<div class="stack field-card">${"pieces" in p.field ? `<div class="bank-strip">${bankSummary(p.field)}</div>` : ""}${play ? "" : button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind)}${!play && starBorders(p) ? button("tool:star-regions", "Region impact", "stars") : ""}${p.field.digits && !p.chaos && !p.route ? button("compare", "Check digits and layout", "analyze") : ""}<small>${p.field.digits ? "Logical steps cover digits only." : p.route ? "Different routes may share a layout." : "Each solution is one layout."}${showCandidates ? " Forced states are marked. Blank cells allow both." : ""}</small></div>`
           : "") +
         (tasks.pending ? cancel : "") +
         '<hr style="margin-bottom:1.2rem">' +
@@ -1939,6 +1943,8 @@ function layoutComplete(q: Puzzle) {
   const f = q.field;
   if (!f || !f.clues.includes(0)) return true;
   // Drawing all positive positions is sufficient in a fixed-count puzzle.
+  if (f.kind === "ships" || f.kind === "park")
+    return f.clues.filter((v) => v && v !== 2).length === f.pieces.reduce((s, x) => s + pieceSize(x), 0);
   if (f.kind === "stars") return f.clues.filter((v) => v === 1).length === q.n * f.count;
   if (f.kind === "snake")
     return (
@@ -1954,7 +1960,7 @@ function paintCells(cells: number[], value: number) {
   const next = prior.slice(),
     ink = prior[editable[0]] === value ? 0 : value;
   for (const i of editable) next[i] = ink;
-  if (next.filter((v) => v === 3).length > 2) {
+  if (f.kind === "snake" && next.filter((v) => v === 3).length > 2) {
     notify("A snake has two ends. Erase an end before moving it.");
     return;
   }
@@ -2481,13 +2487,15 @@ function act(action: string) {
       download(JSON.stringify(scl(p, activeSolution()), null, 2), "application/json", ".scl.json");
       break;
     case "svg-fog":
-    case "svg":
+    case "svg": {
+      const { marks, height } = inventoryArt(p);
       download(
-        `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="${-extent().padding - 0.06} ${-extent().padding - 0.06} ${extent().scale + 0.12} ${extent().scale + 0.12}" font-family="Arial,sans-serif">${board(p, { selected: [], hidden: new Set(), visible: cmd === "svg-fog" ? visibleCells(p, [], []) : null })}</svg>`,
+        `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="${-extent().padding - 0.06} ${-extent().padding - 0.06} ${extent().scale + 0.12} ${extent().scale + 0.12 + height}" font-family="Arial,sans-serif">${board(p, { inventory: marks, selected: [], hidden: new Set(), visible: cmd === "svg-fog" ? visibleCells(p, [], []) : null })}</svg>`,
         "image/svg+xml",
         cmd === "svg-fog" ? ".fog.svg" : ".svg",
       );
       break;
+    }
     case "apply-houses":
       commit((q) => {
         q.houses = {

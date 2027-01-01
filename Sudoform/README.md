@@ -27,7 +27,8 @@ If you use the offline file, keep the same file name and location to retain acce
 
 Choose the puzzle title → **Import from Penpa+** or open `#penpa`. Paste a direct [Penpa+](https://github.com/opt-pan/penpa-edit) solve link. The browser decodes it locally, including in the portable app. Open a shortened link yourself first and copy its full address.
 
-- Use Tapa, Star Battle, LITS, Masyu, Slitherlink, Fillomino, TomTom or Skyscrapers on a complete square grid from 4×4 through 16×16. Extra canvas margins are fine. The star quota comes from the number above the grid. If it is missing, select the quota.
+- Use a supported puzzle type on a complete square grid from 4×4 through 16×16. Extra canvas margins are fine. The star quota comes from the number above the grid. If it is missing, select the quota.
+- **Battleships** reads the drawn fleet, ship parts, water and totals along the right and bottom. **Statue Park** reads the piece bank and circles. Choose how to interpret any additional gray cells. The answer never supplies a missing piece or decides what gray means.
 - **TomTom** reads small corner results inside bordered cages, including zero, explicit operations and hidden operations. A question mark or a blank outline has no arithmetic effect. Tap a cage to try possible results, or choose **Save without a result** to keep an outline. Review the preview for omitted marks, repositioned clues and decorative gray cells. A supplied Latin square is checked against every numbered cage.
 - **Skyscrapers** reads the outside numbers as visible heights and keeps any interior givens. Check the directions in the preview. The copy has row and column uniqueness with boxes off. A frame around a manually drawn margin must be complete.
 - **Fillomino** reads positive sizes inside the grid. When every number is 1, 2 or 3, choose between Fillomino and Slitherlink. A Fillomino key must supply the remaining numbers and all internal borders. The importer checks both and saves only the original clues.
@@ -143,6 +144,15 @@ Choose **Tapa** in New grid or Tools. **Edit Tapa clues** reopens the editor. Th
 - **Candidates** shows forced shading. **Example** favors a layout satisfying all private intentions. The count and uniqueness label always refer to the public puzzle. A cross on a placement indicates a conflict with intentions. An ellipsis indicates an unfinished check. Use **Finish check** to try again with an unlimited search budget or **Stop** to cancel.
 - Changing a number group discards every old solution. Removing a clue can recover previously impossible layouts. Try a 4×4 with **1·1** in r1c1. Three clues in r2c3 each give a different unique solution. They are **5**, **6** and **1·5**.
 - **Find clues** can suggest Tapa numbers that support the intended answer. **Review clues** can show an example that breaks a removed clue. SudokuPad receives clue artwork and rules. Playtest the shading in Pencilshire.
+
+### Battleships and Statue Park
+
+Choose **Battleships** or **Statue Park** under **New grid**, or open `#ships` or `#park`. Choose a standalone puzzle or place the layout on the current Sudoku. In a hybrid, **Allowed on dark cells** restricts the digits under pieces. A result counts each combination of digits and occupied cells once.
+
+- **Battleships** uses the [standard fleet rules](https://www.gmpuzzles.com/blog/battleships-rules-and-info/). Choose any ship cell, water, submarine, middle or a specific end. Each triangle points out of its ship. Type totals directly to the right of rows or below columns. A blank leaves the line open, while zero requires water throughout. Press Enter to advance. **Example** shows the missing totals faintly. **Fill from example** keeps those totals without giving away the ship positions. Undo restores all the blanks together.
+- **Statue Park** uses [free polyominoes with connected empty space](https://www.gmpuzzles.com/blog/statue-park-rules-and-info/). Mark required cells with **Shape** and excluded cells with **Clear**. Under **Edit pieces**, choose a set or adjust individual quantities. **Draw a piece** accepts up to 16 side-connected cells on the 6×6 sketch pad. A rotated or reflected copy increases the quantity of the same shape.
+- **Compare cell** tests every clue and removal at a position. **Impact** applies the current brush to each position in turn, including tapping the same clue to remove it. Both can show how to repair an impossible layout. **…** means the quick check ran out of search budget. Choose **Finish check** for those cases. A cap with a plus sign is a lower bound.
+- In **Playtest**, mark all occupied cells. Unmarked cells may stay empty when the entire bank has been placed. The editor checks the layout. SVG and SudokuPad include the bank below the puzzle. Use Pencilshire to verify a layout answer.
 
 ### Star Battle region impact
 

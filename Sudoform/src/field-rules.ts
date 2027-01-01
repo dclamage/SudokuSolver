@@ -1,3 +1,4 @@
+import { inventoryRule } from "./inventory.js";
 import { hasSight, sightRule, separateDark } from "./sight-lines.js";
 import { kurottoRule, kurottoOverlap, circleBase } from "./kurotto.js";
 import { nurikabeRule } from "./nurikabe.js";
@@ -257,6 +258,18 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
         },
       });
     }
+  }
+  if (f.kind === "ships" || f.kind === "park") {
+    rules.push(inventoryRule(p.n, f, offset));
+    if (f.kind === "park")
+      rules.push(
+        shadeArea(
+          p.n,
+          range(p.n * p.n).map((i) => i + offset),
+          { clues: f.clues, connected: 2, noSquare: 0 },
+        ),
+      );
+    return rules;
   }
   if (hasSight(f.kind)) {
     const cave = f.kind === "cave";

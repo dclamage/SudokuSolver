@@ -5667,3 +5667,60 @@ button.ec-line {
   border-color: var(--accent);
   color: #4c2ebb;
 }
+
+/* Piece inventories and line totals */
+.fleet-board {
+ display:grid;
+ grid-template-columns:minmax(0,1fr) minmax(2rem,calc(100% / (var(--size) + 1)));
+ grid-template-rows:auto minmax(2rem,calc(100% / (var(--size) + 1)));
+ aspect-ratio:1;
+ width:100%;
+ container-type:inline-size;
+}
+.fleet-rows, .fleet-cols {
+ display:grid;
+ gap:2px;
+ min-height:0;
+ min-width:0;
+}
+.fleet-rows { grid-template-rows:repeat(var(--size),minmax(0,1fr));padding-left:3px; }
+.fleet-cols { grid-template-columns:repeat(var(--size),minmax(0,1fr));padding-top:3px; }
+#field-editor .fleet-board input {
+ width:100%; min-width:0; min-height:0; height:100%;
+ padding:0; text-align:center; font-weight:700;
+ background:#eff6f7; color:#10564f; border:1px solid transparent; border-radius:4px;
+ font-size:clamp(12px,calc(52cqw / var(--size)),20px);
+}
+.fleet-board input::placeholder {color:#789698;opacity:1;font-weight:500}
+#field-editor .fleet-board input:focus {border-color:var(--accent); background:var(--lavender)}
+.ship-parts {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.26rem}
+.ship-parts button {min-width:0;padding:0;min-height:2.25rem;font-family:Arial,sans-serif;font-size:1.16rem}
+.ship-parts button[aria-pressed=true],.piece-sketch button[aria-pressed=true] {color:white;background:var(--accent)}
+.inventory {display:grid;gap:.45rem;min-width:0}
+.inventory small {color:var(--muted)}
+.inventory .spread {gap:.3rem;flex-wrap:wrap}
+.inventory summary {cursor:pointer;font-weight:650;color:var(--accent);padding:.35rem 0}
+.bank-strip {display:flex;flex-wrap:wrap;align-items:center;gap:.34rem;min-width:0}
+.bank-strip span, #bank-pieces span {display:inline-flex;align-items:center;justify-content:center;gap:.26rem;font-size:.82rem}
+.bank-strip span {background:#eef5f5;border-radius:.42rem;padding:.26rem .4rem}
+.bank-strip span svg, #bank-pieces span svg {width:1.85rem;height:1.32rem;fill:#14756c;flex:none}
+#bank-pieces {display:grid;grid-template-columns:repeat(auto-fit,minmax(9.4rem,1fr));gap:.25rem .5rem;margin:.5rem 0}
+#bank-pieces > div {display:grid;grid-template-columns:1fr 2.2rem 1.4rem 2.2rem;align-items:center;text-align:center;min-width:0;font-size:.9rem}
+#bank-pieces button {padding:0;min-width:0;min-height:2.2rem}
+.piece-sketch {display:grid;width:min(15rem,100%);grid-template-columns:repeat(6,1fr);margin:.5rem auto;gap:1px;}
+.piece-sketch button {border-radius:2px;aspect-ratio:1;min-height:0;padding:0;}
+
+.ship-parts[hidden] {display:none}
+#field-grid.piece-grid.layout-preview button.on {background:#16685f;color:white}
+#field-grid.piece-grid.layout-preview button.on.clue {background:#0c433f;}
+#field-grid.piece-grid.layout-preview button.on b {color:white}
+#field-grid.piece-grid.layout-preview button.on:not(.clue) b {visibility:hidden}
+#field-grid.piece-grid.layout-preview button.off:not(.clue) {background:#f2f8fa}
+#field-grid.piece-grid.layout-preview button.off:not(.clue) b {color:#a4bec5;font-size:.78em}
+#keypad .bank-strip {max-width:100%;flex-wrap:nowrap;overflow-x:auto;flex:none;min-height:1.8rem;}
+#keypad .bank-strip span {gap:.13rem;font-size:.78rem;padding:.16rem .24rem}
+#keypad .bank-strip span svg {width:1.45rem;height:1.12rem}
+#field-grid.piece-grid button {transition:none}
+#keypad .bank-strip {contain:inline-size;width:100%;min-width:0;justify-content:safe center}
+.bank-strip b {white-space:nowrap}
+#pp-grid .bank-strip {justify-content:center;margin-top:.35rem}

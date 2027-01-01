@@ -6,6 +6,7 @@ import { type Marks, type Puzzle, type ElementSpec, symbol, range, rc } from "./
 import {
   exteriorArt,
   layoutArt,
+  totalMargin,
   litsArt,
   regionArt,
   routeArt,
@@ -140,6 +141,7 @@ export function regionOverlay(p: Puzzle, joins: [number, number][], borders: [nu
 }
 
 export interface View {
+  inventory?: Shape[];
   draftFamily?: string;
   selected: number[];
   hidden: Set<string>;
@@ -269,7 +271,8 @@ export function board(p: Puzzle, v: View) {
   exteriorArt(s, p);
   if (p.chaos || p.fill) regionArt(s, n, (p.chaos ?? p.fill)!);
   if (v.boundaries) regionArt(s, n, v.boundaries, true);
-  if (p.field) layoutArt(s, n, p.field, v.solution, v.layoutEntries, v.mask);
+  if (p.field) layoutArt(s, n, p.field, v.solution, v.layoutEntries, v.mask, totalMargin(p));
+  if (v.inventory) s.overlays.push(...v.inventory);
   routeArt(s, p, v.solution, v.mask, v.routeNotes);
   if (v.visible && p.trimFog !== false) trimCorners(s);
   let contents = `<rect width="${n}" height="${n}" fill="white"/>${bg}${s.underlays.map(drawShape).join("")}${colors}

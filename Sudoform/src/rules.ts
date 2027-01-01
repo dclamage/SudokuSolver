@@ -82,6 +82,7 @@ export interface Rule {
   shadingWeight?: Float64Array;
   prefer?: (board: Board, covered?: Board) => [number, number] | undefined;
   regionProbe?: import("./region-plan.js").RegionProbe;
+  pieces?: (b: Board, depth: number) => import("./pieces.js").Placement[] | undefined;
   regionCheck?: import("./region-plan.js").RegionPlan;
   cells: number[];
   // Mutate only these cells. The scheduler detects changes and requeues dependents.

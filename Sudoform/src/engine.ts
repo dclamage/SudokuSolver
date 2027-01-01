@@ -1,3 +1,4 @@
+import { place } from "./inventory.js";
 import { choiceQuotas } from "./class-table.js";
 import { markedCounts } from "./marked-counts.js";
 import { connectedLayers } from "./connected-layers.js";
@@ -98,6 +99,7 @@ export class Engine {
   private readonly schedule: Rule[];
   private readonly sums?: number[];
   readonly root: Board;
+  private readonly pieces?: Rule["pieces"];
   private readonly plan?: RegionPlan;
   private readonly probe?: RegionProbe;
   private readonly answerLength: number;
@@ -167,7 +169,11 @@ export class Engine {
         this.root.fill(unplaced, this.answerLength);
       }
       for (let i = 0; i < offset; i++) this.root[i] = initialMask(p, i);
-      if (f) f.clues.forEach((v, i) => (this.root[i + offset] = !v ? 3 : v === 1 || v === 3 ? 1 : 2));
+      if (f)
+        f.clues.forEach(
+          (v, i) =>
+            (this.root[i + offset] = !v ? 3 : v === 1 || v === 3 || (f.kind === "ships" && v > 3) ? 1 : 2),
+        );
       if (p.exterior) {
         const start = afterRoute(p);
         p.exterior.cells.forEach((e, i) => (this.root[start + i] = e.value ? bit(e.value) : (1 << p.n) - 1));
@@ -188,6 +194,10 @@ export class Engine {
       if (this.plan)
         rules = [...rules.filter((r) => !r.regionCheck), { ...this.plan.rule(), regionCheck: this.plan }];
       this.rules = rules;
+      if (f?.kind === "ships" || f?.kind === "park") {
+        this.pieces = rules.find((r) => r.pieces)?.pieces;
+        this.shareCandidates = !f.digits;
+      }
       if (f?.kind === "nurikabe" && !digits && !p.route && !p.exterior && !p.chaos && !p.fill) {
         this.shareCandidates = true;
         this.prefer = rules.find((r) => r.prefer)?.prefer;
@@ -537,6 +547,17 @@ export class Engine {
         if (this.propagate(next))
           found += this.walkJoint(next, depth + 1, remaining - found, visit, covered, targets);
         if (found >= remaining) break;
+      }
+      return found;
+    }
+    const pieces = this.pieces?.(b, depth);
+    if (pieces) {
+      const next = (this.stack[depth] ??= new Uint16Array(b.length));
+      let found = 0;
+      for (let j = 0; j < pieces.length && found < remaining; j++) {
+        next.set(b);
+        if (place(next, pieces[j]) && this.propagate(next))
+          found += this.walkJoint(next, depth + 1, remaining - found, visit, covered, targets);
       }
       return found;
     }
