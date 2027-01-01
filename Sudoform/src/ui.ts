@@ -1,3 +1,4 @@
+import { operators } from "./tomtom.js";
 import { openCount } from "./undecided.js";
 import { movable, isRigid } from "./impact.js";
 import { boardSpan } from "./fog.js";
@@ -312,7 +313,7 @@ export function settings(p: Puzzle) {
       range(13).map((i) => i + 4),
       p.n,
     )}</select></label>
-    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option value="skyscrapers">Skyscrapers</option><option value="partial">Partial jigsaw</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="simple-loop">Simple Loop</option><option value="fill">Fillomino</option><option value="one-up">One Up</option><option value="runs">Masked One Up</option><option value="masyu">Masyu</option><option value="yajilin">Yajilin</option><option value="slitherlink">Slitherlink</option><option value="loops">Paired loops</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="cave">Cave</option><option value="kuromasu">Kuromasu</option><option value="kurotto">Kurotto</option><option value="nurikabe">Nurikabe</option><option value="tapa">Tapa</option><option value="yin">Yin-Yang</option><option value="samurai">Samurai</option><option value="doppelganger">Doppelganger</option><option value="deconstruction">Deconstruction</option><option value="overlap">Two boards</option><option value="hex">Hexagon</option><option value="rectangle">Rectangle</option><option value="square">Cutout</option></select></label></div>
+    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option value="tomtom">TomTom</option><option value="skyscrapers">Skyscrapers</option><option value="partial">Partial jigsaw</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="simple-loop">Simple Loop</option><option value="fill">Fillomino</option><option value="one-up">One Up</option><option value="runs">Masked One Up</option><option value="masyu">Masyu</option><option value="yajilin">Yajilin</option><option value="slitherlink">Slitherlink</option><option value="loops">Paired loops</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="cave">Cave</option><option value="kuromasu">Kuromasu</option><option value="kurotto">Kurotto</option><option value="nurikabe">Nurikabe</option><option value="tapa">Tapa</option><option value="yin">Yin-Yang</option><option value="samurai">Samurai</option><option value="doppelganger">Doppelganger</option><option value="deconstruction">Deconstruction</option><option value="overlap">Two boards</option><option value="hex">Hexagon</option><option value="rectangle">Rectangle</option><option value="square">Cutout</option></select></label></div>
     <div class="pair" id="frame-size" hidden>
       <label>Width<select id="frame-width">${options(range(15).map((i) => i + 2), 6)}</select></label>
       <label>Height<select id="frame-height">${options(range(15).map((i) => i + 2), 4)}</select></label>
@@ -353,6 +354,8 @@ export function parameterFields(e: ElementSpec, n: number) {
     return `<label>Rank (1–${4 * n})<input required id="value" type="number" min="1" max="${4 * n}" value="${e.value ?? ""}"></label>`;
   if (outside.includes(k))
     return `<label>Clue<input required id="value" type="number" min="${k === "sandwich" ? 0 : 1}" max="${n * n}" value="${e.value ?? ""}"></label>`;
+  if (k === "tomtom")
+    return `<label>Result<input required id="value" type="number" inputmode="numeric" min="${-n*n*n}" max="${Number.MAX_SAFE_INTEGER}" value="${e.value??""}"></label><label>Operation<select id="operation"><option value="">Hidden</option>${Object.entries(operators).map(([op,label])=>`<option value="${op}" ${e.operation===op?"selected":""}>${label}</option>`).join("")}</select></label>`;
   if (k === "rellik")
     return `<label>Forbidden sum<input required id="value" type="number" min="1" max="${n * n * n}" value="${e.value ?? ""}"></label>`;
   if (k === "lunchbox")
@@ -412,6 +415,7 @@ export function editor(e: ElementSpec, n: number, index: number) {
         "max",
         "sum",
         "killer",
+        "tomtom",
         "rellik",
         "unique",
       ].includes(k);
@@ -677,9 +681,10 @@ export function scanFields(k: Kind, n: number, template?: ElementSpec) {
               ? 0
               : k === "sky" || k === "hiddenSky"
                 ? 2
-                : k === "sum" || k === "killer" || k === "rellik" || outside.includes(k)
+                : k === "sum" || k === "tomtom" || k === "killer" || k === "rellik" || outside.includes(k)
                   ? n
                   : undefined),
+        operation: template?.operation,
         numbers: template?.numbers,
       },
       n,

@@ -1,3 +1,4 @@
+import { arithmeticLabel } from "./tomtom.js";
 import { hasSight } from "./sight-lines.js";
 import { tapaBase, tapaDigits } from "./tapa.js";
 import { openCount } from "./undecided.js";
@@ -287,6 +288,14 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
         break;
       case "counting":
         for (const pos of path) s.overlays.push(disk(pos, 0.842));
+        break;
+      case "tomtom":
+        s.cages.push({
+          cells: cells.map((i) => coord(i, n)),
+          unique: false,
+          value: arithmeticLabel(e),
+          borderColor: color,
+        });
         break;
       case "multi":
       case "unique":

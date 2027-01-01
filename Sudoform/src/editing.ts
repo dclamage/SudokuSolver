@@ -90,7 +90,7 @@ export const categories: [string, string[]][] = [
       "nabner",
     ],
   ],
-  ["Cages and regions", ["killer", "rellik", "sum", "multi", "unique", "counting", "clone", "same"]],
+  ["Cages and regions", ["killer", "tomtom", "rellik", "sum", "multi", "unique", "counting", "clone", "same"]],
   ["Cell markers", ["values", "even", "odd", "min", "max", "rowIndex", "colIndex", "boxIndex"]],
   ["Outside clues", ["sandwich", "xsum", "little", "sky", "hiddenSky", "fullRank"]],
   ["Global constraints", globals],
@@ -110,6 +110,7 @@ const synonyms: Record<string, string> = {
   regionSum: "rsl",
   segmentSum: "dotted segmented region sum line arbitrary equal sums",
   whispers: "german whispers",
+  tomtom: "math arithmetic cage mathdoku calcudoku kenken hidden operator add subtract multiply divide product quotient",
   rellik: "rellik anti killer banned sum forbidden subset not equal",
   lunchbox: "lunch box sandwich line sum ordered cage",
   hiddenSky: "hidden skyscrapers first hidden height first blocked building invisible outside clue",
@@ -212,6 +213,8 @@ export function toolHint(tool: Tool, template?: ElementSpec) {
   if (tool === "reveal") return "Start with the trigger, then tap the cells it reveals.";
   if (tool === "lunchbox")
     return "Draw from the clue cell or tap cells in order and apply. Choose a sum, including 0 for adjacent extremes.";
+  if (tool === "tomtom")
+    return "Drag a cage. Enter the result and leave the operation hidden or choose +, −, × or ÷.";
   if (tool === "rellik")
     return "Drag a cage, then choose the sum to forbid. Tap an existing cage to edit.";
   if (tool === "killer" || tool === "sum")

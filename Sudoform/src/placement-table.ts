@@ -9,6 +9,7 @@ const local = new Set<Kind>([
   "thermo",
   "slow",
   "killer",
+  "tomtom",
   "rellik",
   "sum",
   "double",

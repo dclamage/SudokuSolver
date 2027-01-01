@@ -5643,3 +5643,16 @@ button.ec-line {
 #gr-color { padding: .2rem; min-height: 2.4rem; }
 #gr-grid button span.gr-small { font-size: .46em; }
 #gr-grid button.gr-no span { font-size: .8em; }
+
+.tom-operations {
+  display: grid;
+  grid-template-columns: 1.7fr repeat(4,minmax(0,1fr));
+  gap: .25rem;
+}
+.tom-operations button { padding-inline: .2rem; min-height: 44px; }
+.tom-operations button:not(:first-child) { font-size: 1.3rem; }
+.tom-operations button[aria-pressed="true"] {
+  background: var(--lavender);
+  border-color: var(--accent);
+  color: #4c2ebb;
+}

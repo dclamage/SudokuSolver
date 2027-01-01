@@ -165,6 +165,14 @@ const cases = [
   ["thermo", path, ([a, b, c]) => a < b && b < c],
   ["slow", path, ([a, b, c]) => a <= b && b <= c],
   ["arrow", path, ([a, b, c]) => a === b + c],
+  [
+    "tomtom", path,
+    (d) => {
+      const [a, b, c] = d.slice().sort((x, y) => y - x);
+      return [a + b + c, a - b - c, a * b * c, a / b / c].includes(2);
+    },
+    2,
+  ],
   ["rellik", path, (d) => separate(d) && sum(d) !== 7 && !d.some((a) => d.includes(7 - a)), 7],
   ["killer", path, (d) => sum(d) === 7 && separate(d), 7],
   ["renban", path, consecutive],

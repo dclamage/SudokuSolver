@@ -62,6 +62,7 @@ export function placements(n: number, k: Kind, length: number, bend: boolean, an
     "clone",
     "sum",
     "killer",
+    "tomtom",
     "rellik",
     "whispers",
     "renban",

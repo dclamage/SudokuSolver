@@ -36,6 +36,7 @@ export const tools = {
     "Digits in a ≠ cage are distinct. No nonempty subset may add to its clue, including one digit or the whole cage.",
     "#292931",
   ],
+  tomtom: ["TomTom cage", "Use the indicated operation, or any one of +, −, × and ÷ if hidden. Start with the largest digit for subtraction and division. Digits may repeat where other rules allow.", "#292931"],
   killer: ["Killer cage", "Digits in each cage are distinct and add to the clue.", "#292931", "K"],
   renban: ["Renban", "Each line contains a set of consecutive digits in any order.", "#e397ed", "R"],
   whispers: ["Whispers", "Neighbors differ by at least the specified amount.", "#74d47c", "W"],
@@ -221,7 +222,7 @@ export const singles: Kind[] = [
 ];
 export const hasValueChoices = (k: Kind) =>
   outside.includes(k) || k === "killer" || k === "rellik" || k === "sum" || k === "lunchbox";
-export const cages: Kind[] = ["killer", "rellik", "unique", "sum", "multi"];
+export const cages: Kind[] = ["killer", "tomtom", "rellik", "unique", "sum", "multi"];
 export const defaultGap = (k: "lockout" | "whispers", n: number) =>
   k === "lockout" ? Math.min(4, n - 1) : Math.ceil(n / 2);
 export const minCells = (k: Kind) =>
@@ -250,6 +251,7 @@ export interface ElementSpec {
   color?: string;
   width?: number;
   value?: number;
+  operation?: import("./tomtom.js").Operator;
   label?: string;
   recipe?: Recipe;
   triggers?: number;
@@ -690,7 +692,10 @@ function checkDocument(p: Puzzle, extra: number, expanded = extra > 0): Puzzle {
         (k !== "machine" && new Set(e.cells).size !== len) ||
         (edges.includes(k) && len !== 2) ||
         (e.color !== undefined && (typeof e.color !== "string" || !/^#[0-9a-f]{6}$/i.test(e.color))) ||
-        (e.value !== undefined && !integer(e.value, 0, n * n * n)) ||
+        (k === "tomtom"
+          ? !integer(e.value!, -n*n*n, Number.MAX_SAFE_INTEGER)
+          : e.value !== undefined && !integer(e.value, 0, n * n * n)) ||
+        (e.operation !== undefined && (k !== "tomtom" || !["+","-","*","/"].includes(e.operation))) ||
         (e.width !== undefined && !(typeof e.width === "number" && e.width >= 1 && e.width <= 48)) ||
         (e.label !== undefined && typeof e.label !== "string") ||
         (k === "rellik" && (!integer(e.value!, 1, n * n * n) || len > n)) ||

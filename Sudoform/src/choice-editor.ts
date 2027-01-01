@@ -1,3 +1,4 @@
+import { arithmeticLabel } from "./tomtom.js";
 import { editedElements } from "./undecided.js";
 import {
   type Puzzle,
@@ -36,6 +37,7 @@ import type { Search } from "./engine.js";
 const simple: Kind[] = [
   "sum",
   "killer",
+  "tomtom",
   "rellik",
   "values",
   "thermo",
@@ -69,7 +71,7 @@ const action = (id: string, title: string, css = "btn") =>
   `<button type="button" class="${css}" data-action="${id}">${title}</button>`;
 function fresh(kind: Kind, n: number, cells: number[] = []): ElementSpec {
   const e: ElementSpec = { kind, cells };
-  if (kind === "killer" || kind === "rellik" || kind === "sum") e.value = n + 1;
+  if (kind === "killer" || kind === "tomtom" || kind === "rellik" || kind === "sum") e.value = n + 1;
   if (kind === "lunchbox") e.value = 0;
   if (kind === "whispers" || kind === "lockout") e.value = defaultGap(kind, n);
   if (kind === "values") e.numbers = [1];
@@ -117,6 +119,7 @@ export function choiceEditor(
   function summary(e: ElementSpec) {
     if (e.library) return e.library.name + " · v" + e.library.revision;
     if (e.group) return branchLabel(e.group);
+    if (e.kind === "tomtom") return nameOf(e) + " · " + arithmeticLabel(e);
     const param =
       e.kind === "values"
         ? e.numbers?.map(symbol).join(", ")
@@ -568,6 +571,9 @@ export function choiceEditor(
         draw();
         return;
       }
+      case "operation":
+        active.operation = (el.value || undefined) as ElementSpec["operation"];
+        break;
       case "value":
         active.value = el.value === "" ? NaN : Number(el.value);
         break;

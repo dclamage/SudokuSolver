@@ -1,3 +1,4 @@
+import { arithmeticRule } from "./tomtom.js";
 import { rellik } from "./rellik.js";
 import { renban } from "./renban.js";
 import { undecidedEdges } from "./undecided.js";
@@ -547,6 +548,9 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, pr
       break;
     case "unique":
       all(c);
+      break;
+    case "tomtom":
+      add(arithmeticRule(n,e,withHouses?groups(p):[]));
       break;
     case "rellik":
       all(c);

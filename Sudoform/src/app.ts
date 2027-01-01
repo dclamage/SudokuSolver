@@ -1,3 +1,4 @@
+import { arithmeticControls } from "./tomtom-editor.js";
 import { answerOptions, answerParts } from "./answer-scope.js";
 import { answerEditor } from "./answer-editor.js";
 import {
@@ -1447,6 +1448,7 @@ function editElement(e: ElementSpec, index = -1) {
     return;
   }
   dialog(editor(e, p.n, index));
+  if (e.kind === "tomtom") arithmeticControls(get("properties"));
   if (hasValueChoices(e.kind) && e.cells.length)
     closeEditor = outsideValueEditor(get("ov-panel"), p, e, index);
   const first = modal.querySelector<HTMLInputElement | HTMLSelectElement>(
@@ -1807,7 +1809,7 @@ function finish(cells = selected) {
     notify(`Use at most ${p.n} cells. This rule requires distinct digits.`);
     return;
   }
-  if (e.library && ["killer", "rellik", "sum", "lunchbox", "values", "multi", "difference", "ratio", "quad"].includes(e.kind))
+  if (e.library && ["killer", "tomtom", "rellik", "sum", "lunchbox", "values", "multi", "difference", "ratio", "quad"].includes(e.kind))
     return addElement(e);
   if (e.kind === "whispers" || e.kind === "lockout") e.value ??= defaultGap(e.kind, p.n);
   if (e.kind === "clone") e.label = cloneLabel();
@@ -1818,7 +1820,7 @@ function finish(cells = selected) {
     return;
   }
   if (
-    ["killer", "rellik", "sum", "lunchbox", "ratio", "difference", "multi", "values", "quad", "segmentSum"].includes(tool) ||
+    ["killer", "tomtom", "rellik", "sum", "lunchbox", "ratio", "difference", "multi", "values", "quad", "segmentSum"].includes(tool) ||
     (tool === "machine" && e.machine?.boundary) ||
     outside.includes(tool)
   )
@@ -2054,7 +2056,7 @@ function pick(cells: number[], edge?: number[]) {
       return;
     }
   }
-  if ((tool === "killer" || tool === "rellik" || tool === "sum" || tool === "unique") && cells.length === 1 && !selected.length) {
+  if ((tool === "killer" || tool === "tomtom" || tool === "rellik" || tool === "sum" || tool === "unique") && cells.length === 1 && !selected.length) {
     const index = p.elements.findLastIndex((e) => e.kind === tool && e.cells.includes(i));
     if (index >= 0) {
       editElement(p.elements[index], index);
@@ -2211,6 +2213,7 @@ function doScan() {
         ? template!
         : p.elements[Number(key.slice(1))]
       : { ...(template?.kind === k ? template : {}), kind: k, cells: [], value: v };
+  if (k === "tomtom") scanTemplate.operation = (value("operation") || undefined) as ElementSpec["operation"];
   if (get("scan-cuts")) {
     const text = value("scan-cuts").trim();
     const cuts = text ? text.split(/[,\s]+/).map(Number) : [];
@@ -2535,7 +2538,7 @@ function act(action: string) {
       }
       if (layout === "chaos") q.chaos = emptyChaos();
       else if (layout !== "Standard boxes") {
-        const latin = layout === "Latin square" || layout === "partial" || layout === "skyscrapers";
+        const latin = layout === "Latin square" || layout === "tomtom" || layout === "partial" || layout === "skyscrapers";
         q.houses = { rows: latin, columns: latin, regions: false };
         q.regions.fill(0);
       }
@@ -2546,6 +2549,7 @@ function act(action: string) {
         q.givens = Array.from(raw, (d) => (d === "." ? 0 : parseInt(d, 17)));
       }
       create(q);
+      if (layout === "tomtom") changeTool("tomtom");
       if (layout === "skyscrapers") changeTool("sky");
       if (layout === "partial") {
         changeTool("unique");
@@ -3241,6 +3245,7 @@ modal.addEventListener("submit", (event) => {
   const e = { ...edit! };
   const field = (id: string) => modal.querySelector<HTMLInputElement>("#" + id)?.value;
   if (field("value") !== undefined) e.value = Number(field("value"));
+  if (e.kind === "tomtom") e.operation = (field("operation") || undefined) as ElementSpec["operation"];
   if (field("color")) e.color = field("color");
   if (field("width")) e.width = Number(field("width"));
   if (field("label")) e.label = field("label");
@@ -3696,7 +3701,7 @@ document.addEventListener("keydown", (e) => {
 });
 function openLayout() {
   const kind = location.hash.slice(1);
-  if (kind === "skyscrapers" && !modal.open && !play) {
+  if ((kind === "skyscrapers" || kind === "tomtom") && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     selectTool("grid");
     input("layout").value = kind;
