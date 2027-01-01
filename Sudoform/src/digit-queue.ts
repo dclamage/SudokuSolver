@@ -37,6 +37,7 @@ export class DigitQueue {
   private readonly fast: Uint32Array;
   private readonly slow: Uint32Array;
   private readonly queued: Uint16Array;
+  private readonly membership?: Uint16Array;
   private readonly pairs: Uint32Array;
   private epoch = 0;
   private ns = 0;
@@ -123,7 +124,11 @@ export class DigitQueue {
       }
     }
     for (let j = 0; j < this.filters.length; j++) {
-      const { cells, source } = this.filters[j];
+      const { cells, source, connection } = this.filters[j];
+      if (connection) {
+        this.membership ??= new Uint16Array(rules.length);
+        this.membership[j + this.units.length] = connection.mask;
+      }
       if (source?.kind === "renban" && cells.length <= Math.min(n, 11)) {
         // Only line cells trigger the rule. The queue records eliminations
         // outside the line directly, without adding extra watchers.
@@ -183,10 +188,21 @@ export class DigitQueue {
     for (let j = 0; j < ids.length; j++) {
       const id = ids[j];
       const prior = this.queued[id];
-      this.queued[id] = prior | lost;
-      if (prior) continue;
-      if (id < this.units.length) this.fast[this.nf++] = id;
-      else this.slow[this.nr++] = id;
+      if (id < this.units.length) {
+        this.queued[id] = prior | lost;
+        if (!prior) this.fast[this.nf++] = id;
+      } else if (!prior) {
+        // A connection reads only whether each cell is forced inside,
+        // forced outside or undecided. Changes within one state are free.
+        const set = this.membership?.[id];
+        if (set) {
+          const becameRequired = !(mask & ~set) && (lost & ~set);
+          const becameExcluded = !(mask & set) && (lost & set);
+          if (!becameRequired && !becameExcluded) continue;
+        }
+        this.queued[id] = 1;
+        this.slow[this.nr++] = id;
+      }
     }
   }
 

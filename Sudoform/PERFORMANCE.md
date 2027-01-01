@@ -1,5 +1,13 @@
 # Variant search performance
 
+## Fixed-size connected regions · January 1, 2027
+
+To connect required cells in an area of size K, only K minus the number already claimed can be added. Traverse required cells at zero cost and count each new cell once on the way out. Discard unreachable positions. When the required cells are split, repeat from a farthest required cell before looking for bridges. Both passes share the existing work arrays. In digit search, rerun connectivity when a position becomes required or excluded.
+
+On `lpiBE1b4sls`, nine connected nine-cell sets fill a grid with no Latin rule. The original search exceeded 600 seconds. On the same prepared puzzle, median uniqueness took 118 ms here and 147 ms in ISS (one warm-up and three timed passes on Apple M6 with Node 24.22.2, via `tests/iss/benchmark.mjs`). The solutions matched. A separate trial that skipped bridge detection took about 1.9 seconds.
+
+For the setter check, remove alternating whole clues in each of 29 validated encodings with an exact connected size and compute True Candidates at cap eight. With 2.4 seconds per search, the previous build finished 10 and the new build finished 14. All ten paired counts agreed. Five of those ten edits got faster. Fifteen edits still exceeded the cutoff. These are single passes on a busy machine and the cutoff is especially sensitive to load.
+
 ## Searching digit and label pairs · January 1, 2027
 
 A cell can participate in several short sequences that always read its digit and a second label together. Counting each of those sequences once for the digit *and* once for a two-way label made the search branch on the labels first. When the entire label group is used only in these local pairs and unary restrictions, let the digit carry the initial priority. The labels are still watched, searched and counted. A separate rule or a whole line keeps the ordinary order.

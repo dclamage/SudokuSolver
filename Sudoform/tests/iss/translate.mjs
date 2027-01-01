@@ -480,9 +480,10 @@ function adapt(parsed, api, search) {
           const graph = geo.cellGraph();
           const mask = values.reduce((m, d) => m | (1 << (d - 1)), 0);
           const neighbors = (i) => Array.from(graph.cellEdges(i)).filter((j) => j !== null);
-          const { cells, filter } = connectedValues(group, group, neighbors, mask, t.size || undefined);
+          const rule = connectedValues(group, group, neighbors, mask, t.size || undefined);
           // Grid-only house quotas do not apply to this separate layer.
-          additional.push({ cells, filter });
+          rule.connection.separateLayer = true;
+          additional.push(rule);
           return;
         }
         p.elements.push(connectionClue(p, "digit", values, range(n * n), t.size ?? undefined));

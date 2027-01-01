@@ -83,6 +83,76 @@ export function connectedValues(
     if (only >= 0) b[cells[only]] &= mask;
     return only !== -1;
   }
+  // Each newly claimed cell costs one of the remaining places. Expand
+  // a distance layer at a time, following already required cells for
+  // free. The two work lists reuse the articulation search's storage.
+  function reachable(b: Board, first: number, fixed: number, quota: number, second = false): boolean {
+    if (fixed + 1 === quota) return lastCell(b);
+    const budget = quota - fixed;
+    let far = first;
+    let start = 0, end = 0, free = 1, found = 1, joined = false;
+    low[0] = first;
+    order[first] = 1;
+    for (let cost = 0; cost <= budget; cost++) {
+      const limit = end;
+      while (free || start < limit) {
+        const i = free ? low[--free] : members[start++];
+        const edges = links[i];
+        for (let k = 0; k < edges.length; k++) {
+          const j = edges[k];
+          if (order[j]) continue;
+          if (required[j]) {
+            low[free++] = j;
+            found++;
+            far = j;
+          } else if (cost < budget) members[end++] = j;
+          else continue;
+          order[j] = 1;
+        }
+      }
+      if (!cost) {
+        joined = found === fixed;
+        // A component with one exit must use it to reach the quota.
+        if (end === 1) b[cells[members[0]]] &= mask;
+      }
+      if (end === limit) break;
+    }
+    if (found !== fixed || end < budget) return false;
+    for (let i = 0; i < n; i++) {
+      if (!order[i]) {
+        b[cells[i]] &= ~mask;
+        order[i] = 65535;
+      } else if (order[i] === 1) order[i] = 0;
+    }
+    if (end === budget) {
+      for (let i = 0; i < end; i++) b[cells[members[i]]] &= mask;
+      return true;
+    }
+    if (joined) return true;
+    // A candidate must fit within budget from every required cell.
+    // Check the farthest required component once, then test bridges.
+    if (!second) return reachable(b, far, fixed, quota, true);
+    // More than one required component remains. A cut vertex inside
+    // the reachable area can be mandatory even if each has many exits.
+    count = 0;
+    visit(first, -1);
+    let forced = 0;
+    for (let i = 0; i < count; i++) {
+      const j = members[i];
+      if (required[j]) {
+        b[cells[j]] &= mask;
+        forced++;
+      }
+    }
+    if (forced > quota) return false;
+    if (forced + 1 === quota) return lastCell(b);
+    if (forced === quota)
+      for (let i = 0; i < count; i++) {
+        const j = members[i];
+        if (!required[j]) b[cells[j]] &= ~mask;
+      }
+    return true;
+  }
   return {
     cells,
     connection: { mask, target },
@@ -109,27 +179,31 @@ export function connectedValues(
       }
       count = 0;
       if (first >= 0) {
+        if (target) return reachable(b, first, fixed, target);
         visit(first, -1);
-        if (target && count < target) return false;
-        fixed = 0;
         for (let i = 0; i < n; i++) {
           if (!order[i]) {
             if (!(b[cells[i]] &= ~mask)) return false;
-          } else if (required[i]) {
-            b[cells[i]] &= mask;
-            fixed++;
-          }
+          } else if (required[i]) b[cells[i]] &= mask;
         }
-        if (!target) return true;
-        if (fixed > target) return false;
-        possible = count;
-        if (fixed + 1 === target && possible > target) return lastCell(b);
+        return true;
       } else {
         // With no anchor yet, discard islands too small for the quota.
         for (let i = 0; i < n; i++)
           if (!order[i]) {
             const start = count;
-            visit(i, -1);
+            members[count++] = i;
+            order[i] = 1;
+            for (let j = start; j < count; j++) {
+              const edges = links[members[j]];
+              for (let k = 0; k < edges.length; k++) {
+                const next = edges[k];
+                if (!order[next]) {
+                  order[next] = 1;
+                  members[count++] = next;
+                }
+              }
+            }
             if (count - start < target!) {
               possible -= count - start;
               for (let k = start; k < count; k++) b[cells[members[k]]] &= ~mask;
@@ -137,10 +211,10 @@ export function connectedValues(
           }
         if (possible < target!) return false;
       }
-      if (possible === target || fixed === target) {
+      if (possible === target) {
         for (let i = 0; i < count; i++) {
           const j = members[i];
-          if (!required[j] && b[cells[j]] & mask) b[cells[j]] &= possible === target ? mask : ~mask;
+          if (b[cells[j]] & mask) b[cells[j]] &= mask;
         }
       }
       return true;

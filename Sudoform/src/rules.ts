@@ -47,7 +47,7 @@ export interface Rule {
   // Independent part of a machine. Keep the complete source for logical explanations.
   segment?: CompiledMachine;
   signed?: { weights: number[]; target: number };
-  connection?: { mask: number; target?: number };
+  connection?: { mask: number; target?: number; separateLayer?: boolean };
   // Compiled alternatives of an inclusive OR. The branches can overlap.
   alternatives?: Rule[][];
   runs?: number[][];

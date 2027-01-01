@@ -1,3 +1,4 @@
+import { DigitQueue } from "../dist/digit-queue.js";
 import { checkGrid, framedGrid, gridEngine, newGrid, publicGrid } from "../dist/custom-grid.js";
 import { gridSVG } from "../dist/grid-svg.js";
 import assert from "node:assert/strict";
@@ -320,4 +321,95 @@ test("digit-set branching preserves house quotas and connectivity on open and im
     }
     assert.equal(e.boundedSearch(100, 0, 15000)?.count, result.count);
   }
+});
+
+test("an exact area rejects distant pieces and keeps only reachable extensions from both ends", () => {
+  const cells = range(25);
+  const rule = connectedValues(cells, cells, rectangularNeighbors(5), 1, 5);
+  const b = new Uint16Array(25).fill(3);
+  b[0] = b[24] = 1;
+  assert(!rule.filter(b));
+  b.fill(3);
+  b[0] = b[4] = 1;
+  assert(rule.filter(b));
+  assert.deepEqual([...b], [...Array(5).fill(1), ...Array(20).fill(2)]);
+  // A detour around a hole needs more cells than the quota.
+  b.fill(3);
+  b[0] = b[4] = 1;
+  b[2] = 2;
+  assert(!rule.filter(b));
+  // Traversing cells already claimed must cost nothing.
+  b.fill(3);
+  b[0] = b[1] = b[2] = b[3] = 1;
+  assert(rule.filter(b));
+  assert.deepEqual(
+    [...b.keys()].filter((i) => b[i] === 3),
+    [4, 5, 6, 7, 8],
+  );
+});
+
+test("sized reach and forced exits preserve every connected subset on arbitrary graphs", () => {
+  let seed = 3284;
+  const random = (max) => (seed = (seed * 16807) % 2147483647) % max;
+  const cells = range(9);
+  for (let r = 0; r < 32; r++) {
+    const links = cells.map(() => []);
+    for (const i of cells)
+      for (let j = 0; j < i; j++)
+        if (random(5) <= r % 3) {
+          links[i].push(j);
+          links[j].push(i);
+        }
+    const complete = cells.map(() => []);
+    for (let bits = 1; bits < 512; bits++) {
+      const take = cells.filter((i) => bits & (1 << i));
+      const seen = new Set([take[0]]);
+      for (const i of seen) for (const j of links[i]) if (take.includes(j)) seen.add(j);
+      if (seen.size === take.length) complete[seen.size - 1].push(bits);
+    }
+    for (let size = 1; size <= 9; size++) {
+      const rule = connectedValues(cells, cells, (i) => links[i], 5, size);
+      for (let t = 0; t < 60; t++) {
+        const input = Uint16Array.from(cells, () => [1, 5, 2, 7, 3, 6, 7][random(7)]);
+        const valid = complete[size - 1].filter((bits) =>
+          cells.every((i) => input[i] & (bits & (1 << i) ? 5 : 2)),
+        );
+        const b = input.slice();
+        let ok = true;
+        let prev;
+        do {
+          prev = b.slice();
+          ok = rule.filter(b);
+        } while (ok && b.some((v, i) => v !== prev[i]));
+        if (!valid.length) continue;
+        assert(ok);
+        for (const bits of valid)
+          for (const i of cells)
+            assert.equal(b[i] & (bits & (1 << i) ? 5 : 2), input[i] & (bits & (1 << i) ? 5 : 2));
+      }
+    }
+  }
+});
+
+test("connection scheduling reacts to changes in membership only", () => {
+  const { cells, connection } = connectedValues([0, 1], [0, 1], rectangularNeighbors(2), 5);
+  let calls = 0;
+  const queue = new DigitQueue(4, 2, [
+    {
+      cells,
+      connection,
+      filter() {
+        calls++;
+        return true;
+      },
+    },
+  ]);
+  for (let start = 1; start < 16; start++)
+    for (let subset = start; subset; subset = (subset - 1) & start) {
+      if (start === subset) continue;
+      calls = 0;
+      assert(queue.propagate(Uint16Array.of(subset, 15), 0, start ^ subset));
+      const status = (m) => (!(m & 5) ? "out" : m & ~5 ? "both" : "in");
+      assert.equal(calls, Number(status(subset) !== status(start)));
+    }
 });

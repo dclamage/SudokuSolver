@@ -173,7 +173,7 @@ function sameEndpoints(table: Uint16Array, x: number, y: number) {
 
 export function prepareConnectedClasses(n: number, rules: Rule[]) {
   if (n > 9) return;
-  const connection = rules.find((r) => r.connection && r.cells.length === n * n)?.connection;
+  const connection = rules.find((r) => r.connection && !r.connection.separateLayer && r.cells.length === n * n)?.connection;
   if (!connection || connection.mask === (1 << n) - 1) return;
   const houses = rules.filter((r) => r.house && r.distinct && r.cells.length === n);
   if (houses.length < n) return;
