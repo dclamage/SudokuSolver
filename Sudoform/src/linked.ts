@@ -1,4 +1,5 @@
 import { sharedHouse } from "./sum-support.js";
+import { matchedSums } from "./matched-sums.js";
 import { sameValues } from "./multiset.js";
 import type { Puzzle, ElementSpec } from "./model.js";
 import { signedSum } from "./signed-sum.js";
@@ -11,6 +12,7 @@ import { type Board, type Rule, bit, digit, low, size } from "./rules.js";
 
 export const appearances = {
   line: "Line",
+  arrow: "Arrow shaft",
   start: "Line with circled start",
   cage: "Cage",
   dot: "Dot",
@@ -31,8 +33,10 @@ export interface Linked {
 }
 export const letter = (i: number) => String.fromCharCode(65 + i);
 export const sameValueRule = "Each group contains the same values in any order. Repeats must match in number.";
-export const valueCheck = (n: number) =>
-  "sameValues(" + Array.from({ length: n }, (_, k) => letter(k)).join(",") + ")";
+export const brokenRule =
+  "Add the digits along each loose arrow. The circles contain these sums in any order, with each sum appearing as often as it occurs.";
+export const valueCheck = (n: number, method = "sameValues") =>
+  method + "(" + Array.from({ length: n }, (_, k) => letter(k)).join(",") + ")";
 
 export function resolveInputs(e: ElementSpec) {
   return e.linked!.inputs.map((a) => a.indices.map((j) => e.cells[j]));
@@ -173,21 +177,31 @@ function parse(p: Puzzle, e: ElementSpec, withHouses = false) {
   const flags = e.linked!.inputs.map((a) => a.read !== "digit");
   const clauses = lines.map((line, k) => {
     try {
-      if (/^sameValues\s*\(/.test(line)) {
-        const match = /^sameValues\s*\(\s*([A-Z](?:\s*,\s*[A-Z])+)\s*\)$/.exec(line);
-        if (!match) throw Error("Write sameValues(A,B) on its own line. Add more inputs with commas.");
-        const names = match[1].split(/\s*,\s*/);
+      if (/^(sameValues|matchSums)\s*\(/.test(line)) {
+        const match = /^(sameValues|matchSums)\s*\(\s*([A-Z](?:\s*,\s*[A-Z])+)\s*\)$/.exec(line);
+        if (!match) throw Error("Write sameValues(A,B) or matchSums(A,B,C) on its own line.");
+        const names = match[2].split(/\s*,\s*/);
         if (new Set(names).size !== names.length) throw Error("Choose different input letters.");
         const paths = names.map((id) => {
           const indices = bound.inputs[id.charCodeAt(0) - 65];
           if (!indices) throw Error("Draw input " + id + " first.");
           return indices.map((j) => bound.cells[j]);
         });
+        const digitInputs = names.every((id) => !flags[id.charCodeAt(0) - 65]);
+        if (match[1] === "matchSums") {
+          if (!digitInputs) throw Error("Use digit inputs for matching sums.");
+          const count = paths.length - 1;
+          if (paths[0].length !== count)
+            throw Error(`Choose ${count} circle${count === 1 ? "" : "s"} in ${names[0]}, one per arrow.`);
+          for (let j = 1; j < paths.length; j++)
+            if (paths[j].length > p.n)
+              throw Error(`Use at most ${p.n} cells in ${names[j]}. Its total must fit one digit.`);
+          return matchedSums(p, paths, withHouses);
+        }
         const i = paths.findIndex((path) => path.length !== paths[0].length);
         if (i >= 0)
           throw Error(`${names[i]} has ${paths[i].length} values. Match ${names[0]} with ${paths[0].length}.`);
-        const digitInputs = names.every((id) => !flags[id.charCodeAt(0) - 65]);
-        return sameValues(paths, withHouses && digitInputs ? (a,b) => sharedHouse(p, [a,b]) : undefined);
+        return sameValues(paths, withHouses && digitInputs ? (a, b) => sharedHouse(p, [a, b]) : undefined);
       }
       if (/^everyDigit\s*\(/.test(line)) {
         const spec = digitSelection(line);

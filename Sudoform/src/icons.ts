@@ -50,6 +50,7 @@ const paths: Record<string, string> = {
     '<path stroke="#a0a0a8" stroke-width="4" d="M6 18L20 4"/><circle fill="#a0a0a8" stroke="none" r="5" cx="6" cy="18"/>',
   sky: '<path d="M2 21h20M4 20v-8h5v8m0 0V4h6v16m0 0V9h5v11"/><path d="M2 9 9 3l11-1" stroke="#6546cd"/>',
   hiddenSky: '<path d="M2 21h20M4 20V5h6v15m6 0V2h5v18"/><path d="M10 20v-9h6v9M2 8h14" stroke="#6546cd" stroke-dasharray="2 2"/>',
+  broken: '<circle cx="6.5" cy="6.5" r="4"/><path d="m5 20 15-15m-8 0h8v8" stroke="#715b98" stroke-width="2.5" stroke-linecap="round"/>',
   same: '<path d="M3 3h8v8H3zM13 13h8v8h-8z" stroke="#683fc5" stroke-dasharray="2 2"/><path d="M14 5h7M14 8h7M3 16h7M3 19h7" stroke-linecap="round"/>',
   ten: '<path d="M4 5H19V18H11" stroke="#7452d9" stroke-width="4"/><path d="M1.5 13 3 12v7 M6 13q0-2 2-2t2 2v4q0 2-2 2t-2-2Z" stroke-width="1.5"/>',
   lunchbox: '<path d="M5 8V18H19V6" stroke="#e9a65f" stroke-width="4"/><path d="M2 3h4L3 9" stroke-width="2"/>',

@@ -1527,10 +1527,17 @@ function selectTool(k: string) {
   if (p.fill && !["intentions", "grid", "given", "cosmetics", "select", "erase", ...cosmetics].includes(k))
     return;
   if (k === "connect" || k === "signed") return openQuickRule(k);
-  if (k === "same") {
+  if (k === "same" || k === "broken") {
+    if (k === "broken" && pure()) return notify("Broken arrows need a digit layer.");
     dialog('<div id="linked-editor" class="lab"></div>');
     closeEditor = linkedEditor(
-      get("linked-editor"), p, { kind: "linked", cells: [] }, -1, selected, (next) => addElement(next), "same",
+      get("linked-editor"),
+      p,
+      { kind: "linked", cells: [] },
+      -1,
+      selected.length > 1 ? selected : [],
+      (next) => addElement(next),
+      k,
     );
     return;
   }
@@ -3619,6 +3626,7 @@ function openLayout() {
       kind === "review" ||
       kind === "ambiguous" ||
       kind === "fog" ||
+      kind === "broken" ||
       kind === "same" ||
       kind === "signed" ||
       kind === "connect" ||

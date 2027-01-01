@@ -311,6 +311,24 @@ export function sumNetwork(
   rules: Rule[],
   offset: number,
 ) {
+  const lines = lineNetwork(p, rules, offset);
+  if (p.chaos || p.fill || p.field || p.route || !rules.some((r) => r.derivedSums)) return lines;
+  const slots = lines?.slots ?? [];
+  const schedule = (lines?.schedule ?? rules).flatMap((rule) => {
+    const totals = rule.derivedSums;
+    if (!totals) return [rule];
+    const branch = totals.expand(offset + slots.length);
+    for (let j = 0; j < totals.count; j++) slots.push((1 << p.n) - 1);
+    return branch;
+  });
+  return { slots, schedule };
+}
+
+function lineNetwork(
+  p: Pick<Puzzle, "n" | "chaos" | "fill" | "field" | "route">,
+  rules: Rule[],
+  offset: number,
+) {
   if (p.n > 9 || p.chaos || p.fill || p.field || p.route || !rules.some((r) => r.runs || r.comparison))
     return;
   const houses = rules.filter((r) => r.house && r.cells.length === p.n).map((r) => r.cells);

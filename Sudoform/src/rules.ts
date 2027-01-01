@@ -51,6 +51,7 @@ export interface Rule {
   connection?: { mask: number; target?: number; separateLayer?: boolean };
   // Compiled alternatives of an inclusive OR. The branches can overlap.
   alternatives?: { branches: Rule[][]; layouts: boolean };
+  derivedSums?: { count: number; expand: (offset: number) => Rule[] };
   runs?: number[][];
   comparison?: { left: number[]; right: number[]; difference: number; absolute: boolean };
   // A useful binary choice for exploring conditional rules, never a placement.
@@ -142,7 +143,7 @@ export function binary(n: number, test: Relation) {
 // For a small sum, retain exactly the digits in at least one valid tuple.
 // For a + b = total, shifting the total domain by a leaves exactly
 // the b values that complete the sum. Shift back to keep matching totals.
-function twoTermSum(total: number, x: number, y: number, distinct: boolean): Rule {
+export function twoTermSum(total: number, x: number, y: number, distinct: boolean): Rule {
   return {
     cells: [x, y, total],
     filter(b) {

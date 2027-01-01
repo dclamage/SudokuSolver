@@ -1,9 +1,11 @@
 import { range, symbol, type ElementSpec, type Puzzle } from "./model.js";
-import { bindInputs, sameValueRule, valueCheck, type LinkInput } from "./linked.js";
+import { arrowInk } from "./broken-inputs.js";
+import { bindInputs, brokenRule, sameValueRule, valueCheck, type LinkInput } from "./linked.js";
 
 export const linkNames = {
   match: "Matching sums",
   same: "Same values",
+  broken: "Broken arrows",
   distinct: "Count different values",
   index: "Indexed value",
   candy: "Candy Dots",
@@ -88,6 +90,16 @@ export function linkExample(
         "at(A,B) == C",
         "",
         ["start", "ring", "ring"],
+      );
+    case "broken":
+      return example(
+        ["43", "12", "13"],
+        brokenRule,
+        [[2 * n + 2, n], [0, 1], [n + 2, 2 * n + 3]],
+        valueCheck(3, "matchSums"),
+        "",
+        ["ring", "arrow", "arrow"],
+        [arrowInk, arrowInk, arrowInk],
       );
     case "same":
       return example(

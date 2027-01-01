@@ -1,6 +1,6 @@
 import { squareName, validateExterior, type Exterior } from "./exterior.js";
 import { validateDrafts, type Undecided } from "./undecided.js";
-import { checkLinked, letter, readings, sameValueRule, valueCheck, type Linked } from "./linked.js";
+import { brokenRule, checkLinked, letter, readings, sameValueRule, valueCheck, type Linked } from "./linked.js";
 import { hasDigits, validateRoute, type Route } from "./route.js";
 import type { Fillomino } from "./fillomino.js";
 import { valueCount } from "./values.js";
@@ -410,7 +410,12 @@ export function ruleFor(e: ElementSpec, p: Puzzle): string {
   if (e.kind === "sandwich" && (!enabled(p).rows || !enabled(p).columns))
     return `The clued line contains exactly one 1 and one ${p.n}. Digits between them sum to the clue.`;
   if (e.kind === "values") return `Each marked cell contains one of ${e.numbers!.map(symbol).join(", ")}.`;
-  if (e.linked && e.description === sameValueRule && e.linked.checks === valueCheck(e.linked.inputs.length)) {
+  if (
+    e.linked &&
+    ((e.description === sameValueRule && e.linked.checks === valueCheck(e.linked.inputs.length)) ||
+      (e.description === brokenRule && e.linked.checks === valueCheck(e.linked.inputs.length, "matchSums") &&
+        e.linked.inputs.some((input) => input.shape === "none")))
+  ) {
     // Describe the current binding, even after a stamp moves or a source
     // clue is deleted. A hidden input must still be identifiable in play.
     const groups = e.linked.inputs.map(({ indices, read }, k) => {
@@ -423,9 +428,10 @@ export function ruleFor(e: ElementSpec, p: Puzzle): string {
       const where = other
         ? nameOf(other) + " at " + positions[0]
         : positions.join(", ");
-      return letter(k) + " · " + (read === "digit" ? "" : readings[read] + " · ") + where;
+      const title = e.description === brokenRule ? (k ? "Arrow " + letter(k) : "Circles") : letter(k);
+      return title + " · " + (read === "digit" ? "" : readings[read] + " · ") + where;
     });
-    return sameValueRule + "\n" + groups.join("\n");
+    return e.description + "\n" + groups.join("\n");
   }
   if (e.linked)
     return e.description?.trim() || [e.linked.unknowns, e.linked.checks].filter(Boolean).join("\n");

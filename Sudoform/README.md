@@ -305,6 +305,10 @@ On custom digit grids, choose **Draw → Connected values**, choose the digits a
 
 **+ Input** extends the default check to `sameValues(A,B,C)` and beyond. Each input must have the same number of readings. Shared cells count in each group. Use **Try inputs** for a separate check of the rule, or **Count puzzle** to include the rest of the board. You can also use this check with layouts or visits. On two equally sized areas where 1 means shaded and 2 means unshaded, matching the values requires the same number of shaded cells.
 
+**Broken arrows** (`#broken`) lets you draw loose arrows and circles without pairing them up. Tap the circles, choose **Draw**, then drag each arrow from tail to tip. Each new drag starts the next empty arrow. You can also tap cells in sequence and choose **Next**. Pick any arrow from the list to revise it. Removing a circle preserves any arrows you have already drawn.
+
+In **Try inputs**, `matchSums(A,B,C)` compares the digits in A with the sums of B and C. Try `54 13 23` to see how 1 + 3 and 2 + 3 match the circles in reverse order. Repeated sums need repeated circle digits. **Count puzzle → Load solution** fills in a real example. SudokuPad receives the circles, arrows and written rule. It does not check the matching.
+
 **Indexed value** uses a digit B as a position in line A, starting at 1. For `3142 2 1`, the second digit of 3142 is 1, so `at(A,B) == C` passes. **Count different values** checks `countDistinct(A) == B`. A cage reading 1231 has three different digits. Both examples let you change the drawing, test partial inputs and combine the calculation with other checks.
 
 **Linked clues** (`#linked`) lets several markings share one test. Start with **Candy Dots**. A and B are red. Both must use the same interpretation even if one of them is a 1–2 pair. Change the sample from `12 23 24 14 37` to `12 23 24 14 38` and the sixth check fails. Restore the 7 and the four possible meanings each have one color. Use **Count puzzle** and **Load solution** to test a real assignment.

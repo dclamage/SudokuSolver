@@ -142,6 +142,10 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
           const ids = group.indices.map((i) => cells[i]),
             points = ids.map((i) => center(i, n)),
             ink = group.color;
+          if (group.shape === "arrow") {
+            if (points.length === 1) points.unshift([points[0][0], points[0][1] - 0.35]);
+            s.arrows.push({ wayPoints: points, color: ink, thickness: e.width ?? 3, headLength: 0.23 });
+          }
           if (group.shape === "start") s.overlays.push({ ...disk(points[0], 0.78), borderColor: ink });
           if ((group.shape === "line" || group.shape === "start") && points.length > 1)
             s.lines.push({ wayPoints: points, color: ink, thickness: e.width ?? 10 });

@@ -3,7 +3,8 @@ import type { Search } from "./engine.js";
 import { type ElementSpec, type Puzzle, nameOf, range, rc, symbol, validate } from "./model.js";
 import { hasDigits } from "./route.js";
 import { Tasks } from "./session.js";
-import { paintGrid } from "./paint-grid.js";
+import { arrowSample, matchingArrows, resizeArrows } from "./broken-inputs.js";
+import { gridKeys, paintGrid } from "./paint-grid.js";
 import { heading, button } from "./ui.js";
 import {
   type LinkInput,
@@ -26,7 +27,7 @@ export function linkedEditor(
   index: number,
   selected: number[],
   save: (e: ElementSpec) => void,
-  start?: "same",
+  start?: "same" | "broken",
 ) {
   const n = p.n;
   const digits = hasDigits(p);
@@ -45,7 +46,7 @@ export function linkedEditor(
     return linkExample(k, p).sample.every((s) => [...s].every((x) => Number(x) <= n));
   });
   host.innerHTML =
-    heading(start ? "Same values" : "Linked clues", "dismiss") +
+    heading(start ? linkNames[start] : "Linked clues", "dismiss") +
     `
     <div class="lab-body">
       <section class="lab-board">
@@ -54,6 +55,11 @@ export function linkedEditor(
         ${examples.map((k) => `<option value="${k}">${linkNames[k]}</option>`).join("")}
         </select></label><button class="link" id="lk-back" disabled>Undo</button></div>
         <div class="lab-actions" id="lk-inputs"></div>
+        <div id="lk-broken" hidden>
+          <button type="button" id="lk-circles" class="btn"></button>
+          <select id="lk-shaft" aria-label="Choose an arrow"></select>
+          <button type="button" id="lk-next" class="btn">Next</button>
+        </div>
         <label id="lk-reuse" hidden><span>Use cells from</span>
           <select id="lk-source"><option value="">Choose a clue…</option></select>
         </label>
@@ -87,6 +93,7 @@ export function linkedEditor(
         <p class="help">A or A1 reads the first value. A2 reads the second. at(A,i) gives 0 outside the input. Use len(A), sum(A), unique(A) or number(A) for a decimal number.</p>
         <p class="help">In all(A,…), any(A,…), count(A,…) or sum(A,…), d is the value and i is its position from 1. row, col and fixed box also start at 1. n is the size. For layers, 1 means present and 2 absent. Steps read consecutive edges.</p>
         <p class="help">Use sum(A) - 2 * sum(B) == 5 for a signed sum or number(A) == sum(B) for a pill arrow. Shared cells contribute in each group. Use count(B,d==1) to count present cells or edges.</p>
+        <p class="help">matchSums(A,B,C) matches the two digits in A to the sum of B and the sum of C in either order. Add more inputs for more sums.</p>
         <p class="help">sameValues(A,B) matches the values in any order, including repeats. Use sameValues(A,B,C) to match three groups.</p>
         <p class="help">Use countDistinct(A) == B to count different values in A, or at(A,B) == C to read position B on A and match C. Positions start at 1.</p>
         <p class="help">Use everyDigit(B,A,1) to put 1 through ${symbol(n)} exactly once in B where A is 1. Pair inputs in the same order. Use everyDigit(B,A,2) for absent cells or everyDigit(B,A,1) == 2 for two of each digit.</p>
@@ -141,16 +148,46 @@ export function linkedEditor(
     if (history.length > 100) history.shift();
     btn("back").disabled = false;
   };
+  let newShaft = false;
   const boards = paintGrid(get("grid"), p, (id, start) => {
     const cells = paths[active];
     if (start) {
       push();
       erasing = cells.includes(id);
+      newShaft = active > 0 && !cells.length && matchingArrows(e.linked!);
     }
     if (erasing) paths[active] = cells.filter((x) => x !== id);
     else if (!cells.includes(id)) cells.push(id);
     update();
   });
+  function nextShaft() {
+    const empty = paths.findIndex((path, k) => k > 0 && !path.length && k !== active);
+    if (empty > 0) return empty;
+    return active + 1 < paths.length ? active + 1 : 0;
+  }
+  function switchInput(k: number) {
+    active = k;
+    newShaft = false;
+    draw();
+  }
+  gridKeys(get("grid"), boards, n, () => false);
+  get("grid").addEventListener("pointerup", () => {
+    if (newShaft && paths[active].length >= 2) {
+      const next = nextShaft();
+      if (next && !paths[next].length) switchInput(next);
+    }
+    newShaft = false;
+  });
+  get("circles").onclick = () => switchInput(0);
+  get("next").onclick = () => {
+    const k = nextShaft();
+    if (k) switchInput(k);
+    else {
+      get("sample").scrollIntoView({ block: "center" });
+      get("sample").focus({ preventScroll: true });
+    }
+  };
+  input("shaft").onchange = () => switchInput(Number(input("shaft").value));
   const current = () => e.linked!.inputs[active];
   function placeholders() {
     return paths
@@ -176,7 +213,13 @@ export function linkedEditor(
         for (const a of e.linked!.inputs) a.read = layer;
         sample.splice(0, 2, "112", "211");
       }
-      if (key === "same" && fresh) {
+      if (key === "broken" && fresh) {
+        e.linked!.inputs.pop();
+        const paths = [selected.slice(), []];
+        resizeArrows(e.linked!, paths);
+        bindInputs(e, paths);
+        input("sample").value = "";
+      } else if (key === "same" && fresh) {
         bindInputs(e, [selected.slice(), []]);
         input("sample").value = "";
       } else input("sample").value = sample.join(" ");
@@ -204,7 +247,25 @@ export function linkedEditor(
   }
   function draw() {
     const a = current();
-    get("paired").hidden = active > 1 || paths.length < 2 ||
+    const broken = matchingArrows(e.linked!);
+    get("inputs").hidden = broken;
+    get("broken").hidden = !broken;
+    if (broken) {
+      const count = paths.length - 1;
+      get("circles").textContent = "Circles " + paths[0].length;
+      get("circles").setAttribute("aria-pressed", String(active === 0));
+      const done = paths.slice(1).filter((s) => s.length).length;
+      const shaft = get("shaft") as HTMLSelectElement;
+      shaft.replaceChildren(new Option(`Arrows ${done}/${count}`, "0"));
+      for (let k = 1; k <= count; k++) {
+        const path = paths[k];
+        const label = path.length ? path.length + (path.length === 1 ? " cell" : " cells") : "empty";
+        shaft.add(new Option(`${letter(k)} · ${label}`, String(k)));
+      }
+      shaft.value = String(active);
+      get("next").textContent = active ? (nextShaft() ? "Next" : "Test") : "Draw";
+    }
+    get("paired").hidden = broken || active > 1 || paths.length < 2 ||
       (compareAll() && e.linked!.inputs[0].read === e.linked!.inputs[1].read && !together);
     input("together").checked = together;
     source.value = sources.get(paths[active].join()) ?? "";
@@ -220,7 +281,10 @@ export function linkedEditor(
             `<button style="--tone:${e.linked!.inputs[i].color}" data-lk="${i}" aria-pressed="${i === active}">${letter(i)} <small>${path.length}</small></button>`,
         )
         .join("") + (paths.length < 26 ? '<button data-lk="add" class="link">+ Input</button>' : "");
-    get("remove").hidden = paths.length <= (compareAll() ? 2 : 1) || active !== paths.length - 1;
+    get("remove").hidden = broken
+      ? !active || paths.length <= 2 || paths[0].length >= paths.length - 1
+      : paths.length <= (compareAll() ? 2 : 1) || active !== paths.length - 1;
+    get("all").hidden = broken;
     for (const id of ["row", "col", "clear", "reverse"]) btn(id).disabled = !paths[active].length;
     const matchLength = paths[active === 0 ? 1 : 0]?.length;
     get("hint").textContent = compareAll() && e.linked!.inputs.every((item) => item.read !== "step")
@@ -228,6 +292,13 @@ export function linkedEditor(
       : together && active < 2
       ? "Edit either input to change both paths. Tap a selected cell to erase it."
       : `Tap or drag in order for ${letter(active)}. Tap again to erase. Row and Column use the first cell.`;
+    if (broken) {
+      get("hint").textContent = active
+        ? nextShaft()
+          ? `Arrow ${letter(active)} · Drag from tail to tip to advance, or tap cells and choose Next.`
+          : `Arrow ${letter(active)} · Draw the last arrow from tail to tip. Test jumps to the sample values.`
+        : "Tap the loose circles, then choose Draw. Each arrow sum uses one circle in any order.";
+    }
     const format = paths
       .map(
         (g, i) => letter(i) + " · " + Math.max(0, g.length - (e.linked!.inputs[i].read === "step" ? 1 : 0)),
@@ -251,6 +322,7 @@ export function linkedEditor(
     const id = letter(active);
     const snippets = [
       `sum(${id}) == 10`,
+      ...(paths.length > 1 && digits ? [valueCheck(paths.length, "matchSums")] : []),
       ...(paths.length > 1 ? [valueCheck(paths.length), "sum(A) - sum(B) == 0", "number(A) == sum(B)"] : []),
       `unique(${id})`,
       ...(e.linked!.inputs[1]?.read === "digit" ? ["everyDigit(B,A,1)"] : []),
@@ -276,6 +348,10 @@ export function linkedEditor(
   }
   const draft = () => ({ ...p, elements: [...p.elements.filter((_, i) => i !== index), e] });
   function update() {
+    if (!active && matchingArrows(e.linked!)) {
+      resizeArrows(e.linked!, paths);
+      input("checks").value = e.linked!.checks;
+    }
     if (paths.length < 2) together = false;
     if (together && active < 2) {
       paths[1 - active] = paths[active].slice();
@@ -312,6 +388,13 @@ export function linkedEditor(
     btn("count").disabled = btn("save").disabled = true;
     try {
       const empty = paths.findIndex((path) => !path.length);
+      if (matchingArrows(e.linked!)) {
+        if (paths[0].length > 25) throw Error("Use up to 25 circles in one clue.");
+        if (!paths[0].length) throw Error("Place the loose circles.");
+        if (empty === -1 && paths[0].length < paths.length - 1)
+          throw Error("Add a circle or remove an extra arrow.");
+        if (empty > 0) throw Error("Draw arrow " + letter(empty) + ".");
+      }
       if (empty >= 0) throw Error("Draw input " + letter(empty) + " on the grid.");
       if (!e.label?.trim()) throw Error("Name this clue.");
       validate(draft());
@@ -404,9 +487,10 @@ export function linkedEditor(
         q,
         { op: "test-link", index: q.elements.length - 1, sample },
         (r) => {
+          const detail = matchingArrows(e.linked!) ? "\n" + arrowSample(sample, n) : "";
           if (!r.valid) {
             result.className = "danger";
-            result.textContent = "Fails at check " + r.failure + (compareAll() ? mismatch(sample) : "");
+            result.textContent = "Fails at check " + r.failure + (compareAll() ? mismatch(sample) : "") + detail;
             return;
           }
           result.className = r.complete ? "lab-ok" : "";
@@ -422,7 +506,7 @@ export function linkedEditor(
                       (x.values.length > 10 ? x.values.length + " options" : x.values.join("/")),
                   )
                   .join(" · ")
-              : "");
+              : "") + detail;
         },
         (message) => (result.textContent = message),
       );
@@ -434,6 +518,7 @@ export function linkedEditor(
     e.linked!.checks = input("checks").value;
     e.linked!.unknowns = input("unknowns").value;
     rows();
+    draw();
     changed();
   }
   for (const key of ["name", "description", "checks", "unknowns"]) {
@@ -464,7 +549,8 @@ export function linkedEditor(
     const cells = p.elements[Number(source.value)].cells;
     source.value = "";
     paths[active] = cells.slice();
-    current().shape = "none";
+    if (!matchingArrows(e.linked!)) current().shape = "none";
+    else if (active && nextShaft() && !paths[nextShaft()].length) active = nextShaft();
     if (compareAll() && !together) {
       const empty = paths.findIndex((path) => !path.length);
       if (empty >= 0) active = empty;
@@ -491,6 +577,14 @@ export function linkedEditor(
   };
   get("remove").onclick = () => {
     push();
+    if (active && matchingArrows(e.linked!)) {
+      paths.splice(active, 1);
+      e.linked!.inputs.splice(active, 1);
+      active = Math.min(paths.length - 1, active);
+      e.linked!.checks = input("checks").value = valueCheck(paths.length, "matchSums");
+      update();
+      return;
+    }
     const same = compareAll();
     paths.pop();
     e.linked!.inputs.pop();

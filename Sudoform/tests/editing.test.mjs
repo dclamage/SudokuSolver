@@ -17,7 +17,7 @@ test("every constraint is accessible in the palette, including both choices for 
   const keys = categories.flatMap(([, group]) => group);
   assert.equal(new Set(keys).size, keys.length);
   assert.deepEqual(
-    new Set(keys.map((k) => (isMarker(k) ? markers[k].kind : k === "ten" ? "recipe" : k === "same" ? "linked" : k))),
+    new Set(keys.map((k) => (isMarker(k) ? markers[k].kind : k === "ten" ? "recipe" : k === "same" || k === "broken" ? "linked" : k))),
     new Set(kinds.filter(physical)),
   );
   for (const [key, marker] of Object.entries(markers)) assert.equal(toolKey(marker.kind, marker), key);
@@ -36,6 +36,8 @@ test("search recognizes common f-puzzles and Sudoku Maker terms", () => {
     ["arrows", "arrow"],
     ["thermometers", "thermo"],
     ["rsl", "regionSum"],
+    ["broken arrows", "broken"],
+    ["loose circles", "broken"],
     ["Same values", "same"],
     ["multiset", "same"],
     ["Ten Lines", "ten"],
