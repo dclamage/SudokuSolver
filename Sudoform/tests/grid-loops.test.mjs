@@ -502,3 +502,147 @@ test("loop count retries discard partial answers and restore the normal branch c
   assert.deepEqual(counter.engine.search(1, 1).samples, first.samples);
   assert.deepEqual(analyzeGrid({ grid, cap: 128 }).examples, answers.samples.slice(0, 10));
 });
+
+// Enumerate geometry alone and derive the complement of each cycle.
+// This oracle never branches on shading or calls the arrow propagator.
+function yajilinAnswers(p) {
+  const { active, index, loops: g } = checkGrid(p),
+    game = p.loops.yajilin;
+  const answers = [];
+  for (const edges of cycles(g.cells)) {
+    const visited = new Set(g.cells.filter((_, k) => edges[k] === 1).flat());
+    const black = new Set(active.filter((i) => !visited.has(i) && !game.arrows[i]));
+    if (g.cells.some(([a, b]) => black.has(a) && black.has(b))) continue;
+    if (
+      Object.entries(game.arrows).some(([key, a]) => {
+        const id = +key;
+        if (visited.has(id)) return true;
+        if (a === "block") return false;
+        const count = Array.from(black).filter((i) => {
+          const row = Math.floor(i / 64) === Math.floor(id / 64),
+            column = i % 64 === id % 64;
+          switch (a.direction) {
+            case "left":
+              return row && i < id;
+            case "right":
+              return row && i > id;
+            case "up":
+              return column && i < id;
+            case "down":
+              return column && i > id;
+          }
+        }).length;
+        return count !== a.count;
+      })
+    )
+      continue;
+    const values = edges.concat(active.map((i) => (black.has(i) ? 1 : 2)));
+    if (p.loops.marks.some((m) => values[g.slot(m)] !== m.value)) continue;
+    if (Object.entries(game.marks).some(([id, v]) => values[edges.length + index.get(+id)] !== v)) continue;
+    answers.push(values);
+  }
+  return answers;
+}
+
+function compareYajilin(p) {
+  const g = checkGrid(p),
+    all = yajilinAnswers(p);
+  const actual = gridEngine(p, g).search(all.length + 1, all.length + 1);
+  assert.deepEqual(
+    new Set(actual.samples.map(String)),
+    new Set(all.map(String)),
+    JSON.stringify(p.loops.yajilin),
+  );
+  const cap = 2,
+    result = analyzeGrid({ grid: p, cap, candidates: true });
+  assert.equal(result.count, Math.min(cap, all.length));
+  assert.equal(result.capped, all.length > cap);
+  if (all.length)
+    for (let i = 0; i < all[0].length; i++) {
+      assert.equal(
+        result.masks[i],
+        all.reduce((s, a) => s | a[i], 0),
+      );
+      for (const d of [1, 2])
+        assert.equal(result.frequency[i * 16 + d - 1], Math.min(cap, all.filter((a) => a[i] === d).length));
+    }
+}
+test("Yajilin arrows change the loop footprint and count across clues and holes", () => {
+  for (const [width, height] of [
+    [2, 2],
+    [3, 3],
+    [4, 3],
+    [3, 4],
+  ]) {
+    const p = framedGrid("yajilin", width, height),
+      active = checkGrid(p).active;
+    compareYajilin(p);
+    for (const id of active) {
+      for (const direction of ["left", "right", "up", "down"])
+        for (const count of [0, 1, 2]) {
+          p.loops.yajilin.arrows = { [id]: { direction, count } };
+          compareYajilin(p);
+        }
+      p.loops.yajilin.arrows = { [id]: "block" };
+      compareYajilin(p);
+    }
+  }
+  const p = framedGrid("yajilin", 5, 3),
+    y = p.loops.yajilin;
+  y.arrows = { 0: { direction: "right", count: 1 }, 1: "block" };
+  assert.ok(yajilinAnswers(p).length);
+  compareYajilin(p);
+  delete y.arrows[1];
+  p.holes = [1];
+  compareYajilin(p);
+  y.marks[2] = 2;
+  compareYajilin(p);
+  p.loops.marks.push({ layer: "cells", edge: [3, 4], value: 2 });
+  compareYajilin(p);
+});
+test("Yajilin shade and segment intentions use independent private addresses", () => {
+  const p = framedGrid("yajilin", 4, 4);
+  const y = p.loops.yajilin;
+  const all = yajilinAnswers(p);
+  assert.ok(all.length > 2);
+  y.intentions[0] = 1;
+  p.loops.intentions = [{ layer: "cells", edge: [0, 1], value: 1 }];
+  const res = analyzeGrid({ grid: p, cap: 1 });
+  assert.deepEqual(res.privateAnswer, []);
+  assert.deepEqual(
+    res.goals.map((g) => [g.id, !!g.shade, g.status]),
+    [
+      [0, false, "open"],
+      [0, true, "open"],
+    ],
+  );
+  y.marks[0] = 2;
+  const published = publicGrid(p);
+  assert.deepEqual(published.loops.yajilin, { arrows: {}, marks: { 0: 2 }, intentions: {} });
+  assert.deepEqual(published.loops.intentions, []);
+  assert.equal(analyzeGrid({ grid: p, cap: 1 }).goals[1].status, "impossible");
+});
+test("Yajilin rejects mixed formats and masks, and public arrows contain only clues", () => {
+  const p = framedGrid("yajilin", 3, 3),
+    y = p.loops.yajilin;
+  for (const a of [
+    false,
+    "left",
+    null,
+    { direction: "up", count: 16 },
+    { direction: "left", count: -1 },
+    { direction: "constructor", count: 0 },
+  ]) {
+    y.arrows[0] = a;
+    assert.throws(() => checkGrid(p));
+  }
+  y.arrows[0] = { direction: "right", count: 1, note: "private" };
+  assert.deepEqual(publicGrid(p).loops.yajilin.arrows[0], { direction: "right", count: 1 });
+  y.marks[0] = 2;
+  assert.throws(() => checkGrid(p));
+  y.marks = { 1: 3 };
+  assert.throws(() => checkGrid(p));
+  y.marks = {};
+  assert.throws(() => checkGrid({ ...p, format: "pencilshire-grid-5" }));
+  assert.throws(() => checkGrid({ ...p, loops: { ...p.loops, pearls: {} } }));
+});

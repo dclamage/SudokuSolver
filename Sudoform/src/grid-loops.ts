@@ -1,3 +1,4 @@
+import { checkYajilin, addYajilin, seedYajilin, type Yajilin } from "./yajilin.js";
 import { type Segment, type Lattice, checkSegment, pairKey } from "./grid-geometry.js";
 import { loopParity } from "./loop-parity.js";
 import { pearlRule, type Pearl } from "./pearls.js";
@@ -17,6 +18,7 @@ export interface Link {
 }
 export interface Loops {
   only?: Layer;
+  yajilin?: Yajilin;
   pearls?: Record<number, Pearl>;
   numbers: Record<number, number>;
   portals: Segment[];
@@ -48,7 +50,10 @@ export function loopGeometry(board: Lattice, p: Loops) {
     ((p.only !== "cells" && p.only !== "borders") || p.separate || p.portals.length)
   )
     throw Error("Single loops use adjacent points without portals.");
-  if (p.only === "cells") {
+  const mesh = p.yajilin !== undefined ? checkYajilin(board, p.yajilin) : undefined;
+  if (mesh && (p.only !== "cells" || p.pearls !== undefined))
+    throw Error("Yajilin uses only center lines and arrow clues.");
+  if (p.only === "cells" && !mesh) {
     if (
       !p.pearls ||
       typeof p.pearls !== "object" ||
@@ -101,7 +106,7 @@ export function loopGeometry(board: Lattice, p: Loops) {
       seen.add(i);
     }
   }
-  return { cells, borders, rings, slots, slot, inside: board.inside };
+  return { cells, borders, rings, slots, slot, mesh, inside: board.inside };
 }
 export type LoopGeometry = ReturnType<typeof loopGeometry>;
 
@@ -109,6 +114,20 @@ export function publicLoops(p: Loops): Loops {
   return {
     ...(p.only ? { only: p.only } : {}),
     ...(p.pearls ? { pearls: { ...p.pearls } } : {}),
+    ...(p.yajilin
+      ? {
+          yajilin: {
+            arrows: Object.fromEntries(
+              Object.entries(p.yajilin.arrows).map(([id, a]) => [
+                id,
+                a === "block" ? a : { count: a.count, direction: a.direction },
+              ]),
+            ),
+            marks: { ...p.yajilin.marks },
+            intentions: {},
+          },
+        }
+      : {}),
     numbers: { ...p.numbers },
     portals: p.portals.map(([a, b]) => [a, b]),
     separate: p.separate,
@@ -356,11 +375,13 @@ export function loopProblem(p: Loops, g: LoopGeometry, honor = false) {
     [
       { id: "cells", role: "answer" as const, domains: cells },
       { id: "borders", role: "answer" as const, domains: borders },
+      { id: "shade", role: "answer" as const, domains: new Uint16Array(g.mesh?.active.length ?? 0).fill(3) },
     ].filter((group) => group.domains.length),
     (slot) => {
       const filters: Rule[] = [];
       if (cells.length) prepare.push(cycle(g.cells, slot("cells"), filters));
       if (borders.length) prepare.push(cycle(g.borders, slot("borders"), filters));
+      if (p.yajilin) addYajilin(p.yajilin, g.mesh!, g.cells, filters, slot("shade"));
       if (p.pearls)
         for (const [id, color] of Object.entries(p.pearls))
           filters.push(pearlRule(g.slots.cells, +id, color));
@@ -390,6 +411,7 @@ export function loopProblem(p: Loops, g: LoopGeometry, honor = false) {
   for (const [id, n] of Object.entries(p.numbers)) {
     if (n === 0 || n === 4) for (const i of g.rings.get(+id)!) problem.domains[i] &= n === 0 ? 2 : 1;
   }
+  if (p.yajilin) seedYajilin(problem.domains, p.yajilin, g.mesh!, g.cells, honor);
   for (const prune of prepare) prune(problem.domains);
   return problem;
 }

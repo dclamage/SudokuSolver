@@ -1668,7 +1668,7 @@ function selectTool(k: string) {
       get("frame-size").hidden = !frame;
       get("given-string").hidden = frame;
       if (frame) {
-        const single = name === "masyu" || name === "slitherlink";
+        const single = name === "yajilin" || name === "masyu" || name === "slitherlink";
         input("frame-width").value = single ? "10" : name === "loops" ? "3" : name === "runs" ? "4" : "6";
         input("frame-height").value = single ? "10" : name === "loops" ? "3" : "4";
       }

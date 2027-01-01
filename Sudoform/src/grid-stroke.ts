@@ -2,7 +2,7 @@ import { center, coordKey, pairKey, sideAt, vertex, type Point, type Segment } f
 import type { GridGeometry } from "./custom-grid.js";
 import type { Layer } from "./grid-loops.js";
 
-export type Brush = "wall" | "hole" | Layer;
+export type Brush = "wall" | "hole" | "paint" | Layer;
 export interface StrokePath {
   brush: Brush;
   positions: Set<number>;
@@ -30,7 +30,7 @@ export function startStroke(svg: SVGSVGElement, g: GridGeometry, brush: Brush, e
     layer.append(stroke);
   };
   function record(x: number, y: number) {
-    if (brush === "hole") {
+    if (brush === "hole" || brush === "paint") {
       const id = coordKey(Math.floor(y), Math.floor(x));
       if (x < 0 || y < 0 || !g.sets.has(id) || path.positions.has(id)) return;
       path.positions.add(id);

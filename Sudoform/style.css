@@ -5030,6 +5030,36 @@ button.ec-line {
 #custom-grid #cg-loopbar button[aria-pressed="true"] {
   border-color: var(--accent);
 }
+#custom-grid #cg-arrow {
+  display: grid;
+  grid-template-columns: 1.45fr repeat(4, 1fr) 1.25fr 1fr;
+  gap: clamp(.14rem, .7vw, .38rem);
+}
+#custom-grid #cg-arrow > * {
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: .1rem;
+  border: 1px solid var(--line);
+  border-radius: .48rem;
+}
+#cg-arrow button:not([data-aim="block"]) {
+  font-size: 1.23rem;
+}
+#cg-arrow-count { text-align: center; }
+@media (max-width: 620px) {
+  #custom-grid #cg-tools:has([data-mode="arrow"]) {
+    grid-template-columns: 1fr 1.56fr 1fr 1fr;
+  }
+  #custom-grid #cg-pens:has([data-pen="shade"]:not([hidden])) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .2rem;
+  }
+  #custom-grid #cg-pens:has([data-pen="shade"]:not([hidden])):has(#cg-intend[hidden]) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #cg-arrow [data-aim="block"] { font-size: .77rem; }
+}
 #cg-intend[aria-pressed="true"] {
   color: #925207 !important;
   background: #fff4d6 !important;

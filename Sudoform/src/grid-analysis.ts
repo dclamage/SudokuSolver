@@ -33,6 +33,7 @@ export interface Trial {
 interface GoalCheck {
   id: number;
   box?: boolean;
+  shade?: boolean;
   status: "forced" | "open" | "impossible";
   witness?: number[];
 }
@@ -79,15 +80,24 @@ export function analyzeGrid(request: GridRequest): GridResult {
   if (!s.count) return result;
   // Public results stay independent of the setter's private goals, even
   // when the individual goals are valid but jointly incompatible.
-  const entries = Object.entries(p.intentions).map(([key, mask]) => ({
-    id: +key,
-    index: g.index.get(+key)!,
-    mask,
-    box: false,
-  }));
+  const entries: { id: number; index: number; mask: number; box: boolean; shade?: boolean }[] =
+    Object.entries(p.intentions).map(([key, mask]) => ({
+      id: +key,
+      index: g.index.get(+key)!,
+      mask,
+      box: false,
+    }));
   if (p.loops && g.loops) {
     for (const [id, mark] of p.loops.intentions.entries())
       entries.push({ id, index: g.loops.slot(mark), mask: mark.value, box: false });
+    for (const [key, mask] of Object.entries(p.loops.yajilin?.intentions ?? {}))
+      entries.push({
+        id: +key,
+        index: g.loops.cells.length + g.index.get(+key)!,
+        mask,
+        box: false,
+        shade: true,
+      });
   }
   for (const id of p.deconstruction?.goals ?? []) {
     const { index, mask } = g.packing!.byStart.get(id)!;
@@ -99,7 +109,7 @@ export function analyzeGrid(request: GridRequest): GridResult {
     // against the full graph even when only one layer is counted.
     const publicEngine = request.layer ? gridEngine(p, g) : engine;
     result.privateAnswer = privateEngine.firstAnswer();
-    for (const { id, index, mask, box } of entries) {
+    for (const { id, index, mask, box, shade } of entries) {
       function witness(allowed: number) {
         const seen = s.samples.find((a) => bit(a[index]) & allowed);
         if (seen) return seen;
@@ -112,6 +122,7 @@ export function analyzeGrid(request: GridRequest): GridResult {
       result.goals.push({
         id,
         box,
+        ...(shade ? { shade } : {}),
         status: !ok ? "impossible" : alternate.length ? "open" : "forced",
         witness: alternate.length ? alternate : undefined,
       });

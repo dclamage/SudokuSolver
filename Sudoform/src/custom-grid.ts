@@ -24,6 +24,7 @@ export const presets = {
   runs: "Masked One Up",
   loops: "Paired loops",
   masyu: "Masyu",
+  yajilin: "Yajilin",
   slitherlink: "Slitherlink",
 };
 export type Preset = keyof typeof presets;
@@ -60,7 +61,8 @@ export interface CustomGrid {
     | "pencilshire-grid-2"
     | "pencilshire-grid-3"
     | "pencilshire-grid-4"
-    | "pencilshire-grid-5";
+    | "pencilshire-grid-5"
+    | "pencilshire-grid-6";
   doppelganger?: true;
   sharedSet?: true;
   // Version two includes zero. Givens and value lists store one-based
@@ -140,10 +142,15 @@ export function box(n: number) {
   while (n % h) h--;
   return [h, n / h];
 }
-type Framed = "runs" | "loops" | "masyu" | "slitherlink" | "rectangle";
+type Framed = "runs" | "loops" | "masyu" | "yajilin" | "slitherlink" | "rectangle";
 export function usesFrame(name: string): name is Framed {
   return (
-    name === "runs" || name === "loops" || name === "masyu" || name === "slitherlink" || name === "rectangle"
+    name === "runs" ||
+    name === "loops" ||
+    name === "masyu" ||
+    name === "yajilin" ||
+    name === "slitherlink" ||
+    name === "rectangle"
   );
 }
 export function framedGrid(preset: Framed, width: number, height: number): CustomGrid {
@@ -154,6 +161,10 @@ export function framedGrid(preset: Framed, width: number, height: number): Custo
   p.frame = { width, height };
   p.rows = p.columns = p.regions = false;
   if (preset === "runs") p.runs = { walls: [] };
+  if (preset === "yajilin") {
+    p.format = "pencilshire-grid-6";
+    p.loops = { ...emptyLoops(), only: "cells", yajilin: { arrows: {}, marks: {}, intentions: {} } };
+  }
   if (preset === "loops") p.loops = emptyLoops();
   if (preset === "masyu" || preset === "slitherlink") {
     p.format = "pencilshire-grid-5";
@@ -163,7 +174,7 @@ export function framedGrid(preset: Framed, width: number, height: number): Custo
 }
 export function newGrid(
   preset: Preset = "samurai",
-  n = preset === "masyu" || preset === "slitherlink"
+  n = preset === "yajilin" || preset === "masyu" || preset === "slitherlink"
     ? 10
     : preset === "hex"
       ? 7
@@ -406,11 +417,13 @@ export function checkGrid(p: CustomGrid) {
   if (
     !p ||
     p.format !==
-      (p.loops?.only
-        ? "pencilshire-grid-5"
-        : p.doppelganger
-          ? "pencilshire-grid-4"
-          : gridFormat(p.firstDigit === 0, p.sharedSet)) ||
+      (p.loops?.yajilin
+        ? "pencilshire-grid-6"
+        : p.loops?.only
+          ? "pencilshire-grid-5"
+          : p.doppelganger
+            ? "pencilshire-grid-4"
+            : gridFormat(p.firstDigit === 0, p.sharedSet)) ||
     (p.doppelganger !== undefined && p.doppelganger !== true) ||
     (p.firstDigit !== undefined && p.firstDigit !== 0) ||
     (p.sharedSet !== undefined && p.sharedSet !== true) ||

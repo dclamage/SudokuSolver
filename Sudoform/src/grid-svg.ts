@@ -1,3 +1,4 @@
+import { arrowGlyph, ray, type Paint } from "./yajilin.js";
 import { center, vertex, midpoint, pairKey } from "./grid-geometry.js";
 import type { LoopSurvey } from "./loop-survey.js";
 import { loopMarker, optionText } from "./loop-options.js";
@@ -123,6 +124,7 @@ export interface GridView {
   selected?: number;
   showWalls?: boolean;
   links?: Link[];
+  paint?: Paint;
   loopSlot?: number;
   loopSurvey?: LoopSurvey;
   inspectLayer?: "cells" | "borders";
@@ -361,6 +363,9 @@ function loopArtwork(p: CustomGrid, g: GridGeometry, v: GridView) {
     graph = g.loops!;
   const survey = v.private ? v.loopSurvey : undefined;
   const trials = new Map(survey?.options.map((o) => [o.cell, o]));
+  const aim = v.selected !== undefined && game.yajilin?.arrows[v.selected];
+  const illuminated =
+    aim && aim !== "block" ? new Set(ray(v.selected!, aim.direction, g.width, g.height)) : undefined;
   const vertices = new Set<number>();
   let background = "",
     lines = "",
@@ -372,7 +377,20 @@ function loopArtwork(p: CustomGrid, g: GridGeometry, v: GridView) {
       polygon = shape(pos, false).map(coord).join(" ");
     const hole = g.holes.has(id);
     const chosen = id === v.selected;
-    background += `<polygon points="${polygon}" fill="${hole ? "#eeeef6" : chosen ? "#eee9ff" : "white"}"/>`;
+    const y = game.yajilin,
+      arrow = y?.arrows[id];
+    const fill = hole
+      ? "#eeeef6"
+      : arrow
+        ? chosen
+          ? "#c4b4fc"
+          : "#d3d9e3"
+        : chosen
+          ? "#eee9ff"
+          : illuminated?.has(id)
+            ? "#f4f0ff"
+            : "white";
+    background += `<polygon points="${polygon}" fill="${fill}"/>`;
     const option = trials.get(id);
     const name = option ? g.name(id) + " · " + optionText(option, survey!.goals) : g.name(id);
     if (v.private || v.entries)
@@ -387,12 +405,44 @@ function loopArtwork(p: CustomGrid, g: GridGeometry, v: GridView) {
     if (option) {
       const marker = loopMarker(option, survey!.goals);
       if (marker) {
-        const occupied = !!pearl || game.numbers[id] !== undefined;
+        const occupied = !!pearl || !!arrow || game.numbers[id] !== undefined;
         const point: Point = occupied ? [pos[0] + 0.286, pos[1] - 0.284] : pos;
         const color = marker === "1" ? "#08736a" : marker === "+" ? "#5941c8" : "#76536e";
         const radius = occupied ? 0.18 : 0.276;
         clues += circle(point, radius, color, "white", 0.024) + label(point, marker, "white", radius * 1.5);
       }
+    }
+    if (y) {
+      const [x, top] = pos;
+      if (arrow) {
+        if (arrow !== "block")
+          clues += label(
+            pos,
+            arrow.count + arrowGlyph[arrow.direction],
+            "#172133",
+            arrow.count < 10 ? 0.44 : 0.35,
+          );
+        continue;
+      }
+      const slot = graph.cells.length + g.index.get(id)!;
+      const given = y.marks[id],
+        entry = given ?? v.paint?.[id] ?? v.answer?.[slot],
+        mask = v.candidates ? v.analysis?.masks?.[slot] : undefined;
+      if (entry === 1 || (!entry && mask === 1))
+        background += `<polygon points="${shape(pos, false, 0.91).map(coord).join(" ")}" fill="${given ? "#202536" : entry ? "#353c54" : "#515b74"}"/>`;
+      else if (entry === 2 && !v.answer) nodes += circle(pos, 0.096, given ? "#172133" : "#594ab2");
+      else if (!entry && mask === 2) nodes += circle(pos, 0.085, "#fff", "#11675c", 0.045);
+      else if (!entry && mask === 3)
+        background += `<rect x="${x - 0.32}" y="${top - 0.32}" width=".64" height=".64" rx=".09" fill="#ebedf3" stroke="#aab0bf" stroke-width=".025" stroke-dasharray=".06 .06"/>`;
+      const goal = v.private && y.intentions[id];
+      if (goal) {
+        const status = v.analysis?.goals.find((t) => t.shade && t.id === id)?.status;
+        const ink = status === "forced" ? "#008360" : status === "impossible" ? "#b51e3e" : "#bd6c05";
+        const point: Point = [x - 0.265, top - 0.265];
+        clues +=
+          circle(point, 0.155, ink, "white", 0.021) + label(point, goal === 1 ? "■" : "○", "white", 0.19);
+      }
+      continue;
     }
     if (pearl) clues += circle(pos, 0.288, pearl === "white" ? "#fff" : "#202336", "#202336", 0.047);
     else if (game.only !== "borders" && !option)
@@ -449,7 +499,7 @@ function loopArtwork(p: CustomGrid, g: GridGeometry, v: GridView) {
             circle(point, 0.128, used ? color : "#fff", color, 0.026) +
             label(point, text, used ? "#fff" : color, 0.169);
         }
-        if (fixed.get(i) === 2 || entries.get(i) === 2 || (!value && mask === 2)) {
+        if (fixed.get(i) === 2 || entries.get(i) === 2 || (!value && mask === 2 && !game.yajilin)) {
           const q: Point = portal
             ? [x + 0.187, y]
             : layer === "cells"

@@ -66,7 +66,7 @@ export function surveyLoopClues(
   const { grid: p, cap, cell, brush, prove } = request;
   const g = checkGrid(p),
     game = p.loops;
-  if (!g.loops || !game?.only) throw Error("Choose Masyu or Slitherlink.");
+  if (!g.loops || !game?.only || game.yajilin) throw Error("Choose Masyu or Slitherlink.");
   if (!Number.isInteger(cap) || cap < 1 || cap > 10000) throw Error("Choose a cap from 1 to 10,000.");
   const types: LoopClue[] = game.only === "cells" ? ["white", "black"] : [0, 1, 2, 3, 4];
   if (cell === undefined) {

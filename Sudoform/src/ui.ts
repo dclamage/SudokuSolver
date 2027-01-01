@@ -72,6 +72,7 @@ export const defaults: Record<string, [string, string]> = {
   runs: ["Masked One Up", ""],
   loops: ["Paired loops", ""],
   masyu:["Masyu",""],
+  yajilin:["Yajilin",""],
   slitherlink:["Slitherlink",""],
   fill: ["Fillomino", ""],
   "one-up": ["One Up", ""],
@@ -149,6 +150,7 @@ const fieldSearch: Record<string, string> = {
   "simple-loop": "blocks pairs repair",
   loops: "border loop center portals",
   masyu: "black white pearls loop center",
+  yajilin: "arrows shading loop yajirin",
   slitherlink: "loop edge border counts",
   route: "flow rat run maze route",
 };
@@ -306,7 +308,7 @@ export function settings(p: Puzzle) {
       range(13).map((i) => i + 4),
       p.n,
     )}</select></label>
-    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option value="skyscrapers">Skyscrapers</option><option value="partial">Partial jigsaw</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="simple-loop">Simple Loop</option><option value="fill">Fillomino</option><option value="one-up">One Up</option><option value="runs">Masked One Up</option><option value="masyu">Masyu</option><option value="slitherlink">Slitherlink</option><option value="loops">Paired loops</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="tapa">Tapa</option><option value="yin">Yin-Yang</option><option value="samurai">Samurai</option><option value="doppelganger">Doppelganger</option><option value="deconstruction">Deconstruction</option><option value="overlap">Two boards</option><option value="hex">Hexagon</option><option value="rectangle">Rectangle</option><option value="square">Cutout</option></select></label></div>
+    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option value="skyscrapers">Skyscrapers</option><option value="partial">Partial jigsaw</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="simple-loop">Simple Loop</option><option value="fill">Fillomino</option><option value="one-up">One Up</option><option value="runs">Masked One Up</option><option value="masyu">Masyu</option><option value="yajilin">Yajilin</option><option value="slitherlink">Slitherlink</option><option value="loops">Paired loops</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="tapa">Tapa</option><option value="yin">Yin-Yang</option><option value="samurai">Samurai</option><option value="doppelganger">Doppelganger</option><option value="deconstruction">Deconstruction</option><option value="overlap">Two boards</option><option value="hex">Hexagon</option><option value="rectangle">Rectangle</option><option value="square">Cutout</option></select></label></div>
     <div class="pair" id="frame-size" hidden>
       <label>Width<select id="frame-width">${options(range(15).map((i) => i + 2), 6)}</select></label>
       <label>Height<select id="frame-height">${options(range(15).map((i) => i + 2), 4)}</select></label>

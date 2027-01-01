@@ -1,3 +1,4 @@
+import { arrowGlyph, yajilinRules, type Direction, type Paint } from "./yajilin.js";
 import { pairKey } from "./grid-geometry.js";
 import { setWall } from "./grid-wall-map.js";
 import { startStroke, type StrokePath } from "./grid-stroke.js";
@@ -44,14 +45,17 @@ const loopModes = {
 };
 const singleModes = { track: "Segments", hole: "Cutout", play: "Playtest" };
 const pearlModes = { white: "○ White", black: "● Black", ...singleModes };
+const yajilinModes = { arrow: "Arrows", ...singleModes, track: "Loop & shade" };
 const countModes = { number: "Counts", ...singleModes };
-type Mode = keyof typeof modes | keyof typeof loopModes | keyof typeof pearlModes | "wall";
+type Mode = keyof typeof modes | keyof typeof loopModes | keyof typeof pearlModes | "arrow" | "wall";
 function defaultMode(q: CustomGrid): Mode {
+  if (q.loops?.yajilin) return "arrow";
   if (q.loops?.only === "cells") return "white";
   if (q.loops?.only === "borders") return "number";
   return q.runs ? "wall" : q.loops ? "track" : "given";
 }
 function loopPreset(q: CustomGrid): Preset {
+  if (q.loops?.yajilin) return "yajilin";
   return q.loops?.only === "cells" ? "masyu" : q.loops?.only === "borders" ? "slitherlink" : "loops";
 }
 function select(values: Record<string, string>, chosen: string) {
@@ -100,17 +104,20 @@ export function customGridEditor(
     zoom = 0,
     candidates = false;
   let countPen = 2;
+  let arrowPen: Direction | "block" | "erase" = "right",
+    arrowCount = 1;
   let surveyMode: "cell" | "map" | undefined,
     survey: LoopSurvey | undefined,
     surveyBusy = false;
   let layer: Layer = p.loops?.only ?? "cells",
     scope: Layer | undefined,
-    pen: "line" | "block" | "inspect" = "line";
+    pen: "line" | "block" | "inspect" | "shade" | "visit" = "line";
   let privatePen = false,
     portalStart: number | undefined,
     chosen: Omit<Link, "value"> | undefined;
   let playLinks: Link[] = [],
-    playPast: Link[][] = [];
+    playPaint: Paint = {},
+    playPast: [Link[], Paint][] = [];
   let mapWalls = !!p.runs && g.active.length <= 36;
   const get = (id: string) => host.querySelector<HTMLElement>("#cg-" + id)!;
   const input = (id: string) => get(id) as HTMLInputElement;
@@ -139,9 +146,15 @@ export function customGridEditor(
  <div class="lab-body"><section class="lab-board">
  <div id="cg-tools" class="brushes">${buttons(modes)}</div>
  <div id="cg-wallbar" class="spread"><small id="cg-runs"></small><button class="btn" id="cg-map">Find pairs</button></div>
+ <div class="brushes" id="cg-arrow">
+ <select aria-label="Arrow count" id="cg-arrow-count">${options(range(16), 1)}</select>
+ ${Object.entries(arrowGlyph)
+   .map(([k, v]) => `<button data-aim="${k}" aria-label="Point ${k}">${v}</button>`)
+   .join("")}
+ <button data-aim="block" title="Gray cell without an arrow">Gray</button><button data-aim="erase" aria-label="Erase arrow or gray cell">⌫</button></div>
  <div id="cg-loopbar" class="stack">
  <div class="brushes" id="cg-layers" role="group" aria-label="Draw on"><button data-layer="cells">Centers</button><button data-layer="borders">Borders</button></div>
- <div class="brushes" id="cg-pens"><button data-pen="line">Line</button><button data-pen="block">× Block</button><button data-pen="inspect">Inspect</button><button id="cg-intend">Intend</button></div>
+ <div class="brushes" id="cg-pens"><button data-pen="line">Line</button><button data-pen="block">× Block</button><button data-pen="shade">Shade</button><button data-pen="visit">Visit</button><button data-pen="inspect">Inspect</button><button id="cg-intend">Intend</button></div>
  </div>
  <div class="lab-actions" id="cg-box-tools"><select id="cg-box-tool" aria-label="Box tool"><option value="inspect">Inspect box</option><option value="fixed">Require box</option><option value="excluded">Exclude box</option><option value="goals">Intend privately</option></select><button class="btn" id="cg-other-boxes">Different boxes</button></div>
  <div id="cg-clue" class="lab-line">
@@ -236,7 +249,8 @@ export function customGridEditor(
     get("height-label").hidden = !framed;
     if (framed) {
       const sizes = range(15).map((i) => i + 2);
-      const size = shape === "loops" ? 3 : shape === "masyu" || shape === "slitherlink" ? 10 : 4;
+      const size =
+        shape === "loops" ? 3 : shape === "yajilin" || shape === "masyu" || shape === "slitherlink" ? 10 : 4;
       input("size").innerHTML = options(sizes, p.frame?.width ?? size);
       input("height").innerHTML = options(sizes, p.frame?.height ?? size);
       return;
@@ -262,13 +276,19 @@ export function customGridEditor(
     host.querySelector(".panel-heading h2")!.textContent = p.loops?.only
       ? presets[loopPreset(p)]
       : "Custom grids";
-    const tools =
-      p.loops?.only === "cells" ? pearlModes : p.loops?.only === "borders" ? countModes : loopModes;
+    const tools = p.loops?.yajilin
+      ? yajilinModes
+      : p.loops?.only === "cells"
+        ? pearlModes
+        : p.loops?.only === "borders"
+          ? countModes
+          : loopModes;
     get("tools").innerHTML = buttons(p.loops ? tools : p.runs ? { wall: "Walls", ...modes } : modes);
     get("layers").hidden = !!p.loops?.only;
     input("separate").parentElement!.hidden = !!p.loops?.only;
-    get("loop-rules").querySelector("small")!.textContent =
-      p.loops?.only === "cells"
+    get("loop-rules").querySelector("small")!.textContent = p.loops?.yajilin
+      ? yajilinRules
+      : p.loops?.only === "cells"
         ? pearlRules
         : p.loops?.only === "borders"
           ? borderRules
@@ -363,11 +383,13 @@ export function customGridEditor(
     get("rules").textContent = p.doppelganger
       ? `Each row, column${p.regions ? " and box" : ""} contains 0 and all but one of 1–${symbol(g.symbols)}. Rows all miss different digits, as do columns${p.regions ? " and boxes" : ""}. At each zero the missing digits must differ.`
       : p.loops
-        ? p.loops.only === "cells"
-          ? pearlRules
-          : p.loops.only === "borders"
-            ? borderRules
-            : "Numbered squares are clues. Leave other squares unnumbered."
+        ? p.loops.yajilin
+          ? yajilinRules
+          : p.loops.only === "cells"
+            ? pearlRules
+            : p.loops.only === "borders"
+              ? borderRules
+              : "Numbered squares are clues. Leave other squares unnumbered."
         : p.runs
           ? "Each horizontal and vertical run uses 1 through its length once each. Walls, holes and the outside edge end a run. Row and column rules are optional extras."
           : g.packing
@@ -434,6 +456,7 @@ export function customGridEditor(
     view();
     svg.style.touchAction =
       mode === "clue" ||
+      mode === "arrow" ||
       mode === "wall" ||
       (!!p.frame && mode === "hole") ||
       (!!p.loops && (active() || mode === "track"))
@@ -441,12 +464,19 @@ export function customGridEditor(
         : "pan-x pan-y";
     svg.innerHTML = gridSVG(p, g, {
       selected:
-        p.loops && mode !== "number" && mode !== "hole" && mode !== "white" && mode !== "black"
+        p.loops &&
+        mode !== "arrow" &&
+        !(p.loops.yajilin && !chosen) &&
+        mode !== "number" &&
+        mode !== "hole" &&
+        mode !== "white" &&
+        mode !== "black"
           ? portalStart
           : selected,
       showWalls: mode === "wall",
       inspectLayer: layer,
       links: active() ? playLinks : undefined,
+      paint: active() ? playPaint : undefined,
       loopSurvey: surveyMode === "map" ? survey : undefined,
       loopSlot: g.loops && chosen ? g.loops.slots[chosen.layer].get(pairKey(...chosen.edge)) : undefined,
       path,
@@ -580,15 +610,20 @@ export function customGridEditor(
     pressed("candidates", candidates);
     pressed("example", !!answer);
     get("wallbar").hidden = mode !== "wall";
+    get("arrow").hidden = mode !== "arrow";
     get("loopbar").hidden = !p.loops || (mode !== "track" && !active());
     get("loop-rules").hidden = !p.loops || active();
     get("play").querySelector("small")!.textContent = p.loops?.only
-      ? (p.loops.only === "cells" ? pearlRules : borderRules) + " Check entries tests your lines."
+      ? p.loops.yajilin
+        ? yajilinRules + " Draw the loop and shade the remaining cells to finish."
+        : (p.loops.only === "cells" ? pearlRules : borderRules) + " Check entries tests your lines."
       : p.loops
         ? "Draw both complete loops. Click Check entries to test the current lines. Playtest marks stay separate."
         : "Entries are separate from givens. Leave Playtest to edit the puzzle.";
     get("limit").querySelector("small")!.textContent = p.loops
-      ? "Applies to loop counts and segment frequencies."
+      ? p.loops.yajilin
+        ? "Applies to loop counts, shading and segment frequencies."
+        : "Applies to loop counts and segment frequencies."
       : "Applies to total solutions, each candidate and line trials.";
     get("numbers").hidden = mode !== "number" || surveyMode === "cell";
     get("scope").hidden = !p.loops || !!p.loops.only || active();
@@ -762,6 +797,7 @@ export function customGridEditor(
     for (const b of host.querySelectorAll<HTMLElement>("[data-layer],[data-pen],[data-scope],[data-count]")) {
       const d = b.dataset;
       if (d.pen === "inspect") b.hidden = active();
+      if (d.pen === "shade" || d.pen === "visit") b.hidden = !game.yajilin;
       b.setAttribute(
         "aria-pressed",
         String(
@@ -773,8 +809,12 @@ export function customGridEditor(
         ),
       );
     }
+    for (const b of host.querySelectorAll<HTMLElement>("[data-aim]"))
+      b.setAttribute("aria-pressed", String(b.dataset.aim === arrowPen));
+    input("arrow-count").value = String(arrowCount);
     const link = chosen ? graph.slots[chosen.layer].get(pairKey(...chosen.edge)) : undefined;
-    if (mode === "track" || active()) get("cell").textContent = chosen ? linkText(chosen) : loopNames[layer];
+    if ((mode === "track" || active()) && (!game.yajilin || chosen))
+      get("cell").textContent = chosen ? linkText(chosen) : loopNames[layer];
     if (mode === "portal")
       get("cell").textContent = portalStart === undefined ? "Choose a pair" : g.name(portalStart);
     get("help").textContent = answer
@@ -802,14 +842,86 @@ export function customGridEditor(
                     (candidates
                       ? " Dashed lines are possible. Faint × means impossible."
                       : " Tap again to erase.");
+    if (game.yajilin && !answer) {
+      if (mode === "arrow")
+        get("help").textContent =
+          "Tap to place. Tap again to erase. Drag to aim or use Shift + arrow. Type a count at the cursor.";
+      else if (mode !== "hole") {
+        if (pen === "shade" || pen === "visit")
+          get("help").textContent =
+            (privatePen ? "Private intention. " : "") +
+            "Drag to mark " +
+            (pen === "shade" ? "shaded cells." : "cells the loop visits.") +
+            " Repeat to erase.";
+        if (pen === "inspect")
+          get("help").textContent =
+            "Tap a cell or segment for counts. Solid squares must be shaded, dashed may be shaded. Rings must be visited.";
+      }
+    }
     get("frequency").textContent = "";
     if (link !== undefined && result?.frequency && candidates) {
       const freq = result.frequency;
       const count = (i: number) => (freq[link * 16 + i] >= cap ? "≥" + cap : String(freq[link * 16 + i]));
       get("frequency").textContent =
         `With ${count(0)} · Without ${count(1)} · ${scope ? loopNames[scope].toLowerCase() : "full solutions"}`;
+    } else if (
+      game.yajilin &&
+      result?.frequency &&
+      candidates &&
+      !game.yajilin.arrows[selected] &&
+      g.index.has(selected)
+    ) {
+      const at = 16 * (graph.cells.length + g.index.get(selected)!);
+      const count = (v: number) => (v >= cap ? "≥" + cap : String(v));
+      get("frequency").textContent =
+        `${g.name(selected)} · Shaded ${count(result.frequency[at])} · Visited ${count(result.frequency[at + 1])}`;
     } else if (sample >= 0 && answer)
       get("frequency").textContent = `Example ${sample + 1} of ${result?.examples.length}`;
+  }
+  function stampArrow(toggle = true) {
+    const y = p.loops!.yajilin!;
+    if (!g.index.has(selected)) return;
+    if (y.intentions[selected] || y.marks[selected])
+      return say("Clear this cell’s shading or visit mark first.");
+    const old = y.arrows[selected];
+    const next =
+      arrowPen === "erase"
+        ? undefined
+        : arrowPen === "block"
+          ? "block"
+          : { direction: arrowPen, count: arrowCount };
+    const same =
+      next === "block"
+        ? old === "block"
+        : old && old !== "block" && next && next.direction === old.direction && next.count === old.count;
+    edit((q) => {
+      const arrows = q.loops!.yajilin!.arrows;
+      if (!next || (toggle && same)) delete arrows[selected];
+      else arrows[selected] = next;
+    });
+  }
+  function paintCells(ids: Set<number>) {
+    const y = p.loops!.yajilin!;
+    const key = privatePen ? "intentions" : "marks";
+    const marks = { ...(active() ? playPaint : y[key]) };
+    const value = pen === "shade" ? 1 : 2;
+    let remove: boolean | undefined;
+    chosen = undefined;
+    for (const id of ids) {
+      if (!g.index.has(id) || y.arrows[id] || (active() && y.marks[id])) continue;
+      if (remove === undefined) {
+        selected = id;
+        remove = marks[id] === value;
+      }
+      if (remove) delete marks[id];
+      else marks[id] = value;
+    }
+    if (remove === undefined) return draw();
+    if (active()) {
+      playPast.push([playLinks, playPaint]);
+      playPaint = marks;
+      run();
+    } else edit((q) => (q.loops!.yajilin![key] = marks));
   }
   function setPearl(color?: "white" | "black") {
     if (!g.index.has(selected)) return;
@@ -847,6 +959,7 @@ export function customGridEditor(
     }
   }
   function applyStroke({ brush, positions, segments }: StrokePath) {
+    if (brush === "paint") return paintCells(positions);
     if (brush === "hole") {
       const holes = new Set(p.holes);
       const removing = !holes.has(positions.values().next().value!);
@@ -889,7 +1002,7 @@ export function customGridEditor(
       setLink(marks, link, current?.value === next ? undefined : next);
     }
     if (active()) {
-      playPast.push(playLinks);
+      playPast.push([playLinks, playPaint]);
       playLinks = marks;
       run();
     } else
@@ -905,12 +1018,14 @@ export function customGridEditor(
     if (p.loops) {
       if (result.goals.length) {
         get("goal").innerHTML =
-          `<strong>Intended segments · ${result.goals.filter((t) => t.status === "forced").length}/${result.goals.length} forced</strong>` +
+          `<strong>${p.loops.yajilin ? "Intentions" : "Intended segments"} · ${result.goals.filter((t) => t.status === "forced").length}/${result.goals.length} forced</strong>` +
           (result.privateAnswer?.length
             ? ' <button class="link" id="cg-want">Intended answer</button>'
             : " · No joint answer") +
           result.goals
             .map((t, i) => {
+              if (t.shade)
+                return `<div class="spread"><button class="link" data-shading="${t.id}">${g.name(t.id)} · ${p.loops!.yajilin!.intentions[t.id] === 1 ? "Shade" : "Visit"}</button><span>${t.status}</span>${t.witness ? `<button class="link" data-other="${i}">Show why</button>` : ""}</div>`;
               const m = p.loops!.intentions[t.id];
               return `<div class="spread"><button class="link" data-link="${i}">${loopNames[m.layer]} · ${linkText(m)}</button><span>${t.status}</span>${t.witness ? `<button class="link" data-other="${i}">Show why</button>` : ""}</div>`;
             })
@@ -976,7 +1091,10 @@ export function customGridEditor(
     if (!Number.isInteger(cap) || cap < 1 || cap > 10000) return status("Use a cap from 1 to 10,000.", true);
     if (surveyMode) return checkClues(prove);
     const grid = active() ? { ...publicGrid(p), givens: { ...p.givens, ...entries } } : p;
-    if (active() && grid.loops) grid.loops.marks.push(...playLinks);
+    if (active() && grid.loops) {
+      grid.loops.marks.push(...playLinks);
+      if (grid.loops.yajilin) Object.assign(grid.loops.yajilin.marks, playPaint);
+    }
     const request = {
       grid,
       layer: !active() && p.loops ? scope : undefined,
@@ -1000,7 +1118,10 @@ export function customGridEditor(
                 ? !!data.examples[0] &&
                   data.examples[0].every(
                     (d, i) =>
-                      d !== 1 || grid.loops!.marks.some((m) => g.loops!.slot(m) === i && m.value === 1),
+                      d !== 1 ||
+                      (grid.loops!.yajilin && i >= g.loops!.cells.length
+                        ? grid.loops!.yajilin.marks[g.active[i - g.loops!.cells.length]] === 1
+                        : grid.loops!.marks.some((m) => g.loops!.slot(m) === i && m.value === 1)),
                   )
                 : g.packing
                   ? g.active.filter((i) => grid.givens[i] && grid.givens[i] <= p.n).length === p.n * p.n
@@ -1036,6 +1157,7 @@ export function customGridEditor(
     entries = {};
     attempts = [];
     playLinks = [];
+    playPaint = {};
     playPast = [];
     portalStart = undefined;
     if (chosen && !g.loops?.slots[chosen.layer].has(pairKey(...chosen.edge))) chosen = undefined;
@@ -1192,7 +1314,7 @@ export function customGridEditor(
     if (active()) {
       if (p.loops) {
         if (playPast.length && !redo) {
-          playLinks = playPast.pop()!;
+          [playLinks, playPaint] = playPast.pop()!;
           run();
         }
         return;
@@ -1226,6 +1348,12 @@ export function customGridEditor(
       }
       surveyMode = "cell";
       return run();
+    }
+    if (mode === "arrow") return stampArrow();
+    if (p.loops?.yajilin && (mode === "track" || active())) {
+      chosen = undefined;
+      if (pen === "shade" || pen === "visit") return paintCells(new Set([i]));
+      return draw();
     }
     if (mode === "white" || mode === "black") return setPearl(mode);
     if (mode === "number" && p.loops?.only === "borders") return countClue(countPen);
@@ -1303,7 +1431,9 @@ export function customGridEditor(
         : mode === "hole" && p.frame
           ? "hole"
           : p.loops && (mode === "track" || active())
-            ? layer
+            ? pen === "shade" || pen === "visit"
+              ? "paint"
+              : layer
             : undefined;
     if (i < 0 && !brush) return;
     e.preventDefault();
@@ -1375,6 +1505,14 @@ export function customGridEditor(
         }
         if (first < 0) return;
       }
+      if (mode === "arrow" && !surveyMode && first >= 0 && hit(e) >= 0 && hit(e) !== first) {
+        const id = hit(e),
+          dx = colOf(id) - colOf(first),
+          dy = rowOf(id) - rowOf(first);
+        selected = first;
+        arrowPen = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
+        return stampArrow(false);
+      }
       if (moved) {
         if (path.length > 1 && kind !== "connected") place();
       } else if (hit(e) === first) {
@@ -1410,6 +1548,29 @@ export function customGridEditor(
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (
+      mode === "arrow" &&
+      !surveyMode &&
+      (/^[0-9]$/.test(k) || k === "delete" || k === "backspace" || (e.shiftKey && k.startsWith("arrow")))
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+      guard(() => {
+        const old = p.loops!.yajilin!.arrows[selected];
+        if (k === "delete" || k === "backspace")
+          return edit((q) => delete q.loops!.yajilin!.arrows[selected]);
+        if (k.startsWith("arrow")) {
+          arrowPen = k.slice(5) as Direction;
+          if (old && old !== "block") arrowCount = old.count;
+        } else {
+          arrowCount = +k;
+          if (old && old !== "block") arrowPen = old.direction;
+          else if (arrowPen === "block" || arrowPen === "erase") arrowPen = "right";
+        }
+        stampArrow(false);
+      });
+      return;
+    }
     if ((mode === "white" || mode === "black") && ["w", "b", "delete", "backspace"].includes(k)) {
       e.preventDefault();
       e.stopPropagation();
@@ -1479,7 +1640,12 @@ export function customGridEditor(
         chosen = undefined;
         draw();
       }
+      if (a.aim) {
+        arrowPen = a.aim as typeof arrowPen;
+        draw();
+      }
       if (a.pen) {
+        chosen = undefined;
         pen = a.pen as typeof pen;
         if (pen === "inspect" && !active() && !candidates) {
           candidates = true;
@@ -1496,6 +1662,11 @@ export function customGridEditor(
       if (a.scope) {
         scope = a.scope === "all" ? undefined : (a.scope as Layer);
         run();
+      }
+      if (a.shading !== undefined) {
+        pen = "inspect";
+        choose("track");
+        focus(+a.shading);
       }
       if (a.link !== undefined) {
         layer = p.loops!.intentions[+a.link].layer;
@@ -1516,7 +1687,10 @@ export function customGridEditor(
       }
       if (a.other) {
         const t = result!.goals[+a.other];
-        if (p.loops) {
+        if (t.shade) {
+          chosen = undefined;
+          focus(t.id);
+        } else if (p.loops) {
           chosen = p.loops.intentions[t.id];
           layer = chosen.layer;
         } else focus(t.id);
@@ -1706,10 +1880,16 @@ export function customGridEditor(
     selected = start;
     run({ kind, start, length: input("length").valueAsNumber, value: parameter() });
   });
+  input("arrow-count").onchange = () => {
+    arrowCount = +input("arrow-count").value;
+    if (arrowPen === "block" || arrowPen === "erase") arrowPen = "right";
+    draw();
+  };
   on("clear", () => {
     if (p.loops) {
-      playPast.push(playLinks);
+      playPast.push([playLinks, playPaint]);
       playLinks = [];
+      playPaint = {};
     } else attempts.push({ ...entries });
     entries = {};
     run();
