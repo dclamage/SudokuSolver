@@ -113,6 +113,19 @@ export class ForbiddenTuples {
       const i = r.cells[0];
       this.limits.set(i, (this.limits.get(i) ?? 65535) & mask);
     }
+    // A draft may omit explicit domains. Other machines can still prove
+    // them, independently of any trial assignment or candidate probe.
+    if (!rules.some((r) => r.source?.kind === "machine" && r.cells.length > 5 && r.cells.length <= 16))
+      return;
+    let length = 0;
+    for (const r of rules)
+      if (r.source?.kind === "machine") for (const i of r.cells) length = Math.max(length, i + 1);
+    if (!length) return;
+    const full = (1 << n) - 1;
+    const b = new Uint16Array(length).fill(full);
+    for (const [i, mask] of this.limits) b[i] = mask;
+    for (const r of rules) if (r.source?.kind === "machine" && !r.filter(b)) return;
+    for (let i = 0; i < length; i++) if (b[i] !== full) this.limits.set(i, b[i]);
   }
 
   rule(e: ElementSpec | Rule): Rule | undefined {

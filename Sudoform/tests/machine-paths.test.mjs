@@ -351,3 +351,38 @@ test("Negative path propagation follows newly fixed cells and keeps candidate co
     for (const value of [1, 2])
       assert.equal(tc.frequency[16 * i + value - 1], expected.filter((s) => s[i] === value).length);
 });
+
+test("After deleting domain clues, remaining machines can independently prove a negative path sparse", () => {
+  const p = blank(4);
+  p.houses = { rows: false, columns: false, regions: false };
+  p.givens.fill(1, 6);
+  const cells = range(6);
+  const parity = line(
+    cells,
+    machine(
+      2,
+      [
+        [0, "odd", 1],
+        [0, "even", 0],
+        [1, "odd", 0],
+        [1, "even", 1],
+      ],
+      [1],
+    ),
+  );
+  const binary = machine(1, [[0, "12", 0]], [0]);
+  p.elements = [parity, line([0, 1, 2], binary), line([3, 4, 5], binary)];
+  const fast = new ForbiddenTuples(4, compile(p)).rule(parity);
+  assert.ok(fast?.rejectLast);
+  const engine = new Engine(p);
+  // A first search restricted to one branch must not remove the other.
+  const branch = engine.root.slice();
+  branch[0] = 1;
+  assert.equal(engine.search(64, 1, branch).count, 16);
+  assert.equal(engine.search(64, 1).count, 32);
+  const c = engine.trueCandidates(32);
+  for (const i of cells) assert.deepEqual(c.frequency.slice(i * 16, i * 16 + 4), [16, 16, 0, 0]);
+  p.elements.pop();
+  assert.equal(new ForbiddenTuples(4, compile(p)).rule(parity), undefined);
+  assert.equal(new Engine(p).search(300).count, 256);
+});
