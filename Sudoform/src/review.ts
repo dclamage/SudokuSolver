@@ -1,3 +1,4 @@
+import { sharesParameters } from "./link-parameters.js";
 import { tapaBase, tapaRule } from "./tapa.js";
 import { type Puzzle, leaves, coversNegative } from "./model.js";
 import { Engine } from "./engine.js";
@@ -63,6 +64,9 @@ function violation(p: Puzzle, r: Removal): Rule | undefined {
       return different(stepVariables(p, cells)[0], kind === "links" ? 1 : 2);
     case "element": {
       const e = p.elements[index];
+      // Removing a shared clue can change hidden assignments without
+      // changing any public answer. Compare projected grids directly.
+      if (sharesParameters(e)) return;
       const rules = leaves(p.elements);
       if (
         leaves([e]).some(

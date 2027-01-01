@@ -736,10 +736,6 @@ function checkDocument(p: Puzzle, extra: number, expanded = extra > 0): Puzzle {
         throw Error("Invalid element or parameter.");
       if (k === "linked") {
         checkLinked(p, e);
-        if (depth && sharesParameters(e))
-          throw Error(
-            "Shared unknowns need standalone public clues. Make them local before using a group or intention.",
-          );
         if (p.chaos && /\bbox\b/.test(e.linked!.checks)) throw Error("Box numbers need fixed regions.");
       } else if (e.linked !== undefined) throw Error("Unexpected linked inputs.");
       if (k === "shading") {
@@ -829,6 +825,11 @@ function checkDocument(p: Puzzle, extra: number, expanded = extra > 0): Puzzle {
   check(p.elements, 0);
   parameterGroups(p.elements);
   validateDrafts(p);
-  for (const t of p.intentions ?? []) if (t.constraint) check([t.constraint], 1);
+  const tests: ElementSpec[] = [];
+  for (const t of p.intentions ?? []) if (t.constraint) {
+    check([t.constraint], 1);
+    if(sharesParameters(t.constraint))tests.push(t.constraint);
+  }
+  if(tests.length)parameterGroups(p.elements,tests);
   return p;
 }

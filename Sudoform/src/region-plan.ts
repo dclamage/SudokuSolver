@@ -3,6 +3,7 @@ import { quota } from "./field-rules.js";
 import { matching } from "./matching.js";
 import { zipperSupport } from "./zipper-support.js";
 import { regionArrow } from "./region-measure.js";
+import { sharesParameters } from "./link-parameters.js";
 import { sharedLinks } from "./shared-links.js";
 import { linkProgram } from "./linked.js";
 import { followsRegions, unplaced } from "./chaos.js";
@@ -167,7 +168,8 @@ export class RegionPlan {
           if (areas.size === p.n && this.dynamic) {
             const q = { ...p, chaos: undefined, regions: normalizeRegions(last) };
             for (const e of p.elements)
-              if (e.kind !== "linked" && followsRegions(e)) active.push(...compileElement(q, e));
+              if (e.kind !== "linked" && !sharesParameters(e) && followsRegions(e))
+                active.push(...compileElement(q, e));
           }
         }
         for (let k = 0; k < totals.length; k++) if (!(b[totals[k].at] &= allowed[k])) return false;

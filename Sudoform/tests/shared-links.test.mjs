@@ -106,7 +106,7 @@ test("disjoint names stay independent and oversized connected joins fail explici
   const b = clue(1, "A>0", "shared y=1..64; shared z=1..64");
   const c = clue(2, "A>0", "shared z=1..64; shared x=1..64");
   assert.throws(() => puzzle(a, b, c), /4,096 combinations of shared/);
-  assert.throws(() => puzzle(ruleGroup("any", [a, b])), /standalone public clues/);
+  assert.throws(() => puzzle(ruleGroup("any", [a, b])), /4,096 combinations of shared/);
   assert.throws(() => declarations("shared red"), /shared red =/);
 });
 

@@ -4,7 +4,7 @@ import type { Edge } from "./chaos.js";
 import { brushes, paintMarkers, type Decision } from "./draft-markers.js";
 import { measureEdit, type Tally } from "./edit-outcomes.js";
 import { Engine } from "./engine.js";
-import { intentionRule } from "./intentions.js";
+import { intentionRules } from "./intentions.js";
 import { coversNegative, leaves, type Puzzle } from "./model.js";
 import { eligible, isStamp, pairTable } from "./recipe.js";
 import { bit, compileElement, digit, low, negativePair } from "./rules.js";
@@ -127,7 +127,7 @@ export function analyzeDraft(
     if (q.elements.length > 2000) break;
     const board = Uint16Array.from(answer, bit);
     if (!new Engine(q).propagate(board)) continue;
-    if (withGoals && !p.intentions!.every((t) => intentionRule(q, t).filter(board))) continue;
+    if (withGoals && !intentionRules(q).every((rule) => rule.filter(board))) continue;
     report.proposal = proposal;
     report.answer = answer;
     break;

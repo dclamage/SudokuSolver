@@ -1,7 +1,7 @@
 import { declarations, sharesParameters } from "./link-parameters.js";
 import { clueOverlay } from "./board.js";
 import type { Search } from "./engine.js";
-import { type ElementSpec, type Puzzle, nameOf, range, rc, symbol, validate } from "./model.js";
+import { leaves, type ElementSpec, type Puzzle, nameOf, range, rc, symbol, validate } from "./model.js";
 import { hasDigits } from "./route.js";
 import { Tasks } from "./session.js";
 import { arrowSample, matchingArrows, resizeArrows } from "./broken-inputs.js";
@@ -133,8 +133,8 @@ export function linkedEditor(
     <button id="lk-save" class="primary">${index < 0 ? "Add clue" : "Save"}</button></div>`;
 
   const otherNames = new Map<string, { lo: number; hi: number; count: number }>();
-  p.elements.forEach((clue, i) => {
-    if (i === index || !sharesParameters(clue)) return;
+  for (const clue of leaves(p.elements.filter((_, i) => i !== index))) {
+    if (!sharesParameters(clue)) continue;
     for (const { shared, name, lo, hi } of declarations(clue.linked!.unknowns)) {
       if (!shared) continue;
       const current = otherNames.get(name) ?? { lo, hi, count: 0 };
@@ -143,7 +143,7 @@ export function linkedEditor(
       current.hi = Math.min(current.hi, hi);
       otherNames.set(name, current);
     }
-  });
+  }
   function sharing() {
     const group = get("sharing");
     const used = get("shared");

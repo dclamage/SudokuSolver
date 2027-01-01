@@ -1,3 +1,5 @@
+import { sharesParameters, parameterGroups } from "./link-parameters.js";
+import { sharedChoice, sharedReadings } from "./shared-choices.js";
 import { FillSearch, type FillTest } from "./fill-search.js";
 import { fillLabels } from "./fillomino.js";
 
@@ -15,13 +17,15 @@ export type Verdict = "forced" | "open" | "impossible";
 export interface IntentionCheck {
   possible: number[];
   publicAnswer: number[];
-  tests: { verdict: Verdict; counterexample: number[] }[];
+  readings?: string;
+  tests: { verdict: Verdict; counterexample: number[]; readings?: string }[];
 }
 
 // A private clue tests its own relation. Its artwork and exemptions from
 // negative rules never enter the public puzzle. A false target negates the
 // whole conjunction, not every propagator of a multi-cell constraint.
 export function constraintTest(p: Puzzle, e: ElementSpec, positive: boolean, privateClue = false): Rule {
+  if (privateClue && sharesParameters(e)) return jointConditions(p, [{ element: e, positive }])[0];
   const q = privateClue ? { ...p, elements: [...p.elements, e] } : p;
   const dynamic = !!p.chaos && followsRegions(e);
   let rules = dynamic ? [] : compileElement(q, e);
@@ -55,6 +59,30 @@ export function constraintTest(p: Puzzle, e: ElementSpec, positive: boolean, pri
       return pending;
     },
   };
+}
+
+// Goals can agree separately on a board yet require incompatible values
+// for one shared name. Combine all connected public and private roots
+// before projecting those values away. Distinct occurrences get distinct
+// roots even if a caller reuses an element object.
+function jointConditions(p: Puzzle, tests: { element: ElementSpec; positive: boolean }[]) {
+  const roots = tests.map(({ element }) => ({ ...element }));
+  const negative = new Set(roots.filter((_, i) => !tests[i].positive));
+  return parameterGroups(p.elements, roots)
+    .filter(({ members }) => members.some((e) => roots.includes(e)))
+    .map((group) => sharedChoice(p, group, negative));
+}
+
+export function intentionRules(p: Puzzle, goals: Intention[] = p.intentions ?? []): Rule[] {
+  const rules: Rule[] = [];
+  const joint: { element: ElementSpec; positive: boolean }[] = [];
+  for (const t of goals) {
+    if (t.constraint && sharesParameters(t.constraint))
+      joint.push({ element: t.constraint, positive: t.mask === 1 });
+    else rules.push(intentionRule(p, t));
+  }
+  if (joint.length) rules.push(...jointConditions(p, joint));
+  return rules;
 }
 
 export function intentionBounds(t: Intention) {
@@ -188,11 +216,7 @@ export function intendedAnswer(p: Puzzle, base?: Engine) {
       p,
       (p.intentions ?? []).map((t) => fillTest(t)),
     );
-  return witness(
-    p,
-    base ?? new Engine(p),
-    (p.intentions ?? []).map((t) => intentionRule(p, t)),
-  );
+  return witness(p, base ?? new Engine(p), intentionRules(p));
 }
 
 // A requested outcome is forced only if the PUBLIC puzzle is feasible and
@@ -213,7 +237,16 @@ export function checkIntentions(p: Puzzle): IntentionCheck {
       : possible.length || matches || witness(p, base, [yes]).length
         ? "open"
         : "impossible";
+    if (t.constraint && sharesParameters(t.constraint) && counterexample.length) {
+      const readings = sharedReadings(p, counterexample, [{ element: t.constraint, positive: t.mask !== 1 }]);
+      return { verdict, counterexample, readings };
+    }
     return { verdict, counterexample };
   });
+  const goals = (p.intentions ?? []).flatMap((t) =>
+    t.constraint && sharesParameters(t.constraint) ? [{ element: t.constraint, positive: t.mask === 1 }] : [],
+  );
+  if (goals.length && possible.length)
+    return { publicAnswer, possible, tests, readings: sharedReadings(p, possible, goals) };
   return { publicAnswer, possible, tests };
 }

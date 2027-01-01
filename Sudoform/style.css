@@ -5829,3 +5829,6 @@ button.ec-line {
 #stream-list button.single {color:#116357;background:#e1f8ed}
 #stream-list button.never {color:#9d284c}
 #stream-list button[aria-pressed=true] {box-shadow:inset 0 0 0 2px var(--accent)}
+
+#choice-results .case-help {display:block;margin:.25rem 0 .4rem}
+#case-keys:not([hidden]) {color:#453097;background:var(--lavender);padding:.42rem .6rem;border-radius:.45rem}

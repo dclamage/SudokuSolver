@@ -1,7 +1,7 @@
 import type { Edge } from "./chaos.js";
 import { type Tally, measureEdit } from "./edit-outcomes.js";
 import { Engine } from "./engine.js";
-import { intentionRule } from "./intentions.js";
+import { intentionRules } from "./intentions.js";
 import { matching } from "./matching.js";
 import { type Puzzle, range } from "./model.js";
 import { hasWall, runLayout, toggleWall } from "./one-up.js";
@@ -25,7 +25,7 @@ export interface RepairSearch {
 function freeDigits(p: Puzzle) {
   const q = { ...p, oneUp: undefined };
   const base = new Engine(q);
-  const goals = q.intentions?.map((t) => intentionRule(q, t));
+  const goals = q.intentions?.length ? intentionRules(q) : undefined;
   const trial = goals?.length ? new Engine(q, [...goals, ...base.rules]) : base;
   const b = trial.root.slice();
   if (trial.propagate(b)) return b;

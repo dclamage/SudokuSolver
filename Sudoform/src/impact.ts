@@ -17,7 +17,7 @@ import {
   onPath,
 } from "./model.js";
 import { arrowRay, isStamp, outsideRecipe, needsDots, edgeKey, type Edge } from "./recipe.js";
-import { intentionRule, intendedAnswer } from "./intentions.js";
+import { intentionRules, intendedAnswer } from "./intentions.js";
 import { stampAt } from "./library.js";
 import { validateCuts } from "./segments.js";
 import { Engine } from "./engine.js";
@@ -315,7 +315,7 @@ export function impact(
   const boards = needBoards ? samples.map((sol) => Uint16Array.from(sol, bit)) : [];
   // A shared set of joint witnesses can prove compatibility. Missing
   // every sample calls for an exact check before rejecting a placement.
-  const goals = protect && needBoards ? p.intentions!.map((t) => intentionRule(p, t)) : [];
+  const goals = protect && needBoards ? intentionRules(p) : [];
   const joint = probe && goals.length ? new Engine(p, [...goals, ...engine.rules]).variedSamples(4) : [];
   const matches = goals.length
     ? boards.map((b) => {

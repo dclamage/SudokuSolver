@@ -6,7 +6,7 @@ import type { Edge } from "./chaos.js";
 import { brushes, paintMarkers, type Decision } from "./draft-markers.js";
 import { exact, tally, type Tally } from "./edit-outcomes.js";
 import { Engine, type Search } from "./engine.js";
-import { intentionRule } from "./intentions.js";
+import { intentionRules } from "./intentions.js";
 import { leaves, type Puzzle } from "./model.js";
 import { edgeKey } from "./recipe.js";
 import { bit, digit, low, size, type Rule } from "./rules.js";
@@ -267,7 +267,7 @@ export function finishBudget(
     if (size[m] === 1) result.forced.push({ cells: open[i], brush: options[i][digit(m) - 1].id });
   }
   const goals = protect ? (p.intentions ?? []) : [];
-  const goalRules = goals.map((t) => intentionRule(p, t));
+  const goalRules = intentionRules(p, goals);
   function propose(row: DesignRow) {
     const { answer } = row;
     const board = Uint16Array.from(answer, bit);
@@ -278,7 +278,7 @@ export function finishBudget(
     if (
       q.elements.length > 2000 ||
       !new Engine(q).propagate(board) ||
-      !goals.every((t) => intentionRule(q, t).filter(board))
+      !intentionRules(q, goals).every((rule) => rule.filter(board))
     )
       return false;
     result.proposal = proposal;

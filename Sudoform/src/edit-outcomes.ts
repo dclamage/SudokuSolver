@@ -1,5 +1,5 @@
 import { Engine, type Search } from "./engine.js";
-import { intentionRule } from "./intentions.js";
+import { intentionRules } from "./intentions.js";
 import type { Puzzle } from "./model.js";
 import { bit } from "./rules.js";
 import { prepareWallDigits } from "./wall-digits.js";
@@ -52,7 +52,7 @@ export function measureEdit(p: Puzzle, cap: number, budget: number, preview = tr
   if (p.intentions?.length) {
     if (search?.count === 0) outcome.joint = exact(0);
     else {
-      const goals = p.intentions.map((t) => intentionRule(p, t));
+      const goals = intentionRules(p);
       const engine = new Engine(p, [...goals, ...base.rules]);
       joint = editSearch(p, engine, cap, preview ? jointSamples : 0, budget);
       outcome.joint = tally(joint);

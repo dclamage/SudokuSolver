@@ -1,5 +1,5 @@
 import { Engine } from "./engine.js";
-import { intentionRule } from "./intentions.js";
+import { intentionRules } from "./intentions.js";
 import { type Puzzle, validate } from "./model.js";
 import { hasDigits } from "./route.js";
 import { bit, distinct, circleMarkBounds, compileElement, type Rule } from "./rules.js";
@@ -50,7 +50,7 @@ export function growRegion(p: Puzzle, request: GrowRequest, progress?: (r: Growt
   validate(q);
   const original = new Engine(q);
   const rules = original.rules.slice();
-  if (protect) for (const goal of q.intentions ?? []) rules.push(intentionRule(q, goal));
+  if (protect) rules.push(...intentionRules(q));
   if (request.counting) return countEdits(q, rules, request, progress);
   const test = (ids: number[]) => new Engine(q, [...rules, distinct(ids, n)]);
   const base =

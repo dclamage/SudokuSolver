@@ -1,7 +1,7 @@
 import { Engine } from "./engine.js";
 import { replaceCount } from "./aqre.js";
 import { rooms } from "./lits.js";
-import { intentionRule } from "./intentions.js";
+import { intentionRules } from "./intentions.js";
 import type { IslandOption } from "./island-survey.js";
 import type { Puzzle } from "./model.js";
 
@@ -40,7 +40,7 @@ export function compareRoom(
       row.capped = result?.capped;
     }
     if (row.count && q.intentions?.length) {
-      const goals = q.intentions.map((t) => intentionRule(q, t));
+      const goals = intentionRules(q);
       row.intended = new Engine(q, [...goals, ...new Engine(q).rules]).boundedSearch(0, 0, budget)?.capped;
     }
     rows.push(row);

@@ -3,7 +3,7 @@ import { largestSubset, rellikPermutations, subsetSums } from "./rellik.js";
 import { lunchboxPermutations } from "./lunchbox.js";
 import { distinct } from "./rules.js";
 import { Engine } from "./engine.js";
-import { intentionRule } from "./intentions.js";
+import { intentionRules } from "./intentions.js";
 import { enabled, hasValueChoices, validate, type ElementSpec, type Puzzle } from "./model.js";
 import { rankOf } from "./full-rank.js";
 import { distinctParts } from "./cage-support.js";
@@ -125,7 +125,7 @@ export function outsideValues(
   const q = index < 0 ? p : { ...p, elements: p.elements.filter((_, i) => i !== index) };
   const withValue = (value: number) => ({ ...q, elements: q.elements.concat({ ...e, value }) });
   validate(withValue(1));
-  const goals = protect ? q.intentions?.map((t) => intentionRule(q, t)) : undefined;
+  const goals = protect && q.intentions?.length ? intentionRules(q) : undefined;
   function engine(doc: Puzzle, requireDistinct = false) {
     const base = new Engine(doc);
     if (!goals?.length && !requireDistinct) return base;

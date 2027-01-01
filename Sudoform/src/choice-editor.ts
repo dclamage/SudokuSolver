@@ -1,3 +1,4 @@
+import { sharesParameters } from "./link-parameters.js";
 import { arithmeticLabel } from "./tomtom.js";
 import { editedElements } from "./undecided.js";
 import {
@@ -193,7 +194,8 @@ export function choiceEditor(
         report = r;
         const children = root.group!.children;
         host.innerHTML =
-          `<small>${r.capped ? "> " : ""}${r.total} public solutions · up to 500 per case</small>` +
+          `<small>${r.capped ? "> " : ""}${r.total} public solution${r.total === 1 && !r.capped ? "" : "s"} · up to 500 per case</small>` +
+          (r.shared ? "<small class='case-help'>One grid can appear in several cases under different shared values. The total counts it once.</small>" : "") +
           r.combinations
             .map((row, i) => {
               const names = children.filter((_, j) => row.mask & (1 << j)).map(summary);
@@ -227,6 +229,7 @@ export function choiceEditor(
     report = undefined;
     analysis.cancel();
     get("choice-results").textContent = "";
+    get("case-keys").hidden = true;
     const status = get("choice-status"),
       apply = get("choice-apply") as HTMLButtonElement;
     apply.disabled = true;
@@ -326,6 +329,7 @@ export function choiceEditor(
         ${rsl.length ? `<label><input id="cross-regions" type="checkbox" ${rsl.every((e) => e.crossRegions) ? "checked" : ""}> Require a crossing for Region Sum</label>` : ""}
         </div><small id="cross-warning"></small>
         <small>${target.group!.join === "any" ? "One or more rules may hold, including several at once." : target.group!.join === "one" ? "Exactly one rule must hold." : target === root ? "Applies to the outer group." : "Applies to the selected subgroup."}</small>
+        ${sharesParameters(root) ? "<small>Branches use the same value for each shared name. Choose a case to see the values that worked.</small>" : ""}
         <div id="choice-tree"></div>
         <div class="lab-actions">${action("add", "+ Rule")}${action("nest", "+ Group")}${active !== root ? action("remove", "Remove", "link") : ""}</div>
         ${branches >= 2 && branches <= 5 ? action("cases", showCases ? "Hide combinations" : "Check combinations", "link") : ""}
@@ -347,6 +351,7 @@ export function choiceEditor(
         }</div>
         ${inputs.map(([name, refs], i) => `<label>${esc(name)}<input type="number" data-linked="${i}" min="0" max="${p.n ** 3}" value="${refs.every((e) => e.value === refs[0].value) ? refs[0].value : ""}" placeholder="Mixed"></label>`).join("")}
         <div class="spread"><small>${active.marks ? "Tap an edge or drag through adjacent cells to place marks." : fixed(active) ? "Select a branch to edit its cells." : "Tap or drag in order. Tap again to remove."}</small>${!fixed(active) || active.marks ? action("reset", "Clear", "link") : ""}</div>
+        <small id="case-keys" hidden></small>
         <div class="paint-grid" id="branch-board"></div>
         ${!fixed(active) ? `<div class="lab-actions">${action("reverse", "Reverse", "link")}${action("copy", "Duplicate rule", "link")}</div>` : ""}
       </section>
@@ -414,8 +419,11 @@ export function choiceEditor(
     const b = (ev.target as Element).closest("button");
     if (!b) return;
     if (b.dataset.case !== undefined) {
-      const example = report?.combinations[+b.dataset.case].example;
-      witness = example === witness ? undefined : example;
+      const row = report?.combinations[+b.dataset.case];
+      witness = row?.example === witness ? undefined : row?.example;
+      const keys = get("case-keys");
+      keys.hidden = !witness || !row?.readings;
+      keys.textContent = keys.hidden ? "" : "One matching assignment · " + row?.readings;
       for (const button of host.querySelectorAll("[data-case]"))
         button.setAttribute("aria-pressed", String(b === button && !!witness));
       view();
@@ -443,6 +451,7 @@ export function choiceEditor(
           } else {
             analysis.cancel();
             witness = undefined;
+            get("case-keys").hidden = true;
             view();
             get("choice-results").textContent = "";
           }

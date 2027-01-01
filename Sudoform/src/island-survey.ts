@@ -1,7 +1,7 @@
 import { mineBase, mineCount, mineRing } from "./mines.js";
 import { hasSight, sightRays, visibleCells } from "./sight-lines.js";
 import { Engine } from "./engine.js";
-import { intentionRule } from "./intentions.js";
+import { intentionRules } from "./intentions.js";
 import { blankCircle, circleBase } from "./kurotto.js";
 import { rectangularNeighbors } from "./connected.js";
 import { range, type Puzzle } from "./model.js";
@@ -24,7 +24,7 @@ export function islandTrial(p: Puzzle, i: number, after: number, cap: number, bu
   const answer = e.boundedSearch(cap, Number(preview), budget);
   let intended: boolean | undefined;
   if (answer?.count && q.intentions?.length) {
-    const goals = q.intentions.map((t) => intentionRule(q, t));
+    const goals = intentionRules(q);
     intended = new Engine(q, [...goals, ...e.rules]).boundedSearch(0, 0, budget)?.capped;
   }
   const result: IslandOption = { after, count: answer?.count, capped: answer?.capped, intended };

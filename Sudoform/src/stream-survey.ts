@@ -1,5 +1,5 @@
 import { Engine } from "./engine.js";
-import { intentionRule } from "./intentions.js";
+import { intentionRules } from "./intentions.js";
 import type { Puzzle } from "./model.js";
 import { answerRuns, readRuns, runCells, streamStrip } from "./streams.js";
 
@@ -106,7 +106,7 @@ export function compareRuns(
       option.capped = answer?.capped;
     }
     if (option.count && q.intentions?.length) {
-      const goals = q.intentions.map((t) => intentionRule(q, t));
+      const goals = intentionRules(q);
       option.intended = new Engine(q, [...goals, ...new Engine(q).rules]).boundedSearch(0, 0, budget)?.capped;
     }
     if (option.count === undefined || (q.intentions?.length && option.count && option.intended === undefined))

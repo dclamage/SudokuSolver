@@ -1,6 +1,6 @@
 import { classifyEdit, exact, tally, type EditStatus, type Outcome, type Tally } from "./edit-outcomes.js";
 import { Engine } from "./engine.js";
-import { intentionRule } from "./intentions.js";
+import { intentionRules } from "./intentions.js";
 import { blank, range, type Puzzle } from "./model.js";
 import { balance, color, loopCounts, simpleLoop, simpleRoute } from "./simple-loop.js";
 
@@ -44,7 +44,7 @@ export interface LoopReport {
 
 function joint(p: Puzzle, cap: number, prove: boolean, example: boolean) {
   const engine = new Engine(p);
-  const goals = p.intentions!.map((t) => intentionRule(p, t));
+  const goals = intentionRules(p);
   return new Engine(p, [...goals, ...engine.rules]).boundedSearch(
     cap,
     example ? 1 : 0,

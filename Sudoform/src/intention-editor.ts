@@ -310,7 +310,7 @@ export function intentionEditor(
   function renderList() {
     const opts = p.elements
       .map((e, i) =>
-        physical(e.kind) && !sharesParameters(e)
+        physical(e.kind)
           ? `<option value="${i}">${clueName(e)} · ${
               clueGoal(e)
                 .cells.map((c) => rc(c, p.n))
@@ -392,23 +392,24 @@ export function intentionEditor(
     qty.value = String(t.count || 1);
     if (numeric(t.mode)) qty.value = String(t.count);
     answer = counter ? check?.tests[editing].counterexample : undefined;
+    const shared = t.constraint && sharesParameters(t.constraint);
+    const readings = check?.tests[editing]?.readings;
     get("intent-note").textContent = answer
-      ? `This public solution violates intention ${editing + 1}. Other intentions were ignored.`
-      : t.constraint
-        ? "The highlighted clue is private. Public solutions ignore it."
-        : "Edit this area or start a new one.";
+      ? shared
+        ? (readings ? "Counterexample · " + readings + ". " : "") +
+          "This choice violates the intention. Another value may fit the same grid."
+        : `This public solution violates intention ${editing + 1}. Other intentions were ignored.`
+      : shared
+        ? "Shared names must agree with public clues and with each other. Forced means every compatible value works."
+        : t.constraint
+          ? "The highlighted clue is private. Public solutions ignore it."
+          : "Edit this area or start a new one.";
     renderList();
     paint();
     if (matchMedia("(max-width:720px)").matches) host.closest("dialog")?.scrollTo({ top: 0 });
   }
   function privatize(i: number) {
     if (list.length >= 256 || !p.elements[i] || !physical(p.elements[i].kind)) return;
-    if (sharesParameters(p.elements[i])) {
-      analyze();
-      paint();
-      get("intent-note").textContent = "Turn off sharing in Linked clues before making this clue private.";
-      return;
-    }
     list.push(clueGoal(p.elements.splice(i, 1)[0]));
     analyze();
     select(list.length - 1);
@@ -478,7 +479,9 @@ export function intentionEditor(
   };
   button("intent-solution").onclick = () => {
     answer = check?.possible;
-    get("intent-note").textContent = "One complete answer satisfying every intention together.";
+    get("intent-note").textContent =
+      "One complete answer satisfying every intention together." +
+      (check?.readings ? " Shared values · " + check.readings : "");
     paint();
   };
   button("intent-clues").onclick = () => {

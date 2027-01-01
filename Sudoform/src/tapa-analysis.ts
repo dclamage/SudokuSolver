@@ -8,7 +8,7 @@ import {
   type Tally,
 } from "./edit-outcomes.js";
 import { Engine, type Search } from "./engine.js";
-import { intentionRule } from "./intentions.js";
+import { intentionRules } from "./intentions.js";
 import { range, type Puzzle } from "./model.js";
 import {
   allTapaValues,
@@ -137,7 +137,7 @@ export function surveyTapa(
               ? exact(0)
               : tally(
                   new Engine(q, [
-                    ...p.intentions!.map((t) => intentionRule(q, t)),
+                    ...intentionRules(q),
                     ...engine.rules,
                   ]).boundedSearch(cap, 0, work),
                 );

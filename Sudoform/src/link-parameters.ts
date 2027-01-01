@@ -1,4 +1,4 @@
-import type { ElementSpec } from "./model.js";
+import { leaves, type ElementSpec } from "./model.js";
 
 export function declarations(source: string) {
   return source
@@ -13,8 +13,10 @@ export function declarations(source: string) {
     });
 }
 
-export const sharesParameters = (e: ElementSpec) =>
-  !!e.linked && /(?:^|[;\n])\s*shared\s+[a-z]/.test(e.linked.unknowns);
+export function sharesParameters(e: ElementSpec): boolean {
+  if (e.group) return e.group.children.some(sharesParameters);
+  return !!e.linked && /(?:^|[;\n])\s*shared\s+[a-z]/.test(e.linked.unknowns);
+}
 
 interface Domain {
   name: string;
@@ -23,24 +25,35 @@ interface Domain {
   members: ElementSpec[];
 }
 
-// Only names that cross clue boundaries need join slots. Disjoint sets
-// stay independent, even when the product of their sizes is very large.
-export function parameterGroups(elements: ElementSpec[]) {
+// A choice is one root. All of its children vote on the same tuple,
+// even when a shared name is only used under a negative branch.
+export function parameterGroups(elements: ElementSpec[], tests: ElementSpec[] = []) {
   const ranges = new Map<string, Domain>();
-  for (const e of elements) {
-    if (!sharesParameters(e)) continue;
-    for (const { name, shared, lo, hi } of declarations(e.linked!.unknowns)) {
-      if (!shared) continue;
-      const d = ranges.get(name) ?? { name, lo, hi, members: [] };
-      d.members.push(e);
-      d.lo = Math.max(d.lo, lo);
-      d.hi = Math.min(d.hi, hi);
-      ranges.set(name, d);
+  const publicNames = new Set<string>();
+  function include(root: ElementSpec, privateTest: boolean) {
+    if (!sharesParameters(root)) return;
+    for (const e of leaves([root])) {
+      if (!sharesParameters(e)) continue;
+      for (const { name, shared, lo, hi } of declarations(e.linked!.unknowns)) {
+        if (!shared) continue;
+        const d: Domain = ranges.get(name) ?? { name, lo, hi, members: [] };
+        if (d.members.at(-1) !== root) d.members.push(root);
+        // A private test can fail outside its own declared range. It
+        // cannot silently narrow the range of a public unknown.
+        if (!privateTest || !publicNames.has(name)) {
+          d.lo = Math.max(d.lo, lo);
+          d.hi = Math.min(d.hi, hi);
+        }
+        if (!privateTest) publicNames.add(name);
+        ranges.set(name, d);
+      }
     }
   }
+  for (const root of elements) include(root, false);
+  for (const test of tests) include(test, true);
   const edges = new Map<ElementSpec, Domain[]>();
   for (const d of ranges.values())
-    if (d.members.length > 1)
+    if (d.members.length > 1 || d.members[0].group || tests.includes(d.members[0]))
       for (const e of d.members) {
         if (!edges.has(e)) edges.set(e, []);
         edges.get(e)!.push(d);

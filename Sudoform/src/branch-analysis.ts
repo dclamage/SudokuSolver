@@ -1,4 +1,6 @@
-import { type Puzzle, range } from "./model.js";
+import { sharedReadings } from "./shared-choices.js";
+import { sharesParameters } from "./link-parameters.js";
+import { type Puzzle, range, ruleGroup } from "./model.js";
 import { Engine } from "./engine.js";
 import { bit, size } from "./rules.js";
 import { acceptsCount } from "./blocks.js";
@@ -10,11 +12,13 @@ export interface Combination {
   capped: boolean;
   incomplete: boolean;
   example: number[];
+  readings?: string;
 }
 export interface CombinationReport {
   total: number;
   capped: boolean;
   combinations: Combination[];
+  shared?: boolean;
 }
 
 // Partition by the truth of immediate children, not by which branch
@@ -25,7 +29,6 @@ export function combinations(p: Puzzle, index: number, cap = 100): CombinationRe
   const n = g.children.length,
     base = new Engine(p);
   const result = base.search(cap, cap);
-  const tests = g.children.map((c) => [constraintTest(p, c, false), constraintTest(p, c, true)]);
   const rows = range(1 << n)
     .filter((mask) => acceptsCount(g, size[mask], n))
     .map((mask): Combination => ({
@@ -35,6 +38,25 @@ export function combinations(p: Puzzle, index: number, cap = 100): CombinationRe
       incomplete: false,
       example: [],
     }));
+  if (sharesParameters(p.elements[index])) {
+    // Keep each vote under the same shared assignment. One public grid
+    // can realize several masks, but counts at most once in each mask.
+    for (const row of rows) {
+      const votes = g.children.map((e, i) => (row.mask & (1 << i) ? e : ruleGroup("none", [e])));
+      const elements = p.elements.slice();
+      elements[index] = ruleGroup("all", votes);
+      const r = new Engine({ ...p, elements }).boundedSearch(cap, 1, 12000);
+      if (!r) row.incomplete = true;
+      else {
+        row.count = r.count;
+        row.capped = r.capped;
+        row.example = r.solution;
+        row.readings = sharedReadings({ ...p, elements }, r.solution, [], elements[index]);
+      }
+    }
+    return { total: result.count, capped: result.capped, combinations: rows, shared: true };
+  }
+  const tests = g.children.map((c) => [constraintTest(p, c, false), constraintTest(p, c, true)]);
   for (const answer of result.samples) {
     const b = Uint16Array.from(answer, bit);
     const mask = tests.reduce((m, [, yes], i) => (yes.filter(b.slice()) ? m | (1 << i) : m), 0);

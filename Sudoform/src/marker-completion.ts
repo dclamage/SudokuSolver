@@ -1,7 +1,7 @@
 import { edgesOf } from "./chaos.js";
 import type { MarkerKind } from "./edge-analysis.js";
 import { Engine } from "./engine.js";
-import { intentionRule } from "./intentions.js";
+import { intentionRules } from "./intentions.js";
 import { leaves, negativeValues, validate, type ElementSpec, type Puzzle } from "./model.js";
 import { hasDigits } from "./route.js";
 import { binary, bit } from "./rules.js";
@@ -108,7 +108,7 @@ export function completeMarkers(p: Puzzle, request: MarkerRequest): MarkerPlans 
   const affected = goals.filter(
     (t) => t.constraint && leaves([t.constraint]).some((e) => matches(kind, e)),
   );
-  for (const goal of goals) if (!affected.includes(goal)) rules.push(intentionRule(p, goal));
+  rules.push(...intentionRules(p, goals.filter((goal) => !affected.includes(goal))));
   const engine = new Engine(p, rules);
   const budget = deeper ? 1000000 : 16000;
   const limit = deeper ? 2048 : 128;
@@ -128,7 +128,7 @@ export function completeMarkers(p: Puzzle, request: MarkerRequest): MarkerPlans 
     if (affected.length) {
       const q = withMarkers(p, { additions, example, resolve });
       const board = Uint16Array.from(example, bit);
-      if (!affected.every((t) => intentionRule(q, t).filter(board))) continue;
+      if (!intentionRules(q, goals).every((rule) => rule.filter(board))) continue;
     }
     if (!additions.length && !resolve) {
       unchanged = true;
@@ -150,7 +150,7 @@ export function completeMarkers(p: Puzzle, request: MarkerRequest): MarkerPlans 
     validate(q);
     const test = new Engine(q);
     const board = Uint16Array.from(plan.example, bit);
-    if (!test.propagate(board) || !goals.every((t) => intentionRule(q, t).filter(board))) continue;
+    if (!test.propagate(board) || !intentionRules(q, goals).every((rule) => rule.filter(board))) continue;
     plans.push(plan);
     if (plans.length === 12) break;
   }

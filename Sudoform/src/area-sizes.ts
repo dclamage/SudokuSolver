@@ -3,7 +3,7 @@ import { type Puzzle, groups, validate } from "./model.js";
 import { bit } from "./rules.js";
 import { linkProgram } from "./linked.js";
 import { connectionClue, type Source } from "./connection-clue.js";
-import { intentionRule } from "./intentions.js";
+import { intentionRules } from "./intentions.js";
 import type { AnswerSelection } from "./answer-groups.js";
 
 export interface AreaRequest {
@@ -20,7 +20,7 @@ export interface AreaSizes {
 
 export function areaEngine(p: Puzzle, protect?: boolean, selected?: AnswerSelection) {
   if (!protect || !p.intentions?.length) return new Engine(p, undefined, selected);
-  const goals = p.intentions.map((t) => intentionRule(p, t));
+  const goals = intentionRules(p);
   return new Engine(p, [...new Engine(p).rules, ...goals], selected);
 }
 

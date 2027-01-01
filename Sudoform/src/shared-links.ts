@@ -1,3 +1,4 @@
+import { sharedChoice, keySlots } from "./shared-choices.js";
 import { parameterGroups } from "./link-parameters.js";
 import { linkProgram } from "./linked.js";
 import { followsRegions } from "./chaos.js";
@@ -24,28 +25,7 @@ function jointRule(p: Puzzle, { members, domains, size }: Group): Rule {
     const program = linkProgram(p, e, true);
     for (const i of program.rule.cells) cells.add(i);
     const { keys, names, alive, collect, prune } = program.phases();
-    // Map local keys and joint assignments into the same dense slots.
-    // Slot zero marks local keys outside another clue's range. Local
-    // parameters can map many keys to a single slot.
-    let width = 1,
-      stride = 1;
-    const local = new Uint16Array(keys.length).fill(1);
-    const global = new Uint16Array(size).fill(1);
-    for (const d of domains) {
-      const span = d.hi - d.lo + 1;
-      if (d.members.includes(e)) {
-        const col = names.indexOf(d.name);
-        for (let i = 0; i < keys.length; i++) {
-          const value = keys[i][col] - d.lo;
-          if (value < 0 || value >= span) local[i] = 0;
-          else if (local[i]) local[i] += value * width;
-        }
-        for (let i = 0; i < size; i++) global[i] += (Math.floor(i / stride) % span) * width;
-        width *= span;
-      }
-      stride *= span;
-    }
-    const supported = new Uint8Array(width + 1);
+    const { local, global, supported } = keySlots(e, { members, domains, size }, names, keys);
     return { alive, collect, prune, local, global, supported };
   });
   const allowed = new Uint8Array(size).fill(1);
@@ -119,7 +99,8 @@ export function sharedLinks(p: Puzzle, regions = false) {
   const rules: Rule[] = [];
   for (const group of parameterGroups(p.elements)) {
     for (const member of group.members) joined.add(member);
-    if ((!!p.chaos && group.members.some(followsRegions)) === regions) rules.push(jointRule(p, group));
+    if ((!!p.chaos && group.members.some(followsRegions)) === regions)
+      rules.push(group.members.some((e) => e.group) ? sharedChoice(p, group) : jointRule(p, group));
   }
   return { joined, rules };
 }
