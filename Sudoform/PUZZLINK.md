@@ -1,0 +1,130 @@
+# puzz.link coverage and setting plan
+
+**Start with pasted player links for Sudoku, Minesweeper and Nurikabe.** They use the same number encoding and exercise three different answer models. Add a checked return trip to puzz.link for the supported subset. Keep the Pencilshire project as the editable original. The current comparison is a developer tool. The editor does not yet open or generate puzz.link URLs.
+
+## Evidence on January 1, 2027 UTC
+
+The [player picker](https://puzz.link/list.html) had **245 types in 17 groups**. The IDs matched the [source list](https://github.com/robx/pzprjs/blob/0fdc47e4c63218adf832b5ad3057b4c6282faa0d/src-ui/list.html) at the revision served by the [player](https://puzz.link/p). The [registry](https://github.com/robx/pzprjs/blob/0fdc47e4c63218adf832b5ad3057b4c6282faa0d/src/pzpr/variety.js) uses 149 implementation modules for those types. Two extra registry entries are helper editors. Sharing a module does not imply sharing rules.
+
+| Check | Result | What it establishes |
+| --- | ---: | --- |
+| Open the first URL example per type, serialize and reopen using the upstream player | 245/245 | Stable canonical URL, type and player file data |
+| Translate clues from the decoded examples to an editable Pencilshire model, reload JSON, validate, search to two answers | 28/28 | One uncapped answer per example on Pencilshire `41d4072` |
+| Put each answer and a deliberately incomplete control into fresh copies of the upstream puzzle | 28 accepted, 28 controls rejected | Independent validation of the returned answers |
+| Separately check the [Skyscrapers](https://puzz.link/p?skyscrapers/5/5/g2l2g43l35) and [Masyu](https://puzz.link/p?masyu/10/10/6000123630000664000026000239000000) examples from the [homepage](https://puzz.link/) | Both passed | Includes a 10×10 board and a URL alias |
+
+These are selected small cases. The upstream checker verifies a completed answer without proving uniqueness. The comparisons do not establish general rule equivalence, faithful artwork, mobile entry or export. The 245 count describes puzzle types. It says nothing about the share of [indexed puzzles](https://puzz.link/db/) we can read. Keep this measurement separate from the [ISS and GM audit](AUDIT.md).
+
+### Where matching answers can mislead
+
+The [comparison](tests/puzzlink/audit.mjs) also enumerates all 65,536 binary layouts per blank 4×4 and 32,768 per single light clue at R2C2. Across 15 cases that is **720,896 layouts**. Compare the actual sets. In blank Cave each side accepts 9,349 layouts and they disagree on two.
+
+| Case | Both accept | Player only | Pencilshire only |
+| --- | ---: | --- | --- |
+| Blank Cave | 9,348 | All dark | All light |
+| Blank Kuromasu / Kurotto | 561 / 65,535 | None | All light in each |
+| Blank Cross the Streams | 3,755 | All light | None |
+| Cave 7 / Kuromasu 7 / Kurotto 0 | 383 / 107 / 2,047 | None | All light in each |
+| Tapa with a single `?` | 1,213 | 28 layouts with no shaded neighbors around the clue | None |
+| Blank Tapa, Yin-Yang and Minesweeper, Cave 4, Kuromasu 4, Kurotto 3 and Tapa 3 | Identical sets per case | None | None |
+
+Use explicit per-genre settings for empty colors and [Tapa wildcards](https://github.com/robx/pzprjs/blob/0fdc47e4c63218adf832b5ad3057b4c6282faa0d/src/variety/tapa.js). [Existing Tapa projects](src/tapa.ts) require a positive run for `?`. Keep that default. In player mode a **lone** `?` can also mean zero. Test deleting the last clue and changing a 3 to a question mark with live candidates, intentions, undo and reload. A restriction justified only by the original givens can become wrong after one edit. Block an incompatible conversion until its behavior can be preserved throughout editing.
+
+## Delivery order
+
+1. **One paste workflow.** Put **Paste puzzle link** beside the existing [Penpa+ import](README.md#open-a-penpa-puzzle). Recognize the source and show the genre, dimensions, clue count and any rule differences above a preview. Open as a new project in the appropriate editor with its clue tool selected. Preserve the old project and undo history on cancel or failure. Provide an exact reason for a blocked link. Keep decoding local in the portable build too.
+2. **First round trip.** Support ordinary square number links for standard Sudoku with matching boxes, Minesweeper with no global total and Nurikabe with positive island sizes. Share the number reader and writer. Include zero mines, empty cells, extended numbers, a clue removed from a contradictory puzzle and a missing required clue. Test both puzzle states with many answers and those with none. Add **Copy puzz.link** only where a fresh player decodes the same public puzzle. An unresolved draft stays editable locally.
+3. **Rectangles before scaling up.** Use the existing [framed boards](src/custom-grid.ts) for Slitherlink, Masyu and Yajilin. Exercise 6×10 and 10×6, outermost edges, zeroes and arrows through other clues. Let standalone shading and room layers consume width and height independently. Start with Minesweeper and Creek. Reuse [physical coordinates and compact indexes](src/grid-geometry.ts). Keep the square Sudoku fast path. Today ordinary documents use a square of order 4–16 and those framed loops support each dimension from 2–16. Never pad a small rectangle into a Sudoku.
+4. **Finish the demonstrated families.** Extend the shared number codec to Kuromasu, Cave and Kurotto with the rule settings above. Add rooms and quotas, Latin edges and margins, circles and runs, paths and piece banks in that order. Build the three composed genres as first-class tools. In Kakuro a tap on a split clue should select the whole run and offer possible totals. In Cojun room painting should update ordering automatically. Keep generated constraints out of the drawing palette.
+5. **Add the next 12 using the common tools below.** Continue hard-edit benchmarks and outstanding GM checks alongside this work. Use exact comparisons to decide which rules need a specialized propagator. Reassess the remaining families after the first rectangle, partition and crossing prototypes.
+
+### Next 12
+
+| Order | Genres | Reusable work and setter test |
+| --- | --- | --- |
+| 1 | Nonogram, Creek, Hitori | Separate run matching from connectivity and 2×2 bans. Blank Nonogram margins force empty lines. Add corner counts with connected light cells and duplicate exclusions for Hitori. Offer valid replacements at the selected margin, vertex or cell. |
+| 2 | Norinori, Heyawake | Reuse painted rooms and quotas. A shaded cell can pair across a room wall in Norinori. Heyawake counts wall crossings in a clear straight run. Preview the effect of moving a wall. |
+| 3 | Regional Yajilin, Koburin | Reuse the loop and isolated shading variables. Count by room or neighborhood. A region count leaves its cell playable. A Koburin clue blocks the cell. Show both forced shade and forced edges. |
+| 4 | Akari, Ripple Effect, Snake | Reuse ordered rays, room domains and path membership. Recompute illumination when a wall moves. Test digit-dependent spacing. Snake needs row and column totals, ends and contact rules independent of Snake Egg. |
+| 5 | Shikaku, Tents | Enumerate rectangle placements and tent sites. Offer viable rectangles from a clue. In Tents verify a tree matching exists and count distinct tent layouts once even if the matching varies. |
+
+For the larger families, prototype **Hashi** with 0/1/2 bridges on visible island pairs and **Icebarn** with two independent passages at a crossing. Show possible bridge counts and exits. For movement puzzles start with a drawn path and destination as a static answer. Test Stostone by deriving the fallen positions from each layout. Reserve search through action histories for puzzles where the order of player actions actually changes legality.
+
+## Import and export rules
+
+- Read a user-supplied [player link](https://puzz.link/) as a raw positional query. Respect the [parser](https://github.com/robx/pzprjs/blob/0fdc47e4c63218adf832b5ad3057b4c6282faa0d/src/pzpr/parser.js) for mode suffixes, variants, flags, width, height and a body that can contain slashes. Form parsing can corrupt literal `+` or `%`. Bound input and expansion before allocating. Reject unknown flags, incomplete data, unsupported dimensions and unconsumed content. Treat encoded `pzprv3` saves separately because they can contain progress.
+- Use a small native TypeScript reader per encoding family, sharing [number, circle, border and room decoding](https://github.com/robx/pzprjs/blob/0fdc47e4c63218adf832b5ad3057b4c6282faa0d/src/variety-common/Encode.js). Keep zero, absent, unnumbered and wildcard clues distinct. Match types through known aliases. The picker uses `akari` for internal `lightup`, `hashikake` writes `hashi`, `masyu` resolves to `mashu` and `kurodoko` maps to Kuromasu.
+- Keep rule options separate from appearance. [Kropki](https://github.com/robx/pzprjs/blob/0fdc47e4c63218adf832b5ad3057b4c6282faa0d/src/variety/minarism.js) needs Latin rows and columns, negative difference and ratio, and either color covering 1–2. Minarism needs the smaller endpoint first. Factors allows repeats where Latin houses permit them. [Renban](https://github.com/robx/pzprjs/blob/0fdc47e4c63218adf832b5ad3057b4c6282faa0d/src-ui/res/rules.en.yaml) also constrains differences across straight borders. A Renban line alone loses information.
+- [Numberlink](https://github.com/robx/pzprjs/blob/0fdc47e4c63218adf832b5ad3057b4c6282faa0d/src/variety/numlin.js) allows unused cells. Arukone requires full coverage unless flag `e` is present. Retain original labels even when routing uses compact pairs. In [Yajilin and Koburin](https://github.com/robx/pzprjs/blob/0fdc47e4c63218adf832b5ad3057b4c6282faa0d/src/variety/yajilin.js), `b` changes display and Koburin `m` changes the neighborhood. Respect extra Fillomino borders, ship parts, shape inventories, repeated pieces and the order of margins. Reject unrepresentable pieces or terminals explicitly.
+- Require an exact public rule and clue match for export. Explain blockers such as a hybrid answer layer, unsupported custom rule, unresolved marker or missing visual. Never serialize private intentions, answer keys, trial marks or play history. Keep source attribution with the project. The [index](https://puzz.link/db/) points to creators. Do not mirror it, republish entries or modify accounts.
+
+### Release checks
+
+Track decoding, editing, solving, True Candidates, playtest and export independently per type. Require authored positive and negative examples, round trips in both directions, malformed inputs, and complete small answer sets where feasible. Test desktop and touch in both served and portable builds. Keep one-step undo for clue changes. Measure p50/p95 update time, allocations and cancellation against [existing workloads](PERFORMANCE.md#response-times-on-edits). Include deletions, ambiguous and impossible boards. Recompute after changes that can restore answers. Preserve cap and timeout status and report unknown separately from impossible.
+
+## Full inventory
+
+Each picker ID appears once under its first proposed implementation task. These groups express engineering priorities and can change with evidence.
+
+- **A · 25** — Existing puzzle rules handled a sample. Link handling, restrictions and editing checks remain.
+- **B · 3** — Existing primitives handled a sample. Dedicated visuals and gestures are missing.
+- **C · 12** — Proposed next genres. No solver coverage claimed.
+- **D · 153** — Further rule and interaction work grouped by shared needs.
+- **E · 52** — Investigate topology, networks, linked boards or movement before committing to support.
+
+| Tier | First work to investigate | Picker IDs |
+| --- | --- | --- |
+| A | Cell numbers and sight lines | sudoku nurikabe mines kurotto kurodoko cave |
+| A | Loop edges and pearls, plus arrows and shade | slither mashu yajilin |
+| A | Room outlines, quotas and products | starbattle lits aqre factors |
+| A | Latin edges and margins | minarism kropki skyscrapers |
+| A | Circles, ring clues, runs and sizes | yinyang tapa cts fillomino |
+| A | Required visits and terminal pairs | simpleloop numlin arukone |
+| A | Piece banks, parts and totals | battleship statuepark |
+| B | Split run clues, neighboring sums and room order | kakuro kakuru cojun |
+| C | Ordered runs without connectivity, vertex counts, duplicate groups | nonogram creek hitori |
+| C | Room quotas, domino degree and white runs across walls | norinori heyawake |
+| C | Lighting segments and covered cells | akari |
+| C | Loop plus area or neighbor counts | yajilin-regions koburin |
+| C | Room digit spacing and no-touch paths with totals | ripple snake |
+| C | Rectangle placement and tree matching | shikaku tents |
+| D | Weighted totals, unordered runs and line of sight | box coral canal nurimisaki yajikazu kurochute |
+| D | Conditional counts, overlap, region guards and rays | interbd usoone context nothree guidearrow nondango |
+| D | Tile equality, room counts, levels and distances | tilepaint paintarea aquarium parquet mannequin |
+| D | Room connectivity, symmetry and component contacts | shimaguni heyablock cocktail ayeheya oneroom akichi |
+| D | Colored islands, dominoes, diagonals and labels | norinuri dominion lightshadow aquapelago chainedb mrtile |
+| D | Rectangle and square components, rays, symmetry | mochikoro mochinyoro tasquare lookair cbanana circlesquare nuribou nuriuzu chocona hinge |
+| D | Shape contacts and copies, tiles and paths | invlitso tetrochain kuroclone martini nurimaze |
+| D | Perimeter, vertex turns and distance to loop | vslither tslither mejilink myopia lineofsight |
+| D | Room visits, color, turns and allowed lengths | moonsun country doubleback detour dotchi ovotovata railpool waterwalk nothing |
+| D | Center runs, turns, inside and outside, clue order | geradeweg castle maxi midloop balance tapaloop disloop mukkonn |
+| D | Directed traversal, gates and visit order | slalom nagare haisu bdwalk remlen kaisu |
+| D | Multiple paths, terminal matching and prescribed bends | wblink kusabi rassi anglers |
+| D | Rectangle dimensions and contact at corners | nawabari familyphoto tatamibari fillmat usotatami yajitatami squarejam voxas |
+| D | Polyomino templates, arms, tiles and contacts | fourcells fivecells triplace heteromino pentominous tetrominous sashigane sashikazune loute aho |
+| D | Free partitions, boundaries, labels and counts | bdblock compass araf lohkous tontti fracdiv kramma kramman shwolf cbblock |
+| D | Symmetry, congruence and related areas | dbchoco nikoji mirrorbk tentaisho symmarea wafusuma |
+| D | Partitions with shade, clues or paths | patchwork lapaz snakepit |
+| D | Room order, cell arithmetic and neighbor relations | numrope bosanowa simplegako makaro renban kazunori meander |
+| D | Optional entries, value frequencies and visibility | sukoro view easyasabc doppelblock nanro sukororoom hanare putteria toichika2 |
+| D | Oriented pieces, inventories and touch rules | shugaku tren kaidan magnets wittgen pentopia pentatouch kissing lollipops |
+| D | Symbols, orientations, clusters and reachability | juosan tateyoko hebi dosufuwa hakoiri roma toichika news tontonbeya alter |
+| D | Combined blocks, objects and paths | antmill scrin pencils takoyaki evolmino |
+| E | Crossings with independent exits, ice and multiple loops | reflect pipelink loopsp nagenawa ringring roundtrip trainstations icebarn pipelinkr barns icelom icelom2 icewalk onsen |
+| E | Networks, multiplicity, trees and non-loop junctions | hashikake firefly ichimaga ichimagam ichimagax amibo coffeemilk ladders heyapin lither walllogic curvedata |
+| E | Variable-angle segments, diagonal geometry and mirrors | angleloop kouchoku crossstitch tajmahal slashpack gokigen wagiri kinkonkan nanameguri |
+| E | Non-square cells, cell fractions and linked boards | tawa ququ shakashaka tachibk |
+| E | Movement paths, destinations, gravity or ordered pickup | herugolf kaero yosenabe armyants bonsan heyabon rectslider satogaeri yajisoko oyakodori brownies stostone goishi |
+
+## Repeat the audit
+
+Use a trusted local [pzprjs checkout at the served revision](https://github.com/robx/pzprjs/tree/0fdc47e4c63218adf832b5ad3057b4c6282faa0d). The comparison loads its Node build and genre modules. Keep that checkout and all external fixtures outside this repository. The app has no runtime dependency on the player.
+
+Build the upstream checkout using its own development instructions with `GIT_HASH` set to `0fdc47e4c63218adf832b5ad3057b4c6282faa0d` so `dist/js/pzpr.js` reports the full revision. Alternatively, the comparison here used the matching published `pzpr.js` under `dist/js` with `dist/js/pzpr-variety` pointing to that revision’s `src/variety`. From `Sudoform` run the following commands.
+
+```sh
+npm run build
+node tests/puzzlink/audit.mjs /absolute/path/to/pzprjs --shading
+```
+
+The default check reads URL literals from [upstream test scripts](https://github.com/robx/pzprjs/tree/0fdc47e4c63218adf832b5ad3057b4c6282faa0d/test/script), checks the inventory against the picker and runs the 28 solver probes. The optional `--shading` reports exact agreements and differences for the 15 constructed cases. The two homepage links were separate spot checks. Revisit flags, new IDs, differences and project versions before moving the pin.

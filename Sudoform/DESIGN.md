@@ -13,6 +13,8 @@ Pencilshire is a setter-first desktop and mobile puzzle editor. A setter should 
 
 ## Scope and status
 
+**Next source and geometry work.** The [puzz.link plan](PUZZLINK.md) assigns all 245 picker types to a development path. A developer comparison verified answers for one sample each of 25 existing rule sets and three combinations. Direct links are still planned. Start with a local paste, preview and checked export for standard Sudoku, Minesweeper and Nurikabe. Extend rectangular shading before adding more square-only genres. Preserve existing projects when a source uses different rules for empty colors or wildcards.
+
 **Baseline at 0a91129.** Square boards of order 4–16, mandatory Latin rows and columns, standard or drawn regions, SudokuPad export for 4–9, digit solver, globals, customizable negatives, puzzle-local rules, state machines, visual tests, whole-clue groups and a two-color sketch with optional digit mapping. True candidates, capped frequencies, placement analysis, logical moves, fog and bypass analysis exist with limits described in the README. The custom-rule catalog and ISS adapters are developer comparisons. Neither is an editor import feature.
 
 **Implemented since the baseline.** Rows, columns and regions now have independent switches. Geometric regions can still be drawn and referenced. A document can have digits, one independent binary answer layer, or both. Snake Egg, Star Battle and Yin-Yang have standalone and hybrid editors, playtest, exact forced states and capped clue impact. Hybrid counts refer to joint answers. The solver can separately prove uniqueness of the digits and of the layout. It does not count all distinct projections. Private Intentions support digit sets and binary states in selected cells, including classic Sudoku. [Usage and limits](README.md#intentions) describe these workflows.
@@ -195,7 +197,8 @@ Use [Rangsk's gdc is chaos](https://logic-masters.de/Raetselportal/Raetsel/zeige
 
 ## Measurement and open decisions
 
-- The [coverage and architecture audit](AUDIT.md) covers unsupported ISS encodings and design decisions from the private GM inventory. Next, make answer roles and named scopes explicit before generalizing draft choices. The GM inventory is complete for the inspected snapshot. Source adapters, rule interpretation and puzzle-level correctness and performance comparisons remain open. Keep GM data out of the repository and public reports.
+- The [coverage and architecture audit](AUDIT.md) records the full eligible ISS comparison and design decisions from the private GM inventory. Continue measuring hard edits and checking the remaining GM cases privately. Keep GM data out of the repository and public reports.
+- Use the [puzz.link delivery order](PUZZLINK.md#delivery-order) for source support. Verify complete answer sets on small examples before and after clue changes. Include equal-count counterexamples, restored possibilities, blocked exports and projected uniqueness when several internal matches describe the same layout.
 
 - Preserve the baseline and rerun the [documented comparison](README.md#compare-uniqueness-speed). The baseline's paired median was competitive. The main gap was the long tail, including 31 Pencilshire timeouts among 307 translated cases and seven of twelve Region Sum Line cases. Profile before attributing a slowdown to a tag.
 - Gate each increment on independent positive and negative examples, exhaustive small cases when practical, saved project reload, desktop and touch interaction, standalone behavior and export validation. Distinguish solver, authoring, playtest and export coverage.
