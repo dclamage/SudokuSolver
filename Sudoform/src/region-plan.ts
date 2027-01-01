@@ -15,6 +15,16 @@ export interface RegionProbe {
   a: number;
   b: number;
   same: boolean;
+  // Short witness searches may choose a different first shape. Each
+  // branch still contains every admissible option exactly once.
+  pivot?: number;
+}
+function preferShape(options: Shape[], probe?: RegionProbe) {
+  if (!probe?.pivot || options.length < 2) return;
+  const j = Math.min(options.length - 1, Math.floor(options.length * probe.pivot));
+  const first = options[0];
+  options[0] = options[j];
+  options[j] = first;
 }
 export function regionOffset(p: Puzzle) {
   return afterExterior(p);
@@ -213,6 +223,7 @@ export class RegionPlan {
         (s) =>
           s.cells.includes(probe.b) === probe.same && fitsDigits(s, b) && !s.cells.some((i) => occupied[i]),
       );
+      preferShape(options, probe);
       return { label, options };
     }
     let scanned = 0;
@@ -227,6 +238,7 @@ export class RegionPlan {
       if (!best || options.length < best.length) best = options;
       if (!best.length || ++scanned >= (best.length > 150 ? 3 : 12)) break;
     }
+    preferShape(best!, probe);
     return { label, options: best! };
   }
   place(b: Board, label: number, s: Shape) {

@@ -141,3 +141,30 @@ test("a placement absent from the sample can be proved viable without changing t
   );
   assert(sample.possibleMarks.some((ok, i) => ok && sample.retained[i] === 0));
 });
+
+test("border proofs reuse witnesses without crediting them to the first answer", () => {
+  const puzzle = withMarks({ ...near, at: 0 }, { ...sight, at: 2 });
+  puzzle.chaos.borders = [
+    [1, 2],
+    [1, 5],
+  ];
+  for (const level of ["joint", "tiling"])
+    for (const anchor of [0, 3, 5, 11]) {
+      const q = { ...query, level, anchor };
+      const full = analyzeRegions(puzzle, q);
+      assert(full.count > 1 && !full.capped);
+      const sample = analyzeRegions(puzzle, { ...q, cap: 1 });
+      const verified = analyzeRegions(puzzle, { ...q, cap: 1, prove: true });
+      assert.deepEqual(verified.freq, sample.freq);
+      assert.deepEqual(verified.examples, sample.examples);
+      assert.deepEqual(verified.states, full.states);
+      assert.deepEqual(
+        verified.edges.map((e) => e.state),
+        full.edges.map((e) => e.state),
+      );
+      assert.deepEqual(
+        verified.edges.map((e) => e.joined),
+        sample.edges.map((e) => e.joined),
+      );
+    }
+});

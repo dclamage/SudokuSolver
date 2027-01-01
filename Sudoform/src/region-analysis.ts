@@ -116,6 +116,23 @@ function state(count: number, joined: number, capped: boolean) {
   return joined ? 1 : 2;
 }
 
+// A layout can admit a very expensive digit search even when another
+// partition gives an immediate witness. Spread short attempts across
+// the available shapes before committing to an unbounded proof.
+function probeAnswer(p: Puzzle, base: Engine, rule: Rule) {
+  const test = new Engine(p, [...base.rules, rule]);
+  const probe = rule.regionProbe;
+  if (probe && p.n >= 7) {
+    for (const pivot of [0, 1, 0.5, 0.25, 0.75, 0.125, 0.625, 0.375, 0.875]) {
+      probe.pivot = pivot;
+      const trial = test.boundedSearch(0, 1, 180);
+      if (trial) return trial.solution;
+    }
+    probe.pivot = 0;
+  }
+  return test.firstAnswer();
+}
+
 export function analyzeRegions(p: Puzzle, q: RegionRequest): RegionResult {
   if (!p.chaos && !(p.fill && q.level === "joint")) throw Error("Enable unknown regions first.");
   const n = p.n,
@@ -197,13 +214,28 @@ export function analyzeRegions(p: Puzzle, q: RegionRequest): RegionResult {
           return !!total && !!(b[i] &= bit(total));
         },
       };
-      const witness = new Engine(p, [...e.rules, rule]).firstAnswer();
+      const witness = probeAnswer(p, e, rule);
       if (!witness.length) continue;
       for (const j of all) {
         const other = rays[j];
         if (other && witness[j] === markValue(other, brush.include, witness, off)) possibleMarks[j] = true;
       }
     }
+  }
+  // A witness for one question can settle many others. Keep this
+  // evidence separate from the frequencies in the original sample.
+  const checking = q.prove && capped && !brush;
+  const observed = new Uint8Array(checking ? m * m : 0);
+  function remember(labels: number[]) {
+    for (const j of all) observed[a * m + j] |= labels[a] === labels[j] ? 1 : 2;
+    for (const [i, j] of pairs) observed[i * m + j] |= labels[i] === labels[j] ? 1 : 2;
+  }
+  function find(probe: RegionProbe) {
+    if (shapes) return tilings(p, shapes, 1, remember, probe) > 0;
+    const sample = probeAnswer(p, e!, regionRule(p, probe));
+    if (!sample.length) return false;
+    remember(p.fill ? fillLabels(n, sample) : sample.slice(off));
+    return true;
   }
   const cache = new Map<number, number>();
   function support(i: number, j: number, k: number) {
@@ -218,15 +250,21 @@ export function analyzeRegions(p: Puzzle, q: RegionRequest): RegionResult {
     const probe = { a: i, b: j, same: !k };
     const far =
       Math.abs((i % n) - (j % n)) + Math.abs(Math.floor(i / n) - Math.floor(j / n)) >= (p.fill?.max ?? n);
-    const exists =
-      !(far && probe.same) &&
-      (shapes
-        ? tilings(p, shapes, 1, undefined, probe) > 0
-        : new Engine(p, [...e!.rules, regionRule(p, probe)]).firstAnswer().length > 0);
+    const exists = !(far && probe.same) && (!!(observed[i * m + j] & (probe.same ? 1 : 2)) || find(probe));
     const result = exists ? 3 : k ? 1 : 2;
     cache.set(key, result);
     return result;
   }
+  // Distant cells often force intervening cells into the same region.
+  const order = checking ? all.slice() : all;
+  if (checking) {
+    const distances = all.map(
+      (i) => Math.abs((i % n) - (a % n)) + Math.abs(Math.floor(i / n) - Math.floor(a / n)),
+    );
+    order.sort((i, j) => distances[j] - distances[i]);
+  }
+  const states: number[] = [];
+  for (const j of order) states[j] = support(a, j, freq[j]);
   return {
     count,
     capped,
@@ -235,7 +273,7 @@ export function analyzeRegions(p: Puzzle, q: RegionRequest): RegionResult {
     masks: shapes ? [] : masks,
     retained,
     possibleMarks,
-    states: freq.map((k, i) => support(a, i, k)),
+    states,
     edges: pairs.map((pair, k) => ({ pair, state: support(pair[0], pair[1], joins[k]), joined: joins[k] })),
   };
 }
