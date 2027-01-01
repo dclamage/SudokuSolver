@@ -224,6 +224,24 @@ Choose a grid size, then **Create type** or **Remix**. Tap the squares each vert
 - Use **Write a setter nudge** at any of these steps. Your wording is shown when the relevant numbers and local marks match again. Replacing a number clears its nudges. The count deduction uses only its cited clues and marks. Free text is author commentary. A separate bounded consistency check withholds hints when entries conflict or the search is inconclusive.
 - **Export** on a type card saves the definition and attribution. **Import type** adds a definition to local storage. The editable puzzle embeds its own copy and carries private goals and nudges. SudokuPad export includes rules and clue artwork. It does not carry Pencilshire’s analysis or hint system.
 
+#### Combine shading with digits
+
+In **Puzzle types → Use on**, choose **New Sudoku + shading** or **Current digits**, then **Use** or **Remix** a type. A separate layout requires a digit grid without another layout. Existing givens, regions, constraints and house switches stay in place. Save the changes together or close to discard. **Remove shading layer** keeps the underlying digit puzzle. Resolve any dependent rules and layout intentions before removing it.
+
+Open **Digit colors** to link the two layers. Choose **Odd** to make every odd digit dark and every even digit light. To allow odd digits on light cells too, turn them on in the Light row. A digit can have one or both colors. **Any** removes the link. This setting belongs to the puzzle. The two stencils can be reused in other puzzles with different digit choices.
+
+Try **Discover → Cross Creek → Try with Sudoku** or `#hybrid-creek`. Tap the circled 2, then switch **Count distinct** between full answers, shadings and digit grids. Every choice replaces that one clue. Private intentions are checked separately.
+
+| Vertex | Full answers | Shadings | Digit grids |
+| --- | ---: | ---: | ---: |
+| Blank | 7 | 4 | 7 |
+| 0 | 4 | 1 | 4 |
+| 1 | 2 | 2 | 2 |
+| 2 | 1 | 1 | 1 |
+| 3 or 4 | 0 | 0 | 0 |
+
+Choose **Create puzzle → Playtest → Hint**. The first move colors the givens. The next compares the light count at R2C1 with column 1, which must contain two dark digits. The cell at R4C1 must be dark. After the shading is complete, the allowed digits and their peers force the numbers. You can select other available moves or save a nudge for a step. Exact color counts apply only to complete, enabled houses with a fixed color for each digit. Hints use visible entries, given candidates and public rules. They are unavailable under fog.
+
 ### Tapa
 
 Choose **Tapa** in New grid or Tools. **Edit Tapa clues** reopens the editor. The shading must form one nonempty orthogonally connected group with no solid 2×2. Each number group sits on a light cell. Its digits are the lengths of consecutive shaded runs among the eight surrounding cells, read in a circle in either direction. Zero means all neighbors are light.

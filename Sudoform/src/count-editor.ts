@@ -14,6 +14,8 @@ import { countBoard, placeName, countTasks as tasks, toolTabs } from "./count-bo
 import { heading } from "./ui.js";
 import { escapeHtml as esc } from "./icons.js";
 import { downloadType } from "./type-library.js";
+import { colorControls } from "./count-colors.js";
+import type { CountIdentity } from "./room-survey.js";
 
 export function countEditor(
   host: HTMLElement,
@@ -23,6 +25,7 @@ export function countEditor(
   save: () => void,
   browse: () => void,
   add: () => void,
+  remove?: () => void,
 ) {
   if (q.field?.kind !== "template") throw Error("Choose a counted puzzle.");
   const f = q.field,
@@ -32,7 +35,8 @@ export function countEditor(
     layers = countLayers(n, d),
     width = Math.max(...layers.map((l) => l.side));
   const goals = !!q.intentions?.length;
-  const undo: { anchor: number; value: number; tips: CountTip[] }[] = [];
+  const undo: ({ anchor: number; value: number; tips: CountTip[] } | { allowed: typeof f.allowed })[] = [];
+  let identity: CountIdentity = "all";
   const positions = layers.map(({ start, end, side }) => {
     const first = f.counts.slice(start, end).findIndex((v) => v >= 0);
     return start + (first < 0 ? Math.floor(side / 2) * (side + 1) : first);
@@ -55,15 +59,18 @@ export function countEditor(
     </div>
     <div class="lab-controls">
       <div class="spread"><h3>Clue impact</h3><label class="ct-repeat"><input type="checkbox" id="ct-repeat"> Repeat</label></div>
+      ${f.digits ? `<label class="ct-identity">Count distinct<select id="ct-identity"><option value="all">Full answers</option><option value="layout">Shadings</option><option value="digits">Digit grids</option></select></label>` : ""}
       <small id="ct-instruction"></small>
       <div id="ct-options"></div>
       <div class="spread"><small id="ct-status" role="status"></small><button class="link" id="ct-finish" hidden>Finish</button>
       <label class="ct-repeat">Limit <input id="ct-cap" type="number" inputmode="numeric" min="1" max="10000" value="${cap}"></label></div>
       ${goals ? "<small>★ Fits intentions · ! Conflicts · … Unchecked</small>" : ""}
+      ${f.digits ? `<div id="ct-colors"></div>` : ""}
       <p class="help" id="ct-rules">${esc(templateRules(d))}</p>
       <details><summary>Type by ${esc(d.creator)} · v${d.revision}</summary>
       <div class="lab-actions"><button class="btn" id="ct-add">Pin type</button><button class="btn" id="ct-download">Export type</button></div></details>
       <small id="ct-tips"></small>
+      ${remove ? `<details><summary>Remove shading layer</summary><small>Keep the digit puzzle and discard this layer, including its counts and hints.</small><button id="ct-remove" class="btn danger">Remove layer</button><small id="ct-remove-warning" role="alert"></small></details>` : ""}
     </div>
   </div>
   <div class="lab-foot"><div><button class="link" id="ct-browse">Puzzle types</button></div>
@@ -110,12 +117,15 @@ export function countEditor(
     finish.hidden = true;
     tasks.run<IslandOption[]>(
       q,
-      { op: "room-compare", cell: anchor, cap, prove },
+      { op: "room-compare", cell: anchor, cap, prove, identity },
       (data) => {
         rows = data;
         display();
         finish.hidden = !data.some((row) => unfinished(row, goals));
-        status.textContent = finish.hidden ? "× Impossible · 1 Unique" : "… Still undecided";
+        const unit = identity === "layout" ? "shading" : identity === "digits" ? "digit grid" : "answer";
+        status.textContent = finish.hidden
+          ? "× Impossible · 1 " + (f.digits ? unit : "Unique")
+          : "… Still undecided";
       },
       (message) => {
         status.textContent = message;
@@ -127,7 +137,7 @@ export function countEditor(
     );
   }
   function draw() {
-    grid.innerHTML = countBoard(n, f, [anchor]);
+    grid.innerHTML = countBoard(n, f, [anchor], undefined, false, f.digits ? q.givens : undefined);
     const length = lengthHere();
     for (const b of host.querySelectorAll<HTMLElement>("[data-ct-tool]"))
       b.setAttribute("aria-pressed", String(+b.dataset.ctTool! === layer.index));
@@ -162,6 +172,26 @@ export function countEditor(
     draw();
     timer = window.setTimeout(() => survey(), 8);
   }
+  const updateColors = f.digits
+    ? colorControls(el("colors"), n, f, (next) => {
+        undo.push({ allowed: f.allowed });
+        f.allowed = next;
+        choose(anchor);
+      })
+    : undefined;
+  if (f.digits)
+    el("identity").onchange = (e) => {
+      identity = (e.target as HTMLSelectElement).value as CountIdentity;
+      choose(anchor);
+    };
+  if (remove)
+    el("remove").onclick = () => {
+      try {
+        remove();
+      } catch (e) {
+        el("remove-warning").textContent = (e as Error).message;
+      }
+    };
   limit.onchange = () => {
     if (limit.valueAsNumber === cap) return;
     if (!limit.value || !limit.validity.valid) {
@@ -235,13 +265,25 @@ export function countEditor(
   el("undo").onclick = () => {
     const prev = undo.pop();
     if (!prev) return;
+    if ("allowed" in prev) {
+      f.allowed = prev.allowed;
+      updateColors?.();
+      return choose(anchor);
+    }
     f.counts[prev.anchor] = prev.value;
     f.tips = prev.tips;
     choose(prev.anchor);
     scrollToClue();
   };
   const key = (e: KeyboardEvent) => {
-    if (!host.isConnected || e.isComposing || e.altKey || e.target === limit) return;
+    if (
+      !host.isConnected ||
+      e.isComposing ||
+      e.altKey ||
+      e.target === limit ||
+      (e.target as HTMLElement)?.tagName === "SELECT"
+    )
+      return;
     if (e.ctrlKey || e.metaKey) {
       if (e.key.toLowerCase() !== "z") return;
       el("undo").click();

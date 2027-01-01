@@ -14,7 +14,7 @@ import { mineBase } from "./mines.js";
 import { blankCircle, circleBase } from "./kurotto.js";
 import { tapaBase, tapaLabel, allTapaValues, tapaWildcards } from "./tapa.js";
 import { blank, type Puzzle } from "./model.js";
-import { checkTemplate, creek, newTemplate, templateRules, type Template } from "./puzzle-types.js";
+import { checkTemplate, creek, linkDescription, newTemplate, templateRules, type Template } from "./puzzle-types.js";
 
 interface Layer {
   // 0 unknown, 1 occupied, 2 unoccupied. A snake endpoint is 3.
@@ -183,7 +183,15 @@ export function validateField(p: Puzzle, f: Field) {
     if (f.clues.filter((v) => v === 3).length > 2) throw Error("A snake can have at most two ends.");
     return;
   }
-  if (!list(f.allowed, n) || new Set(f.allowed).size !== f.allowed.length)
+  if (f.kind === "template" && !Array.isArray(f.allowed)) {
+    const map = f.allowed;
+    if (!f.digits || !map ||
+        ![map.dark, map.light].every((ds) => list(ds, n) && new Set(ds).size === ds.length) ||
+        new Set([...map.dark, ...map.light]).size !== n)
+      throw Error("Choose at least one color for each digit and one digit for each color.");
+    return checkTemplate(n, f);
+  }
+  if (!Array.isArray(f.allowed) || !list(f.allowed, n) || new Set(f.allowed).size !== f.allowed.length)
     throw Error("Choose allowed digits.");
   if (f.kind === "streams") {
     if (!Array.isArray(f.runs) || f.runs.length !== n * 2 || f.runs.some((s) => readRuns(s, n) !== s))
@@ -257,6 +265,8 @@ export function fieldDescription(f: Field, n: number) {
     ]
       .filter(Boolean)
       .join(" ");
+  if (f.kind === "template")
+    return [templateRules(f.definition), "Filled circles are dark and hollow circles are light.", f.digits && linkDescription(n, f.allowed)].filter(Boolean).join(" ");
   const link =
     f.digits && f.allowed.length < n
       ? (f.kind === "stars" ? "Stars" : f.kind === "mines" ? "Mines" : "Dark cells") +
@@ -264,8 +274,6 @@ export function fieldDescription(f: Field, n: number) {
         f.allowed.join(", ") +
         ". Other cells may contain any digit."
       : "";
-  if (f.kind === "template")
-    return [templateRules(f.definition), "Filled circles are dark and hollow circles are light.", link].filter(Boolean).join(" ");
   if (f.kind === "ships" || f.kind === "park") {
     const ships = f.kind === "ships";
     const bank = [...new Set(f.pieces)]

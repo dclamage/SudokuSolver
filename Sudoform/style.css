@@ -3851,6 +3851,13 @@ dialog:has(#edge-notes) {
 }
 
 @media (max-width: 450px) {
+  #hint .ink-bar:has([data-do="count-hint"]) {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr)) 2.25rem;
+    gap:.2rem;
+  }
+  #hint .ink-bar:has([data-do="count-hint"]) button {min-height:36px;max-width:none;padding:.3rem}
+  #hint .ink-bar:has([data-do="count-hint"]) button:last-child {grid-area:1/4/3/5}
   #hint .ink-bar:has([data-do="play-check"]) button {
     padding-inline: .22em;
     font-size: clamp(12px, 3.65vw, 15px);
@@ -5974,6 +5981,25 @@ button.ec-line {
 .ct-mixed .centered .ct-token.empty:not(.picked) {width:11%}
 .ct-mixed .ct-cell.ct-under {align-items:end;font-size:calc(34cqi / var(--ct-side));padding-bottom:4%}
 .ct-mixed .picked {box-shadow:0 0 0 1px white,0 0 0 3px var(--accent)}
+.ct-digits .ct-cell {position:relative}
+.ct-digits .ct-cell b,.ct-digits .ct-cell span {position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:calc(46cqi / var(--ct-side))}
+.ct-digits .ct-cell b {top:62%}
+.ct-digits .ct-cell span {top:18%;left:66%;font-size:calc(25cqi / var(--ct-side))}
+.ct-digits .ct-cell.focus:not(.ct-0,.ct-add) {box-shadow:inset 0 0 0 2px #6098c5}
+.ct-digits .centered .ct-at {justify-content:start;align-items:start}
+.ct-digits .centered .ct-at .ct-token {margin:4% 0 0 20%;width:28%;font-size:calc(20cqi / var(--ct-side))}
+.ct-digits .centered .ct-at .ct-token.empty:not(.picked) {margin:13% 0 0 29%;width:10%}
+.ct-digits .vertex .ct-at .ct-token:not(.empty),.ct-digits .vertex .ct-at .picked {width:36%;font-size:calc(23cqi / var(--ct-side))}
+#ct-colors,.ct-links[open] {display:grid;gap:.45rem}
+#ct-colors {border-top:1px solid var(--line);padding-top:.65rem}
+.ct-links [role=alert]:empty {display:none}
+.ct-color-row {display:grid;grid-template-columns:4rem 1fr;gap:.25rem;align-items:center;font-size:.86rem}
+.ct-color-row>div,.ct-presets {display:grid;gap:.24rem;grid-template-columns:repeat(auto-fit,minmax(34px,1fr))}
+.ct-presets {grid-template-columns:repeat(5,1fr)}
+.ct-color-row button,.ct-presets button {min-height:36px;padding:.15em;border:1px solid var(--border);font-size:.92em}
+.ct-color-row [aria-pressed=true],.ct-presets [aria-pressed=true] {background:var(--accent);color:white;border-color:var(--accent)}
+#type-studio .lab-controls .ct-identity {display:flex;align-items:center;gap:.5rem;font-size:.87rem}
+.ct-identity select {flex:1;min-width:0;margin:0}
 #type-studio .ct-at:hover:not(:disabled) {background:transparent;transform:none}
 #type-studio .ct-at:hover:not(:disabled) .empty:not(.picked) {background:var(--accent);outline:4px solid var(--lavender)}
 #ct-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(52px,1fr));gap:5px}

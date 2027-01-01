@@ -279,7 +279,7 @@ export function fieldEditor(
         button("size-tool").textContent = "Size " + sizes.value;
         button("size-tool").disabled = !sizes.value;
       }
-      if (f.kind !== "snake")
+      if (f.kind !== "snake" && f.kind !== "template")
         for (const b of host.querySelectorAll<HTMLButtonElement>("[data-allow]"))
           b.setAttribute("aria-pressed", String(f.allowed.includes(+b.dataset.allow!)));
       for (const id of ["clues", "forced", "example", "impact"])
@@ -693,7 +693,7 @@ export function fieldEditor(
         check();
       };
     }
-    if (f.kind !== "snake" && f.digits) {
+    if (f.kind !== "snake" && f.kind !== "template" && f.digits) {
       button("field-any").onclick = () => {
         f.allowed = digits.slice();
         check();

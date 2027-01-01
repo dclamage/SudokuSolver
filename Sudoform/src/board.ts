@@ -325,6 +325,7 @@ export function board(p: Puzzle, v: View) {
   const cloneLabels = v.mask && elements.some((e) => e.kind === "clone")
     ? new Set(elements.filter((e) => e.kind === "clone").flatMap((e) => e.cells))
     : undefined;
+  const countStrip = p.field?.kind === "template" && p.field.digits;
   for (const i of all) {
     const [y, x] = coord(i, n);
     const covered = v.visible && !v.visible.has(i);
@@ -344,9 +345,9 @@ export function board(p: Puzzle, v: View) {
     if (d)
       contents += label(
         x + 0.5 + shift,
-        y + 0.5 + shift,
+        y + (countStrip ? 0.61 : 0.5) + shift,
         valueText(p, d),
-        p.fill && d > 9 ? (d > 99 ? 0.41 : 0.55) : corner || ring ? 0.58 : 0.705,
+        p.fill && d > 9 ? (d > 99 ? 0.41 : 0.55) : corner || ring || countStrip ? 0.58 : 0.705,
         given ? "#08080e" : v.blue ? "#1258ce" : "#5736cb",
         given ? 600 : 500,
         !!p.route && !!(v.routeNotes || v.solution || p.route.links.length),
@@ -479,7 +480,7 @@ export function board(p: Puzzle, v: View) {
               return mark(
                 d,
                 0.5 + ((j % cols) - (len - 1) / 2) * w,
-                0.5 + (row - (rows - 1) / 2) * 0.22 + (cage ? 0.05 : 0),
+                (countStrip ? 0.61 : 0.5) + (row - (rows - 1) / 2) * 0.22 + (cage ? 0.05 : 0),
                 Math.min(rows === 1 ? 0.29 : 0.215, w * 1.45),
               );
             })
@@ -500,7 +501,7 @@ export function board(p: Puzzle, v: View) {
               len === 1 && cage && upper
                 ? 0.855
                 : left + (index(rowIndex, len) * (0.855 - left)) / Math.max(1, len - 1);
-            return mark(d, dx, upper ? 0.165 : 0.835, Math.min(0.205, (upper && cage ? 0.6 : 1.22) / cols));
+            return mark(d, dx, upper ? (countStrip ? 0.385 : 0.165) : 0.835, Math.min(0.205, (upper && cage ? 0.6 : 1.22) / cols));
           })
           .join("");
       };

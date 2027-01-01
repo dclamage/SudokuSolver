@@ -1,6 +1,7 @@
-import type { Puzzle } from "./model.js";
+import { symbol, type Puzzle } from "./model.js";
 import { countBoard, countTasks as tasks } from "./count-board.js";
-import { setTip, templateMoves, tipFor, type CountMove } from "./count-logic.js";
+import { setTip, tipFor, type CountMove } from "./count-logic.js";
+import { countSteps } from "./hybrid-logic.js";
 import { countLayers, layerFor } from "./puzzle-types.js";
 import { escapeHtml as esc } from "./icons.js";
 import { heading } from "./ui.js";
@@ -25,12 +26,14 @@ export function countHint(
       if (ok === undefined)
         return status("Still unsure whether your marks fit. Try Check before asking for another hint.");
       if (!ok) return status("These clues and marks cannot all be true. Check your recent entries.");
-      const { moves } = templateMoves(n, f);
+      const moves = countSteps(q);
       if (!moves.length)
         return status(
-          f.clues.includes(0)
-            ? "No single count or overlap forces another mark here."
-            : "All cells are marked and the puzzle is consistent.",
+          f.digits && (q.givens.includes(0) || f.clues.includes(0))
+            ? "No further count, color or single is available here."
+            : f.clues.includes(0)
+              ? "No single count or overlap forces another mark here."
+              : "All cells are marked and the puzzle is consistent.",
         );
       const guided = moves.findIndex((m) => tipFor(f, m));
       const layers = countLayers(n, f.definition);
@@ -41,38 +44,50 @@ export function countHint(
       };
       let index = Math.max(0, guided),
         stage = 0;
+      const describe = (m: CountMove) => {
+        const labels = m.anchors.map(at);
+        if (m.derived) labels.push(m.derived.label);
+        const count = m.dark.length + m.light.length;
+        return (
+          labels.join(" and ") + " · " + (m.place ? "Digit" : count + (count === 1 ? " mark" : " marks"))
+        );
+      };
       const render = () => {
         const move = moves[index],
-          pair = move.anchors.length === 2;
+          pair = move.shared.length > 0;
         const tip = tipFor(f, move);
         const tones = move.anchors.map((a) => layerFor(layers, a).tool.tone);
         const color = tones[0] === 2 ? "light" : "dark";
-        const nudge = pair
-          ? tones[0] !== tones[1]
-            ? "One number counts light cells. Can you express both counts in dark cells?"
-            : `Compare the outlined numbers. How many ${color} cells could they share?`
-          : `Look at the outlined number. How many more ${color} cells does it need?`;
+        const nudge =
+          move.derived?.nudge ??
+          (pair
+            ? tones[0] !== tones[1]
+              ? "One number counts light cells. Can you express both counts in dark cells?"
+              : `Compare the outlined numbers. How many ${color} cells could they share?`
+            : `Look at the outlined number. How many more ${color} cells does it need?`);
         const result = (cells: number[], name: string) =>
           cells.length
             ? name + " " + cells.map((i) => `R${Math.floor(i / n) + 1}C${(i % n) + 1}`).join(", ") + ". "
             : "";
-        const explanation = stage ? `<p>${move.reason}</p>` : "";
+        const explanation = stage ? `<p>${esc(move.reason)}</p>` : "";
         const reveal =
-          stage === 2 ? `<p><b>${result(move.dark, "Shade")}${result(move.light, "Mark light")}</b></p>` : "";
+          stage === 2
+            ? `<p><b>${move.place ? result([move.place.cell], "Place " + symbol(move.place.digit) + " at") : result(move.dark, "Shade") + result(move.light, "Mark light")}</b></p>`
+            : "";
         host.innerHTML =
-          heading(pair ? "Overlapping counts" : "Complete a count", "dismiss") +
+          heading(move.derived?.name ?? (pair ? "Overlapping counts" : "Complete a count"), "dismiss") +
           `<div class="lab-body">
-       <div class="lab-board ct-hint">${countBoard(n, f, move.anchors, move, stage === 2)}
+       <div class="lab-board ct-hint">${countBoard(n, f, move.anchors, move, stage === 2, f.digits ? q.givens : undefined)}
        <small>${pair ? "Stripes show the overlap. " : ""}● Dark · ○ Light${stage === 2 ? " · Green outlines show the move." : ""}</small></div>
        <div class="lab-controls">
-       ${moves.length > 1 ? `<label>Available steps<select id="ct-step">${moves.map((m, i) => `<option value="${i}" ${i === index ? "selected" : ""}>${tipFor(f, m) ? "★ " : ""}${m.anchors.map(at).join(" and ")} · ${m.dark.length + m.light.length} marks</option>`).join("")}</select></label>` : ""}
+       ${moves.length > 1 ? `<label>Available steps<select id="ct-step">${moves.map((m, i) => `<option value="${i}" ${i === index ? "selected" : ""}>${tipFor(f, m) ? "★ " : ""}${describe(m)}</option>`).join("")}</select></label>` : ""}
        ${tip ? `<small>Setter’s nudge</small><p class="ct-nudge">${esc(tip)}</p>` : `<p>${nudge}</p>`}
        ${explanation}${reveal}
        <details><summary>Write a setter nudge</summary><label>Shown when these clues and nearby marks match
        <textarea id="ct-tip" rows="3" maxlength="400" placeholder="Point out where to look…">${esc(tip ?? "")}</textarea></label>
-       <small>Only the count deduction is verified. Save empty text to remove your nudge.</small>
+       <small>Only the deduction is verified. Save empty text to remove your nudge.</small>
        <div class="lab-actions"><button id="ct-record" class="btn">Save nudge</button><small role="status" id="ct-saved"></small></div></details></div></div>
-       <div class="lab-foot"><small>${stage ? "Locally proven from " + (pair ? "both counts" : "one count") : "Hint " + (index + 1) + " of " + moves.length}</small>${stage ? '<button class="link" id="ct-prev">Back</button>' : ""}
+       <div class="lab-foot"><small>${stage ? (move.derived ? "Locally proven" : "Locally proven from " + (pair ? "both counts" : "one count")) : "Hint " + (index + 1) + " of " + moves.length}</small>${stage ? '<button class="link" id="ct-prev">Back</button>' : ""}
        <button class="primary" id="ct-advance">${["Explain", "Show move", "Apply move"][stage]}</button></div>`;
         const get = (id: string) => host.querySelector<HTMLElement>("#ct-" + id)!;
         if (moves.length > 1)

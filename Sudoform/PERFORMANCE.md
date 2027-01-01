@@ -47,6 +47,8 @@ All six probes finished with exact or capped results. In a separate comparison t
 
 Cross Creek uses an additional tool without adding any per-node work for unplaced clues. On the same setup, the median / p95 in milliseconds for a whole replacement survey was 0.009 / 0.022 for the unique example, 0.004 / 0.008 with an unrelated contradiction and 0.009 / 0.009 when editing the offending number. An open 9×9 took 0.144 / 0.183 and an open 16×16 took 0.659 / 0.771. All options resolved or reached the cap. Cross Creek has no connectivity requirement, so the open-grid times are specific to its rules.
 
+In the hybrid example, the specific vertex survey took 0.027 / 0.035 ms. Surveying an unrelated clue with an impossible vertex took 0.012 / 0.014 ms. On a blank 9×9 with odd digits dark, the same benchmark gave 0.560 / 0.623 ms counting full answers, 2.539 / 2.784 ms counting shadings and 0.650 / 0.709 ms counting digit grids. All returned complete or capped results. Digit-grid surveys can reuse a sampled witness for a replacement total only if each digit has a fixed color. A single digit grid can otherwise support multiple totals, so those edits get independent probes.
+
 ## Response times on edits
 
 The [full comparison](AUDIT.md#full-comparison-on-january-1-2027-utc) and all timing runs used Pencilshire `2631597`, Node 24.22.2 and an Apple M6 on January 1, 2027 UTC. Each run used the same deterministic 400 of 5,751 unique inputs. A wrong given had to survive initial propagation. Only 343 inputs allowed that edit.

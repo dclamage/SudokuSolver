@@ -8,6 +8,14 @@ export interface CountMove {
   dark: number[];
   light: number[];
   reason: string;
+  derived?: {
+    basis: string;
+    name: string;
+    label: string;
+    nudge: string;
+    cells: number[];
+  };
+  place?: { cell: number; digit: number };
 }
 
 interface Residual {
@@ -105,9 +113,15 @@ export function countMoves(
       const intro = converted
         ? `The light count needs ${converted.need} light out of ${converted.open.length} open cells, so ${converted.open.length - converted.need} must be dark. `
         : "";
-      const reason =
-        intro +
-        `One clue needs ${bound.need} more ${color} ${bound.need === 1 ? "cell" : "cells"} but has only ${outside} outside the overlap. At least ${low} must be shared. The other clue allows at most ${limit.need}, so exactly ${low} must be shared.`;
+      let reason = intro;
+      if (!onlyA.length || !onlyB.length) {
+        const larger = onlyA.length ? a : b;
+        const rest = larger.open.length - shared.length;
+        const outsideColor = larger.need === low ? (tone === 1 ? "light" : "dark") : color;
+        reason += `All ${shared.length} open cells of the smaller count are shared. Exactly ${low} must be ${color}. The larger count needs ${larger.need} more ${color} in total, so ${rest === 1 ? "its only other cell" : `its ${rest} other cells`} must be ${outsideColor}.`;
+      } else {
+        reason += `One count needs ${bound.need} more ${color} ${bound.need === 1 ? "cell" : "cells"} but has only ${outside} outside the overlap. At least ${low} must be shared. The other count allows at most ${limit.need}, so exactly ${low} must be shared.`;
+      }
       moves.push({
         anchors,
         premises: a.marks + b.marks,
@@ -126,10 +140,28 @@ export function templateMoves(n: number, f: Template & { clues: number[] }) {
   return countMoves(countScopes(n, f), f.clues, (anchor) => layerFor(layers, anchor).tool.tone);
 }
 export function tipFor(f: Template, move: CountMove) {
-  return f.tips.find((t) => t.premises === move.premises && t.anchors.join() === move.anchors.join())?.text;
+  return f.tips.find(
+    (t) =>
+      t.basis === move.derived?.basis &&
+      t.premises === move.premises &&
+      t.anchors.join() === move.anchors.join(),
+  )?.text;
 }
 export function setTip(f: Template, move: CountMove, text: string) {
-  const next = f.tips.filter((t) => t.premises !== move.premises || t.anchors.join() !== move.anchors.join());
-  if (text.trim()) next.push({ anchors: move.anchors.slice(), premises: move.premises, text: text.trim() });
+  const next = f.tips.filter(
+    (t) =>
+      t.basis !== move.derived?.basis ||
+      t.premises !== move.premises ||
+      t.anchors.join() !== move.anchors.join(),
+  );
+  if (text.trim()) {
+    if (next.length >= 256) throw Error("Save at most 256 setter hints.");
+    next.push({
+      anchors: move.anchors.slice(),
+      premises: move.premises,
+      text: text.trim(),
+      ...(move.derived ? { basis: move.derived.basis } : {}),
+    });
+  }
   f.tips = next;
 }

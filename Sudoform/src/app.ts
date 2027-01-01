@@ -559,7 +559,7 @@ function toolbar() {
       `${"pieces" in f ? `<div class="bank-strip">${bankSummary(f)}</div>` : ""}<div class="context-actions">${toggle(1, fieldName(f, 1))}${toggle(2, fieldName(f, 2))}${!play && f.kind === "snake" ? toggle(3, "End") : ""}${toggle(0, "Erase")}${toggle(-1, "Inspect")}</div>`;
     get("hint").innerHTML = play
       ? (f.digits ? button("layout-ink", "Digits", "given") : "") +
-        (f.kind === "template" && !f.digits && !visibleCells(p, [], []) ? button("count-hint", "Hint") : "") +
+        (f.kind === "template" && !visibleCells(p, [], []) ? button("count-hint", "Hint") : "") +
         button("play-check", "Check") +
         (p.route ? button("route-notes", "Route") : button("restart", "Reset"))
       : button("tool:" + f.kind, f.kind === "tapa" ? "Edit Tapa clues" : "Clues & rules", f.kind) +
@@ -580,7 +580,7 @@ function toolbar() {
               : p.chaos || p.fill
                 ? button("region-notes", "Regions")
                 : p.field
-                  ? button("layout-ink", "Layout")
+                  ? button("layout-ink", "Layout") + (p.field.kind === "template" && !visibleCells(p, [], []) ? button("count-hint", "Hint") : "")
                   : canGuide() ? button("guide", "Hint") : button("restart", "Reset"))
           : button(
               "given-ink",
@@ -1584,7 +1584,7 @@ function openCustomGrid(preset?: Preset, size?: number, height?: number, importe
   closeEditor = customGridEditor(get("custom-grid"), preset, size, height, imported);
 }
 function selectTool(k: string) {
-  if (k === "types" || k === "template" || k === "creek" || k === "cross-creek") {
+  if (k === "types" || k === "template" || k === "creek" || k === "cross-creek" || k === "hybrid-creek") {
     closeEditor?.();
     dialog('<div id="type-studio" class="lab"></div>');
     closeEditor = typeStudio(get("type-studio"), p, k, candidateCap, (next, fresh) => {
@@ -2908,14 +2908,21 @@ function act(action: string) {
       render();
       break;
     case "count-hint": {
-      if (!play || p.field?.kind !== "template" || p.field.digits || visibleCells(p, [], [])) break;
+      if (!play || p.field?.kind !== "template" || visibleCells(p, [], [])) break;
       dialog('<div id="type-studio" class="lab"></div>');
       closeEditor = countHint(get("type-studio"), playBoard(), (move) => {
-        past.push({ entries, notes, layoutEntries, boundaries, routeNotes });
+        if (move.place) {
+          const next = structuredClone({ entries, notes });
+          if (!enterValue(p, [move.place.cell], "digit", move.place.digit, preferences, next)) return;
+          past.push({ entries, notes, layoutEntries, boundaries, routeNotes });
+          ({ entries, notes } = next);
+        } else {
+          past.push({ entries, notes, layoutEntries, boundaries, routeNotes });
+          layoutEntries = layoutEntries.slice();
+          for (const i of move.dark) layoutEntries[i] = 1;
+          for (const i of move.light) layoutEntries[i] = 2;
+        }
         future = [];
-        layoutEntries = layoutEntries.slice();
-        for (const i of move.dark) layoutEntries[i] = 1;
-        for (const i of move.light) layoutEntries[i] = 2;
         modal.close();
         clearAnalysis();
         if (stickyCandidates) candidates();
@@ -4053,7 +4060,7 @@ document.addEventListener("keydown", (e) => {
 });
 function openLayout() {
   const kind = location.hash.slice(1);
-  if ((kind === "types" || kind === "creek" || kind === "cross-creek") && !modal.open && !play) {
+  if (["types", "creek", "cross-creek", "hybrid-creek"].includes(kind) && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     return selectTool(kind);
   }

@@ -1,4 +1,4 @@
-import type { Puzzle } from "./model.js";
+import { validate, type Puzzle } from "./model.js";
 import { escapeHtml as esc } from "./icons.js";
 import { heading } from "./ui.js";
 import { countEditor } from "./count-editor.js";
@@ -16,8 +16,10 @@ import {
   type PuzzleType,
 } from "./puzzle-types.js";
 import {
+  canAttachCounts,
   creekExample,
   crossCreekExample,
+  hybridCreekExample,
   downloadType,
   remix,
   TypeLibrary,
@@ -54,6 +56,13 @@ export function typeStudio(
     query = "",
     closed = false;
   let cleanup: (() => void) | undefined;
+  let target = "layout";
+  const order = () => (target === "current" ? p.n : size);
+  const use = (d: PuzzleType) =>
+    edit(
+      typePuzzle(d, order(), target === "current" ? p : target === "sudoku" ? "sudoku" : undefined),
+      target !== "current",
+    );
   const byId = (id: string) => host.querySelector<HTMLInputElement>("#ct-" + id)!;
   function begin() {
     cleanup?.();
@@ -75,6 +84,15 @@ export function typeStudio(
         library.add(f.definition);
         if (library.warning) throw Error(library.warning);
       },
+      !fresh && p.field?.kind === "template" && f.digits
+        ? () => {
+            const detached = { ...q, field: undefined };
+            if (q.intentions?.some((t) => t.layer === "layout"))
+              throw Error("Remove shading intentions before removing this layout.");
+            if (q.route?.cover === "dark") throw Error("Change route coverage before removing this layout.");
+            save(validate(detached), false);
+          }
+        : undefined,
     );
   }
   function design(parent?: PuzzleType) {
@@ -106,7 +124,7 @@ export function typeStudio(
         <small id="ct-description"></small></div>
       </div>
       <div id="ct-warning" class="danger" role="alert"></div>
-      <div class="lab-foot"><div><button class="link" type="button" id="ct-cancel">Back</button></div><button type="submit" class="primary">Save & use · ${size}×${size}</button></div></form>`;
+      <div class="lab-foot"><div><button class="link" type="button" id="ct-cancel">Back</button></div><button type="submit" class="primary">Save & use · ${order()}×${order()}</button></div></form>`;
     const preview = () => {
       const tools = countTools(d);
       byId("config").innerHTML = d.extra
@@ -177,7 +195,7 @@ export function typeStudio(
       d.creator = byId("creator").value.trim();
       try {
         library.add(d, true);
-        edit(typePuzzle(d, size));
+        use(d);
       } catch (err) {
         byId("warning").textContent = (err as Error).message;
       }
@@ -191,8 +209,10 @@ export function typeStudio(
       `
     <div class="ct-library">
     <div class="ct-tabs">${tabs.map((v, i) => `<button class="link" data-tab="${i}" aria-pressed="${tab === i}">${v}</button>`).join("")}</div>
-    <div class="lab-line"><label>Find a type<input id="ct-find" type="search" placeholder="Name, creator or rule" value="${esc(query)}"></label>
-      <label>New grid<select id="ct-size">${Array.from({ length: 13 }, (_, i) => `<option value="${i + 4}" ${size === i + 4 ? "selected" : ""}>${i + 4} × ${i + 4}</option>`).join("")}</select></label></div>
+    <label>Find a type<input id="ct-find" type="search" placeholder="Name, creator or rule" value="${esc(query)}"></label>
+    <div class="lab-line"><label>Use on<select id="ct-target"><option value="layout">New shading puzzle</option>
+      <option value="sudoku">New Sudoku + shading</option>${canAttachCounts(p) ? `<option value="current">Current ${p.n}×${p.n} digits</option>` : ""}</select></label>
+      <label>Size<select id="ct-size">${Array.from({ length: 13 }, (_, i) => `<option value="${i + 4}">${i + 4} × ${i + 4}</option>`).join("")}</select></label></div>
     <small id="ct-warning" role="status">${esc(library.warning || message)}</small>
     <div id="ct-cards"></div>
     </div><div class="lab-foot"><div><button class="link" id="ct-import">Import type</button>
@@ -225,7 +245,9 @@ export function typeStudio(
                 .trim()
                 .split(/\s+/)
                 .every((s) =>
-                  s === "cell" || s === "vertex" ? countTools(d).some((t) => t.anchor === s) : search.includes(s),
+                  s === "cell" || s === "vertex"
+                    ? countTools(d).some((t) => t.anchor === s)
+                    : search.includes(s),
                 )
             )
               return "";
@@ -236,6 +258,7 @@ export function typeStudio(
           <div><h3>${esc(d.name)}</h3>${credit(d)}</div></div>
         <small>${esc(templateRules(d))}</small>
         <div class="ct-tools"><button class="primary" data-kind="use">Use</button>${[creek, crossCreek].some((t) => typeKey(d) === typeKey(t)) ? '<button class="btn" data-kind="example">Try example</button>' : ""}
+        ${typeKey(d) === typeKey(crossCreek) ? '<button class="btn" data-kind="hybrid">Try with Sudoku</button>' : ""}
         <button class="btn" data-kind="remix">Remix</button>
         <button class="link" data-kind="pin">${pinned ? "Unpin" : "Pin"}</button>
         <button class="link" data-kind="export">Export</button></div></article>`;
@@ -254,9 +277,11 @@ export function typeStudio(
       try {
         switch (b.dataset.kind) {
           case "use":
-            return edit(typePuzzle(d, size));
+            return use(d);
           case "example":
             return edit(typeKey(d) === typeKey(crossCreek) ? crossCreekExample() : creekExample());
+          case "hybrid":
+            return edit(hybridCreekExample());
           case "remix":
             return design(d);
           case "export":
@@ -275,6 +300,14 @@ export function typeStudio(
       query = (e.target as HTMLInputElement).value;
       list();
     };
+    byId("target").value = target;
+    function updateTarget() {
+      target = byId("target").value;
+      byId("size").disabled = target === "current";
+      byId("size").value = String(order());
+    }
+    byId("target").onchange = updateTarget;
+    updateTarget();
     byId("size").onchange = () => {
       size = +byId("size").value;
     };
@@ -300,6 +333,7 @@ export function typeStudio(
   }
   if (start === "creek") edit(creekExample());
   else if (start === "cross-creek") edit(crossCreekExample());
+  else if (start === "hybrid-creek") edit(hybridCreekExample());
   else if (start === "template" && p.field?.kind === "template") edit(structuredClone(p), false);
   else browse();
   return () => {

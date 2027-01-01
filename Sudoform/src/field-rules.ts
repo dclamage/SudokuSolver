@@ -10,10 +10,10 @@ import { starStrip } from "./star-lines.js";
 import { starPacking } from "./star-packing.js";
 import { litsRule } from "./lits.js";
 import type { Field } from "./fields.js";
-import { type Puzzle, enabled, geometry, range } from "./model.js";
+import { type Puzzle, enabled, geometry, groups, range } from "./model.js";
 import { type Board, type Rule, bit, size } from "./rules.js";
 import { shadeArea } from "./shading.js";
-import { countScopes } from "./puzzle-types.js";
+import { countScopes, digitColors, type Template } from "./puzzle-types.js";
 
 export function quota(b: Board, cells: number[], count: number) {
   let free = 0;
@@ -245,11 +245,57 @@ function snake(p: Puzzle, f: Field & { kind: "snake" }, offset: number): Rule {
   };
 }
 
+function countDigitRules(p: Puzzle, f: Template, rules: Rule[]) {
+  const { n } = p,
+    offset = n * n;
+  const { dark, light } = digitColors(n, f.allowed);
+  if (dark.length === n && light.length === n) return;
+  const mask = (digits: number[]) => digits.reduce((m, d) => m | bit(d), 0);
+  const on = mask(dark),
+    off = mask(light);
+  const options = [0, on, off, on | off];
+  for (let i = 0; i < offset; i++) {
+    const j = i + offset;
+    rules.push({
+      cells: [i, j],
+      filter(b) {
+        const d = b[i];
+        b[j] &= (d & on ? 1 : 0) | (d & off ? 2 : 0);
+        return !!(b[i] &= options[b[j]]);
+      },
+    });
+  }
+  // A partition gives a free count for each complete house. A color
+  // overlap only gives bounds, never an exact quota.
+  const min = n - light.length,
+    max = dark.length;
+  for (const house of groups(p)) {
+    const cells = house.map((i) => offset + i);
+    if (min === max) rules.push({ cells, filter: (b) => quota(b, cells, min) });
+    else
+      rules.push({
+        cells,
+        filter(b) {
+          let marked = 0,
+            open = 0;
+          for (const i of cells) {
+            if (b[i] === 1) marked++;
+            else if (b[i] === 3) open++;
+          }
+          if (marked > max || marked + open < min) return false;
+          if (open && (marked === max || marked + open === min))
+            for (const i of cells) if (b[i] === 3) b[i] = marked === max ? 2 : 1;
+          return true;
+        },
+      });
+  }
+}
+
 export function fieldRules(p: Puzzle, f: Field): Rule[] {
   const offset = f.digits ? p.n * p.n : 0;
   if (f.kind === "snake") return [snake(p, f, offset)];
   const rules: Rule[] = [];
-  if (f.digits && f.allowed.length < p.n) {
+  if (f.kind !== "template" && f.digits && f.allowed.length < p.n) {
     const allowed = f.allowed.reduce((mask, d) => mask | bit(d), 0);
     for (let i = 0; i < offset; i++) {
       const j = i + offset;
@@ -264,9 +310,16 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
     }
   }
   if (f.kind === "template") {
+    if (f.digits) countDigitRules(p, f, rules);
     const { connected, noSquare } = f.definition;
     if (connected || noSquare)
-      rules.push(shadeArea(p.n, range(p.n * p.n).map((i) => i + offset), { connected, noSquare, clues: f.clues }));
+      rules.push(
+        shadeArea(
+          p.n,
+          range(p.n * p.n).map((i) => i + offset),
+          { connected, noSquare, clues: f.clues },
+        ),
+      );
     for (const scope of countScopes(p.n, f)) {
       const cells = scope.cells.map((i) => i + offset);
       rules.push({ cells, filter: (b) => quota(b, cells, scope.total) });

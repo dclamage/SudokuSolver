@@ -34,7 +34,9 @@ The [deduction inspector](README.md#test-a-deduction) checks original digit and 
 
 Row 5 starts with a [technique library](README.md#technique-library) sharing the puzzle type library’s local storage model, pinning and author credit. [Library tests](tests/method-library.test.mjs) replay all three starter patterns across 4×4 to 16×16 and check that new versions never silently replace project copies. The [rule library](README.md#saving-and-sharing-rules) adds discovery, remixing and tool search to the existing rule pack format. [Rule checks](tests/rule-discovery.test.mjs) cover credit, older files, local preferences and parameterized placement.
 
-[Cross Creek](README.md#puzzle-types-creek-and-count-hints) combines two tools over one answer layer. The same count inference can use both in a single deduction even when the two clues count different colors. [Independent tests](tests/mixed-counts.test.mjs) compare all 65,536 colorings for the opening pair against search, true candidates and replacement surveys. Next, link these templates with numbers in a hybrid puzzle.
+[Cross Creek](README.md#puzzle-types-creek-and-count-hints) combines two tools over one answer layer. The same count inference can use both in a single deduction even when the two clues count different colors. [Independent tests](tests/mixed-counts.test.mjs) compare all 65,536 colorings for the opening pair against search, true candidates and replacement surveys.
+
+[Hybrid templates](README.md#combine-shading-with-digits) add independently editable digit permissions to either color. Setters can compare replacement counts across full answers, layouts or digit grids and write hints for overlaps between clues and house quotas. [Hybrid checks](tests/hybrid-counts.test.mjs) enumerate every 4×4 Sudoku and test projected counts, entry-to-color and color-to-entry moves. Next, use the source compatibility plan to test real player links and identify the next tool primitives.
 
 ### Library and authoring
 

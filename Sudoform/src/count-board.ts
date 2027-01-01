@@ -8,6 +8,7 @@ import {
 } from "./puzzle-types.js";
 import type { CountMove } from "./count-logic.js";
 import { Tasks } from "./session.js";
+import { symbol } from "./model.js";
 
 // Editing and hint dialogs are mutually exclusive. Reuse the worker across
 // steps, while canceling unfinished jobs whenever either dialog closes.
@@ -35,7 +36,14 @@ export function toolTabs(tools: CountTool[], current: number) {
 
 // Give the active brush the entire grid. The other layer is transparent to
 // taps except for existing badges, which switch tools when not painting.
-export function countBoard(n: number, f: CountField, active: number[], move?: CountMove, reveal = false) {
+export function countBoard(
+  n: number,
+  f: CountField,
+  active: number[],
+  move?: CountMove,
+  reveal = false,
+  digits?: number[],
+) {
   const layers = countLayers(n, f.definition);
   const mixed = layers.length > 1;
   const side = Math.max(...layers.map((l) => l.side));
@@ -48,14 +56,17 @@ export function countBoard(n: number, f: CountField, active: number[], move?: Co
     }),
   );
   const inset = side > n ? 50 / side : 0;
+  for (const i of move?.derived?.cells ?? []) affected.add(i);
   const cells = f.clues
     .map((v, i) => {
       const added = reveal && move ? (move.dark.includes(i) ? 1 : move.light.includes(i) ? 2 : 0) : 0;
+      const placed = reveal && move?.place?.cell === i ? move.place.digit : undefined;
       const state = v || added;
       const highlight = move?.shared.includes(i) ? "shared" : affected.has(i) ? "focus" : "";
       const under =
         mixed && cellLayer && (f.counts[cellLayer.start + i] >= 0 || active.includes(cellLayer.start + i));
-      return `<div class="ct-cell ct-${state} ${highlight} ${added ? "ct-add" : ""} ${under ? "ct-under" : ""}">${state === 2 ? "○" : state === 1 ? "●" : ""}</div>`;
+      const mark = state === 2 ? "○" : state === 1 ? "●" : "";
+      return `<div class="ct-cell ct-${state} ${highlight} ${added || placed ? "ct-add" : ""} ${under ? "ct-under" : ""}">${digits ? `<b>${symbol(placed ?? digits[i])}</b><span>${mark}</span>` : mark}</div>`;
     })
     .join("");
   const anchors = layers
@@ -77,7 +88,7 @@ export function countBoard(n: number, f: CountField, active: number[], move?: Co
       return `<div class="ct-anchors ${t.shape} ${vertex ? "vertex" : "centered"} ${editing && editing !== layer ? "ct-passive" : ""}" style="--ct-ink:${t.ink};--ct-grid:${side};inset:${vertex ? 0 : inset}%">${items}</div>`;
     })
     .join("");
-  return `<div class="ct-board ${mixed ? "ct-mixed" : ""}" style="--ct-side:${side};--ct-size:${n}">
+  return `<div class="ct-board ${mixed ? "ct-mixed" : ""} ${digits ? "ct-digits" : ""}" style="--ct-side:${side};--ct-size:${n}">
     <div class="ct-cells" style="inset:${inset}%">${cells}</div>${anchors}
   </div>`;
 }

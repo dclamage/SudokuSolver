@@ -1,4 +1,5 @@
 import { credit, type Credit } from "./library-item.js";
+import { symbol } from "./model.js";
 
 // A type describes tools and their shared rules. An instance owns marks and tips.
 // Offsets are stored as squares in a 4×4 vertex or 3×3 center stencil.
@@ -20,14 +21,33 @@ export interface PuzzleType extends Credit {
 export interface CountTip {
   anchors: number[];
   premises: string;
+  basis?: string;
   text: string;
+}
+export interface DigitColors {
+  dark: number[];
+  light: number[];
 }
 export interface Template {
   kind: "template";
   definition: PuzzleType;
   counts: number[]; // -1 absent. Zero is a real clue.
   tips: CountTip[];
-  allowed: number[];
+  // A plain list is the original dark-only restriction. Use an explicit
+  // pair for general mappings so old readers reject an unknown restriction.
+  allowed: number[] | DigitColors;
+}
+export function digitColors(n: number, allowed: Template["allowed"]): DigitColors {
+  return Array.isArray(allowed)
+    ? { dark: allowed, light: Array.from({ length: n }, (_, i) => i + 1) }
+    : allowed;
+}
+export function linkDescription(n: number, allowed: Template["allowed"]) {
+  const { dark, light } = digitColors(n, allowed);
+  if (dark.length === n && light.length === n) return "Shading is independent of digits.";
+  if (dark.length + light.length === n)
+    return `Digits ${dark.map(symbol).join(", ")} are dark. Digits ${light.map(symbol).join(", ")} are light.`;
+  return `Dark cells may contain ${dark.length === n ? "any digit" : dark.map(symbol).join(", ")}. Light cells may contain ${light.length === n ? "any digit" : light.map(symbol).join(", ")}.`;
 }
 export interface CountScope {
   anchor: number;
@@ -191,16 +211,17 @@ export function checkTemplate(n: number, f: Template) {
       !tip ||
       !validText(tip.text, 400) ||
       !Array.isArray(tip.anchors) ||
-      ![1, 2].includes(tip.anchors.length) ||
+      (tip.basis !== undefined && !validText(tip.basis, 4096)) ||
+      !(tip.basis ? [0, 1, 2] : [1, 2]).includes(tip.anchors.length) ||
       !tip.anchors.every(
         (a, i) => Number.isInteger(a) && f.counts[a] >= 0 && (!i || a > tip.anchors[i - 1]),
       ) ||
       typeof tip.premises !== "string" ||
       !/^[0-2]{1,32}$/.test(tip.premises) ||
-      seen.has(tip.anchors.join() + ":" + tip.premises)
+      seen.has(tip.anchors.join() + ":" + tip.premises + ":" + (tip.basis ?? ""))
     )
       throw Error("Attach one short hint to each count step.");
-    seen.add(tip.anchors.join() + ":" + tip.premises);
+    seen.add(tip.anchors.join() + ":" + tip.premises + ":" + (tip.basis ?? ""));
   }
 }
 

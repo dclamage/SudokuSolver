@@ -705,8 +705,10 @@ export function layoutArt(
       continue;
     }
     const below = f.kind === "template" && layers.length > 1 && cellLayer && f.counts[cellLayer.start + i] >= 0;
-    const scale = f.digits ? 0.31 : below ? 0.43 : f.kind === "ships" && v === 1 ? 0.39 : 0.63;
-    const at: Point = f.digits ? [pos[0] - 0.31, pos[1] + 0.31] : below ? [pos[0] + 0.25, pos[1]] : pos;
+    const hybrid = f.digits && f.kind === "template";
+    const scale = hybrid ? 0.26 : f.digits ? 0.31 : below ? 0.43 : f.kind === "ships" && v === 1 ? 0.39 : 0.63;
+    const at: Point = hybrid ? [pos[0] - 0.32, pos[1] + 0.16] :
+      f.digits ? [pos[0] - 0.31, pos[1] + 0.31] : below ? [pos[0] + 0.25, pos[1]] : pos;
     s.overlays.push({
       center: at,
       width: scale,
@@ -722,9 +724,9 @@ export function layoutArt(
   if (f.kind === "template") {
     for (const {tool:t, start, end, side} of layers) {
       const vertex = t.anchor === "vertex", mixed = layers.length > 1;
-      const y = vertex ? 0 : mixed ? 0.35 : 0.22;
-      const x = vertex ? 0 : mixed ? 0.5 : 0.22;
-      const width = vertex ? (mixed ? 0.46 : 0.54) : 0.39;
+      const y = vertex ? 0 : f.digits ? 0.18 : mixed ? 0.35 : 0.22;
+      const x = vertex ? 0 : f.digits ? 0.34 : mixed ? 0.5 : 0.22;
+      const width = vertex ? (f.digits ? 0.36 : mixed ? 0.46 : 0.54) : f.digits ? 0.27 : 0.39;
       for (let at = start; at < end; at++) {
         const v = f.counts[at], i = at - start;
         if (v < 0) continue;

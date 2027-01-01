@@ -1,7 +1,8 @@
 // Run after npm run build. Times the worker's calculation, excluding worker launch and rendering.
 import { performance } from "node:perf_hooks";
 import { compareRoom } from "../dist/room-survey.js";
-import { typePuzzle, creekExample, crossCreekExample } from "../dist/type-library.js";
+import { typePuzzle, creekExample, crossCreekExample, hybridCreekExample } from "../dist/type-library.js";
+import { presetColors } from "../dist/count-colors.js";
 import { creek, crossCreek, starterTypes } from "../dist/puzzle-types.js";
 
 const impossible = creekExample();
@@ -9,6 +10,10 @@ impossible.field.counts[0] = 1;
 impossible.field.counts[1] = 0;
 const conflict = crossCreekExample();
 conflict.field.counts[30] = 0;
+const hybrid = typePuzzle(crossCreek, 9, "sudoku");
+hybrid.field.allowed = presetColors(9, "Odd");
+const contradiction = hybridCreekExample();
+contradiction.field.counts[17] = 4;
 const cases = [
   ["unique", creekExample(), 12],
   ["contradiction", impossible, 12],
@@ -21,20 +26,25 @@ const cases = [
   ["mixed repair", conflict, 30],
   ["mixed open 9", typePuzzle(crossCreek, 9), 140],
   ["mixed open 16", typePuzzle(crossCreek, 16), 425],
+  ["hybrid unique", hybridCreekExample(), 17],
+  ["hybrid contradiction", contradiction, 29],
+  ["hybrid open 9", hybrid, 44],
+  ["hybrid open 9 shading", hybrid, 44, "layout"],
+  ["hybrid open 9 digits", hybrid, 44, "digits"],
 ];
 function times(values) {
   values.sort((a, b) => a - b);
   return [0.5, 0.95].map((p) => values[Math.ceil(values.length * p) - 1].toFixed(3)).join(" / ");
 }
 console.log("Cap 8, milliseconds, median / p95. Last column counts unresolved options per survey.");
-for (const [label, p, at] of cases) {
+for (const [label, p, at, identity] of cases) {
   const partial = [],
     total = [];
   let pending;
   for (let i = -10; i < 60; i++) {
     let first;
     const start = performance.now();
-    const rows = compareRoom(p, at, 8, false, () => (first ??= performance.now()));
+    const rows = compareRoom(p, at, 8, false, () => (first ??= performance.now()), identity);
     const end = performance.now();
     if (i < 0) continue;
     partial.push((first ?? end) - start);
