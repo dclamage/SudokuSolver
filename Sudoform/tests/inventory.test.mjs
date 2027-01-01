@@ -290,3 +290,47 @@ test("export draws one silhouette for each actual copy and preserves a visible z
     assert.ok(board(p, { selected: [], hidden: new Set(), inventory: marks }).includes("#17685f"));
   }
 });
+test("partial fleets respect the whole perimeter and all combinations of visible totals", () => {
+  const p = standalone("ships", 4),
+    f = p.field;
+  f.pieces = ["I2", "I1", "I1"];
+  const all = ships.filter((x) => x.sizes === "2,1,1").map((x) => x.m);
+  const totals = (m) =>
+    range(8).map((k) => cells.filter((i) => (k < 4 ? row(i) : 4 + column(i)) === k && m & (1 << i)).length);
+  const counts = all.map(totals);
+  for (let mask = 0; mask < 256; mask++) {
+    const m = all[mask % all.length];
+    f.totals = totals(m).map((v, i) => (mask & (1 << i) ? v : -1));
+    const i = (mask * 7) % 16;
+    f.clues[i] = m & (1 << i) ? 1 : 2;
+    const expected = all.filter(
+      (x, k) => ((x ^ m) & (1 << i)) === 0 && f.totals.every((a, j) => a < 0 || counts[k][j] === a),
+    );
+    const result = new Engine(p).search(1000, 1000);
+    assert.deepEqual(result.samples.map(read).sort(), expected.sort());
+    f.clues[i] = 0;
+  }
+});
+
+test("Penpa allows a fleet or its labels halfway between centers, only outside the active board", async () => {
+  const d = await penpaData(drawing(true));
+  const s = d.q.symbol;
+  for (const k of [82, 83, 85]) {
+    s[k + 3 * d.plane] = s[k];
+    delete s[k];
+  }
+  assert.deepEqual(penpaPieces(d, "ships").p.field.pieces, ["I2", "I1"]);
+  s[22 + 3 * d.plane] = [1, "battleship_G", 2];
+  assert.throws(() => penpaPieces(d, "ships"), /outside/);
+  const p = await penpaData(drawing(false));
+  const m = p.q.number;
+  for (const layer of [1, 2, 3]) {
+    m[84 + layer * p.plane] = m[84];
+    assert.equal(penpaPieces(p, "park").checked, true);
+    m[22 + layer * p.plane] = m[84];
+    assert.throws(() => penpaPieces(p, "park"), /outside/);
+    delete m[22 + layer * p.plane];
+  }
+  m[84 + 4 * p.plane] = m[84];
+  assert.throws(() => penpaPieces(p, "park"), /coordinate/);
+});

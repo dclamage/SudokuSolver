@@ -1,4 +1,4 @@
-import type { Board, Rule } from "./rules.js";
+import { size, type Board, type Rule } from "./rules.js";
 import type { Field } from "./fields.js";
 import { placements, pieceSize, type Placement } from "./pieces.js";
 import { quota } from "./field-rules.js";
@@ -52,6 +52,51 @@ export function inventoryRule(n: number, f: Inventory, offset: number): Rule {
       if (left < 0 || left > free * n) impossible = true;
       if (free === 1) limits[slot] = left;
     }
+  // A ship spends both occupied places and water places. Compile the
+  // affected parts of each strip once, including both ends of its moat.
+  const strips = sea
+    ? all.map(({ body, border }) => {
+        const masks = new Uint16Array(4 * n);
+        function add(i: number, start: number) {
+          const x = (i - offset) % n,
+            y = Math.floor((i - offset) / n);
+          masks[start + y] |= 1 << x;
+          masks[start + n + x] |= 1 << y;
+        }
+        for (const i of body) add(i, 0);
+        for (const i of border) add(i, 2 * n);
+        const triples: number[] = [];
+        for (let j = 0; j < 2 * n; j++)
+          if (limits[j] >= 0 && (masks[j] || masks[2 * n + j])) triples.push(j, masks[j], masks[2 * n + j]);
+        return triples;
+      })
+    : [];
+  const occupied = new Uint16Array(2 * n),
+    possible = new Uint16Array(2 * n);
+  const hits = new Int32Array(length);
+  // Every occupied cell belongs to a single placement. Shared body or
+  // perimeter cells of its alternatives can be committed immediately.
+  function common(b: Board, i: number) {
+    const options = index[i];
+    let initial = -1;
+    if (support[i] > 1) hits.fill(0);
+    for (let j = 0; j < options.length; j++) {
+      const k = options[j];
+      if (!status[k]) continue;
+      if (initial < 0) initial = k;
+      if (support[i] === 1) return place(b, all[k]);
+      const { body, border } = all[k];
+      for (let t = 0; t < body.length; t++) hits[body[t]]++;
+      for (let t = 0; t < border.length; t++) hits[border[t]]--;
+    }
+    if (initial < 0) return false;
+    const { body, border } = all[initial];
+    for (let t = 0; t < body.length; t++)
+      if (hits[body[t]] === support[i] && !(b[body[t]] &= 1)) return false;
+    for (let t = 0; t < border.length; t++)
+      if (hits[border[t]] === -support[i] && !(b[border[t]] &= 2)) return false;
+    return true;
+  }
   let first = 0,
     end = 0,
     anchor = -1;
@@ -59,6 +104,19 @@ export function inventoryRule(n: number, f: Inventory, offset: number): Rule {
     last.fill(0);
     if (impossible || !quota(b, cells, area)) return false;
     for (let j = 0; j < limits.length; j++) if (limits[j] >= 0 && !quota(b, rows[j], limits[j])) return false;
+    for (let j = 0; j < limits.length; j++)
+      if (limits[j] >= 0) {
+        const row = rows[j];
+        let one = 0,
+          maybe = 0;
+        for (let d = 0; d < n; d++) {
+          const v = b[row[d]];
+          if (v === 1) one |= 1 << d;
+          if (v & 1) maybe |= 1 << d;
+        }
+        occupied[j] = one;
+        possible[j] = maybe;
+      }
     support.fill(0);
     status.fill(0);
     let best = Infinity;
@@ -80,6 +138,14 @@ export function inventoryRule(n: number, f: Inventory, offset: number): Rule {
           const m = b[border[j]];
           if (!(m & 2)) continue next;
           undecided |= m ^ 2;
+        }
+        if (sea && undecided) {
+          const line = strips[k];
+          for (let d = 0; d < line.length; d += 3) {
+            const j = line[d];
+            if (size[occupied[j] | line[d + 1]] > limits[j] || size[possible[j] & ~line[d + 2]] < limits[j])
+              continue next;
+          }
         }
         if (!undecided) fixed++;
         count++;
@@ -107,14 +173,8 @@ export function inventoryRule(n: number, f: Inventory, offset: number): Rule {
       if (!support[i]) {
         if (!(b[i] &= 2)) return false;
       } else if (b[i] === 1) {
-        if (support[i] === 1) {
-          const options = index[i];
-          for (let j = 0; j < options.length; j++)
-            if (status[options[j]]) {
-              if (!place(b, all[options[j]])) return false;
-              break;
-            }
-        } else if (support[i] <= best) {
+        if (support[i] <= 24 && !common(b, i)) return false;
+        if (support[i] > 1 && support[i] <= best) {
           best = support[i];
           anchor = i;
         }

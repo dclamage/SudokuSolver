@@ -16,15 +16,27 @@ function point(key: string, limit: number) {
   return +key;
 }
 
-// A fleet uses whole center cells, while the squares in a Statue Park
-// bank may lie on any of the four planes, half a grid cell apart.
+// Exterior drawings can be shifted by half a cell in either direction.
+// All four Penpa planes share one doubled lattice outside the grid.
+function outside(data: PenpaData, id: number) {
+  const { plane, stride, origin, n } = data;
+  const layer = Math.floor(id / plane),
+    j = id % plane;
+  const x = 2 * (j % stride) + Number(layer === 1 || layer === 3),
+    y = 2 * Math.floor(j / stride) + Number(layer === 1 || layer === 2);
+  const left = 2 * (origin % stride) - 1,
+    top = 2 * Math.floor(origin / stride) - 1;
+  if (x >= left && x <= left + 2 * n && y >= top && y <= top + 2 * n)
+    throw Error("Keep the piece bank and labels outside the grid.");
+  return y * 2 * stride + x;
+}
 function inventory(data: PenpaData, sea: boolean, clues: number[]) {
-  const { stride, plane, origin, n } = data;
+  const { stride, plane } = data;
   const fleet = new Map<number, number>(),
     squares = new Set<number>();
   const width = 2 * stride;
   for (const [key, v] of entries(data, "symbol")) {
-    const id = point(key, sea ? plane : 4 * plane),
+    const id = point(key, 4 * plane),
       i = data.cell(id);
     if (!Array.isArray(v) || v.length !== 3 || v[2] !== 2 || !Number.isInteger(v[0]))
       throw Error("Unrecognized inventory symbol.");
@@ -33,33 +45,25 @@ function inventory(data: PenpaData, sea: boolean, clues: number[]) {
       if (v[1] !== "battleship_G" || code < 1 || code > 7)
         throw Error("Use standard ship segments and water.");
       if (i >= 0) clues[i] = [0, 3, 8, 4, 5, 6, 7, 2][code];
-      else fleet.set(id, code);
+      else fleet.set(outside(data, id), code);
     } else if (i >= 0 && v[1] === "circle_S" && [1, 2, 8].includes(code)) clues[i] = code === 2 ? 1 : 2;
     else if (v[1] === "square_S" && code === 2) {
-      const layer = Math.floor(id / plane),
-        j = id % plane;
-      const x = 2 * (j % stride) + Number(layer === 1 || layer === 3),
-        y = 2 * Math.floor(j / stride) + Number(layer === 1 || layer === 2);
-      if (
-        x >= 2 * (origin % stride) - 1 &&
-        x < 2 * ((origin % stride) + n) &&
-        y >= 2 * Math.floor(origin / stride) - 1 &&
-        y < 2 * (Math.floor(origin / stride) + n)
-      )
-        throw Error("Keep the piece bank outside the grid.");
-      squares.add(y * width + x);
+      squares.add(outside(data, id));
     } else throw Error("Use inside circles and an outside shape bank.");
   }
   const pieces: string[] = [];
   for (const [id, code] of fleet) {
     if (code === 1) pieces.push("I1");
     else if (code === 3) {
-      let next = id + 1;
-      while (fleet.get(next) === 2) fleet.delete(next++);
-      if (fleet.get(next) !== 5 || Math.floor(next / stride) !== Math.floor(id / stride))
+      let next = id + 2;
+      while (fleet.get(next) === 2) {
+        fleet.delete(next);
+        next += 2;
+      }
+      if (fleet.get(next) !== 5 || Math.floor(next / width) !== Math.floor(id / width))
         throw Error("Draw each ship horizontally in the fleet.");
       fleet.delete(next);
-      pieces.push("I" + (next - id + 1));
+      pieces.push("I" + ((next - id) / 2 + 1));
     } else throw Error("Use separate ships in the fleet outside the grid.");
   }
   for (const start of squares) {
@@ -117,11 +121,12 @@ export function penpaPieces(data: PenpaData, kind: "ships" | "park", surface?: "
   p.author = data.author.slice(0, 100);
   f.pieces = inventory(data, kind === "ships", f.clues);
   for (const [key, v] of entries(data, "number")) {
-    const j = point(key, data.plane);
+    const j = point(key, f.kind === "park" ? 4 * data.plane : data.plane);
     if (!Array.isArray(v) || v.length !== 3 || typeof v[0] !== "string")
       throw Error("Unrecognized inventory label.");
     if (f.kind === "park") {
-      if (data.cell(j) >= 0 || v[1] !== 4 || v[2] !== "5" || !/^[A-Z0-9]$/.test(v[0]))
+      outside(data, j);
+      if (v[1] !== 4 || v[2] !== "5" || !/^[A-Z0-9]$/.test(v[0]))
         throw Error("Use only piece names outside the grid.");
       continue;
     }
