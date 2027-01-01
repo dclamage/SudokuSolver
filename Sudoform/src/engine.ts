@@ -1,3 +1,4 @@
+import { connectedLayers } from "./connected-layers.js";
 import { selectedDigits } from "./selected-digits.js";
 import { selectedSums } from "./selected-sums.js";
 import { signedPartitions } from "./house-sums.js";
@@ -125,6 +126,7 @@ export class Engine {
       else if (selected) throw Error("This problem has no named groups.");
       this.interchangeable = this.projection ? 0 : input.interchangeable ?? 0;
       this.fullSymmetry = this.interchangeable === (1 << input.symbols) - 1;
+      rules = connectedLayers(input.symbols, rules, this.root);
       if (input.uniformDigits) {
         this.digitSize = input.symbols;
         this.explicitBoard = true;

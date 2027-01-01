@@ -53,7 +53,7 @@ export interface Rule {
   // Independent part of a machine. Keep the complete source for logical explanations.
   segment?: CompiledMachine;
   signed?: { weights: number[]; target: number };
-  connection?: { mask: number; target?: number; separateLayer?: boolean };
+  connection?: { mask: number; target?: number; separateLayer?: boolean; width?: number };
   // Reuse the actual compiled branches to apply unconditional exclusions.
   sumChoices?: Rule[][];
   // Compiled alternatives of an inclusive OR. The branches can overlap.
@@ -70,6 +70,8 @@ export interface Rule {
   rejectLast?: (b: Board, position: number) => number;
   // Restrict requeuing to inputs when the other slots only receive eliminations.
   watchCells?: number[];
+  // A separate binary layer represented by two connected colors.
+  colorLayer?: boolean;
   // Cyclic boundary of a two-color layer with no crossing on its outer face.
   shadeBoundary?: number[];
   // A branch can select which subset of cells contributes to a total.

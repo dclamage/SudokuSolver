@@ -128,6 +128,29 @@ export class DigitSearch {
         }
       }
     }
+    if (rules.some((r) => r.colorLayer)) {
+      const degree = new Uint16Array(length);
+      for (const cells of this.houses) for (const i of cells) degree[i]++;
+      const separate = rules.some(
+        (r) => r.connection || (r.source?.kind === "sum" && r.cells.every((i) => !degree[i])),
+      );
+      if (!this.houses.length || separate) {
+        // When another graph or a sum constrains a separate layer,
+        // estimate a color decision by its four incident faces
+        // of four cells each, rather than charging for the entire graph.
+        this.conflicts = new Uint32Array(n);
+        this.weights.fill(0);
+        for (const r of rules) {
+          if (r.connection || r.cells.length < 2) continue;
+          const weight = r.colorLayer ? 4 * 4 : r.cells.length;
+          for (const i of r.cells) this.weights[i] += weight;
+        }
+      } else {
+        // Avoid enumerating the binary layer before using any clues
+        // from digits shared by several complete houses.
+        for (let i = 0; i < length; i++) this.weights[i] *= 1 + degree[i];
+      }
+    }
     this.denseNegatives = this.queue.initialPriorities(this.weights, this.houses);
     this.initial = this.weights.slice();
   }

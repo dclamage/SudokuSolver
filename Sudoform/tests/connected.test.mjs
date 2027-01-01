@@ -1,3 +1,5 @@
+import { connectedLayers } from "../dist/connected-layers.js";
+import { compileElement } from "../dist/rules.js";
 import { areaSizes } from "../dist/area-sizes.js";
 import { DigitQueue } from "../dist/digit-queue.js";
 import { checkGrid, framedGrid, gridEngine, newGrid, publicGrid } from "../dist/custom-grid.js";
@@ -494,4 +496,83 @@ test("a bounded sample retains distinct witnesses and resets its visit budget", 
   for (const s of early.samples) assert(keys.has(s.join()));
   const none = engine.sampleSpace(1, 1, 0);
   assert.deepEqual(none, { samples: [], complete: false });
+});
+
+test("connected color layers preserve a frame, partial face rules and all label frequencies", () => {
+  const width = 5,
+    cells = range(25),
+    inner = cells.filter((i) => i >= 5 && i < 20 && i % 5 !== 0 && i % 5 !== 4);
+  const adjacent = rectangularNeighbors(width);
+  const region = (mask, links = adjacent, target) => {
+    const r = connectedValues(cells, cells, links, mask, target);
+    r.connection.separateLayer = true;
+    return r;
+  };
+  const a = region(2),
+    z = region(4);
+  const domains = Uint16Array.from(cells, (i) => (inner.includes(i) ? 6 : 4));
+  const face = (i, d) =>
+    compileElement(blank(4), {
+      kind: "machine",
+      cells: [i, i + 1, i + 5, i + 6],
+      machine: {
+        states: [
+          { name: "start", start: true, accept: false },
+          { name: "seen", accept: true, start: false },
+        ],
+        transitions: [
+          { from: 0, to: 0, on: d === 2 ? "134" : "124" },
+          { from: 0, to: 1, on: String(d) },
+          { from: 1, to: 1, on: "*" },
+        ],
+        examples: [],
+      },
+    })[0];
+  const squares = [6, 7, 11, 12].flatMap((i) => [face(i, 2), face(i, 3)]);
+  for (const gap of [false, true])
+    for (const n of [0, 7, 8]) {
+      const root = domains.slice();
+      if (gap) root[2] = 6;
+      const filters = [a, z, ...squares.slice(0, n)];
+      const engine = new Engine({ domains: root, symbols: 4, uniformDigits: true, filters });
+      const variables = cells.filter((i) => root[i] === 6);
+      const expected = [];
+      for (const code of range(1 << variables.length)) {
+        const b = root.slice();
+        variables.forEach((i, k) => (b[i] = code & (1 << k) ? 2 : 4));
+        if (
+          ![2, 4].every((m) =>
+            connected(
+              cells.filter((i) => b[i] === m),
+              width,
+            ),
+          )
+        )
+          continue;
+        if (squares.slice(0, n).some((r, j) => !r.cells.some((i) => b[i] === (j % 2 ? 4 : 2)))) continue;
+        expected.push(Array.from(b, (m) => (m === 2 ? 2 : 3)));
+      }
+      const { samples, capped } = engine.search(2048, 2048);
+      assert(!capped);
+      assert.deepEqual(samples.map(String).sort(), expected.map(String).sort());
+      const tc = engine.trueCandidates(3);
+      for (const i of cells)
+        for (const d of [2, 3])
+          assert.equal(tc.frequency[i * 16 + d - 1], Math.min(3, expected.filter((v) => v[i] === d).length));
+      const combined = connectedLayers(4, filters, root);
+      assert.equal(combined[0].cells.length, gap ? 25 : 9);
+      if (!gap && n === 8) assert.equal(combined.length, 1);
+    }
+  const extra = domains.slice();
+  extra[7] = 7;
+  for (const [root, filters] of [
+    [extra, [a, z]],
+    [domains, [a, region(4, adjacent, 8)]],
+    [
+      domains,
+      [a, region(4, (i) => (i === 0 ? [...adjacent(i), 6] : i === 6 ? [...adjacent(i), 0] : adjacent(i)))],
+    ],
+    [domains, [a, region(4, (i) => adjacent(i).filter((j) => i + j !== 13))]],
+  ])
+    assert.equal(connectedLayers(4, filters, root), filters);
 });

@@ -11,6 +11,19 @@ export function rectangularNeighbors(width: number) {
   };
 }
 
+// Record geometry only when every actual edge matches row-major
+// rectangular adjacency. Variable group length alone cannot prove it.
+function gridWidth(links: number[][]) {
+  const width = links[0].find((i) => i > 1);
+  if (!width || links.length % width) return;
+  const neighbors = rectangularNeighbors(width);
+  for (let i = 0; i < links.length; i++) {
+    const expected = neighbors(i).filter((j) => j >= 0 && j < links.length);
+    if (links[i].length !== expected.length || expected.some((j) => !links[i].includes(j))) return;
+  }
+  return width;
+}
+
 export function connectedValues(
   cells: number[],
   positions: number[],
@@ -155,7 +168,7 @@ export function connectedValues(
   }
   return {
     cells,
-    connection: { mask, target },
+    connection: { mask, target, width: target === undefined ? gridWidth(links) : undefined },
     filter(b: Board) {
       let first = -1,
         fixed = 0,
