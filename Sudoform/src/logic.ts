@@ -13,6 +13,7 @@ import {
   physical,
   outside,
 } from "./model.js";
+import { sharesParameters } from "./link-parameters.js";
 import { outerClue, shownCells } from "./fog.js";
 import { outsideRecipe, isSumLine } from "./recipe.js";
 import { bit, digits, digit, size, type Board, type Rule, compile, runRules } from "./rules.js";
@@ -112,6 +113,14 @@ export function revealedBy(p: Puzzle, s: Position, move?: Move) {
 function context(p: Puzzle, s: Position) {
   // Digit walkthroughs cannot assume a value for an unknown layout.
   const partial = p.oneUp && s.visible;
+  // Hidden declarations must not narrow the range of a visible unknown.
+  if (s.visible && p.elements.some(sharesParameters)) {
+    const lit = new Set(s.visible);
+    p = {
+      ...p,
+      elements: p.elements.filter((e) => !sharesParameters(e) || e.cells.every((i) => lit.has(i))),
+    };
+  }
   const rules = compile(partial ? { ...p, oneUp: undefined } : p).filter((r) =>
     r.cells.every((i) => i < p.n * p.n),
   );
@@ -151,7 +160,8 @@ function context(p: Puzzle, s: Position) {
     rules: rules.filter((r) => {
       const e = r.source;
       if (!e) return true;
-      if (!included.has(e)) return false;
+      // A compiled joint clue has a synthetic source spanning its visible members.
+      if (!included.has(e)) return sharesParameters(e) && known(e);
       // Missing markers and adjacent extrema only convey information on
       // revealed edges. Preserve the original exemptions during compilation.
       if (negatives.includes(e.kind) || e.marks || e.kind === "min" || e.kind === "max")

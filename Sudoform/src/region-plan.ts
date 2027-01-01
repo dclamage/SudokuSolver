@@ -3,6 +3,7 @@ import { quota } from "./field-rules.js";
 import { matching } from "./matching.js";
 import { zipperSupport } from "./zipper-support.js";
 import { regionArrow } from "./region-measure.js";
+import { sharedLinks } from "./shared-links.js";
 import { linkProgram } from "./linked.js";
 import { followsRegions, unplaced } from "./chaos.js";
 import { initialMask, range, type Puzzle } from "./model.js";
@@ -74,9 +75,13 @@ export class RegionPlan {
     const checks: Rule[] = [];
     // Direct membership checks can already read a partially placed
     // partition. Nested alternatives still see the complete layout.
-    if (!this.geometryOnly)
+    if (!this.geometryOnly) {
+      const shared = sharedLinks(p, true);
+      checks.push(...shared.rules);
       for (const e of p.elements)
-        if (e.kind === "linked" && followsRegions(e)) checks.push(linkProgram(p, e, true).rule);
+        if (e.kind === "linked" && followsRegions(e) && !shared.joined.has(e))
+          checks.push(linkProgram(p, e, true).rule);
+    }
     for (const i of cells) {
       for (const j of g.same[i]) if (i < j) checks.push(distinct([i, j], p.n));
     }

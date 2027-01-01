@@ -1,5 +1,6 @@
 import { squareName, validateExterior, type Exterior } from "./exterior.js";
 import { validateDrafts, type Undecided } from "./undecided.js";
+import { parameterGroups, sharesParameters } from "./link-parameters.js";
 import { brokenRule, checkLinked, letter, readings, sameValueRule, valueCheck, type Linked } from "./linked.js";
 import { hasDigits, validateRoute, type Route } from "./route.js";
 import type { Fillomino } from "./fillomino.js";
@@ -715,6 +716,10 @@ function checkDocument(p: Puzzle, extra: number, expanded = extra > 0): Puzzle {
         throw Error("Invalid element or parameter.");
       if (k === "linked") {
         checkLinked(p, e);
+        if (depth && sharesParameters(e))
+          throw Error(
+            "Shared unknowns need standalone public clues. Make them local before using a group or intention.",
+          );
         if (p.chaos && /\bbox\b/.test(e.linked!.checks)) throw Error("Box numbers need fixed regions.");
       } else if (e.linked !== undefined) throw Error("Unexpected linked inputs.");
       if (k === "shading") {
@@ -802,6 +807,7 @@ function checkDocument(p: Puzzle, extra: number, expanded = extra > 0): Puzzle {
     }
   }
   check(p.elements, 0);
+  parameterGroups(p.elements);
   validateDrafts(p);
   for (const t of p.intentions ?? []) if (t.constraint) check([t.constraint], 1);
   return p;

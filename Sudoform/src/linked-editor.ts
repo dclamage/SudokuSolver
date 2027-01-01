@@ -1,3 +1,4 @@
+import { declarations, sharesParameters } from "./link-parameters.js";
 import { clueOverlay } from "./board.js";
 import type { Search } from "./engine.js";
 import { type ElementSpec, type Puzzle, nameOf, range, rc, symbol, validate } from "./model.js";
@@ -95,7 +96,13 @@ export function linkedEditor(
       <section class="lab-controls">
         <label>Rule name<input id="lk-name" maxlength="80" placeholder="Name this clue"></label>
         <label>Rules for solvers<textarea id="lk-description" maxlength="2000" rows="3" placeholder="Explain what the markings mean"></textarea></label>
-        <label>Shared unknowns · optional<textarea id="lk-unknowns" rows="1" maxlength="500" spellcheck="false" autocapitalize="off" placeholder="target = 1..9"></textarea></label>
+        <label>Unknowns · optional<textarea id="lk-unknowns" rows="1" maxlength="500" spellcheck="false" autocapitalize="off" placeholder="target = 1..9"></textarea></label>
+        <div id="lk-sharing" hidden>
+          <b>Share across clues</b>
+          <div id="lk-shared"></div>
+          <div id="lk-available" class="lab-actions"></div>
+          <small>Checked names have one value across the puzzle, including stamped copies. Use Count puzzle to test them together.</small>
+        </div>
         <label>Checks · one per line<textarea id="lk-checks" rows="3" maxlength="4096" spellcheck="false" autocapitalize="off" placeholder="sum(A) == target"></textarea></label>
         <details id="lk-help"><summary>Insert a check or look up syntax</summary>
         <div class="lab-actions" id="lk-snippets"></div>
@@ -109,7 +116,7 @@ export function linkedEditor(
         <p class="help">Use everyDigit(B,A,1) to put 1 through ${symbol(n)} exactly once in B where A is 1. Pair inputs in the same order. Use everyDigit(B,A,2) for absent cells or everyDigit(B,A,1) == 2 for two of each digit.</p>
         <p class="help">Use connected(A,1,3) on its own line to join all 1s and 3s in A into one nonempty area. Add == 5 for exactly five cells. Use digits, layout or visits. Only shared sides inside A connect cells.</p>
         <p class="help">Use ==, !=, &lt;, &gt;, &lt;=, &gt;=, +, − (type -), *, / (integer), %, &amp;&amp;, ||, ! and test ? yes : no. Also abs, min, max, different, hits (count true tests) and inversions(A,9) to ignore 9.</p>
-        <p class="help">pair(A,key) uses 1 for consecutive, 2 for double, 3 for sum 5 and 4 for sum 10. Write up to eight unknowns like key = 1..4 on separate lines. One assignment must satisfy every check. Limit 4,096 combinations.</p></details>
+        <p class="help">pair(A,key) uses 1 for consecutive, 2 for double, 3 for sum 5 and 4 for sum 10. Write up to eight unknowns like key = 1..4 on separate lines. Each value is local unless marked shared, as in shared red = 1..4. Clues using the same shared name must agree. Limit 4,096 combinations per clue or connected set of shared names.</p></details>
         <div class="preview-box">
           <div class="spread"><b>Try inputs</b><button id="lk-answer" class="link" hidden>Load solution</button><button id="lk-blank" class="link">Use blanks</button></div>
           <label id="lk-format" for="lk-sample"></label>
@@ -125,6 +132,77 @@ export function linkedEditor(
     ${index >= 0 ? button("remove:" + index, "Delete", "", "link") : ""}
     <button id="lk-save" class="primary">${index < 0 ? "Add clue" : "Save"}</button></div>`;
 
+  const otherNames = new Map<string, { lo: number; hi: number; count: number }>();
+  p.elements.forEach((clue, i) => {
+    if (i === index || !sharesParameters(clue)) return;
+    for (const { shared, name, lo, hi } of declarations(clue.linked!.unknowns)) {
+      if (!shared) continue;
+      const current = otherNames.get(name) ?? { lo, hi, count: 0 };
+      current.count++;
+      current.lo = Math.max(current.lo, lo);
+      current.hi = Math.min(current.hi, hi);
+      otherNames.set(name, current);
+    }
+  });
+  function sharing() {
+    const group = get("sharing");
+    const used = get("shared");
+    const available = get("available");
+    used.replaceChildren();
+    available.replaceChildren();
+    group.hidden = true;
+    let params: ReturnType<typeof declarations>;
+    try {
+      params = declarations(input("unknowns").value);
+    } catch {
+      return; // Validation shows the syntax error while typing.
+    }
+    const updateNames = () => {
+      push();
+      input("unknowns").value = params
+        .map(({ name, shared, lo, hi }) => `${shared ? "shared " : ""}${name} = ${lo}..${hi}`)
+        .join("\n");
+      formula();
+    };
+    for (const item of params) {
+      const row = document.createElement("label");
+      const toggle = document.createElement("input");
+      toggle.type = "checkbox";
+      toggle.checked = item.shared;
+      toggle.onchange = () => {
+        item.shared = toggle.checked;
+        updateNames();
+      };
+      const other = otherNames.get(item.name);
+      const info = document.createElement("small");
+      info.textContent = !other
+        ? item.shared
+          ? "First use"
+          : "Local"
+        : `${other.count} other clue${other.count === 1 ? "" : "s"}`;
+      if (item.shared && other) {
+        const lo = Math.max(other.lo, item.lo),
+          hi = Math.min(other.hi, item.hi);
+        info.textContent += lo > hi ? " · No overlap" : ` · ${lo}–${hi}`;
+        if (lo > hi) info.className = "danger";
+      }
+      row.append(toggle, item.name, info);
+      used.append(row);
+    }
+    for (const [name, { lo, hi }] of otherNames) {
+      if (params.some((p) => p.name === name) || hi < lo) continue;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "link";
+      b.textContent = `+ Use ${name} (${lo}–${hi})`;
+      b.onclick = () => {
+        params.push({ name, lo, hi, shared: true });
+        updateNames();
+      };
+      available.append(b);
+    }
+    group.hidden = !used.childElementCount && !available.childElementCount;
+  }
   const source = get("source") as HTMLSelectElement;
   const sources = new Map<string, string>();
   for (let i = p.elements.length - 1; i >= 0; i--) {
@@ -248,6 +326,7 @@ export function linkedEditor(
     update();
   }
   function rows() {
+    sharing();
     for (const id of ["checks", "unknowns"]) {
       const area = get(id) as HTMLTextAreaElement;
       area.rows = Math.min(7, Math.max(id === "checks" ? 3 : 1, area.value.split("\n").length));

@@ -1,3 +1,4 @@
+import { sharesParameters } from "./link-parameters.js";
 import { editedElements } from "./undecided.js";
 import { squareName, variable } from "./exterior.js";
 import { afterExterior, hasDigits } from "./route.js";
@@ -285,7 +286,7 @@ export function intentionEditor(
   function renderList() {
     const opts = p.elements
       .map((e, i) =>
-        physical(e.kind)
+        physical(e.kind) && !sharesParameters(e)
           ? `<option value="${i}">${clueName(e)} · ${
               clueGoal(e)
                 .cells.map((c) => rc(c, p.n))
@@ -377,6 +378,12 @@ export function intentionEditor(
   }
   function privatize(i: number) {
     if (list.length >= 256 || !p.elements[i] || !physical(p.elements[i].kind)) return;
+    if (sharesParameters(p.elements[i])) {
+      analyze();
+      paint();
+      get("intent-note").textContent = "Turn off sharing in Linked clues before making this clue private.";
+      return;
+    }
     list.push(clueGoal(p.elements.splice(i, 1)[0]));
     analyze();
     select(list.length - 1);

@@ -4,6 +4,7 @@ import { bindInputs, brokenRule, sameValueRule, valueCheck, type LinkInput } fro
 
 export const linkNames = {
   match: "Matching sums",
+  mystery: "Mystery cages",
   same: "Same values",
   broken: "Broken arrows",
   distinct: "Count different values",
@@ -72,6 +73,16 @@ export function linkExample(
     ...args: Parameters<typeof linkedClue> extends [string, ...infer T] ? T : never
   ) => ({ rule: linkedClue(name, ...args), sample });
   switch (key) {
+    case "mystery":
+      return example(
+        ["12"],
+        "The rose cages all have the same sum. Digits cannot repeat within a cage.",
+        [selected.length ? selected.slice() : row(0, 2)],
+        "unique(A)\nsum(A) == rose",
+        `shared rose = 1..${(n * (n + 1)) / 2}`,
+        ["cage"],
+        ["#c3476c"],
+      );
     case "distinct": {
       // Span a box boundary so the two 1s can coexist.
       const start = Math.max(0, (p.regions.indexOf(1) % n) - 2);

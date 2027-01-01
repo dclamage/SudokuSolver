@@ -6,6 +6,7 @@ import { lunchbox } from "./lunchbox.js";
 import { sandwich } from "./sandwich.js";
 import { signedHouses } from "./signed-houses.js";
 import { fullRank, noRankTies } from "./full-rank.js";
+import { sharedLinks } from "./shared-links.js";
 import { linkProgram } from "./linked.js";
 import { equalTotals, sharedHouse } from "./sum-support.js";
 import { matching } from "./matching.js";
@@ -746,11 +747,15 @@ function oneUpRules(p: Puzzle): Rule[] {
 }
 
 export function compile(p: Puzzle): Rule[] {
+  const shared = sharedLinks(p);
   const units = groups(p);
   const rules = [
     ...(p.oneUp ? oneUpRules(p) : []),
     ...units.map((g) => (p.chaos ? matching(g) : distinct(g, p.n))),
-    ...p.elements.flatMap((e) => compileElement(p, e, true, machinePrefix(p, e))),
+    ...p.elements.flatMap((e) =>
+      shared.joined.has(e) ? [] : compileElement(p, e, true, machinePrefix(p, e)),
+    ),
+    ...shared.rules,
   ];
   if (p.chaos?.marks?.length && p.elements.some((e) => e.kind === "machine" || e.kind === "counting"))
     rules.push(...circleMarkBounds(p, rules, units));

@@ -1,3 +1,4 @@
+import { sharesParameters } from "./link-parameters.js";
 import { reconcileDrafts } from "./undecided.js";
 import {
   type Puzzle,
@@ -290,6 +291,7 @@ export function impact(
   // so filtering only the old solutions would undercount these trials.
   const rebuild =
     !!p.chaos ||
+    sharesParameters(template) ||
     stamp ||
     template.kind === "min" ||
     template.kind === "max" ||

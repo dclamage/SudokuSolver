@@ -1,3 +1,4 @@
+import { declarations } from "./link-parameters.js";
 import { answerReadings, checkRelations, regionInputs, type RelationInput } from "./region-inputs.js";
 import { sharedHouse } from "./sum-support.js";
 import { matchedSums } from "./matched-sums.js";
@@ -57,15 +58,7 @@ export function bindInputs(e: ElementSpec, paths: number[][]) {
 function parameters(source: string) {
   const names: string[] = [];
   let assignments: number[][] = [[]];
-  for (const line of source
-    .split(/[;\n]/)
-    .map((s) => s.trim())
-    .filter(Boolean)) {
-    const m = /^([a-z][a-z_0-9]{0,19})\s*=\s*(\d+)\s*\.\.\s*(\d+)$/.exec(line);
-    if (!m) throw Error("Write each unknown like red = 1..4.");
-    const [, name, a, b] = m,
-      lo = Number(a),
-      hi = Number(b);
+  for (const { name, lo, hi } of declarations(source)) {
     if (reserved.includes(name) || names.includes(name))
       throw Error("Choose a different name for " + name + ".");
     if (
@@ -350,8 +343,48 @@ export function linkProgram(p: Puzzle, e: ElementSpec, withHouses = false) {
     const ok = new Uint8Array(reps.length);
     // Allocate compact support vectors lazily, and use exact evaluation
     // without a table for wide checks once their cells are determined.
-    const tables = new Map<number, Uint16Array>(),
+    const tables: Uint16Array[] = [],
       union = new Uint16Array(k);
+    // Small parameterized relations are repeatedly evaluated against the
+    // same digit tuples. Keep only successful rows and intersect their bit
+    // masks on subsequent visits. A fixed board still takes the direct path.
+    const volume = p.n ** k;
+    const compact = reps.length > 1 && volume * reps.length <= 4096;
+    const differentPair =
+      compact &&
+      k === 2 &&
+      withHouses &&
+      inputs.every((_, i) => e.linked!.inputs[i].read === "digit") &&
+      sharedHouse(p, vars);
+    let rows: Uint16Array | undefined;
+    function prepare() {
+      const data: number[] = [];
+      for (let j = 0; j < reps.length; j++) {
+        context.key = reps[j];
+        tables[j] ??= new Uint16Array(k);
+        for (let t = 0; t < volume; t++) {
+          let word = t;
+          for (let i = 0; i < k; i++) {
+            context.values[c.cells[i]] = (word % p.n) + 1;
+            word = Math.floor(word / p.n);
+          }
+          if (differentPair && context.values[c.cells[0]] === context.values[c.cells[1]]) continue;
+          if (!c.test(context)) continue;
+          data.push(j);
+          for (let i = 0; i < k; i++) data.push(bit(context.values[c.cells[i]]));
+        }
+      }
+      return Uint16Array.from(data);
+    }
+    function lookup(b: Board, data: Uint16Array) {
+      for (let j = 0; j < reps.length; j++) tables[j].fill(0);
+      next: for (let t = 0; t < data.length; t += k + 1) {
+        for (let i = 0; i < k; i++) if (!(b[vars[i]] & data[t + i + 1])) continue next;
+        const key = data[t];
+        ok[key] = 1;
+        for (let i = 0; i < k; i++) tables[key][i] |= data[t + i + 1];
+      }
+    }
     let exact = false,
       wide = false;
     function collect(b: Board) {
@@ -366,30 +399,32 @@ export function linkProgram(p: Puzzle, e: ElementSpec, withHouses = false) {
       wide = !exact && combinations * reps.length > 4096;
       if (wide) return true;
       ok.fill(0);
-      for (let j = 0; j < reps.length; j++) {
-        context.key = reps[j];
-        if (exact) {
-          ok[j] = +c.test(context);
-          continue;
-        }
-        const support = tables.get(j) ?? new Uint16Array(k);
-        tables.set(j, support);
-        support.fill(0);
-        function visit(i: number) {
-          if (i === k) {
-            if (c.test(context)) {
-              ok[j] = 1;
-              for (let t = 0; t < k; t++) support[t] |= bit(context.values[c.cells[t]]);
+      if (compact && !rows && !exact && combinations * 4 >= volume) rows = prepare();
+      if (rows) lookup(b, rows);
+      else
+        for (let j = 0; j < reps.length; j++) {
+          context.key = reps[j];
+          if (exact) {
+            ok[j] = +c.test(context);
+            continue;
+          }
+          const support = (tables[j] ??= new Uint16Array(k));
+          support.fill(0);
+          function visit(i: number) {
+            if (i === k) {
+              if (c.test(context)) {
+                ok[j] = 1;
+                for (let t = 0; t < k; t++) support[t] |= bit(context.values[c.cells[t]]);
+              }
+              return;
             }
-            return;
+            for (let m = b[vars[i]]; m; m &= m - 1) {
+              context.values[c.cells[i]] = digit(low(m));
+              visit(i + 1);
+            }
           }
-          for (let m = b[vars[i]]; m; m &= m - 1) {
-            context.values[c.cells[i]] = digit(low(m));
-            visit(i + 1);
-          }
+          visit(0);
         }
-        visit(0);
-      }
       let any = false;
       for (let j = 0; j < keys.length; j++)
         if (alive[j]) {
@@ -401,11 +436,13 @@ export function linkProgram(p: Puzzle, e: ElementSpec, withHouses = false) {
     function prune(b: Board) {
       if (exact || wide) return true;
       union.fill(0);
+      // A setup probe may project several choices from the same collected supports.
+      ok.fill(0);
       for (let k = 0; k < keys.length; k++)
-        if (alive[k] && ok[slot[k]]) {
-          const t = tables.get(slot[k])!;
+        if (alive[k] && !ok[slot[k]]) {
+          const t = tables[slot[k]];
           for (let j = 0; j < union.length; j++) union[j] |= t[j];
-          ok[slot[k]] = 0;
+          ok[slot[k]] = 1;
         }
       for (let j = 0; j < vars.length; j++) if (!(b[vars[j]] &= union[j])) return false;
       return true;
@@ -413,25 +450,26 @@ export function linkProgram(p: Puzzle, e: ElementSpec, withHouses = false) {
     return [{ collect, prune, clause, pending: () => wide }];
   });
   let failure = 0;
-  const rule: Rule = {
-    cells,
-    filter(b) {
-      alive.fill(1);
-      failure = staticFailure;
-      if (!keys.length) return false;
-      for (const t of tasks)
-        if (!t.collect(b)) {
-          failure = t.clause + 1;
-          return false;
-        }
-      for (const t of tasks)
-        if (!t.prune(b)) {
-          failure = t.clause + 1;
-          return false;
-        }
-      return true;
-    },
-  };
+  function collect(b: Board) {
+    alive.fill(1);
+    failure = staticFailure;
+    if (!keys.length) return false;
+    for (const t of tasks)
+      if (!t.collect(b)) {
+        failure = t.clause + 1;
+        return false;
+      }
+    return true;
+  }
+  function prune(b: Board) {
+    for (const t of tasks)
+      if (!t.prune(b)) {
+        failure = t.clause + 1;
+        return false;
+      }
+    return true;
+  }
+  const rule: Rule = { cells, filter: (b) => collect(b) && prune(b) };
   function inspect(b: Board) {
     const valid = rule.filter(b);
     const possible = valid ? keys.filter((_, i) => alive[i]) : [];
@@ -441,8 +479,17 @@ export function linkProgram(p: Puzzle, e: ElementSpec, withHouses = false) {
   // Give a standalone compiled check directly to the solver's rule queue.
   const native = clauses.length === 1 && "filter" in clauses[0] ? clauses[0] : rule;
   const vars = inputs.map((group) => group.map((i) => cells[i]));
+  const wrap = (r: Rule) => (relations.length ? regionInputs(p, r, relations, cells) : r);
   return {
-    rule: relations.length ? regionInputs(p, native, relations, cells) : native,
+    rule: wrap(native),
+    // A joint rule intersects projected keys between these two passes.
+    phases: () => ({
+      keys,
+      names,
+      alive,
+      collect: wrap({ cells, filter: collect }).filter,
+      prune: wrap({ cells, filter: prune }).filter,
+    }),
     inspect,
     inputs: vars,
     relations,
