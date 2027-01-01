@@ -147,6 +147,37 @@ test("an answer stream is exact, borrows a buffer and can distinguish the board 
   assert.equal(e.search(10).count, 4);
 });
 
+test("shading tables preserve all legal completions of every partial square", () => {
+  const cells = [0, 1, 2, 3];
+  for (let noSquare = 0; noSquare < 4; noSquare++)
+    for (let connected = 0; connected < 4; connected++) {
+      const rule = shadeArea(2, cells, { clues: [], connected, noSquare });
+      for (let code = 0; code < 81; code++) {
+        const board = Uint16Array.from(cells, (i) => 1 + (Math.floor(code / 3 ** i) % 3));
+        const expected = new Uint16Array(4);
+        for (let set = 0; set < 16; set++) {
+          const colors = cells.map((i) => 1 + ((set >> i) & 1));
+          if (colors.some((color, i) => !(board[i] & color))) continue;
+          if (connected && (set === 6 || set === 9)) continue;
+          if (!set && ((noSquare & 1) || (connected & 2))) continue;
+          if (set === 15 && ((noSquare & 2) || (connected & 1))) continue;
+          for (const i of cells) expected[i] |= colors[i];
+        }
+        const ok = rule.filter(board);
+        if (expected[0]) {
+          assert.ok(ok);
+          for (const i of cells) assert.equal(board[i] & expected[i], expected[i]);
+        }
+        // With both colors connected and both monochrome squares banned,
+        // the entire two-by-two relation fits in the face table.
+        if (connected === 3 && noSquare === 3) {
+          assert.equal(ok, !!expected[0]);
+          if (ok) assert.deepEqual(board, expected);
+        }
+      }
+    }
+});
+
 test("rectangular shading uses only the indicated layer, with no horizontal wrapping", () => {
   function legal(bits, w) {
     for (const v of [1, 2]) {

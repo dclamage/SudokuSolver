@@ -96,9 +96,13 @@ export class DigitSearch {
     this.trigger = triggerDigit(n, rules);
     this.pivots = rules.find((r) => r.pivots?.length)?.pivots;
     this.weights = new Uint32Array(length).fill(1);
-    let triples = 0;
+    let triples = 0,
+      layouts = 0,
+      boundary = false;
     for (const rule of rules) {
       if (rule.cells.length === 3 && rule.source?.kind === "machine" && !rule.segment) triples++;
+      if (rule.alternatives?.layouts) layouts++;
+      if (rule.shadeBoundary?.length) boundary = true;
       if (rule.house) this.houses.push(rule.cells);
       else for (const i of rule.decisionCells ?? rule.cells) this.weights[i]++;
     }
@@ -106,13 +110,20 @@ export class DigitSearch {
     // symbols. Learn which symbol causes failures across different cells.
     // Keep the ordinary degree ordering if a hub already participates
     // in more constraints than there are symbols.
-    if (n > 9 && triples >= length && this.weights.every((w) => w <= n)) {
+    const linkedShading = boundary && layouts >= n;
+    if (linkedShading || (n > 9 && triples >= length && this.weights.every((w) => w <= n))) {
       this.conflicts = new Uint32Array(n);
       // Once a house has an anchor, prefer cells shared by longer rules
       // (including the houses) over equally frequent control symbols.
-      if (root && this.houses.some((cells) => cells.some((i) => size[root[i]] === 1))) {
+      if (linkedShading || (root && this.houses.some((cells) => cells.some((i) => size[root[i]] === 1)))) {
         this.weights.fill(0);
-        for (const rule of rules) for (const i of rule.cells) this.weights[i] += rule.cells.length;
+        // The outer face is one noncrossing constraint. Giving its full
+        // scope to every interior cell would bury the shared selectors.
+        for (const rule of rules) {
+          const cells = rule.shadeBoundary ?? rule.cells;
+          if (linkedShading && cells.length === 1) continue;
+          for (const i of cells) this.weights[i] += cells.length;
+        }
       }
     }
     this.denseNegatives = this.queue.initialPriorities(this.weights, this.houses);

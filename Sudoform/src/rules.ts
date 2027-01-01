@@ -68,6 +68,8 @@ export interface Rule {
   rejectLast?: (b: Board, position: number) => number;
   // Restrict requeuing to inputs when the other slots only receive eliminations.
   watchCells?: number[];
+  // Cyclic boundary of a two-color layer with no crossing on its outer face.
+  shadeBoundary?: number[];
   // Optional dynamic tie breaker for standalone two-color fields.
   shadingWeight?: Float64Array;
   prefer?: (board: Board, covered?: Board) => [number, number] | undefined;

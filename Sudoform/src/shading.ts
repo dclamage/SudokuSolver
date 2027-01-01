@@ -2,6 +2,21 @@ import { rectangularNeighbors } from "./connected.js";
 import { type Shading, range } from "./model.js";
 import { type Rule, bit } from "./rules.js";
 
+// Pack four 2-bit color domains in clockwise order. The valid fillings
+// exclude monochrome squares for the selected colors and, when both
+// colors must connect, the two patterns that force a crossing.
+const faces = Array.from({ length: 8 }, (_, flags) => {
+  const support = new Uint8Array(256);
+  for (let pattern = 0; pattern < 16; pattern++) {
+    if ((flags & 1 && !pattern) || (flags & 2 && pattern === 15)) continue;
+    if (flags & 4 && (pattern === 5 || pattern === 10)) continue;
+    let fixed = 0;
+    for (let i = 0; i < 4; i++) fixed |= (1 + ((pattern >> i) & 1)) << (2 * i);
+    for (let mask = 0; mask < 256; mask++) if ((mask & fixed) === fixed) support[mask] |= fixed;
+  }
+  return support;
+});
+
 // One two-color propagator works directly on color domains or on projections
 // of the Sudoku candidates. No Latin-square constraints enter a sketch.
 export function shadeRule(n: number, s: Shading, linked = true): Rule {
@@ -29,9 +44,8 @@ export function shadeArea(
   const adjacent = rectangularNeighbors(width);
   const color = new Uint8Array(length + Number(outsideDark));
   const neighbors = positions.map((i) => adjacent(i).filter((j) => j >= 0 && j < length));
-  const squares = positions
-    .filter((i) => i % width < width - 1 && i + width < length)
-    .map((i) => [i, i + 1, i + width + 1, i + width]);
+  const squares = positions.filter((i) => i % width < width - 1 && i + width < length);
+  const support = faces[s.noSquare | (s.connected === 3 ? 4 : 0)];
   const horizontal = range(width - 1);
   const vertical = range(height - 1);
   const perimeter =
@@ -108,32 +122,28 @@ export function shadeArea(
   }
   return {
     cells,
+    shadeBoundary: s.connected === 3 && !outsideDark ? perimeter.map((i) => cells[i]) : undefined,
     filter(board) {
       for (let i = 0; i < length; i++) {
         const m = (board[cells[i]] &= dark | light);
         if (!(color[i] = ((m & dark ? 1 : 0) | (m & light ? 2 : 0)) & (s.clues[i] || 3))) return false;
       }
-      if (s.connected === 3) {
-        if (!outsideDark && !noncrossing(perimeter)) return false;
-        for (const square of squares) if (!noncrossing(square)) return false;
+      if (s.connected === 3 && !outsideDark && !noncrossing(perimeter)) return false;
+      if (s.noSquare || s.connected === 3) {
+        for (let j = 0; j < squares.length; j++) {
+          const i = squares[j],
+            k = i + width;
+          const mask = color[i] | (color[i + 1] << 2) | (color[k + 1] << 4) | (color[k] << 6);
+          const keep = support[mask];
+          if (!keep) return false;
+          if (mask === keep) continue;
+          color[i] = keep & 3;
+          color[i + 1] = (keep >> 2) & 3;
+          color[k + 1] = (keep >> 4) & 3;
+          color[k] = keep >> 6;
+        }
       }
-      for (let v = 1; v <= 2; v++) {
-        if (s.noSquare & v)
-          for (const square of squares) {
-            let free = -1;
-            for (const i of square)
-              if (color[i] !== v) {
-                if (free !== -1) {
-                  free = -2;
-                  break;
-                }
-                free = i;
-              }
-            if (free === -1) return false;
-            if (free >= 0) color[free] = 3 - v;
-          }
-        if (s.connected & v && !connected(v)) return false;
-      }
+      for (let v = 1; v <= 2; v++) if (s.connected & v && !connected(v)) return false;
       for (let i = 0; i < length; i++) if (color[i] !== 3) board[cells[i]] &= color[i] === 1 ? dark : light;
       return true;
     },
