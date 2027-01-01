@@ -116,3 +116,37 @@ test("Hybrid layouts respect digit restrictions and export room boundaries witho
   assert.match(pad.metadata.rules, /L, I, T or S/);
   assert.equal(pad.underlays.length, 0);
 });
+
+test("tile support spans multiple words and resets between repeated candidate probes", () => {
+  const p = blank(6);
+  p.field = newField(6, "lits", false);
+  p.field.areas.fill(0);
+  const e = new Engine(p);
+  const all = tetrominoes(6, range(36));
+  // Two straight orientations and sixteen with a 2×3 or 3×2 bounding box.
+  assert.equal(all.length, 2 * 6 * 3 + 16 * 5 * 4);
+  for (const id of [31, 32, 33, 127, 128, all.length - 1, 0]) {
+    const b = e.root.slice();
+    for (const i of all[id].cells) b[i] = 1;
+    assert.ok(e.propagate(b));
+    assert.deepEqual(
+      Array.from(b),
+      range(36).map((i) => (all[id].cells.includes(i) ? 1 : 2)),
+    );
+  }
+  assert.equal(e.search(500).count, all.length);
+});
+
+test("two rooms cannot join around a blank center with only equal shapes at the seam", () => {
+  const p = puzzle();
+  p.field.areas = all.map((i) => i >> 3);
+  const empty = [5, 6, 9, 10];
+  const ref = solutions(p.field.areas);
+  assert.ok(ref.length);
+  assert.equal(ref.filter((a) => empty.every((i) => a[i] === 2)).length, 0);
+  const e = new Engine(p),
+    b = e.root.slice();
+  for (const i of empty) b[i] = 2;
+  assert.equal(e.propagate(b), false);
+  assert.equal(e.search(10000).count, ref.length);
+});
