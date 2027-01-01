@@ -29,6 +29,47 @@ const sequences = new Set([
   "odd",
 ]);
 
+// A layer used only as local digit/label pairs should not give every
+// two-state label more weight than its corresponding digit. A separate
+// connectivity rule, count, or whole line can make the labels useful
+// decisions in their own right. Keep the normal priorities in that case.
+function pairedLabels(n: number, groups: readonly VariableGroup[], rules: Rule[], total: number) {
+  const grid = n * n;
+  if (n > 9 || !groups.some((g) => g.length === grid)) return rules;
+  const start = new Uint32Array(total);
+  let next = grid;
+  for (const group of groups) {
+    if (group.length === grid) start.fill(next, next, next + grid);
+    next += group.length;
+  }
+  const used = new Set<number>(),
+    independent = new Set<number>();
+  for (const r of rules) {
+    const c = r.cells;
+    if (c.length < 2) continue;
+    const offset = start[c[1]];
+    if (
+      offset &&
+      r.source?.kind === "machine" &&
+      c.length >= 4 &&
+      c.length < 2 * n &&
+      c.length % 2 === 0 &&
+      c.every((i, j) => (j % 2 ? i === c[j - 1] + offset : i < grid))
+    ) {
+      used.add(offset);
+    } else {
+      for (const i of c) if (start[i]) independent.add(start[i]);
+    }
+  }
+  for (const offset of independent) used.delete(offset);
+  if (!used.size) return rules;
+  return rules.map((r) =>
+    r.cells.some((i) => used.has(start[i]))
+      ? { ...r, decisionCells: (r.decisionCells ?? r.cells).filter((i) => !used.has(start[i])) }
+      : r,
+  );
+}
+
 export function namedDigits(p: Puzzle, groups: readonly VariableGroup[], additional: Rule[] = []) {
   const n = p.n,
     cells = n * n;
@@ -62,7 +103,10 @@ export function namedDigits(p: Puzzle, groups: readonly VariableGroup[], additio
         domains: new Uint16Array(g.length).fill(full),
       })),
     ],
-    () => cageSchedule(p, compile(p).concat(additional), cells + extra),
+    () => {
+      const rules = cageSchedule(p, compile(p).concat(additional), cells + extra);
+      return pairedLabels(n, groups, rules, cells + extra);
+    },
   );
   return { ...problem, digitGrid: n, symbols: n };
 }

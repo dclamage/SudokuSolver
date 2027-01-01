@@ -1,5 +1,20 @@
 # Variant search performance
 
+## Searching digit and label pairs · January 1, 2027
+
+A cell can participate in several short sequences that always read its digit and a second label together. Counting each of those sequences once for the digit *and* once for a two-way label made the search branch on the labels first. When the entire label group is used only in these local pairs and unary restrictions, let the digit carry the initial priority. The labels are still watched, searched and counted. A separate rule or a whole line keeps the ordinary order.
+
+Across 215 grid-layer edits, reducing the priority of **all** named positions was a poor trade. With 1,250 ms per cap-eight trial that variant finished 19 extra edits and lost 14. Full Japanese Sums references suffered as well. The narrower rule deliberately leaves those priorities intact.
+
+The chain in `kQ7NfPaIirY` previously exceeded ten seconds on the original and edited candidate checks. After removing alternating whole clues, the engines agree on all 692 candidates across 162 positions, including 530 on the grid. The original has one complete answer. These are medians of three timed passes on prepared inputs, after one warm-up, with `tests/iss/benchmark.mjs` limited to this reference.
+
+| Operation | Pencilshire | ISS |
+| --- | ---: | ---: |
+| Original uniqueness | 139 ms | 6,921 ms |
+| Edited candidates, cap 1 | 113 ms | 2,589 ms |
+| Edited candidates, cap 8 | 124 ms | 771 ms |
+| Edited candidates, cap 32 | 128 ms | 2,488 ms |
+
 ## Clues selected by digits · January 1, 2027
 
 Two more alternating clue removals that previously exceeded ten seconds now finish within a second at cap eight. The reference and Pencilshire agree on all counts. These are medians of three fresh searches after one warm-up, using the pinned data, 10,000 ms per trial and `tests/iss/benchmark.mjs`. The timer starts with the native inputs prepared. For named groups, translation already compiles the clue rules.
