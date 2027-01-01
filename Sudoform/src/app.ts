@@ -93,6 +93,8 @@ import { colorGroups, type Category } from "./color-facts.js";
 import { relationView } from "./relation-view.js";
 import { colorWalk } from "./color-walk.js";
 import { deductionEditor } from "./deduction-editor.js";
+import { itemKey } from "./library-item.js";
+import type { Method } from "./method-model.js";
 import { combineHouseMoves } from "./color-logic.js";
 import { matchHints, suggestHint } from "./logical-hints.js";
 import { addedLabels, inspectLabel } from "./label-logic.js";
@@ -2488,7 +2490,17 @@ function candidates(cap = 1) {
     },
   );
 }
-function logical(keepMove = false, guided = false) {
+function updateMethods(methods: Method[], focus?: Method) {
+  const next = structuredClone(p);
+  if (methods.length) next.methods = methods;
+  else delete next.methods;
+  workspace.commit(next);
+  p = workspace.puzzle;
+  modal.close();
+  if (workspace.status !== "Saved") notify("Technique changed in memory. Check save status.");
+  logical(false, false, focus);
+}
+function logical(keepMove = false, guided = false, focus?: Method) {
   get("message").hidden = true;
   quickAnalysis = false;
   if (result?.count === 0 && !(respectFog && p.elements.some((e) => fog.includes(e.kind)))) {
@@ -2503,6 +2515,10 @@ function logical(keepMove = false, guided = false) {
     guide = undefined;
     tracking = undefined;
     filterMoves(keepMove ? moveMode : "", keepMove ? moveCell : -1);
+    if (focus && allMoves.some((m) => m.citation?.key === itemKey(focus))) {
+      filterMoves(focus.name, -1);
+      moveIndex = moves.findIndex((m) => m.citation?.key === itemKey(focus));
+    }
     if (keepMove && old < moves.length) moveIndex = old;
     if (guided) {
       const { hint, move } = suggestHint(matchHints(p.n, p.hints, logic!, allMoves), allMoves);
@@ -3280,13 +3296,22 @@ function act(action: string) {
       break;
     case "deduction":
       dialog('<div class="lab" id="proof-editor"></div>');
-      closeEditor = deductionEditor(get("proof-editor"), play ? playBoard() : p, logic ?? firstPosition(),
-        arg ? i : moveCell >= 0 ? moveCell : moves[moveIndex]?.remove[0]?.[0] ?? moves[moveIndex]?.place?.[0]);
+      closeEditor = deductionEditor(
+        get("proof-editor"), play ? playBoard() : p, logic ?? firstPosition(),
+        arg && arg !== "inspect" ? i : moveCell >= 0 ? moveCell : moves[moveIndex]?.remove[0]?.[0] ?? moves[moveIndex]?.place?.[0],
+        (m) => updateMethods([...(p.methods ?? []), m], m),
+        arg === "inspect" ? moves[moveIndex]?.citation : undefined,
+      );
+      break;
+    case "remove-method":
+      updateMethods(p.methods!.filter((_, j) => j !== i));
       break;
     case "technique":
       dialog(
         heading("Custom technique", "dismiss") +
-          `<div class="stack"><p class="help">Define a forcing test. Assume each candidate on the selected constraint. If the rules contradict it within your pass limit, the solver offers an elimination.</p>
+          `<div class="stack">
+          ${(p.methods??[]).map((m,j)=>button("remove-method:"+j,"Remove "+esc(m.name),"trash","btn danger")).join("")}
+          <p class="help">Define a forcing test. Assume each candidate on the selected constraint. If the rules contradict it within your pass limit, the solver offers an elimination.</p>
       <label>Name<input maxlength="60" id="tech-name" value="Arrow forcing"></label>
       <label>Constraint<select id="tech-kind">${selectKind(constraints, "arrow")}</select></label>
       <label>Propagation passes<select id="depth">${options([1, 2, 3, 4], 2)}</select></label>${button("add-tech", "Save technique", "plus", "primary")}

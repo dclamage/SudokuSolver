@@ -1,7 +1,8 @@
+import { itemKey, newId } from "./library-item.js";
 import { creek, readType, starterTypes, newTemplate, type PuzzleType } from "./puzzle-types.js";
 import { standalone } from "./fields.js";
 
-export const typeKey = (d: PuzzleType) => d.id + "@" + d.revision;
+export const typeKey = itemKey;
 const storageKey = "pencilshire.types.v1";
 interface Shelf {
   additions: PuzzleType[];
@@ -37,7 +38,7 @@ export function remix(parent?: PuzzleType): PuzzleType {
   return {
     ...base,
     source: parent ? { id, revision, name, creator } : undefined,
-    id: crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-"),
+    id: newId(),
     revision: 1,
     name: parent ? name.slice(0, 52) + " remix" : "",
     creator: "",

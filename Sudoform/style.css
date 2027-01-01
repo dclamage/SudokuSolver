@@ -6053,3 +6053,11 @@ button.ec-line {
 #proof-editor #pd-claim { font-size:1rem; overflow-wrap:anywhere }
 #pd-mode { margin:0 }
 #proof-editor #pd-hide { padding-block:0 }
+#pd-rows .btn { flex:1 0 auto; padding:.3rem; font-size:.89rem }
+#pd-rows .btn[aria-pressed=true] { background:var(--lavender); border-color:var(--accent) }
+#pd-local-count { font-size:.9rem }
+#proof-editor .lab-foot .primary { padding-inline:.6rem }
+@media(max-width:400px){
+  #pd-make { white-space:normal; max-width:7rem }
+  #pd-status { font-size:.76rem }
+}

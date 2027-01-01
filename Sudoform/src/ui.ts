@@ -873,6 +873,7 @@ export function logicalPanel(
           ? button("clear-filter", "No matches · Show all", "", "link")
           : "<p>No further moves found.</p>"
     }
+    ${m?.citation ? button("deduction:inspect","Inspect proof","analyze","link") : ""}
     ${relationKey(s)}
     ${s.labels ? button("watch:" + (m?.label?.source ?? labelList(p, s)[0]?.[0]), "Track a label", "clone") : ""}
     ${hints}

@@ -89,7 +89,9 @@ export function validateLogicalHints(hints?: LogicalHint[]) {
     throw Error("Use up to 128 valid logical hints with a short nudge for each step.");
 }
 
-const basis = (m: Move) => (m.chain ? JSON.stringify([m.reason, m.chain]) : m.reason);
+const basis = (m: Move) =>
+  m.citation ? JSON.stringify([m.reason, m.citation.key, m.citation.pattern]) :
+  m.chain ? JSON.stringify([m.reason, m.chain]) : m.reason;
 
 export function makeHint(n: number, move: Move, nudge: string, direction = ""): LogicalHint {
   const { title, focus, house, place, sides, label, remove } = move;

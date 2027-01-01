@@ -32,6 +32,7 @@ import { chains, type LinkPoint } from "./chains.js";
 import { parityMoves } from "./color-logic.js";
 import { learnLabel, type LabelClaim, type LabelState } from "./label-state.js";
 import { labelMoves, startLabels } from "./label-logic.js";
+import { methodMove, prepareMethods, type Citation } from "./method.js";
 
 export interface Position {
   values: number[];
@@ -44,6 +45,7 @@ export interface Position {
 }
 export interface Move {
   title: string;
+  citation?: Citation;
   reason: string;
   focus: number[];
   chain?: LinkPoint[];
@@ -139,7 +141,8 @@ function context(p: Puzzle, s: Position) {
     r.cells.every((i) => i < p.n * p.n),
   );
   if (partial) rules.push(...runRules(wallRuns(p, s.visible), p.n));
-  if (!s.visible || s.visible.length === (p.n + (p.perimeterFog ? 2 : 0)) ** 2) return { p, rules };
+  if (!s.visible || s.visible.length === (p.n + (p.perimeterFog ? 2 : 0)) ** 2)
+    return { p, rules, methods: p.methods?.length && !s.visible ? prepareMethods(p, s).proofs : undefined };
   const visible = new Set(s.visible);
   const lit = (i: number) => visible.has(i);
   const known = (e: ElementSpec) => {
@@ -711,12 +714,18 @@ function circleMoves(n: number, s: Position, rules: Rule[], moves: Move[]) {
   }
 }
 
-function basicMoves(p: Puzzle, s: Position, rules: Rule[], required: RequiredDigit[], all = true) {
+function basicMoves(c: ReturnType<typeof context>, s: Position, required: RequiredDigit[], all = true) {
+  const { p, rules, methods } = c;
   if (s.masks.includes(0)) throw Error("An empty cell has no candidates.");
   const moves: Move[] = [];
   classic(p, s, moves);
   if (!p.chaos) circleMoves(p.n, s, rules, moves);
   variants(p, s, moves, rules, required);
+  if (methods)
+    for (const proof of methods) {
+      const move = methodMove(proof, s);
+      if (move) moves.push(move);
+    }
   if (s.labels && (all || !moves.length)) moves.push(...labelMoves(p, s));
   if (all || !moves.length) moves.push(...parityMoves(p, s));
   if (p.exterior) exteriorMoves(p, s, moves);
@@ -726,7 +735,7 @@ function basicMoves(p: Puzzle, s: Position, rules: Rule[], required: RequiredDig
 export function movesFor(p: Puzzle, s: Position, includeChains = true) {
   const c = context(p, s);
   const required: RequiredDigit[] = [];
-  const moves = basicMoves(c.p, s, c.rules, required);
+  const moves = basicMoves(c, s, required);
   return includeChains ? moves.concat(chains(c.p, s, c.rules, required)) : moves;
 }
 
@@ -740,7 +749,7 @@ export function trace(p: Puzzle, start: Position, skip?: Move, options: BypassOp
       visible = key;
     }
     const required: RequiredDigit[] = [];
-    const moves = basicMoves(c.p, s, c.rules, required, all);
+    const moves = basicMoves(c, s, required, all);
     if (options.chains === false || (!all && moves.length)) return moves;
     return moves.concat(chains(c.p, s, c.rules, required));
   };

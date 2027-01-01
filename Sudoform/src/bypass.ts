@@ -46,8 +46,11 @@ export function reaches(s: Position, goal: Move) {
 }
 
 export function excludes(goal: Move, move: Move, whole = false) {
+  if (goal.citation?.key !== move.citation?.key) return false;
   if (goal.title !== move.title) return false;
   if (whole) return true;
+  if (goal.citation && move.citation &&
+      JSON.stringify(goal.citation.request) !== JSON.stringify(move.citation.request)) return false;
   if (goal.sides) return goal.sides[0][0] === move.sides?.[0][0];
   if (move.focus.length !== goal.focus.length || !move.focus.every((i) => goal.focus.includes(i)))
     return false;

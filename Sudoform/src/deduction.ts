@@ -28,12 +28,15 @@ export interface Premises {
 }
 export interface TestDeduction extends Premises {
   claim: Claim;
+  // A saved proof may need only a weaker assumption than today's list.
+  conditions?: [number, number][];
   budget?: number;
   reduce?: boolean;
 }
 export type Assessment = {
   status: "proved" | "refuted" | "inconsistent" | "unknown";
   example?: number[];
+  cases?: number[][];
   visits: number;
 };
 export interface ProofReport {
@@ -201,27 +204,46 @@ function isolated(p: Puzzle, s: Pick<Position, "masks">, request: TestDeduction,
   const domains = new Uint16Array(n * n).fill(1);
   for (const i of scope) domains[i] = full;
   for (const i of facts) {
-    const mask = s.masks[i];
-    if (!Number.isInteger(mask) || mask < 1 || mask > full) throw Error("Check the selected candidates.");
+    const mask = request.conditions?.find(([cell]) => cell === i)?.[1] ?? s.masks[i];
+    if (!Number.isInteger(mask) || mask < 1 || mask > full || s.masks[i] & ~mask)
+      throw Error("Check the selected candidates.");
     domains[i] = mask;
   }
   return { rules, domains };
 }
 
-export function localProof(p: Puzzle, s: Pick<Position, "masks">, request: TestDeduction, budget = 12000) {
+export function localProof(
+  p: Puzzle,
+  s: Pick<Position, "masks">,
+  request: TestDeduction,
+  budget = 12000,
+  showCases = false,
+) {
   const scope = proofScope(p, request);
   const { domains, rules } = isolated(p, s, request, scope);
   const no = opposite(p.n, request.claim);
-  return assess(
-    (deny) =>
-      new Engine({
-        symbols: p.n,
-        domains,
-        filters: deny ? [no, ...rules] : rules,
-      }),
-    scope,
-    budget,
-  );
+  const build = (deny: boolean) =>
+    new Engine({
+      symbols: p.n,
+      domains,
+      filters: deny ? [no, ...rules] : rules,
+    });
+  const answer = assess(build, scope, budget);
+  // A small complete table is useful evidence. Never label a sample as
+  // the full set or strengthen a claim from an unfinished table.
+  const left = budget - answer.visits;
+  if (showCases && answer.example && scope.length <= 6 && left > 0) {
+    const engine = build(false);
+    const table = engine.boundedSearch(48, 48, Math.min(256, left));
+    answer.visits += Math.max(1, engine.visits);
+    if (table && !table.capped && table.count) {
+      const keep = new Set(scope);
+      for (const row of table.samples) for (let i = 0; i < row.length; i++) if (!keep.has(i)) row[i] = 0;
+      const cell = request.claim.cell;
+      answer.cases = table.samples.sort((a, b) => a[cell] - b[cell]);
+    }
+  }
+  return answer;
 }
 
 function publicProof(p: Puzzle, s: Position, claim: Claim, budget: number) {
@@ -243,7 +265,7 @@ export function testDeduction(p: Puzzle, s: Position, request: TestDeduction): P
   const budget = request.budget ?? 12000;
   if (!Number.isSafeInteger(budget) || budget < 0 || budget > 500000) throw Error("Invalid search budget.");
   let scope = proofScope(p, request);
-  let local = localProof(p, s, request, budget);
+  let local = localProof(p, s, request, budget, true);
   const whole = publicProof(p, s, request.claim, budget);
   let used: Premises = { clues: request.clues, houses: request.houses, facts: request.facts };
   let reduced = false,
@@ -259,8 +281,13 @@ export function testDeduction(p: Puzzle, s: Position, request: TestDeduction): P
           incomplete = true;
           break outer;
         }
-        const trial = { ...used, [key]: used[key].filter((x) => x !== item), claim: request.claim };
-        const check = localProof(p, s, trial, Math.min(2048, left));
+        const trial = {
+          ...used,
+          [key]: used[key].filter((x) => x !== item),
+          claim: request.claim,
+          conditions: request.conditions,
+        };
+        const check = localProof(p, s, trial, Math.min(2048, left), true);
         left -= check.visits;
         if (check.status === "unknown") incomplete = true;
         if (check.status !== "proved") continue;

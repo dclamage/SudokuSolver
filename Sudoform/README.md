@@ -122,6 +122,16 @@ Try **Why is the bulb odd?** Open the local counterexample. The arrow permits 1 
 
 This first version checks conclusions on fixed digit grids without fog. Global and negative constraints still count in the whole puzzle. Local selections include self-contained clues such as arrows, dots, machine paths and custom pairs. A checked candidate list is an assumption in this proof. Its own derivation and any written explanation need separate review.
 
+### Make a technique
+
+In `#deduction` choose **Add touching clues**. The eight local assignments give four possible sums. Tap **3 × 2** twice to see both orders of 1 and 2. **Use these digits** strengthens “odd” to 3, 5, 7 or 9. A case list appears only when complete, for at most six cells and 48 assignments.
+
+Press **Make technique**, give it a name, and optionally provide a first nudge. **Save technique** takes you to matching logical steps. Select the second arrow, then **Inspect proof** or **Write hint**. A nudge is a suggestion for the hint author. Saving that hint attaches it to this particular deduction.
+
+The pattern remembers ordered roles shared by connected clues. The same method can match a bent or rotated arrow, a reversed white dot or a new set of digits satisfying a candidate condition. A directional pair keeps its direction. The solver checks every proposed match using the actual local rules, houses and recorded candidate requirements. The same line can pass on one region layout and fail on another. A failed, inconsistent or unfinished check supplies no step. During a solve path or bypass search, the solver reuses the local proofs and checks the candidate requirements at each position.
+
+Save up to 32 techniques in an editable project. Each needs a single allowed-digit conclusion, up to eight connected clues on at most 32 distinct cells, and up to eight houses containing at least two of those cells each. All candidate requirements and the target must be on the clues. A matching position must have narrowed to those candidates or fewer. Comparisons between cells remain available in the inspector. Use **Custom technique** to remove a method or define a forcing test.
+
 ### Choose a clue value
 
 Select **Full Rank** (`#full-rank`), **Sandwich**, **X-sum**, **Skyscraper** or **Hidden Skyscraper** and tap a margin to look inward. Tap an existing clue to replace it. For **Little killer**, drag diagonally from the edge. Tap a possible value to fill the input or type your own, then press Enter or save. Color and value stay independent.

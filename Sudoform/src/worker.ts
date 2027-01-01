@@ -5,6 +5,7 @@ import { FillSearch } from "./fill-search.js";
 import { submittedShading } from "./submitted-shading.js";
 import { deriveColors } from "./color-logic.js";
 import { testDeduction, type TestDeduction } from "./deduction.js";
+import { prepareMethods } from "./method.js";
 import { surveyRelations, type RelationRequest } from "./relation-survey.js";
 import type { Category } from "./color-facts.js";
 import type { MarkerBudget } from "./marker-target.js";
@@ -100,6 +101,7 @@ export type Job =
   | { op: "color-proof"; groups: Category[]; hasWitness: boolean }
   | { op: "relations"; request: RelationRequest }
   | { op: "deduction"; position: Position; request: TestDeduction }
+  | { op: "methods"; position: Position }
   | { op: "unique" }
   | { op: "estimate"; groups?: AnswerSelection }
   | { op: "count"; cap: number; groups?: AnswerSelection }
@@ -240,6 +242,8 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" }>
       return surveyRelations(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
     case "deduction":
       return testDeduction(p, job.position, job.request);
+    case "methods":
+      return prepareMethods(p, job.position).reports;
     case "check":
     case "count": {
       if (job.op === "check" && job.submitShading) {

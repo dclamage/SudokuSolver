@@ -1,5 +1,6 @@
 import { squareName, validateExterior, type Exterior } from "./exterior.js";
 import { validateLogicalHints, type LogicalHint } from "./logical-hints.js";
+import { validateMethods, type Method } from "./method-model.js";
 import { validateDrafts, type Undecided } from "./undecided.js";
 import { parameterGroups, sharesParameters } from "./link-parameters.js";
 import { brokenRule, checkLinked, letter, readings, sameValueRule, valueCheck, type Linked } from "./linked.js";
@@ -294,6 +295,7 @@ export interface Puzzle {
   oneUp?: { walls: import("./chaos.js").Edge[] };
   intentions?: Intention[];
   hints?: LogicalHint[];
+  methods?: Method[];
   houses?: Houses;
   shadeSketch?: Shading;
   givenMarks?: Marks;
@@ -604,6 +606,7 @@ function checkDocument(p: Puzzle, extra: number, expanded = extra > 0): Puzzle {
   )
     throw Error("Invalid Pencilshire puzzle.");
   validateLogicalHints(p.hints);
+  validateMethods(p.methods);
   if (p.oneUp !== undefined) {
     if (!p.oneUp || !hasDigits(p) || p.fill) throw Error("One Up walls need a digit grid.");
     validateBoundaries(n, { joins: [], borders: p.oneUp.walls });

@@ -1,5 +1,20 @@
 # Variant search performance
 
+## Reusing local proofs
+
+Run `npm run build && node tests/bench-methods.mjs`. On January 1, 2027 UTC, Node 24.22.2 on Apple silicon ran 60 warm-ups and 100 measurements. Times are median / p95 milliseconds for the two-arrow example. The contradiction adds an even marker on the first bulb. The inspector checks the arrow and dot locally and the whole puzzle independently. The logical move list excludes chains. Timings exclude worker startup, transfer and rendering.
+
+| Operation | Multiple answers | Contradiction |
+| --- | ---: | ---: |
+| Inspector with exact local cases | 0.263 / 0.444 | 0.231 / 0.288 |
+| Find and locally prove both patterns | 0.068 / 0.093 | 0.063 / 0.070 |
+| Logical moves without the technique | 0.159 / 0.292 | — |
+| Logical moves with the technique | 0.186 / 0.242 | — |
+| True Candidates, cap 1, without | 3.114 / 3.422 | 0.110 / 0.156 |
+| True Candidates, cap 1, with | 3.139 / 3.592 | 0.109 / 0.119 |
+
+Checking an isolated pattern does not imply the whole board is consistent. The inspector reports the two verdicts independently. True Candidates never runs the technique matcher. Each logical context bounds the work at 50,000 clue trials, 256 matches and 24,000 search visits total. The budget for one match is at most 4,096 visits. A path or bypass analysis reuses the checked patterns across positions.
+
 ## Comparing cells and labels
 
 Run `npm run build && node tests/bench-color-logic.mjs`. On January 1, 2027 UTC, Node 24.22.2 on an Apple M6 ran 20 warm-ups and 50 measurements per case. Each measurement includes building the engine. The last two columns compare R1C1 with every cell. Worker startup, transfer and rendering are excluded. Values are median / p95 milliseconds.

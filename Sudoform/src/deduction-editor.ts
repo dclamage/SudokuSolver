@@ -16,6 +16,9 @@ import { enabled, groups, range, rc, symbol, type Puzzle } from "./model.js";
 import { gridKeys, paintGrid } from "./paint-grid.js";
 import { Tasks } from "./session.js";
 import { heading } from "./ui.js";
+import { methodCapture } from "./method-capture.js";
+import type { Citation } from "./method.js";
+import type { Method } from "./method-model.js";
 
 const verdict = {
   proved: "Proved",
@@ -24,11 +27,19 @@ const verdict = {
   unknown: "Unfinished",
 };
 
-export function deductionEditor(host: HTMLElement, p: Puzzle, s: Position, start?: number) {
+export function deductionEditor(
+  host: HTMLElement,
+  p: Puzzle,
+  s: Position,
+  start?: number,
+  save?: (m: Method) => void,
+  citation?: Citation,
+) {
   const n = p.n,
     full = (1 << n) - 1,
     odd = full & 0x5555;
   const all = range(p.givens.length);
+  const conditions = citation?.facts;
   const houses = groups(p),
     titles = proofHouseNames(p);
   const available = {
@@ -40,7 +51,15 @@ export function deductionEditor(host: HTMLElement, p: Puzzle, s: Position, start
     kind === "clues" ? p.elements[i].cells : kind === "houses" ? houses[i] : [i];
   const label = (kind: keyof Premises, i: number) => {
     if (kind === "houses") return titles[i];
-    if (kind === "facts") return rc(i, n) + " · " + digitList(s.masks[i]);
+    if (kind === "facts") {
+      const saved = conditions?.find(([cell]) => cell === i)?.[1];
+      return (
+        rc(i, n) +
+        " · " +
+        digitList(saved ?? s.masks[i]) +
+        (saved && saved !== s.masks[i] ? " (now " + digitList(s.masks[i]) + ")" : "")
+      );
+    }
     const e = p.elements[i];
     return (
       clueCaption(e) +
@@ -59,6 +78,12 @@ export function deductionEditor(host: HTMLElement, p: Puzzle, s: Position, start
     picking = false;
   const near = available.clues.find((i) => p.elements[i].cells.includes(cell));
   let used: Premises = { clues: near === undefined ? [] : [near], houses: [], facts: [] };
+  if (citation?.request.claim.kind === "digits") {
+    const { claim, clues, houses, facts } = citation.request;
+    cell = claim.cell;
+    keep = claim.keep;
+    used = structuredClone({ clues, houses, facts });
+  }
   let report: ProofReport | undefined, sample: "local" | "public" | undefined;
   let timer = 0;
   const tasks = new Tasks();
@@ -67,7 +92,8 @@ export function deductionEditor(host: HTMLElement, p: Puzzle, s: Position, start
   host.innerHTML =
     heading("Test a deduction", "dismiss") +
     `
-  <div class="lab-body">
+  <div id="pd-capture" hidden></div>
+  <div id="pd-check"><div class="lab-body">
     <section class="lab-board">
       <div class="spread"><b id="pd-claim"></b>${link("hide", "Back to clues")}</div>
       <div id="pd-grid" class="paint-grid"></div>
@@ -76,6 +102,10 @@ export function deductionEditor(host: HTMLElement, p: Puzzle, s: Position, start
         <button class="btn" id="pd-local"></button><button class="btn" id="pd-public"></button>
       </div>
       <small id="pd-note"></small>
+      <div id="pd-cases" hidden>
+        <div class="spread"><b id="pd-local-count"></b>${link("exact", "Use these digits")}</div>
+        <div id="pd-rows" class="lab-actions"></div>
+      </div>
       <div class="spread">${link("touch", "Add touching clues")}${link("jump", "Choose premises")}</div>
     </section>
     <section class="lab-controls">
@@ -97,7 +127,8 @@ export function deductionEditor(host: HTMLElement, p: Puzzle, s: Position, start
       <small>Only checked clues, houses and current candidate lists count on the left. The whole puzzle uses every public rule and the current logical position.</small>
       <div class="lab-actions">${link("trim", "Trim premises")}${link("deeper", "Check deeper")}</div>
     </section>
-  </div><div class="lab-foot"><small id="pd-status" role="status"></small><button class="primary" id="pd-done">Done</button></div>`;
+  </div><div class="lab-foot"><small id="pd-status" role="status"></small>
+  <button id="pd-done" class="btn">Done</button><button class="primary" id="pd-make" hidden>Make technique</button></div></div>`;
   const mode = host.querySelector<HTMLSelectElement>("#pd-mode")!;
   const pair = () => mode.value !== "allowed";
   const targets = () => (pair() && other >= 0 ? [cell, other] : [cell]);
@@ -138,9 +169,9 @@ export function deductionEditor(host: HTMLElement, p: Puzzle, s: Position, start
     preview();
     return true;
   });
-  function preview(side?: typeof sample) {
+  function preview(side?: typeof sample, row = -1) {
     sample = side;
-    const witness = side && report?.[side].example;
+    const witness = row >= 0 ? report?.local.cases?.[row] : side && report?.[side].example;
     const local = side === "local";
     const points = targets();
     const lit = new Set(
@@ -175,13 +206,20 @@ export function deductionEditor(host: HTMLElement, p: Puzzle, s: Position, start
     );
     grid.classList.toggle("pd-dim", !side && p.elements.length > cited.length);
     el("hide").hidden = !side;
-    el("caption").textContent = local
-      ? "Only cited premises apply here. Unchecked houses may repeat digits."
-      : side
-        ? "One completion of the current position."
-        : picking
-          ? "Tap a second cell to compare."
-          : "Tap a target cell. Purple cells belong to the cited premises.";
+    el("caption").textContent =
+      row >= 0
+        ? "Local assignment " +
+          (row + 1) +
+          " of " +
+          report?.local.cases?.length +
+          ". Only checked premises apply."
+        : local
+          ? "Only cited premises apply here. Unchecked houses may repeat digits."
+          : side
+            ? "One completion of the current position."
+            : picking
+              ? "Tap a second cell to compare."
+              : "Tap a target cell. Purple cells belong to the cited premises.";
     for (const id of ["local", "public"] as const) {
       const a = report?.[id];
       el(id).setAttribute("aria-pressed", String(side === id));
@@ -190,7 +228,37 @@ export function deductionEditor(host: HTMLElement, p: Puzzle, s: Position, start
         `<small>${id === "local" ? "Cited premises" : "Whole puzzle"}</small><b class="${a?.status ?? ""}">${a ? verdict[a.status] : claim() ? "Checking…" : "—"}</b>${a?.example ? `<small>${id === side ? "Hide example" : "Show on grid"}</small>` : ""}`;
     }
     el("note").textContent = explain(report?.local, report?.public);
+    const cases = report?.local.cases;
+    el("cases").hidden = !cases || pair();
+    if (cases && !pair()) {
+      const digits = cases.reduce((mask, r) => mask | (1 << (r[cell] - 1)), 0);
+      el("local-count").textContent =
+        `${cases.length} local ${cases.length === 1 ? "case" : "cases"} · ${rc(cell, n)} = ${digitList(digits).split("").join(", ")}`;
+      el("exact").hidden = digits === full || digits === keep;
+      el("exact").onclick = () => {
+        keep = digits;
+        update();
+      };
+      const list = el("rows");
+      list.replaceChildren();
+      for (const d of new Set(cases.map((r) => r[cell]))) {
+        const choices = cases.flatMap((r, i) => (r[cell] === d ? [i] : []));
+        const b = document.createElement("button");
+        b.className = "btn";
+        b.textContent = `${symbol(d)} × ${choices.length}`;
+        b.title = "Show the next assignment with " + symbol(d) + " here";
+        b.setAttribute("aria-pressed", String(choices.includes(row)));
+        b.onclick = (event) => {
+          preview("local", choices[(choices.indexOf(row) + 1) % choices.length]);
+          if (event.detail === 0)
+            list.querySelector<HTMLButtonElement>("[aria-pressed=true]")?.focus({ preventScroll: true });
+        };
+        list.append(b);
+      }
+    }
     const proved = report?.local.status === "proved" && report.public.status === "proved";
+    if (side) grid.scrollIntoView({ block: "nearest" });
+    el("make").hidden = !proved || !save || pair() || !used.clues.length;
     el("trim").hidden = !proved;
     el("deeper").hidden = !(
       report?.local.status === "unknown" ||
@@ -274,7 +342,7 @@ export function deductionEditor(host: HTMLElement, p: Puzzle, s: Position, start
           {
             op: "deduction",
             position: s,
-            request: { ...used, claim: goal, reduce, budget: deeper ? 200000 : 12000 },
+            request: { ...used, claim: goal, conditions, reduce, budget: deeper ? 200000 : 12000 },
           },
           (r) => {
             report = r;
@@ -352,6 +420,29 @@ export function deductionEditor(host: HTMLElement, p: Puzzle, s: Position, start
     el(id).onclick = () => preview(id === sample ? undefined : id);
   el("trim").onclick = () => update(false, true);
   el("deeper").onclick = () => update(false, !!report?.incomplete, true);
+  el("make").onclick = () => {
+    const goal = claim();
+    if (!save || !goal || report?.local.status !== "proved" || report.public.status !== "proved") return;
+    const swap = (capture: boolean) => {
+      el("capture").hidden = !capture;
+      el("check").hidden = capture;
+      host.closest("dialog")!.scrollTop = 0;
+    };
+    try {
+      methodCapture(
+        el("capture"),
+        p,
+        s,
+        { ...used, claim: goal, conditions },
+        tasks,
+        () => swap(false),
+        save,
+      );
+      swap(true);
+    } catch (e) {
+      el("status").textContent = (e as Error).message;
+    }
+  };
   el("done").onclick = () => host.closest("dialog")?.close();
   update(true);
   return () => {

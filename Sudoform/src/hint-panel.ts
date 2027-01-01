@@ -1,4 +1,5 @@
 import { escapeHtml as esc } from "./icons.js";
+import { itemKey } from "./library-item.js";
 import { describe, type Move, type Position } from "./logic.js";
 import { makeHint, matchHints, type LogicalHint, type HintMatch } from "./logical-hints.js";
 import { type Puzzle } from "./model.js";
@@ -133,6 +134,7 @@ export function hintEditor(
     const move = hint ? match.move : current;
     const title = hint?.title ?? move!.title;
     const reason = move?.reason ?? hint!.basis;
+    const nudge = move?.citation && p.methods?.find((m) => itemKey(m) === move.citation!.key)?.note;
     host.innerHTML =
       heading(hint ? "Edit hint" : "Write a hint", "dismiss") +
       `<div class="stack">
@@ -143,7 +145,7 @@ export function hintEditor(
               : "<p class='help'>This step is unavailable here. The hint stays hidden until the same proof applies.</p>"
           }
         </div>
-        <label>First nudge<textarea id="gh-nudge" rows="3" maxlength="360" required placeholder="Point toward the idea without giving it away.">${esc(hint?.nudge ?? (move ? question(move) : ""))}</textarea></label>
+        <label>First nudge<textarea id="gh-nudge" rows="3" maxlength="360" required placeholder="Point toward the idea without giving it away.">${esc(hint?.nudge ?? (nudge || (move ? question(move) : "")))}</textarea></label>
         <label>Where to look · optional<textarea id="gh-direction" rows="2" maxlength="600" placeholder="Shown with the highlighted cells.">${esc(hint?.direction ?? "")}</textarea></label>
         <small>Your words are guidance. The explanation and action come from a new deduction on the player’s board. Saved in the editable project only.</small>
         ${hint && current && !move && selectedIndex(matches, current) < 0 ? `<label class="flex"><input type="checkbox" id="gh-rebind"> Attach to the selected step instead · ${esc(current.title)}${current.house ? " · " + esc(current.house) : ""}</label>` : ""}

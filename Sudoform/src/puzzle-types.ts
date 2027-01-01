@@ -1,3 +1,5 @@
+import { credit, type Credit } from "./library-item.js";
+
 // A type describes a tool and its rules. An instance owns all marks and tips.
 // Offsets are stored as squares in a 4×4 vertex or 3×3 center stencil.
 export interface CountTool {
@@ -6,12 +8,6 @@ export interface CountTool {
   tone: 1 | 2;
   shape: "circle" | "square";
   ink: string;
-}
-interface Credit {
-  id: string;
-  revision: number;
-  name: string;
-  creator: string;
 }
 export interface PuzzleType extends Credit {
   format: "pencilshire-type-1";
@@ -92,20 +88,6 @@ export function countScopes(n: number, f: Template) {
 }
 
 const validText = (s: string, limit: number) => typeof s === "string" && s.trim() !== "" && s.length <= limit;
-function credit(d: Credit): Credit {
-  if (
-    !d ||
-    typeof d.id !== "string" ||
-    !/^[\w.-]{1,90}$/.test(d.id) ||
-    !Number.isSafeInteger(d.revision) ||
-    d.revision < 1 ||
-    !validText(d.name, 60) ||
-    !validText(d.creator, 60)
-  )
-    throw Error("Use a name, creator and valid type revision.");
-  return { id: d.id, revision: d.revision, name: d.name.trim(), creator: d.creator.trim() };
-}
-
 // Return only whitelisted definition data. A reusable type cannot carry a puzzle,
 // embedded answer, personal annotations or executable behavior.
 export function readType(d: PuzzleType): PuzzleType {
