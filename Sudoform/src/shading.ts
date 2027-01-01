@@ -60,7 +60,6 @@ export function shadeArea(
   // In Cave the outside is a single dark vertex touching every edge.
   // It never occupies a solver variable or counts as a second solution.
   if (outsideDark) {
-    color[length] = 1;
     neighbors.push(perimeter);
     for (const i of perimeter) neighbors[i].push(length);
   }
@@ -124,6 +123,9 @@ export function shadeArea(
     cells,
     shadeBoundary: s.connected === 3 && !outsideDark ? perimeter.map((i) => cells[i]) : undefined,
     filter(board) {
+      // A rejected trial can clear even the exterior when an enclosed
+      // wall cannot reach it. Restore it alongside the visible cells.
+      if (outsideDark) color[length] = 1;
       for (let i = 0; i < length; i++) {
         const m = (board[cells[i]] &= dark | light);
         if (!(color[i] = ((m & dark ? 1 : 0) | (m & light ? 2 : 0)) & (s.clues[i] || 3))) return false;

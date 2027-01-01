@@ -145,3 +145,22 @@ test("A sight count can span all 31 cells and coexist with Sudoku restrictions",
     assert.equal(new Engine(p).search().count, 0);
   }
 });
+
+test("a failed Cave trial cannot erase the exterior for later boards", () => {
+  const engine = new Engine(standalone("cave", 4));
+  const b = new Uint16Array(16);
+  b.fill(2);
+  b[5] = 1;
+  assert(!engine.propagate(b));
+  b.fill(2);
+  b[0] = 1;
+  assert(engine.propagate(b));
+  const valid = new Set(all.cave.map((r) => r.walls));
+  // Reuse the same solver across every complete board, including invalid
+  // trials that fail before backtracking can reach another valid branch.
+  for (let walls = 0; walls < 65536; walls++) {
+    for (let i = 0; i < b.length; i++) b[i] = walls & (1 << i) ? 1 : 2;
+    assert.equal(engine.propagate(b), valid.has(walls), "wall mask " + walls);
+  }
+  assert.equal(engine.search(65536).count, valid.size);
+});
