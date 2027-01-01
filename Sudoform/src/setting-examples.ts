@@ -1,3 +1,6 @@
+import { parityMoves } from "./color-logic.js";
+import { makeHint } from "./logical-hints.js";
+import { startLogic, applyMove, type Move } from "./logic.js";
 import { sumClue } from "./sum-clue.js";
 import { connectionClue } from "./connection-clue.js";
 import { emptyRoute } from "./route.js";
@@ -24,6 +27,7 @@ interface SettingExample {
     | "connected"
     | "return-line"
     | "coloring"
+    | "hints"
     | "balance";
   make: () => Puzzle;
 }
@@ -207,20 +211,13 @@ export const settingExamples: SettingExample[] = [
     name: "Color before digits",
     prompt: "Matching letters share a digit. Which letters already have known parity? Try a Little Killer of 28 from R1C5 toward R5C1.",
     tool: "coloring",
-    make() {
-      const p = blank(9);
-      p.title = "Color before digits";
-      for (const i of range(9)) {
-        const cells = range(81).filter((j) => {
-          const row = Math.floor(j / 9);
-          return (j % 9 + 3 * (row % 3) + Math.floor(row / 3)) % 9 === i;
-        });
-        p.elements.push({ kind: "clone", cells, label: "ABCDEFGHI"[i] });
-      }
-      for (const i of [0, 1, 2, 4, 5, 6, 7])
-        p.elements.push({ kind: "dot", cells: [i, i + 1], value: 1 });
-      return p;
-    },
+    make: colorExample,
+  },
+  {
+    name: "A guided solve",
+    tool: "hints",
+    prompt: "Try the setter’s four hints. Can you use the 28 before counting the odds? Switch to Logical steps to explore another route.",
+    make: guidedExample,
   },
   {
     name: "Ripple Effect",
@@ -228,3 +225,54 @@ export const settingExamples: SettingExample[] = [
     make: sample,
   },
 ];
+
+function colorExample() {
+  const p = blank(9);
+  p.title = "Color before digits";
+  for (const i of range(9)) {
+    const cells = range(81).filter((j) => {
+      const row = Math.floor(j / 9);
+      return (j % 9 + 3 * (row % 3) + Math.floor(row / 3)) % 9 === i;
+    });
+    p.elements.push({ kind: "clone", cells, label: "ABCDEFGHI"[i] });
+  }
+  for (const i of [0, 1, 2, 4, 5, 6, 7])
+    p.elements.push({ kind: "dot", cells: [i, i + 1], value: 1 });
+  return p;
+}
+
+function guidedExample() {
+  const p = colorExample();
+  p.title = "Two chains and a 28";
+  p.elements.push({ kind: "little", cells: [4, 12, 20, 28, 36], value: 28 });
+  let s = startLogic(p);
+  // Use the same proof capture as Write hint. A player can follow the
+  // other chain first, or use the diagonal before visiting the column.
+  function offer(find: (m: Move) => boolean, nudge: string, direction: string) {
+    const move = parityMoves(p, s).find(find);
+    if (!move) return;
+    (p.hints ??= []).push(makeHint(p.n, move, nudge, direction));
+    s = applyMove(p, s, move);
+  }
+  offer(
+    (m) => m.sides?.[0][0] === 4,
+    "Can you split five letters into two groups before knowing any of their digits?",
+    "Follow the white dots from E to I. Think about what changes with each step.",
+  );
+  offer(
+    (m) => m.sides?.[0][0] === 0,
+    "Can you use the same idea on the four remaining letters?",
+    "Look at A through D. Keep the signs on this chain independent of the first.",
+  );
+  offer(
+    (m) => m.house === "Column 2",
+    "How many odds does the shorter chain contribute, whichever way it goes?",
+    "Count in column 2. Compare what the longer chain can supply with what the column still needs.",
+  );
+  offer(
+    (m) => m.title === "Little killer parity",
+    "What can the total tell you without knowing the actual digits?",
+    "Read the diagonal from E. Two copies of a letter contribute an even amount.",
+  );
+  return p;
+}

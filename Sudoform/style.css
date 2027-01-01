@@ -4098,6 +4098,20 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
 .move-filters small {color:var(--muted)}
 .move-filters .link {white-space:nowrap}
 .move-panel .help {overflow-wrap:anywhere}
+.move-panel .hint-tools {gap:.15rem}
+.hint-tools .link {font-size:.92rem;padding:.35rem .1rem;line-height:1.25}
+#guide-nudge,#guide-focus,.gh-basis,.gh-card {overflow-wrap:anywhere}
+#guide-nudge,#guide-focus {white-space:pre-wrap;margin:0;line-height:1.5}
+#guide-nudge {font-weight:550}
+#hint-editor textarea {width:100%;font-size:1rem}
+.gh-card {display:flex;align-items:center;gap:.5rem}
+.gh-card .choice {margin:0;min-width:0}
+.gh-card .choice span,.gh-basis small {display:block;margin-top:.35rem}
+.gh-basis {background:#f4f2ff;border-radius:10px;padding:.9rem}
+.gh-basis p {margin:.4rem 0}
+.gh-basis .help {font-size:.95rem}
+.gh-card .btn {padding-inline:.8em}
+#gh-order {margin-top:1rem}
 .move-actions [data-do=undo-logic] {flex:0 0 2.9rem;padding:.5rem}
 .move-actions button {padding-inline:.4rem}
 @media (max-width:950px) {

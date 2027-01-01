@@ -111,7 +111,7 @@ export type Job =
       reuse?: boolean;
     }
   | { op: "partition"; groups?: AnswerSelection; cap: number; index: number; workers: number }
-  | { op: "moves" | "path"; position?: Position; skip?: Move; options?: BypassOptions }
+  | { op: "moves" | "path"; position?: Position; skip?: Move; options?: BypassOptions; guided?: boolean }
   | {
       op: "impact";
       options?: ScanOptions;
@@ -334,12 +334,18 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" }>
     case "moves":
     case "path": {
       const position = job.position ?? startLogic(p);
+      if (job.guided && position.visible) throw Error("Guided hints are unavailable with fog.");
       if (!position.visible) {
         const engine = new Engine(p);
         const domains = engine.root.slice();
         for (let i = 0; i < p.n * p.n; i++) domains[i] &= position.masks[i];
         for (const c of p.exterior?.cells ?? []) domains[variable(p, c.id)] &= position.masks[c.id];
         if (!engine.propagate(domains)) throw Error("This position has a contradiction.");
+        if (job.guided) {
+          const witness = engine.boundedSearch(0, 0, 12000, domains);
+          if (!witness) throw Error("The consistency check is unfinished. No hint was shown.");
+          if (!witness.capped) throw Error("Check the entries first. They cannot all be correct.");
+        }
       }
       return job.op === "moves"
         ? movesFor(p, position, job.options?.chains)

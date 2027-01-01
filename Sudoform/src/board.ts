@@ -164,6 +164,7 @@ export interface View {
   focus?: number[];
   chain?: LinkPoint[];
   sides?: [number[], number[]];
+  learned?: [number[], number[]][];
   highlight?: number[];
   eliminate?: [number, number][];
   regions?: boolean;
@@ -310,6 +311,13 @@ export function board(p: Puzzle, v: View) {
   }
   if (v.preview) contents += `<g opacity=".7">${art(scene(n, [v.preview]))}</g>`;
   const nodes = new Map<number, Point>();
+  const learned = v.learned && new Map<number, string>();
+  v.learned?.forEach((sides, group) =>
+    sides.forEach((cells, axis) => {
+      const number = String(group + 1).replace(/\d/g, (c) => "₀₁₂₃₄₅₆₇₈₉"[+c]);
+      for (const i of cells) learned!.set(i, (axis ? "−" : "+") + number);
+    }),
+  );
   const cloneLabels = v.mask && elements.some((e) => e.kind === "clone")
     ? new Set(elements.filter((e) => e.kind === "clone").flatMap((e) => e.cells))
     : undefined;
@@ -377,12 +385,15 @@ export function board(p: Puzzle, v: View) {
           );
         }
       }
-    } else if (v.sides && v.mask?.[i] === (1 << n) - 1) {
+    } else if (v.mask?.[i] === (1 << n) - 1 && !v.chain &&
+        (v.sides || (learned?.has(i) && !v.eliminate?.some(([j]) => i === j)))) {
       // A full set of pencilmarks carries no information here. Leave
       // corner labels legible and show the relation even without color.
-      const side = v.sides.findIndex((cells) => cells.includes(i));
+      const side = v.sides?.findIndex((cells) => cells.includes(i)) ?? -1;
       if (side >= 0)
         contents += label(x + 0.5, y + 0.52, side ? "−" : "+", 0.55, side ? "#854100" : "#12558b", 650, true);
+      else if (learned?.has(i))
+        contents += label(x + 0.5, y + 0.53, learned.get(i)!, 0.36, "#554b7f", 600, true);
     } else if (v.mask?.[i]) {
       const cols = Math.ceil(Math.sqrt(valueCount(p))),
         rows = Math.ceil(valueCount(p) / cols);

@@ -15,12 +15,15 @@ interface Branch {
 
 function signature(s: Position) {
   // A singleton pencilmark and a placed digit are not interchangeable.
-  return String.fromCharCode(...s.masks, ...s.values, ...(s.visible ?? []), ...(s.parity ?? []));
+  const links = s.parity?.map(([left]) => left[0]).sort((a, b) => a - b);
+  return String.fromCharCode(...s.masks, ...s.values, ...(s.visible ?? []), ...(links ?? []));
 }
 
 export function reaches(s: Position, goal: Move) {
   if (goal.sides) {
-    if (s.parity?.includes(goal.sides[0][0])) return true;
+    const sides = goal.sides;
+    if (s.parity?.some((pair) => pair === sides || pair.every((cells, k) =>
+      cells.length === sides[k].length && cells.every((i, j) => i === sides[k][j])))) return true;
     // An independently resolved parity for every cell on both sides
     // establishes the same relationship without using the named technique.
     let first = -1;

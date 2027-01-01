@@ -24,7 +24,9 @@ The [local type library and count editor](README.md#puzzle-types-creek-and-count
 
 The current format supports a single count tool on a two-color square board. Versions are pinned snapshots. There is no hosted catalog, general technique editor or automatic proof of setter prose. The local deductions are exact for their cited counts. They do not solve arbitrary connectivity or find every possible human move.
 
-Row 3 has a [solution-backed color view](README.md#color-facts) and a separate [logical walkthrough](README.md#color-logic). The [9×9 fixture](tests/color-facts.test.mjs) checks eight assignments, the even-total result and the unique Little Killer. [Replay checks](tests/color-logic.test.mjs) cover deductions with no mask change, label intersections, group relations, complete house quotas, pair tables and sum parity. The main solver and bypass search can learn parity relations and reason from them. **Next** connect these steps to guided hints. Keep player hypotheses and cosmetic colors separate from both.
+Row 3 has a [solution-backed color view](README.md#color-facts) and a separate [logical walkthrough](README.md#color-logic). The [9×9 fixture](tests/color-facts.test.mjs) checks eight assignments, the even-total result and the unique Little Killer. [Replay checks](tests/color-logic.test.mjs) cover deductions with no mask change, label intersections, group relations, complete house quotas, pair tables and sum parity. The main solver and bypass search can learn parity relations and reason from them.
+
+Row 4 starts with [guided hints](README.md#guided-hints) captured from the main logical solver. [Matching checks](tests/logical-hints.test.mjs) cover alternate orders, partial progress, evidence changes, worker consistency, export and fog. A matching live step is necessary. An unavailable step might become available later. This does not certify prose or prove a route is mandatory. **Next** extend identity reasoning and let setters test original deductions against their chosen premises.
 
 ### Library and authoring
 

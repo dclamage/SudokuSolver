@@ -162,7 +162,7 @@ function colorSteps(p: Puzzle, position: Position, groups: Category[], oneStep: 
     if (oneStep) for (const [cell] of step.changes) masks[cell] = initial[cell];
   }
   const all = orientations(edges, ids, groups);
-  const learned = position.parity ?? [];
+  const learned = position.parity?.map(([left]) => left[0]) ?? [];
   const { components, part, side } = oneStep
     ? orientations(
         all.components.flatMap((c) => (learned.includes(c.sides[0][0]) ? c.edges : [])),

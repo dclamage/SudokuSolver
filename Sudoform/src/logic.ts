@@ -34,8 +34,8 @@ import { parityMoves } from "./color-logic.js";
 export interface Position {
   values: number[];
   masks: number[];
-  // Representatives of the parity components the user has proved.
-  parity?: number[];
+  // Immutable sides of each relationship learned in this session.
+  parity?: [number[], number[]][];
   visible?: number[];
   triggers?: number[];
 }
@@ -191,9 +191,12 @@ export function applyMove(p: Puzzle, s: Position, move: Move): Position {
   }
   for (const [i, remove] of move.remove) masks[i] &= ~remove;
   if (!s.visible) {
-    const parity = move.sides
-      ? [...new Set([...(s.parity ?? []), move.sides[0][0]])].sort((a, b) => a - b)
-      : s.parity;
+    // Keep the numbers shown on the board stable as new groups are found.
+    const sides = move.sides;
+    const parity =
+      sides && !s.parity?.some(([left]) => left[0] === sides[0][0])
+        ? [...(s.parity ?? []), sides]
+        : s.parity;
     return parity ? { values, masks, parity } : { values, masks };
   }
   const revealed = revealedBy(p, s, move);

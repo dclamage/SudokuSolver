@@ -91,6 +91,8 @@ import { colorView } from "./color-view.js";
 import { colorGroups } from "./color-facts.js";
 import { colorWalk } from "./color-walk.js";
 import { combineHouseMoves } from "./color-logic.js";
+import { matchHints, suggestHint } from "./logical-hints.js";
+import { hintEditor, hintTools, hintPanel, type Guidance } from "./hint-panel.js";
 import { bankSummary } from "./inventory-controls.js";
 import { pieceSize } from "./pieces.js";
 import { fieldName, fieldTitles, type Genre } from "./fields.js";
@@ -202,6 +204,7 @@ let layoutEntries = p.givens.map(() => 0),
   layoutInk = false;
 const pure = () => !hasDigits(p);
 const canGroupDigits = () => !pure() && !p.fill && !p.oneUp && !visibleCells(p, [], []);
+const canGuide = () => !pure() && !p.fill && !visibleCells(p, [], []);
 const painting = () => p.field && (play ? pure() || layoutInk : pure() && tool === "given");
 let boundaries: Boundaries = { joins: [], borders: [] };
 let routeNotes: RouteNotes = { links: [], blocked: [] };
@@ -240,6 +243,18 @@ let scan: Impact | undefined,
 const logicOptions: BypassOptions = {};
 let respectFog = true;
 const logicHistory: Position[] = [];
+let guide: Guidance | undefined;
+// A player can close the sheet to inspect the grid or add notes. Entry
+// changes invalidate the walkthrough. It never goes in project storage.
+let resumeHints: {
+  puzzle: Puzzle;
+  digits: string;
+  layoutEntries: number[];
+  boundaries: Boundaries;
+  routeNotes: RouteNotes;
+  history: Position[];
+  position: Position;
+} | undefined;
 let allMoves: Move[] = [],
   moveMode = "",
   moveCell = -1;
@@ -257,6 +272,7 @@ function filterMoves(mode: string, cell: number) {
   moveIndex = 0;
 }
 function showMoves(mode = "", cell = -1) {
+  guide = undefined;
   filterMoves(mode, cell);
   renderRight(true);
   renderBoard();
@@ -550,7 +566,7 @@ function toolbar() {
                 ? button("region-notes", "Regions")
                 : p.field
                   ? button("layout-ink", "Layout")
-                  : button("restart", "Reset"))
+                  : canGuide() ? button("guide", "Hint") : button("restart", "Reset"))
           : button(
               "given-ink",
               "Given marks",
@@ -783,14 +799,16 @@ function renderBoard() {
     v.logical = true;
     v.hidden = new Set();
     v.selected = panel === "logic" && moveCell >= 0 ? [moveCell] : [];
-    const move = panel === "path" ? path?.steps[pathIndex] : moves[moveIndex];
+    const preview = panel === "path" ? path?.steps[pathIndex] : moves[moveIndex];
+    const move = guide && guide.stage < 2 ? undefined : preview;
     v.values = s.values;
-    v.mask = s.masks;
-    v.focus = move?.focus;
+    v.mask = !guide || guide.stage === 2 || applied ? s.masks : undefined;
+    v.focus = guide?.stage === 1 ? preview?.focus : move?.focus;
     v.highlight = move?.place ? [move.place[0]] : move?.remove.map(([i]) => i);
     v.eliminate = move?.remove;
     v.chain = move?.chain;
     v.sides = move?.sides;
+    v.learned = s.parity;
   }
   if (drag.length) v.selected = drag;
   if (drawingMachine() && get("visit-order")) {
@@ -882,6 +900,9 @@ function renderRight(reset = false) {
           answerPicker(groups, countGroups, play ? "" : groupStatus, !play),
           canGroupDigits(),
         ) +
+        (canGuide() && (play || p.hints?.length)
+          ? button("guide", play ? "Hint" : "Try guided hints", "logic", "control full")
+          : "") +
         (wideFill(p) && showCandidates && !colorCounts
           ? '<div id="cell-counts" class="precise"></div>'
           : "") +
@@ -947,6 +968,10 @@ function renderRight(reset = false) {
       right.innerHTML = impactResults(scan!, p.n, scanIndex, scanPage, scanAnchor);
       break;
     case "logic":
+      if (guide) {
+        right.innerHTML = hintPanel(p, logic!, moves[moveIndex], guide, applied);
+        break;
+      }
       right.innerHTML = logicalPanel(
         p,
         moves,
@@ -957,6 +982,7 @@ function renderRight(reset = false) {
         allMoves,
         moveMode,
         moveCell,
+        canGuide() ? hintTools(p, moves[moveIndex], logic!) : "",
       );
       break;
     case "path": {
@@ -1020,6 +1046,7 @@ function clearAnalysis() {
   candidateData = undefined;
   preview = undefined;
   logic = undefined;
+  guide = undefined;
   path = undefined;
   applied = moveIndex = 0;
   logicHistory.length = 0;
@@ -2020,6 +2047,7 @@ function pick(cells: number[], edge?: number[]) {
     return;
   }
   if (panel === "logic" && cells.length === 1) {
+    if (guide) return;
     showMoves(moveMode, moveCell === cells[0] ? -1 : cells[0]);
     return;
   }
@@ -2208,7 +2236,7 @@ function exportDialog() {
   }
   dialog(
     heading("Export", "dismiss") +
-      `<div class="stack">${pad}<hr>${button("file", "Save editable puzzle", "export")}${button("svg", "Download artwork (SVG)")}${visibleCells(p, [], []) ? button("svg-fog", "Starting fog (SVG)") : ""}<p class="help">Export includes hidden layers. ${p.intentions?.length ? "Editable files include private intentions. " : ""}Given marks go to SudokuPad. Working notes, solver annotations and playtest entries stay here.</p></div>`,
+      `<div class="stack">${pad}<hr>${button("file", "Save editable puzzle", "export")}${button("svg", "Download artwork (SVG)")}${visibleCells(p, [], []) ? button("svg-fog", "Starting fog (SVG)") : ""}<p class="help">Export includes hidden layers. ${p.intentions?.length ? "Editable files include private intentions. " : ""}${p.hints?.length ? "Only editable files include setter hints. " : ""}Given marks go to SudokuPad. Working notes, solver annotations and playtest entries stay here.</p></div>`,
   );
 }
 function download(data: string, type: string, ext: string) {
@@ -2414,7 +2442,7 @@ function candidates(cap = 1) {
     },
   );
 }
-function logical(keepMove = false) {
+function logical(keepMove = false, guided = false) {
   get("message").hidden = true;
   quickAnalysis = false;
   if (result?.count === 0 && !(respectFog && p.elements.some((e) => fog.includes(e.kind)))) {
@@ -2423,11 +2451,22 @@ function logical(keepMove = false) {
   }
   showCandidates = showSolution = false;
   logic ??= firstPosition();
-  command<Move[]>({ op: "moves", position: logic, options: logicOptions }, (data) => {
+  command<Move[]>({ op: "moves", position: logic, options: logicOptions, guided }, (data) => {
     const old = moveIndex;
     allMoves = combineHouseMoves(data);
+    guide = undefined;
     filterMoves(keepMove ? moveMode : "", keepMove ? moveCell : -1);
     if (keepMove && old < moves.length) moveIndex = old;
+    if (guided) {
+      const { hint, move } = suggestHint(matchHints(p.n, p.hints, logic!, allMoves), allMoves);
+      moves = move ? [move] : [];
+      guide = { stage: 0, hint };
+      if (play)
+        resumeHints = applied
+          ? { puzzle: p, digits: entries.join(), layoutEntries, boundaries, routeNotes,
+              history: logicHistory.slice(), position: logic! }
+          : undefined;
+    }
     panel = "logic";
   });
 }
@@ -2503,6 +2542,10 @@ function act(action: string) {
       if (!example) break;
       create(example.make());
       if (example.tool === "compare-markers") compareMarkers([0, 1]);
+      else if (example.tool === "hints") {
+        act("play");
+        act("guide");
+      }
       else if (example.tool === "connected") openQuickRule("connect", 0);
       else if (example.tool === "balance") openQuickRule("signed", 0);
       else if (example.tool === "coloring") {
@@ -2756,6 +2799,7 @@ function act(action: string) {
       break;
     }
     case "restart":
+      resumeHints = undefined;
       clearAnalysis();
       past.push({ entries, notes, layoutEntries, boundaries, routeNotes });
       layoutEntries = layoutEntries.map(() => 0);
@@ -3073,6 +3117,47 @@ function act(action: string) {
         toolbar();
       }
       break;
+    case "edit-hint":
+    case "review-hints":
+      if (!logic || !canGuide()) break;
+      dialog('<div id="hint-editor"></div>');
+      hintEditor(get("hint-editor"), p, logic, moves[moveIndex], allMoves, cmd === "review-hints", (hints) => {
+        const next = structuredClone(p);
+        if (hints.length) next.hints = hints;
+        else delete next.hints;
+        workspace.commit(next);
+        p = workspace.puzzle;
+        modal.close();
+        renderRight();
+        notify(workspace.status === "Saved" ? "Hints updated." : "Hints changed in memory. Check save status.");
+      });
+      break;
+    case "guide":
+      if (!canGuide()) break;
+      if (play && !logic && resumeHints?.puzzle === p && resumeHints.digits === entries.join() &&
+          resumeHints.layoutEntries === layoutEntries && resumeHints.boundaries === boundaries &&
+          resumeHints.routeNotes === routeNotes) {
+        logic = resumeHints.position;
+        logicHistory.splice(0, logicHistory.length, ...resumeHints.history);
+        applied = logicHistory.length;
+      }
+      logical(false, true);
+      break;
+    case "guide-reset":
+      clearAnalysis();
+      resumeHints = undefined;
+      logical(false, true);
+      break;
+    case "reveal-hint":
+      if (guide && guide.stage < 2) {
+        guide.stage = guide.stage === 0 ? 1 : 2;
+        renderRight(true);
+        renderBoard();
+      }
+      break;
+    case "browse-steps":
+      showMoves();
+      break;
     case "logic":
       logical(panel === "path");
       break;
@@ -3087,7 +3172,7 @@ function act(action: string) {
     case "undo-logic":
       logic = logicHistory.pop();
       applied = logicHistory.length;
-      logical();
+      logical(false, !!guide);
       break;
     case "reset-logic":
       logicHistory.length = 0;
@@ -3107,7 +3192,7 @@ function act(action: string) {
       logicHistory.push(logic!);
       logic = applyMove(p, logic!, moves[moveIndex]);
       applied++;
-      logical();
+      logical(false, !!guide);
       break;
     case "bypass":
     case "path":
@@ -3539,6 +3624,7 @@ svg.addEventListener("pointerdown", (e) => {
     if (!p.exterior.cells.some((c) => c.id === id)) return;
     e.preventDefault();
     if (panel === "logic") {
+      if (guide) return;
       showMoves(moveMode, moveCell === id ? -1 : id);
       return;
     }
@@ -3862,7 +3948,7 @@ function openLayout() {
     editDrafts();
     return;
   }
-  if (["answers", "connected", "balance", "return-line", "star-digits", "coloring"].includes(kind) && !modal.open && !play) {
+  if (["answers", "connected", "balance", "return-line", "star-digits", "coloring", "hints"].includes(kind) && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     const index = settingExamples.findIndex((e) => e.tool === kind);
     const example = settingExamples[index];

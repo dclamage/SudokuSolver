@@ -86,6 +86,14 @@ In **Solver → Logical steps**, apply the two **Opposite parity** moves in eith
 
 The derivation starts with entries, given domains, solved peers and unconditional clues. It intersects clone candidates, projects binary relations onto groups, checks complete house quotas and uses parity in sums and arrows. A separate consistency check can refuse an inconsistent or unfinished position. The trace can stop short of the full answer analysis. It never reads solution masks to fill in missing steps.
 
+### Guided hints
+
+Open `#hints` or **Setting examples → A guided solve**. Four setter hints take the nine labels from two parity chains through counting and a Little Killer. Try the 28 before counting. Use **Explore all steps** to take a different route and **Try hints** to return. The two numbered signs in a group represent opposite parities. Separate groups can flip independently.
+
+In **Solver → Logical steps**, choose any available digit step and press **Write hint**. Edit the first nudge and optional direction. **Hints** lets you change priority, edit or delete hints and attach an unavailable hint to the selected step. The first matching hint wins. A solver prompt fills gaps. The setter’s prose is commentary. Pencilshire generates the explanation and action from a fresh deduction, including the chosen supporting house. It skips known conclusions, accepts already completed parts of an elimination when the remaining proof matches, and withholds the hint if the evidence changes.
+
+In **Playtest → Hint**, reveal **Where to look**, then **Explain**, then optionally **Apply step**. You can undo steps and close and reopen the walkthrough on the same entries. The walkthrough is separate from your grid and notes. A bounded worker check looks for a consistent solution before offering a hint. If unfinished, it withholds guidance. Digit hints are unavailable with fog and Fillomino. Save the editable file to keep hints. They are absent from SudokuPad and SVG exports.
+
 ### Choose a clue value
 
 Select **Full Rank** (`#full-rank`), **Sandwich**, **X-sum**, **Skyscraper** or **Hidden Skyscraper** and tap a margin to look inward. Tap an existing clue to replace it. For **Little killer**, drag diagonally from the edge. Tap a possible value to fill the input or type your own, then press Enter or save. Color and value stay independent.

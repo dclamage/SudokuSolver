@@ -202,7 +202,10 @@ test("A bypass must prove an unlearned relation, even when no digit was removed"
   assert.equal(reaches(one, second), false);
   assert.deepEqual(movesFor(p, one, false), [second]);
   const both = applyMove(p, one, second);
-  assert.deepEqual(both, applyMove(p, applyMove(p, start, second), first));
+  const reversed = applyMove(p, applyMove(p, start, second), first);
+  assert.deepEqual(both.parity, [first.sides, second.sides]);
+  assert.deepEqual(reversed.parity, [second.sides, first.sides]);
+  assert.deepEqual(movesFor(p, both, false), movesFor(p, reversed, false));
   const choices = movesFor(p, both, false),
     shown = combineHouseMoves(choices);
   assert.equal(choices.length, 27);

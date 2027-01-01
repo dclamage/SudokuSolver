@@ -756,10 +756,10 @@ export class Engine {
 
   // Optional budgets for bulk what-if probes only. An incomplete proof
   // has no count and must never be read as a contradiction or uniqueness.
-  boundedSearch(limit: number, sampleLimit: number, budget: number): Search | undefined {
+  boundedSearch(limit: number, sampleLimit: number, budget: number, start = this.root): Search | undefined {
     this.maxVisits = budget;
     try {
-      return this.search(limit, sampleLimit);
+      return this.search(limit, sampleLimit, start);
     } catch (error) {
       if (error !== exhausted) throw error;
       return undefined;

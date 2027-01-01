@@ -810,6 +810,11 @@ export function pathPanel(
   );
 }
 
+export const relationKey = (s: Position) =>
+  s.parity?.some((sides) => sides.some((cells) => cells.some((i) => (s.masks[i] & 0x5555) && (s.masks[i] & 0xaaaa))))
+    ? "<small>+₁ and −₁ are opposite parities. Compare signs only within the same numbered group.</small>"
+    : "";
+
 export function logicalPanel(
   p: Puzzle,
   moves: Move[],
@@ -820,6 +825,7 @@ export function logicalPanel(
   allMoves: Move[],
   mode: string,
   cell: number,
+  hints = "",
 ) {
   const m = moves[selected];
   const types = new Map<string, number>();
@@ -848,6 +854,8 @@ export function logicalPanel(
           ? button("clear-filter", "No matches · Show all", "", "link")
           : "<p>No further moves found.</p>"
     }
+    ${relationKey(s)}
+    ${hints}
     <div class="pair">${button("path", "Solve path")}${button("reset-logic", "Reset")}</div>
     ${step && !m ? button("undo-logic", "Undo step", "", "link") : ""}
     <details id="logic-options"><summary>Logic &amp; bypass options</summary>
