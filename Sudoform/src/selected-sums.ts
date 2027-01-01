@@ -1,5 +1,5 @@
 import { anyBranch } from "./choices.js";
-import { signedPartitions } from "./house-sums.js";
+import { distinctSubtotals, signedPartitions } from "./house-sums.js";
 import { bit, digit, low, size, type Board, type Rule } from "./rules.js";
 import { cancelHouses } from "./signed-houses.js";
 import { signedSum } from "./signed-sum.js";
@@ -21,6 +21,11 @@ export function selectedSums(rules: Rule[], domains: Board) {
   return rules.map((rule): Rule => {
     const group = rule.source?.group;
     if (group?.join !== "any" || !group.children.length) return rule;
+    if (rule.sumChoices) {
+      const branches = rule.sumChoices.map((br) => distinctSubtotals(br, units));
+      if (branches.some((br, j) => br.some((r, k) => r !== rule.sumChoices![j][k])))
+        return { ...rule, filter: anyBranch(rule.cells, branches, new Uint16Array(domains.length)).filter };
+    }
     const options = [];
     let variableSum = false;
     for (const item of group.children) {

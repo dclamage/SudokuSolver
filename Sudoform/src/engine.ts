@@ -1,3 +1,4 @@
+import { selectedDigits } from "./selected-digits.js";
 import { selectedSums } from "./selected-sums.js";
 import { signedPartitions } from "./house-sums.js";
 import { choiceCounts } from "./choice-counts.js";
@@ -131,6 +132,7 @@ export class Engine {
         if (input.symbols > 9 && rules.some((r) => r.source?.kind === "machine")) {
           rules = combineCounts(input.symbols, rules, rules.filter((r) => r.distinct));
           rules = countHouses(input.symbols, rules);
+          rules = selectedDigits(input.symbols, rules);
           rules = placementCounts(input.symbols, rules);
         }
       }

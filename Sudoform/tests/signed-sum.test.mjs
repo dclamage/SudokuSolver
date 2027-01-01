@@ -397,3 +397,25 @@ test("distinct variable totals preserve every placement and frequency, including
   assert(distinctSubtotals([house, sum])[1].filter(b));
   assert.equal(b[3], bit(6));
 });
+
+test("conditional subtotals can exclude house members but keep other branches independent", () => {
+  const p = blank(10);
+  const house = distinct([0, 1, 2, 3], 10);
+  const domains = Uint16Array.from([15, 15, 15, 15, bit(1) | bit(10), 3]);
+  const gate = { kind: "values", cells: [5], numbers: [1] };
+  const sum = { kind: "sum", cells: [0, 1, 2], value: 6 };
+  const weighted = signedSum(range(5), [1, 1, 1, -1, -1], 1);
+  const probe = domains.slice();
+  assert(distinctSubtotals([weighted], [house])[0].filter(probe));
+  assert.equal(probe[4], bit(1));
+  assert.equal(probe[3], bit(4));
+  const filters = [house, ...compileElement(p, ruleGroup("any", [gate, sum]))];
+  const engine = new Engine({ domains, filters, symbols: 10, uniformDigits: true });
+  const result = engine.search(200, 200);
+  assert.equal(result.count, 60);
+  for (const [a, b, c, d, , f] of result.samples) {
+    assert.equal(new Set([a, b, c, d]).size, 4);
+    assert(f === 1 || a + b + c === 6);
+  }
+  assert.equal(engine.trueCandidates(100).frequency[16 * 5 + 1], 12);
+});

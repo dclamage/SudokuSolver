@@ -276,6 +276,8 @@ export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>,
     if (flat) return [flat];
     const options = branches.map((b) => b.rules);
     const rule = anyBranch(cells, options, scratch);
+    if (p.n <= 10 && options.some((br) => br.some((r) => r.signed || r.source?.kind === "sum")))
+      rule.sumChoices = options;
     // In a single wide choice, independent checks can eliminate whole
     // layouts. For small nested choices keep only the contradiction probe.
     if (

@@ -1,3 +1,5 @@
+import { selectedDigits } from "../dist/selected-digits.js";
+import { signedSum } from "../dist/signed-sum.js";
 import { classTables, prepareClasses, preparePairClasses } from "../dist/class-table.js";
 import { neighborCounts } from "../dist/neighbor-counts.js";
 import test from "node:test";
@@ -8,7 +10,7 @@ import { DigitSearch } from "../dist/digit-search.js";
 import { ForbiddenTuples } from "../dist/forbidden-tuples.js";
 import { threeCellMachines } from "../dist/three-cell-machines.js";
 import { blank, range, ruleGroup } from "../dist/model.js";
-import { bit, compile, compileElement } from "../dist/rules.js";
+import { binary, bit, compile, compileElement } from "../dist/rules.js";
 import { renban } from "../dist/renban.js";
 import { sandwich } from "../dist/sandwich.js";
 import { equalTotals, searchSum } from "../dist/sum-support.js";
@@ -1145,4 +1147,52 @@ test("exact piece sizes restrict labels only when every option fills the piece",
     for (const i of filled) full[i] = label;
     assert(e.propagate(full));
   }
+});
+
+test("one marked digit contributes the shared total only with proved defaults and count", () => {
+  const p = blank(10);
+  const flags = [0, 1, 2];
+  const exactly = (k) =>
+    compileElement(
+      p,
+      machine(
+        flags,
+        k + 1,
+        (s) => s === k,
+        (s, v) => s + (v === 2),
+        10,
+      ),
+    )[0];
+  const gate = binary(10, (f, v) => f === 2 || v === 3);
+  const links = flags.map((i) => gate(i, i + 3));
+  const sum = (target) => signedSum([6, 3, 4, 5], [1, -1, -1, -1], target);
+  const rules = [exactly(1), ...links, sum(-6)];
+  const extended = selectedDigits(10, rules);
+  assert.equal(extended.length, rules.length + 1);
+  const base = bit(3),
+    a = bit(1),
+    z = bit(10);
+  const domains = Uint16Array.from([3, 3, 3, a | base, base | z, base | a | z, z]);
+  const engine = new Engine({ domains, filters: rules, symbols: 10, uniformDigits: true });
+  const b = domains.slice();
+  assert(extended.at(-1).filter(b));
+  assert.equal(b[0], 1);
+  assert.equal(b[3], base);
+  const expected = [
+    [1, 2, 1, 3, 10, 3, 10],
+    [1, 1, 2, 3, 3, 10, 10],
+  ];
+  assert.deepEqual(engine.search(10, 10).samples.map(String).sort(), expected.map(String).sort());
+  const tc = engine.trueCandidates(2);
+  for (const i of range(7))
+    for (let d = 1; d <= 10; d++)
+      assert.equal(tc.frequency[16 * i + d - 1], expected.filter((v) => v[i] === d).length);
+  for (const partial of [
+    [exactly(2), ...links, sum(-6)],
+    [exactly(1), ...links, sum(-5)],
+    [exactly(1), ...links.slice(1), sum(-6)],
+    [exactly(1), gate(0, 4), ...links.slice(1), sum(-6)],
+    [exactly(1), binary(10, (f, v) => f === 2 || v === 3 || v === 4)(0, 3), ...links.slice(1), sum(-6)],
+  ])
+    assert.equal(selectedDigits(10, partial), partial);
 });

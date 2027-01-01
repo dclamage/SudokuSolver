@@ -19,42 +19,66 @@ function prepareSubsets() {
 }
 
 // Each entry contains the union of all k-subsets of the available
-// digits with this total. Build the 460 KiB table only for variable
-// totals on distinct digits, and share it across all the alternatives.
-let subtotalTable: Uint16Array | undefined;
-function subtotalMasks() {
-  if (subtotalTable) return subtotalTable;
-  prepareSubsets();
-  const table = new Uint16Array(10 * 512 * 46);
-  for (let pool = 1; pool < 512; pool++)
-    for (let m = pool; m; m = (m - 1) & pool) table[(size[m] * 512 + pool) * 46 + sums[m]] |= m;
-  return (subtotalTable = table);
+// digits with this total. Allocate rows only for the requested sizes.
+const subtotalTables: Uint16Array[] = [];
+const subtotalSums = new Uint8Array(1024);
+function subtotalMasks(length: number) {
+  if (!subtotalSums[1])
+    for (let m = 1; m < 1024; m++) subtotalSums[m] = subtotalSums[m ^ low(m)] + digit(low(m));
+  const start = subtotalTables.length;
+  if (start > length) return subtotalTables;
+  for (let k = start; k <= length; k++) subtotalTables.push(new Uint16Array(1024 * 56));
+  for (let pool = 1; pool < 1024; pool++) {
+    for (let m = pool; m; m = (m - 1) & pool) {
+      const k = size[m];
+      if (k >= start && k <= length) subtotalTables[k][pool * 56 + subtotalSums[m]] |= m;
+    }
+  }
+  return subtotalTables;
 }
 
-// The distinct rule and the equation must hold in the SAME branch.
-// A total can be encoded by one digit or two weighted digits, with
-// an offset. This is a necessary test, leaving placement to search.
-export function distinctSubtotals(rules: Rule[]) {
-  if (!rules.some((r) => r.signed) || !rules.some((r) => r.distinct)) return rules;
+// Use only distinct units in this branch or unconditional units outside
+// the entire choice. A total can be fixed or encoded by one or two
+// weighted digits with an offset. Leave specific placements to search.
+export function distinctSubtotals(rules: Rule[], unconditional?: Rule[]) {
+  const units = unconditional ?? rules;
+  if (!units.some((r) => r.distinct)) return rules;
   return rules.map((r): Rule => {
-    if (!r.signed) return r;
-    const { target, weights } = r.signed;
+    let signed = r.signed;
+    if (
+      !signed &&
+      unconditional &&
+      r.source?.kind === "sum" &&
+      new Set(r.cells).size === r.cells.length &&
+      r.source.cells.length === r.cells.length &&
+      r.source.cells.every((i) => r.cells.includes(i))
+    )
+      signed = { weights: r.cells.map(() => 1), target: r.source.value! };
+    if (!signed) return r;
+    const { target, weights } = signed;
     const terms = r.cells.filter((_, j) => weights[j] === 1);
     const refs = weights.flatMap((w, j) => (w < 0 ? [j] : []));
     if (
       terms.length < 2 ||
-      terms.length > 9 ||
-      refs.length < 1 ||
+      terms.length > 10 ||
+      (!unconditional && !refs.length) ||
       refs.length > 2 ||
       terms.length + refs.length !== weights.length ||
-      !rules.some((u) => u.distinct && terms.every((i) => u.cells.includes(i)))
+      !units.some((u) => u.distinct && terms.every((i) => u.cells.includes(i)))
     )
       return r;
-    const table = subtotalMasks();
-    const x = r.cells[refs[0]],
-      dx = -weights[refs[0]];
+    const tables = subtotalMasks(terms.length);
+    const x = refs.length ? r.cells[refs[0]] : -1,
+      dx = x < 0 ? 0 : -weights[refs[0]];
     const y = refs.length === 2 ? r.cells[refs[1]] : -1,
       dy = y < 0 ? 0 : -weights[refs[1]];
+    // In a shared house, a digit assigned to the target cannot also
+    // appear in the sum. The two target slots can have different peers.
+    const exclude = (i: number) =>
+      i >= 0 &&
+      units.some((u) => u.distinct && u.cells.includes(i) && terms.every((t) => u.cells.includes(t)));
+    const excludeX = exclude(x),
+      excludeY = exclude(y);
     return {
       ...r,
       filter(b) {
@@ -62,7 +86,7 @@ export function distinctSubtotals(rules: Rule[]) {
           fixed = 0;
         for (let k = 0; k < terms.length; k++) {
           const m = b[terms[k]];
-          if (m > 511) return r.filter(b);
+          if (m > 1023) return r.filter(b);
           pool |= m;
           if (size[m] === 1) {
             if (fixed & m) return false;
@@ -70,16 +94,19 @@ export function distinctSubtotals(rules: Rule[]) {
           }
         }
         const need = terms.length - size[fixed];
-        const base = (need * 512 + (pool & ~fixed)) * 46;
+        const table = tables[need];
+        pool &= ~fixed;
         let xs = 0,
           ys = 0,
           keep = fixed;
         for (let j = y < 0 ? 1 : b[y]; j; j &= j - 1) {
-          const rest = target + dy * digit(low(j)) - sums[fixed];
-          for (let i = b[x]; i; i &= i - 1) {
+          const rest = target + dy * digit(low(j)) - subtotalSums[fixed];
+          for (let i = x < 0 ? 1 : b[x]; i; i &= i - 1) {
             const total = rest + dx * digit(low(i));
-            if (total < 0 || total > 45) continue;
-            const support = need ? table[base + total] : total === 0 ? fixed : 0;
+            if (total < 0 || total > 55) continue;
+            const removed = (excludeX ? low(i) : 0) | (excludeY ? low(j) : 0);
+            if (fixed & removed) continue;
+            const support = need ? table[(pool & ~removed) * 56 + total] : total === 0 ? fixed : 0;
             if (!support) continue;
             xs |= low(i);
             ys |= low(j);
@@ -87,7 +114,7 @@ export function distinctSubtotals(rules: Rule[]) {
           }
         }
         if (!xs) return false;
-        b[x] = xs;
+        if (x >= 0) b[x] = xs;
         if (y >= 0) b[y] = ys;
         for (let k = 0; k < terms.length; k++) if (!(b[terms[k]] &= keep)) return false;
         return r.filter(b);
