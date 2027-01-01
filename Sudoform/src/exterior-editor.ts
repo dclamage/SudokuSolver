@@ -369,10 +369,11 @@ export function exteriorEditor(
       refresh();
       return;
     }
+    const machine = templates[+input("template").value].kind === "machine";
     if (path.at(-1) === id) {
       if (start) path.pop();
-    } else if (path.at(-2) === id) path.pop();
-    else if (!path.includes(id)) path.push(id);
+    } else if (path.at(-2) === id && !(machine && start)) path.pop();
+    else if (machine || !path.includes(id)) path.push(id);
     if (!path.length) message("");
     renderGrid();
   }

@@ -3,9 +3,11 @@ import { gridPicker, pickCut, strip } from "./segment-editor.js";
 import {
   compileMachine,
   diagnostics,
+  maxVisits,
   readSequence,
   separator,
   testMachine,
+  visitOrder,
   type Machine,
 } from "./machine.js";
 import { generateMachine, type Formula } from "./formula.js";
@@ -190,8 +192,11 @@ export function machineEditor(
     : structuredClone(built[0]);
   let m = def.machine;
   let previous: Definition | undefined;
-  let input = m.examples[0]?.input ?? "12";
   let cuts = (e.cuts ?? []).filter((i) => i < cells.length);
+  const gridVisits = new Set(cells).size < cells.length ? visitOrder(cells) : undefined;
+  const readGrid = () => marked(cells.map((i) => symbol(p.givens[i]) || "?").join(""), m.boundary ? cuts : []);
+  let visits = gridVisits ?? m.examples[0]?.visits;
+  let input = gridVisits ? readGrid() : (m.examples[0]?.input ?? "12");
   function sampleCuts() {
     try {
       readSequence(input, n, true);
@@ -250,18 +255,21 @@ export function machineEditor(
       </div>
       <div class="machine-test stack">
       <div class="spread"><h3>Test a line</h3><b id="machine-verdict" aria-live="polite"></b></div>
-      <div class="sequence-input"><input id="machine-input" aria-label="Test sequence" maxlength="512" autocapitalize="characters" spellcheck="false" value="${esc(input)}" placeholder="1234 or 1?34">${action("clear", "Clear", "link")}</div>
+      <div class="sequence-input"><input id="machine-input" aria-label="Test sequence" maxlength="${maxVisits * 2}" autocapitalize="characters" spellcheck="false" value="${esc(input)}" placeholder="1234 or 1?34">${action("clear", "Clear", "link")}</div>
+      <div id="machine-visits" class="help"></div>
       <div id="machine-preview"></div><div id="sample-gaps"></div>
       <p class="help">Use ? for a blank. Select a step to inspect the matching transitions. This test checks the line alone.</p>
       <div id="machine-trace"></div><div class="step-detail" id="machine-step"></div>
       <div class="spread"><h3>Test cases</h3><small id="machine-score"></small></div>
       <div id="machine-cases"></div>
       <div class="pair">${action("pass", "+ Should pass")}${action("fail", "+ Should fail")}</div>
-      ${cells.length ? `<hr><h3>On the grid</h3><div id="machine-grid-cuts"></div><div class="pair">${action("read", "Read givens")}${action("check", "Test on grid")}</div><p class="help" id="machine-grid-result"></p>` : ""}
+      ${cells.length ? `<hr><h3>On the grid</h3><div id="machine-grid-cuts"></div>
+        <p class="help" id="machine-grid-result" role="status"></p>
+        <div class="pair">${action("read", "Read givens")}${action("check", "Test on grid")}</div>` : ""}
       </div></div>
       <div class="machine-footer"><div role="alert" id="machine-error" class="danger"></div>
       <div class="spread"><div class="flex">${index >= 0 ? button("remove:" + index, "Delete", "trash", "btn danger") : action("store", "Save preset", "btn")}</div><div class="flex">
-      ${index < 0 && cells.length ? action("apply", "Apply to " + cells.length + " cells") : ""}
+      ${index < 0 && cells.length ? action("apply", gridVisits ? "Apply to path" : "Apply to " + cells.length + " cells") : ""}
       ${action("save", index >= 0 ? "Save changes" : "Draw line", "primary")}</div></div></div>`;
     root.parentElement!.scrollTop = 0;
     saveChoices();
@@ -301,7 +309,11 @@ export function machineEditor(
   }
   function update() {
     tasks.cancel();
-    if (cells.length) element("machine-grid-result").textContent = "";
+    if (cells.length) {
+      const result = element("machine-grid-result");
+      result.className = "help";
+      result.textContent = "Include givens and all other clues.";
+    }
     setError("");
     valid = false;
     inspect = () => {};
@@ -323,6 +335,14 @@ export function machineEditor(
     }
     try {
       const mode = m.boundary;
+      if (visits) {
+        const onGrid = visits.join() === gridVisits?.join();
+        const returns = visits.flatMap((first, i) =>
+          first === i ? [] : [`${first + 1} = ${i + 1}${onGrid ? " (" + rc(cells[i], n) + ")" : ""}`],
+        );
+        element("machine-visits").innerHTML =
+          `Linked visits · ${returns.slice(0, 5).join(", ")}${returns.length > 5 ? " …" : ""}. ${action("free", "Test freely", "link")}`;
+      } else element("machine-visits").innerHTML = gridVisits ? action("read", "Test this path", "link") : "";
       element("machine-dot-help").textContent =
         mode === "restart"
           ? "Each segment must finish in an Accept state. The next starts fresh."
@@ -357,11 +377,11 @@ export function machineEditor(
       element("machine-cases").innerHTML =
         m.examples
           .map((ex, i) => {
-            const ok =
-              (mode || !ex.input.includes("|")) &&
-              testMachine(a, readSequence(ex.input, n, true)).accepted === ex.accept;
+            const actual = testMachine(a, readSequence(ex.input, n, true), ex.visits).accepted;
+            const ok = !!(mode || !ex.input.includes("|")) && actual === ex.accept;
             if (ok) passed++;
-            return `<div class="test-case">${action("load:" + i, `<span class="${ok ? "good" : "danger"}">${icon(ok ? "check" : "close")}</span><b>${esc(ex.input)}</b><span>Expect ${ex.accept ? "pass" : "fail"}</span>`, "choice")}${remove("remove:" + i, "Remove test " + (i + 1))}</div>`;
+            const status = actual === undefined ? "Open" : `<span class="${ok ? "good" : "danger"}">${icon(ok ? "check" : "close")}</span>`;
+            return `<div class="test-case">${action("load:" + i, `${status}<b>${esc(ex.input)}${ex.visits ? " ↩" : ""}</b><span>Expect ${ex.accept ? "pass" : "fail"}</span>`, "choice")}${remove("remove:" + i, "Remove test " + (i + 1))}</div>`;
           })
           .join("") || "<small>Save a sequence and its expected result to recheck it as you edit.</small>";
       element("machine-score").textContent = m.examples.length
@@ -371,11 +391,11 @@ export function machineEditor(
       if (!input.trim()) return;
       const masks = readSequence(input, n, !!mode);
       const sample = input.toUpperCase().replace(/[\s,]/g, "");
-      const result = testMachine(a, masks);
+      const result = testMachine(a, masks, visits);
       const { color, width } = getDefinition();
       const last = result.steps.at(-1)!;
-      verdict.textContent = result.accepted ? "Accepted" : "Rejected";
-      verdict.className = result.accepted ? "good" : "danger";
+      verdict.textContent = result.accepted === undefined ? "Open" : result.accepted ? "Accepted" : "Rejected";
+      verdict.className = result.accepted === undefined ? "" : result.accepted ? "good" : "danger";
       if (mode) {
         const line = parseLine(input);
         element("sample-gaps").innerHTML =
@@ -384,14 +404,18 @@ export function machineEditor(
       } else
         element("machine-preview").innerHTML =
           `<div style="--stroke:${Math.max(2, width * 0.7)}px;--tone:${color}">${[...sample].map((digit, j) => `<span class="${j === result.steps.length - 2 && !last.length ? "failed" : ""}">${digit}</span>`).join("")}</div>`;
-      const why = result.accepted
+      const why = result.accepted === undefined
+        ? "Too many shared blanks to check live. Fill in more digits or test the placed line on the grid."
+        : result.accepted
         ? ""
+        : visits && last.some((id) => a.accept[id])
+          ? "No accepting path uses the same digit on every visit to a cell."
         : !last.length
           ? mode === "restart" && sample[result.steps.length - 2] === "|"
             ? "The segment before this dot did not end in an Accept state."
             : `No transition for ${sample[result.steps.length - 2]} at position ${result.steps.length - 1} from ${names(result.steps.at(-2)!)}.`
           : `Ended at ${names(last)}. Mark an ending state Accept or change the sequence.`;
-      element("machine-trace").innerHTML = `${why ? `<p class="danger">${esc(why)}</p>` : ""}
+      element("machine-trace").innerHTML = `${why ? `<p class="${result.accepted === undefined ? "help" : "danger"}">${esc(why)}</p>` : ""}
       <div class="trace-rows">${result.steps
         .map((ids, j) => {
           const d = j === 0 ? "Start" : masks[j - 1] === separator ? "Dot" : sample[j - 1];
@@ -472,6 +496,7 @@ export function machineEditor(
     m = def.machine;
     formula = m.formula;
     input = m.examples[0]?.input ?? "12";
+    visits = m.examples[0]?.visits;
     render();
   }
   root.addEventListener("change", (event) => {
@@ -520,6 +545,7 @@ export function machineEditor(
         m = def.machine;
         formula = m.formula;
         input = m.examples[0]?.input ?? "12";
+        visits = m.examples[0]?.visits;
         render();
         return;
       }
@@ -560,8 +586,10 @@ export function machineEditor(
           tasks.run<Search>(
             validate(trialPuzzle),
             { op: "count", cap: 100 },
-            (r) =>
-              (grid.textContent = `${r.count}${r.capped ? "+" : ""} solution${r.count === 1 ? "" : "s"} with this line.`),
+            (r) => {
+              grid.className = r.count === 0 ? "danger" : r.count === 1 ? "good" : "help";
+              grid.textContent = `${r.count}${r.capped ? "+" : ""} solution${r.count === 1 ? "" : "s"} with this line.`;
+            },
             (message) => (grid.textContent = message),
           );
           return;
@@ -572,9 +600,14 @@ export function machineEditor(
       switch (op) {
         case "load":
           input = m.examples[i].input;
+          visits = m.examples[i].visits;
+          break;
+        case "free":
+          visits = undefined;
           break;
         case "clear":
           input = "";
+          visits = undefined;
           break;
         case "copy-dots": {
           readSequence(input, n, true);
@@ -585,7 +618,8 @@ export function machineEditor(
           break;
         }
         case "read":
-          input = marked(cells.map((i) => symbol(p.givens[i]) || "?").join(""), m.boundary ? cuts : []);
+          input = readGrid();
+          visits = gridVisits;
           break;
         case "remove":
           m.examples.splice(i, 1);
@@ -594,10 +628,12 @@ export function machineEditor(
         case "fail": {
           readSequence(input, n, !!m.boundary);
           const text = input.toUpperCase().replace(/[\s,]/g, "");
-          const old = m.examples.find((x) => x.input === text);
+          if (visits && parseLine(input).cells.length !== visits.length)
+            throw Error(`Use ${visits.length} digits to test this path.`);
+          const old = m.examples.find((x) => x.input === text && x.visits?.join() === visits?.join());
           if (old) old.accept = op === "pass";
           else if (m.examples.length >= 64) throw Error("Remove a test to add another.");
-          else m.examples.push({ input: text, accept: op === "pass" });
+          else m.examples.push({ input: text, accept: op === "pass", visits });
           break;
         }
         case "state":

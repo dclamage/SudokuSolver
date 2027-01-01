@@ -5,6 +5,7 @@ import { parseLine, splitAt, validateCuts } from "./segments.js";
 // Board candidates use all 16 bits. This extra symbol belongs only to the
 // input stream, never to a cell, a wildcard, or a digit class.
 export const separator = 1 << 16;
+export const maxVisits = 1024;
 
 export interface MachineState {
   name: string;
@@ -19,6 +20,8 @@ export interface Transition {
 export interface Example {
   input: string;
   accept: boolean;
+  // First visit index for each position, independent of placement coordinates.
+  visits?: number[];
 }
 export interface Machine {
   boundary?: "restart" | "symbol";
@@ -60,10 +63,11 @@ export function digitSet(source: string, n: number) {
 }
 
 export function readSequence(raw: string, n: number, segmented = false): number[] {
-  if (typeof raw !== "string" || raw.length > 512) throw Error("Use a shorter sequence.");
+  if (typeof raw !== "string" || raw.length > 2 * maxVisits) throw Error("Use a shorter sequence.");
   const { text, cells, cuts } = parseLine(raw);
   if (cuts.length && !segmented) throw Error("Enable segment dots to use | between digits.");
-  if (!cells.length || cells.length > n * n) throw Error(`Enter 1 to ${n * n} digits. Use ? for a blank.`);
+  if (!cells.length || cells.length > maxVisits)
+    throw Error(`Enter 1 to ${maxVisits} digits. Use ? for a blank.`);
   return Array.from(text, (c, i) => {
     if (c === "|") return separator;
     if (c === "?") return (1 << n) - 1;
@@ -115,7 +119,15 @@ export function compileMachine(m: Machine, n: number) {
   if (!Array.isArray(m.examples) || m.examples.length > 64) throw Error("Save up to 64 test cases.");
   for (const test of m.examples) {
     if (typeof test.accept !== "boolean") throw Error("Choose the expected result for each test.");
-    readSequence(test.input, n, true);
+    const stream = readSequence(test.input, n, true);
+    const visits = test.visits;
+    if (
+      visits !== undefined &&
+      (!Array.isArray(visits) ||
+        visits.length !== stream.filter((m) => m !== separator).length ||
+        visits.some((j, i) => !Number.isInteger(j) || j < 0 || j > i || visits[j] !== j))
+    )
+      throw Error("Check the repeated visits in this example.");
   }
   const arcs = m.transitions.length;
   const from = new Uint8Array(arcs),
@@ -137,11 +149,11 @@ export function compileMachine(m: Machine, n: number) {
   });
   return { count, start, accept, from, to, on, boundary: m.boundary };
 }
-type Compiled = ReturnType<typeof compileMachine>;
+export type CompiledMachine = ReturnType<typeof compileMachine>;
 
 // Preselect transitions that can occur at each position on a stream of
 // this length. Separators occupy a real input position but never a cell.
-function activeEdges(a: Compiled, stream: number[], distinct = 0, n = 0) {
+function activeEdges(a: CompiledMachine, stream: number[], distinct = 0, n = 0) {
   const { on, from, to, count } = a;
   const reach = new Uint8Array(count * (stream.length + 1));
   reach.set(a.start);
@@ -191,7 +203,7 @@ function activeEdges(a: Compiled, stream: number[], distinct = 0, n = 0) {
   return edges;
 }
 
-function smallMachine(a: Compiled, cells: number[], stream: number[], edges: number[][]): Rule {
+function smallMachine(a: CompiledMachine, cells: number[], stream: number[], edges: number[][]): Rule {
   const packed = (flags: Uint8Array) => flags.reduce((bits, v, i) => bits | (v << i), 0);
   const start = packed(a.start),
     accept = packed(a.accept);
@@ -239,7 +251,7 @@ function smallMachine(a: Compiled, cells: number[], stream: number[], edges: num
           }
         }
         if (!support) return false;
-        if (stream[j] >= 0) b[stream[j]] &= support;
+        if (stream[j] >= 0 && !(b[stream[j]] &= support)) return false;
         live = prev;
       }
       // Prefixes are valid for the original input masks. Save them only
@@ -254,13 +266,17 @@ function smallMachine(a: Compiled, cells: number[], stream: number[], edges: num
 // A digit is supported exactly when a prefix can reach its transition and
 // its destination can still reach an accepting state in the remaining cells.
 // Shared scratch space belongs to this rule, never to the puzzle document.
-function bind(a: Compiled, cells: number[], stream = cells, distinct = 0, n = 0) {
+function bind(a: CompiledMachine, cells: number[], stream = cells, distinct = 0, n = 0, shared?: number) {
   const { count, start, accept, from, to, on } = a;
   const sliced = stream.length * on.length <= 100000 ? activeEdges(a, stream, distinct, n) : undefined;
-  if (sliced && count <= 32) return smallMachine(a, cells, stream, sliced);
-  const prefix = new Uint8Array(count * (stream.length + 1));
-  prefix.set(start);
-  const suffix = [new Uint8Array(count), new Uint8Array(count)];
+  if (sliced && count <= 32 && shared === undefined) return smallMachine(a, cells, stream, sliced);
+  // For a loop, carry one bit per possible digit of the returning cell
+  // through the machine. A prefix and suffix must agree on that digit.
+  // Other returns still intersect their supports in the same board slot.
+  const prefix = new Uint16Array(count * (stream.length + 1));
+  for (let s = 0; s < count; s++) if (start[s]) prefix[s] = 65535;
+  const final = Uint16Array.from(accept, (v) => v && 65535);
+  const suffix = [new Uint16Array(count), new Uint16Array(count)];
   const rule: Rule = {
     cells,
     filter(board) {
@@ -268,18 +284,20 @@ function bind(a: Compiled, cells: number[], stream = cells, distinct = 0, n = 0)
         const pos = j * count,
           mask = stream[j] < 0 ? separator : board[stream[j]];
         prefix.fill(0, pos + count, pos + 2 * count);
-        let found = false;
+        let found = 0;
         const layer = sliced?.[j];
+        const key = stream[j] === shared;
         for (let h = 0; h < (layer?.length ?? on.length); h++) {
           const k = layer ? layer[h] : h;
           if (on[k] & mask && prefix[pos + from[k]]) {
-            prefix[pos + count + to[k]] = 1;
-            found = true;
+            const via = prefix[pos + from[k]] & (key ? on[k] & mask : 65535);
+            prefix[pos + count + to[k]] |= via;
+            found |= via;
           }
         }
         if (!found) return false;
       }
-      let live = accept;
+      let live = final;
       for (let j = stream.length - 1; j >= 0; j--) {
         const prev = suffix[j & 1],
           pos = j * count,
@@ -287,15 +305,18 @@ function bind(a: Compiled, cells: number[], stream = cells, distinct = 0, n = 0)
         prev.fill(0);
         let support = 0;
         const layer = sliced?.[j];
+        const key = stream[j] === shared;
         for (let h = 0; h < (layer?.length ?? on.length); h++) {
           const k = layer ? layer[h] : h;
-          if (mask & on[k] && live[to[k]] && prefix[pos + from[k]]) {
-            prev[from[k]] = 1;
-            support |= on[k];
+          const via = live[to[k]] & prefix[pos + from[k]];
+          if (via && mask & on[k]) {
+            const bits = key ? via & mask & on[k] : via;
+            prev[from[k]] |= bits;
+            if (bits) support |= key ? bits : on[k];
           }
         }
         if (!support) return false;
-        if (stream[j] >= 0) board[stream[j]] &= support;
+        if (stream[j] >= 0 && !(board[stream[j]] &= support)) return false;
         live = prev;
       }
       return true;
@@ -304,15 +325,29 @@ function bind(a: Compiled, cells: number[], stream = cells, distinct = 0, n = 0)
   return rule;
 }
 
-function lineRule(a: Compiled, cells: number[], cuts: number[]): Rule {
-  if (!cuts.length) return bind(a, cells);
+function lineRule(a: CompiledMachine, cells: number[], cuts: number[], distinct = 0, n = 0): Rule {
+  const seen = new Set<number>();
+  let shared: number | undefined;
+  let multiple = false;
+  for (const i of cells) {
+    if (seen.has(i)) {
+      if (shared !== undefined && shared !== i) multiple = true;
+      shared = i;
+    }
+    seen.add(i);
+  }
+  const scope = shared === undefined ? cells : [...seen];
+  // Keep the packed-state path for long walks over many overlapping windows.
+  if (multiple && a.count <= 32) shared = undefined;
+  if (!cuts.length) return bind(a, scope, cells, distinct, n, shared);
   validateCuts(cuts, cells.length);
   if (a.boundary === "restart") {
-    const runs = splitAt(cells, cuts).map((run) => bind(a, run));
+    const runs = splitAt(cells, cuts).map((run) => lineRule(a, run, []));
     return {
-      cells,
+      cells: scope,
       filter(board) {
-        return runs.every((run) => run.filter(board));
+        for (let j = 0; j < runs.length; j++) if (!runs[j].filter(board)) return false;
+        return true;
       },
     };
   }
@@ -321,20 +356,115 @@ function lineRule(a: Compiled, cells: number[], cuts: number[]): Rule {
   // Virtual positions participate in propagation without adding solver cells.
   return bind(
     a,
-    cells,
+    scope,
     cells.flatMap((cell, i) => (boundaries.has(i) ? [-1, cell] : [cell])),
+    0,
+    0,
+    shared,
   );
 }
 
 export function machineRule(m: Machine, n: number, cells: number[], cuts: number[] = [], distinct = 0) {
   const a = compileMachine(m, n);
-  if (distinct >= 3 && n <= 9 && !cuts.length) return bind(a, cells, cells, distinct, n);
-  return lineRule(a, cells, cuts);
+  return lineRule(a, cells, cuts, distinct >= 3 && n <= 9 ? distinct : 0, n);
+}
+
+// A separator with a single destination forgets the incoming state. The
+// states allowed just before the separator need not be accepting states.
+// Schedule each such segment independently, especially on overlapping runs.
+export function machineRules(m: Machine, n: number, cells: number[], cuts: number[] = [], distinct = 0) {
+  if (!cuts.length) return [machineRule(m, n, cells, cuts, distinct)];
+  validateCuts(cuts, cells.length);
+  const a = compileMachine(m, n);
+  function segment(machine: CompiledMachine, run: number[]) {
+    const rule = lineRule(machine, run, []);
+    if (run.length === rule.cells.length && run.length >= 3 && run.length <= 5) rule.segment = machine;
+    return rule;
+  }
+  if (m.boundary === "restart") return splitAt(cells, cuts).map((run) => segment(a, run));
+  const accept = new Uint8Array(a.count);
+  let dest = -1;
+  for (let k = 0; k < a.on.length; k++) {
+    if (a.on[k] !== separator) continue;
+    if (dest >= 0 && dest !== a.to[k]) return [lineRule(a, cells, cuts)];
+    dest = a.to[k];
+    accept[a.from[k]] = 1;
+  }
+  if (dest < 0) return [lineRule(a, cells, cuts)];
+  const start = new Uint8Array(a.count);
+  start[dest] = 1;
+  const first = { ...a, accept },
+    middle = { ...a, start, accept },
+    last = { ...a, start };
+  return splitAt(cells, cuts).map((run, j) => segment(!j ? first : j === cuts.length ? last : middle, run));
+}
+
+export function visitOrder(cells: number[]) {
+  const first = new Map<number, number>();
+  return cells.map((cell, i) => {
+    if (!first.has(cell)) first.set(cell, i);
+    return first.get(cell)!;
+  });
+}
+
+// Search can leave an overestimate until branching. The live tester must
+// prove each displayed digit. Resolve extra returns here only, with a work
+// limit so a large pasted example cannot lock up the editor.
+function testVisits(
+  a: CompiledMachine,
+  positions: number[],
+  cuts: number[],
+  visits: number[],
+  support: Uint16Array,
+) {
+  if (visits.length !== positions.length) throw Error(`Use ${visits.length} digits to test this path.`);
+  const repeated = new Set<number>();
+  const path = visits.map((j, i) => {
+    if (i !== j) {
+      repeated.add(positions[j]);
+      support[positions[j]] &= support[positions[i]];
+    }
+    return positions[j];
+  });
+  const rule = lineRule(a, path, cuts);
+  if (!rule.filter(support)) return false;
+  const unresolved = [...repeated].filter((i) => support[i] & (support[i] - 1));
+  if (repeated.size === 1 && a.boundary !== "restart") unresolved.length = 0;
+  if (unresolved.length) {
+    let work = Math.max(1, a.on.length * support.length);
+    for (const i of unresolved) {
+      let choices = 0;
+      for (let m = support[i]; m; m &= m - 1) choices++;
+      work *= choices;
+      if (work > 1500000) return undefined;
+    }
+    const trial = support.slice(),
+      result = new Uint16Array(support.length);
+    function visit(depth: number) {
+      if (depth === unresolved.length) {
+        trial.set(support);
+        if (rule.filter(trial)) for (const i of rule.cells) result[i] |= trial[i];
+        return;
+      }
+      const i = unresolved[depth],
+        original = support[i];
+      for (let m = original; m; m &= m - 1) {
+        support[i] = m & -m;
+        visit(depth + 1);
+      }
+      support[i] = original;
+    }
+    visit(0);
+    if (!result[path[0]]) return false;
+    support.set(result);
+  } else if ((a.boundary === "restart" || repeated.size > 1) && !rule.filter(support)) return false;
+  positions.forEach((pos, j) => (support[pos] = support[path[j]]));
+  return true;
 }
 
 // The live tester uses the same filter as search. A second, forward-only
 // pass explains a rejection, including the first digit with no continuation.
-export function testMachine(a: Compiled, masks: number[]) {
+export function testMachine(a: CompiledMachine, masks: number[], visits?: number[]) {
   const support = Uint16Array.from(masks);
   const cells: number[] = [],
     cuts: number[] = [];
@@ -342,7 +472,9 @@ export function testMachine(a: Compiled, masks: number[]) {
     if (mask === separator) cuts.push(cells.length);
     else cells.push(i);
   });
-  const accepted = (!cuts.length || !!a.boundary) && lineRule(a, cells, cuts).filter(support);
+  const accepted =
+    (!cuts.length || !!a.boundary) &&
+    (visits ? testVisits(a, cells, cuts, visits, support) : lineRule(a, cells, cuts).filter(support));
   const steps: number[][] = [Array.from(a.start.keys()).filter((i) => a.start[i])];
   for (let j = 0; j < masks.length; j++) {
     const next = new Set<number>();
@@ -358,7 +490,7 @@ export function testMachine(a: Compiled, masks: number[]) {
   return { accepted, steps, support: accepted ? [...support] : [] };
 }
 
-export function diagnostics(a: Compiled) {
+export function diagnostics(a: CompiledMachine) {
   function closure(initial: Uint8Array, from: Uint8Array, to: Uint8Array) {
     const seen = initial.slice();
     // In either direction a dot needs a preceding digit. Distinguish paths

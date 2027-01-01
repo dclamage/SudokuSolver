@@ -478,6 +478,8 @@ function variants(p: Puzzle, s: Position, moves: Move[], all: Rule[], requiredDi
         const runs = rules[0].runs ?? splitAt(e.cells, e.cuts ?? []);
         const sums = runs.map((run) => run.map((i) => rc(i, p.n)).join(" + "));
         reason += ` ${sums.join(" = ")}. ${show(remove[0][0])}.`;
+      } else if (e.kind === "machine" && new Set(e.cells).size < e.cells.length) {
+        reason += ` Each visit to a cell must use the same digit on an accepting path. ${show(remove[0][0])}.`;
       } else if (e.kind === "machine" && e.machine?.boundary === "restart") {
         const run = splitAt(e.cells, e.cuts ?? []).find((g) => g.includes(remove[0][0]))!;
         reason += ` This segment starts at ${rc(run[0], p.n)} and must reach acceptance at ${rc(run.at(-1)!, p.n)}. ${show(remove[0][0])}.`;

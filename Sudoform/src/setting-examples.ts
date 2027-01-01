@@ -20,6 +20,7 @@ interface SettingExample {
     | "star-regions"
     | "answers"
     | "connected"
+    | "return-line"
     | "balance";
   make: () => Puzzle;
 }
@@ -148,6 +149,40 @@ export const settingExamples: SettingExample[] = [
           ],
         }),
       );
+      return p;
+    },
+  },
+  {
+    name: "Return to the bulb",
+    prompt: "The bulb counts twice. Try 12342 on the loop, then choose Test freely. Which digit can never go in the bulb?",
+    tool: "return-line",
+    make() {
+      const p = blank(4);
+      p.title = "Return to the bulb";
+      p.givens = Array.from("0030002003022000", Number);
+      const visits = [0, 1, 2, 3, 0];
+      p.elements.push({
+        kind: "machine",
+        cells: [0, 1, 5, 4, 0],
+        label: "One visit to 1",
+        description: "Go clockwise around the loop from the bulb and read the bulb again at the end. Read a 1 exactly once.",
+        machine: {
+          states: [
+            { name: "Waiting", start: true, accept: false },
+            { name: "Seen 1", start: false, accept: true },
+          ],
+          transitions: [
+            { from: 0, to: 0, on: "!1" },
+            { from: 0, to: 1, on: "1" },
+            { from: 1, to: 1, on: "!1" },
+          ],
+          examples: [
+            { input: "42134", visits, accept: true },
+            { input: "12342", visits, accept: false },
+            { input: "12342", accept: true },
+          ],
+        },
+      });
       return p;
     },
   },

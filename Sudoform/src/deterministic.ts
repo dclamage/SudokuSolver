@@ -1,12 +1,15 @@
-import { compileMachine } from "./machine.js";
+import { compileMachine, type CompiledMachine } from "./machine.js";
 import type { ElementSpec } from "./model.js";
 import { digit, low } from "./rules.js";
 
 // Only optimize deterministic, unsegmented machines. The extra state is
 // a rejecting sink, so missing transitions participate in every proof.
 export function deterministic(e: ElementSpec, n: number) {
-  if (e.kind !== "machine" || e.cuts?.length) return;
-  const a = compileMachine(e.machine!, n);
+  if (e.kind !== "machine" || e.cuts?.length || new Set(e.cells).size !== e.cells.length) return;
+  return deterministicTable(compileMachine(e.machine!, n), n);
+}
+
+export function deterministicTable(a: CompiledMachine, n: number) {
   const start = a.start.indexOf(1);
   if (a.start.lastIndexOf(1) !== start) return;
   const next = new Uint8Array((a.count + 1) * n).fill(a.count);

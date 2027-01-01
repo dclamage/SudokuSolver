@@ -96,6 +96,7 @@ import {
 import { segmentEditor } from "./segment-editor.js";
 import { validateCuts } from "./segments.js";
 import { machineEditor } from "./machine-editor.js";
+import { maxVisits } from "./machine.js";
 import { visualPreview } from "./visual-preview.js";
 import { patternRule } from "./pattern.js";
 import {
@@ -537,7 +538,9 @@ function toolbar() {
             .map((key) => button("tool:" + key, `<span>${markers[key].title}</span>`, key,
               key === activeKey() ? "picked" : "", `aria-label="${markers[key].title}"`))
             .join("")}</div>` + button("compare-markers", "Compare", "", "btn")
-        : `<b>${tool === "recipe" || tool === "group" ? esc(template?.label || titleFor(tool)) : titleFor(tool)}</b>`) +
+        : tool === "machine"
+          ? `<b class="machine-title">State machine</b>` + ib("undo-visit", "Undo last visit (Backspace)", "undo")
+          : `<b>${tool === "recipe" || tool === "group" ? esc(template?.label || titleFor(tool)) : titleFor(tool)}</b>`) +
       ([
         "dot",
         "xv",
@@ -580,11 +583,14 @@ function toolbar() {
   } else if (drawing) hint = `<b>${titleFor(tool)}</b>` + button("tool:given", "Done");
   if (drawing) {
     get("keypad").innerHTML =
-      `<div class="context-actions">${hint}</div><div class="instruction">${esc(toolHint(tool, template))}</div>`;
+      `<div class="context-actions">${hint}</div><div class="instruction"${tool === "machine" ? ' id="visit-order"' : ""}>${esc(toolHint(tool, template))}</div>`;
     hint = "";
   }
   get("hint").innerHTML = hint || `<div class="mobile quick-tools">${quickTools(activeKey())}</div>`;
   get("below").classList.toggle("can-place", selected.length > 0);
+}
+function drawingMachine() {
+  return panel === "home" && !play && !fogPreview && tool === "machine";
 }
 function outsideTool() {
   return (
@@ -719,6 +725,13 @@ function renderBoard() {
     v.chain = move?.chain;
   }
   if (drag.length) v.selected = drag;
+  if (drawingMachine() && get("visit-order")) {
+    const path = v.selected;
+    const end = path.slice(-4).map((i) => squareName(p.n, i)).join(" → ");
+    get("visit-order").textContent = path.length
+      ? `${path.length} visit${path.length === 1 ? "" : "s"} · ${path.length > 4 ? "… → " : ""}${end}`
+      : toolHint(tool, template);
+  }
   if (
     hoverEdge &&
     !play &&
@@ -1922,7 +1935,10 @@ function pick(cells: number[], edge?: number[]) {
       selected = cells;
       finish(cells);
     } else {
-      selected = selected.includes(i) ? selected.filter((j) => j !== i) : [...selected, i];
+      if (tool === "machine") {
+        if (selected.length === maxVisits) notify(`A line can have up to ${maxVisits} visits.`);
+        else selected = [...selected, i];
+      } else selected = selected.includes(i) ? selected.filter((j) => j !== i) : [...selected, i];
       if (
         (isStamp(template?.recipe) || edges.includes(tool) || outsideTool() || rayTool()) &&
         selected.length === 2
@@ -2255,6 +2271,7 @@ function act(action: string) {
       if (example.tool === "compare-markers") compareMarkers([0, 1]);
       else if (example.tool === "connected") openQuickRule("connect", 0);
       else if (example.tool === "balance") openQuickRule("signed", 0);
+      else if (example.tool === "return-line") editElement(p.elements[0], 0);
       else if (example.tool === "answers") {
         act("count-group:digits");
         drawer("right");
@@ -2553,6 +2570,10 @@ function act(action: string) {
       break;
     case "finish":
       finish();
+      break;
+    case "undo-visit":
+      selected = selected.slice(0, -1);
+      renderBoard();
       break;
     case "style":
       if (isKind(tool)) {
@@ -3200,7 +3221,8 @@ svg.addEventListener("pointerdown", (e) => {
   svg.setPointerCapture(pointer);
   added = e.shiftKey || e.ctrlKey || e.metaKey;
   pressedEdge = hoverEdge = markerTool() && !added && !selected.length ? edgeAt(p.n, x, y) : undefined;
-  drag = added ? [...new Set([...selected, i])] : [i];
+  drag = [i];
+  if (added) drag = drawingMachine() ? [...selected, i].slice(0, maxVisits) : [...new Set([...selected, i])];
   renderBoard();
 });
 svg.addEventListener("pointermove", (e) => {
@@ -3216,17 +3238,22 @@ svg.addEventListener("pointermove", (e) => {
   if (e.pointerId !== pointer) return;
   if (pressedEdge && (i < 0 || !pressedEdge.includes(i))) pressedEdge = hoverEdge = undefined;
   if (i < 0 || drag.at(-1) === i) return;
+  const revisit = drawingMachine();
   if (drag.at(-2) === i) drag.pop();
-  else if (!drag.includes(i)) {
+  else if (revisit || !drag.includes(i)) {
+    const extend = (cell: number) => {
+      if (revisit && drag.at(-2) === cell) drag.pop();
+      else if (revisit ? drag.length < maxVisits : !drag.includes(cell)) drag.push(cell);
+    };
     // Fast pointer movement can skip several cells between input events.
     const from = drag.at(-1)!;
     const dy = Math.floor(i / p.n) - Math.floor(from / p.n),
       dx = (i % p.n) - (from % p.n);
     if (!dx || !dy || Math.abs(dy) === Math.abs(dx)) {
       const step = Math.sign(dy) * p.n + Math.sign(dx);
-      for (let j = from + step; j !== i; j += step) if (!drag.includes(j)) drag.push(j);
+      for (let j = from + step; j !== i; j += step) extend(j);
     }
-    drag.push(i);
+    extend(i);
   }
   renderBoard();
 });
@@ -3406,7 +3433,9 @@ document.addEventListener("keydown", (e) => {
     selected = !selected.length
       ? [0]
       : e.shiftKey || mod
-        ? [...selected.filter((i) => i !== next), next]
+        ? drawingMachine()
+          ? [...selected, next].slice(0, maxVisits)
+          : [...selected.filter((i) => i !== next), next]
         : [next];
     renderBoard();
     if (panel === "frequency") renderRight();
@@ -3414,6 +3443,10 @@ document.addEventListener("keydown", (e) => {
   }
   if (key === "backspace" || key === "delete" || key === "0") {
     e.preventDefault();
+    if (key === "backspace" && drawingMachine() && selected.length) {
+      act("undo-visit");
+      return;
+    }
     enter(0);
     return;
   }
@@ -3435,7 +3468,7 @@ function openLayout() {
     editDrafts();
     return;
   }
-  if ((kind === "answers" || kind === "connected" || kind === "balance") && !modal.open && !play) {
+  if (["answers", "connected", "balance", "return-line"].includes(kind) && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     const index = settingExamples.findIndex((e) => e.tool === kind);
     const example = settingExamples[index];

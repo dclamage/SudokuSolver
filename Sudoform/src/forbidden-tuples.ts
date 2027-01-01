@@ -1,4 +1,4 @@
-import { deterministic } from "./deterministic.js";
+import { deterministic, deterministicTable } from "./deterministic.js";
 import type { ElementSpec } from "./model.js";
 import { digit, size, type Rule } from "./rules.js";
 
@@ -41,12 +41,12 @@ export class ForbiddenTuples {
 
   constructor(private readonly n: number) {}
 
-  rule(e: ElementSpec): Rule | undefined {
+  rule(e: ElementSpec | Rule): Rule | undefined {
     const { cells } = e;
     const { n } = this;
     const len = cells.length;
     if (len < 3 || len > 5 || new Set(cells).size !== len) return;
-    const a = deterministic(e, n);
+    const a = "kind" in e ? deterministic(e, n) : e.segment && deterministicTable(e.segment, n);
     if (!a) return;
     const key = [len, a.start, a.accept.join(""), a.next.join()].join("/");
     let excluded = this.cache.get(key);

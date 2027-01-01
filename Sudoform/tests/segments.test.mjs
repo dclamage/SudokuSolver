@@ -7,6 +7,7 @@ import {
   separator,
   testMachine,
   machineRule,
+  maxVisits,
 } from "../dist/machine.js";
 import { buildMachine } from "../dist/blocks.js";
 import { generateMachine } from "../dist/formula.js";
@@ -53,7 +54,8 @@ test("cuts are offsets along the ordered line and can be seeded from region cros
   assert.deepEqual(toggleCut([1, 2, 3], 2), [1, 3]);
   for (const bad of ["1||2", "|12", "12|", "1| |2", "1|0"]) assert.throws(() => readSequence(bad, 4, true));
   assert.throws(() => readSequence("1|2", 4));
-  assert.throws(() => readSequence("1|".repeat(16) + "1", 4, true));
+  assert.throws(() => readSequence("1".repeat(maxVisits + 1), 4, true));
+  assert.equal(readSequence("1|".repeat(maxVisits - 1) + "1", 4, true).length, 2 * maxVisits - 1);
   assert.equal(readSequence("1|".repeat(15) + "1", 4, true).length, 31);
 });
 

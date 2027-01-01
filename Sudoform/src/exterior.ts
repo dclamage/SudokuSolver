@@ -140,12 +140,13 @@ export function validateExterior(p: Puzzle, x: Exterior) {
       !exteriorLines.includes(e.kind) ||
       !Array.isArray(e.cells) ||
       !e.cells.some((i) => seen.has(i)) ||
-      e.cells.length > n * n ||
       !e.cells.every((i) => Number.isInteger(i) && i >= 0 && (i < n * n || seen.has(i))) ||
-      new Set(e.cells).size !== e.cells.length
+      (e.kind !== "machine" && (e.cells.length > n * n || new Set(e.cells).size !== e.cells.length))
     )
-      throw Error("Draw a path using a playable outside cell. Each cell can appear once.");
-    validate({ ...blank(n), elements: [{ ...e, cells: range(e.cells.length) }] });
+      throw Error("Include a playable outside cell. Only state machines may revisit a cell.");
+    // Check the rule parameters on an interior proxy for each position.
+    const cells = e.kind === "machine" ? e.cells.map((i) => (i < n * n ? i : 0)) : range(e.cells.length);
+    validate({ ...blank(n), elements: [{ ...e, cells }] });
   }
 }
 

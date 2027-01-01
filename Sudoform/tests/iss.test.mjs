@@ -76,6 +76,11 @@ test("ISS automata preserve nondeterminism and segment separators", () => {
     ["2|1", false],
   ])
     assert.equal(testMachine(m, readSequence(input, 4, true)).accepted, ok);
+  const repeated = translate(parsed({ type: "NFA", segments: [["c0"], ["c0"]] }), {
+    NFASerializer: { deserialize: () => graph },
+  });
+  assert.deepEqual(repeated.elements[0].cells, [0, 0]);
+  assert.equal(new Engine(repeated).search(1).count, 0);
 });
 test("ISS sums preserve multiplicity, cancellation, ordered pill digits and constant branches", () => {
   const all = new Engine(blank(4)).search(300, 300).samples;

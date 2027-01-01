@@ -12,6 +12,15 @@ import { nearestWalls } from "../dist/wall-repairs.js";
 const draft = (tool) => settingExamples.find((entry) => entry.tool === tool).make();
 const solve = (p) => new Engine(validate(p)).search(8);
 
+test("returning to the bulb eliminates one of two answers", () => {
+  const p = draft("return-line");
+  const solution = solve(p);
+  assert.equal(solution.count, 1);
+  assert.equal(p.elements[0].cells.map(i => solution.solution[i]).join(""), "42134");
+  p.elements[0].cells.pop();
+  assert.equal(solve(p).count, 2);
+});
+
 test("each setting example makes an independent editable document", () => {
   for (const { make } of settingExamples) {
     const first = make();

@@ -37,6 +37,7 @@ Open the puzzle title and choose **Examples**, or append `#examples` to the edit
 | One grid, two star patterns | Open `#answers`, tap **Count**, then switch between **Digits** and **Stars**. | One digit grid supports two distinct star patterns. |
 | One shading, two loops | Open `#connected`, choose **Open editable example**, then compare **Shading** and **Route**. | Four light cells allow one shading with two loops. Five allow none. Six allow three loops. |
 | Overlapping sums | Open `#balance`, choose **Open editable example**, then **Find totals**. Tap **−3**. | The shared cell cancels. A − B = 0 allows four answers, −3 allows one and 2 allows none. |
+| Return to the bulb | Open `#return-line`, choose **Open editable example**, then try `12342` on the path and **Test freely**. | The sequence reads one 1, but the first and last digits disagree at the bulb. |
 
 **Ripple Effect** opens the original 9×9 Sudoku. For a contrasting edit, add a given on a partial Sudoku. It can only remove solutions. For a rule that depends on missing clues or changing geometry, the same count before and after can hide a complete change of answers.
 
@@ -313,7 +314,7 @@ The [catalog](https://docs.google.com/spreadsheets/d/1C5rQaYlDJb3HVzHJSp5UibgM9u
 
 ## Comparing with Interactive Sudoku Solver
 
-The [coverage audit](AUDIT.md) records 4,395 exact matches and 1,360 rejected translations after retries on the pinned snapshot. It traces overlapping gaps behind the first error and tests three rejected One Up encodings independently. The earlier timings below are historical.
+The [coverage audit](AUDIT.md) records 4,433 exact matches and 1,322 rejected translations after retries on the pinned snapshot. It traces overlapping gaps behind the first error and tests three rejected One Up encodings independently. The earlier timings below are historical.
 
 The optional developer audit uses a [local index snapshot](https://github.com/sigh/iss-sudoku-index/tree/674e92b18b8c71ad869148dc434cce50693d8ad4) and a [trusted checkout of ISS](https://github.com/sigh/Interactive-Sudoku-Solver/tree/57ab5f92f9bdf4c4e68580cd5f3b207149262ee3). These links pin the versions used for the original comparison. Extract them separately outside Pencilshire. The index supplies `data/mappings.json` and precomputed `puzzle.iss` files. The Node runner imports the solver's JavaScript only from the second directory. It never loads the generated `puzzle.js` scripts. Neither checkout is a dependency of the web app or required by `npm test`.
 
@@ -387,6 +388,16 @@ Use **Run → Each segment** to check counts separately inside each segment. An 
 3. Try `1?3` with alternating parity. The middle cell can be any even digit in the line test. Select the second step to highlight its transition. Try `132` to see where it fails. The trace shows reachable states at each prefix. The digits under **Fits** also account for the rest of the line. Save up to 64 expected passes or failures to rerun as you edit.
 4. The line test ignores the rest of the board. With selected cells or an existing line, **Read givens** fills in the known digits and **Test on grid** counts solutions up to 100 including all other clues, without changing the puzzle. **Apply to cells** uses the selection. **Draw line** activates the tool. Start at the bulb. **Analyze → Find placements** also works before the first copy is placed.
 5. Set the name, color, width and player-facing rule. **Save preset** stores or replaces that name in this browser for this grid size. Each placed line includes its own rule and tests. **Edit & test** changes the active drawing tool. Use **Select** on an existing line to change that copy.
+
+### Revisit a cell
+
+Choose **Draw line**. Drag through an earlier cell or back to the bulb to close a loop. Dragging directly backward undoes a step. To retrace an edge deliberately, tap the cells in order, including every return, then choose **Apply**. Tap the same cell twice for consecutive reads. The curved arrow or Backspace removes the last visit. Shift and the arrow keys extend the path from the keyboard. A machine can read up to 1,024 positions, including visits to the same cell.
+
+**Edit & test** links every visit to its original digit. On the [4×4 example](#try-an-edit-that-changes-the-answer), the line must read exactly one 1. The first and fifth visits share a cell, so neither can be 1. Check **Fits** under the blanks to see the remaining digits. **Test freely** removes the links from the sample. **Read givens** restores the grid path. A saved test marked ↩ remembers which visits are linked, even when the line moves. **Open** means the live check needs more filled digits. **Test on grid** uses the full solver.
+
+When the line doubles back, use the numbered strip to place a dot on a particular pass. SudokuPad gets the waypoints, dot artwork and explicit reading order in the rules. A shared gap can look like a single dot in the drawing. The exported rule text distinguishes the passes.
+
+### Segment dots
 
 **Segment dots** controls how the machine sees a break.
 

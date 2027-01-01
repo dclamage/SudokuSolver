@@ -242,7 +242,7 @@ export function visualPreview(root: HTMLElement, n: number, open: (e: ElementSpe
       if (cells.length < 2 || draft.sample.includes("?"))
         throw Error("Use at least two filled digits. Try blanks in the state machine editor.");
       sequence = [...cells].map((c) => parseInt(c, 17));
-      const accepted = testMachine(compiled, masks).accepted;
+      const accepted = testMachine(compiled, masks).accepted === true;
       machine.examples.push({ input: sampleText, accept: accepted });
       verdict.textContent = accepted ? "✓ Passes" : "× Fails";
       verdict.className = accepted ? "good" : "danger";

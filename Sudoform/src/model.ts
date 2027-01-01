@@ -1,4 +1,4 @@
-import { validateExterior, type Exterior } from "./exterior.js";
+import { squareName, validateExterior, type Exterior } from "./exterior.js";
 import { validateDrafts, type Undecided } from "./undecided.js";
 import { checkLinked, type Linked } from "./linked.js";
 import { hasDigits, validateRoute, type Route } from "./route.js";
@@ -17,7 +17,7 @@ import {
   isStamp,
 } from "./recipe.js";
 import { validateCuts } from "./segments.js";
-import { compileMachine, type Machine } from "./machine.js";
+import { compileMachine, maxVisits, type Machine } from "./machine.js";
 import { patternRule } from "./pattern.js";
 import { type Join, joins, comparisons, branchLabel } from "./blocks.js";
 export const tools = {
@@ -344,7 +344,9 @@ export function ruleFor(e: ElementSpec, p: Puzzle): string {
   if (e.group) {
     const clauses = e.group.children.map((child) => {
       if (child.group) return ruleFor(child, p);
-      const at = e.group!.shared ? "" : child.cells.map((i) => rc(i, p.n)).join("–");
+      const at = e.group!.shared || (child.kind === "machine" && new Set(child.cells).size < child.cells.length)
+        ? ""
+        : child.cells.map((i) => rc(i, p.n)).join("–");
       const param =
         child.kind === "dot"
           ? child.value === 2
@@ -374,14 +376,22 @@ export function ruleFor(e: ElementSpec, p: Puzzle): string {
   if (e.kind === "recipe") return e.description?.trim() || describeRecipe(e);
   if (e.kind === "machine") {
     const mode = e.machine?.boundary;
+    let description = e.description!;
+    if (new Set(e.cells).size < e.cells.length) {
+      // The same physical edge may carry a dot on only one pass. A drawing
+      // alone cannot communicate that order to a SudokuPad solver.
+      const dots = new Set(e.cuts);
+      const path = e.cells.map((i, j) => (j ? (dots.has(j) ? " | " : " → ") : "") + squareName(p.n, i));
+      description += " Read the same digit on every visit. Follow " + path.join("") + ".";
+    }
     if (mode === "restart")
       return (
         "Dots split the line. Apply this rule separately to each segment, reading from the bulb. " +
-        e.description!
+        description
       );
     if (mode === "symbol")
-      return "Read from the bulb. Each dot between cells marks a segment break. " + e.description!;
-    return e.description!;
+      return "Read from the bulb. Each dot between cells marks a segment break. " + description;
+    return description;
   }
   if (negatives.includes(e.kind)) {
     const list = negativeValues(e)
@@ -577,9 +587,9 @@ export function validate(p: Puzzle): Puzzle {
         (e.triggers !== undefined && (k !== "reveal" || !integer(e.triggers, 1, len - 1))) ||
         !array(e.cells, len, 0, p.perimeterFog && fog.includes(k) ? (n + 2) ** 2 - 1 : n * n - 1) ||
         (k === "reveal" && e.cells.slice(0, e.triggers ?? 1).some((i) => i >= n * n)) ||
-        len > (p.perimeterFog && fog.includes(k) ? (n + 2) ** 2 : n * n) ||
+        len > (k === "machine" ? maxVisits : p.perimeterFog && fog.includes(k) ? (n + 2) ** 2 : n * n) ||
         len < minCells(k) ||
-        new Set(e.cells).size !== len ||
+        (k !== "machine" && new Set(e.cells).size !== len) ||
         (edges.includes(k) && len !== 2) ||
         (e.color !== undefined && (typeof e.color !== "string" || !/^#[0-9a-f]{6}$/i.test(e.color))) ||
         (e.value !== undefined && !integer(e.value, 0, n * n * n)) ||

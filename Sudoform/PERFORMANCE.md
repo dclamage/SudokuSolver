@@ -1,5 +1,23 @@
 # Variant search performance
 
+## Repeated machine inputs · January 1, 2027
+
+On the [38 new matches](AUDIT.md#progress-since-the-baseline) after `3d7a3d7`, removing alternating clues left Pencilshire with four timeouts and ISS with 15. Both missed one wrong given, on different puzzles. On the paired completions Pencilshire was faster for open boards and ISS for wrong givens.
+
+| True Candidates, cap 8 | Both completed | Pencilshire p50 / p95 (ms) | ISS p50 / p95 (ms) |
+| --- | ---: | ---: | ---: |
+| Clues removed, multiple answers | 23 | 15.777 / 64.040 | 45.442 / 450.945 |
+| Wrong given surviving initial propagation | 33 | 3.775 / 378.197 | 1.387 / 164.961 |
+
+Filter the pinned mappings to the new matches and run `tests/iss/benchmark.mjs` with arguments `38 1000 remove 8` and `38 1000 contradict 8` after the three paths. Node 24.22.2 on Apple M6, one warm-up and three timed runs per solver with alternating order. The table uses per-puzzle medians and includes only exact agreements. No paired result disagreed. Three puzzles had no suitable wrong given. The corpus audit was also running, so treat these as loaded measurements. They exclude the UI and worker startup.
+
+For removals both missed `Yy_haMUr8UE`, `5CafO_kB4ko`, `mdUwtplIyoY` and `nJmG4OT72as`. With a wrong given, `aHnrlAzGLnY` took Pencilshire 4.32 s and ISS 0.63 s on a 10 s retry. ISS exceeded that retry on `mdUwtplIyoY`. A timeout leaves the remaining candidates unproved.
+
+Two mechanisms made a material difference in local probes.
+
+- The double pass over a house in `L7KTfeKsxS4` missed a 10 s check with independent visit support. Delay building an exact permutation table until 64 filter calls. Abandon the build on either the path limit or the work budget. With the table a fresh search finished in about 100 ms and 65 visits. Both edits finished under one second.
+- The 544-position walk in `mdUwtplIyoY` splits into independent windows because every dot points to a single state. Scheduling the windows separately took 33.5 s to prove uniqueness. Reusing the forbidden-tuple tables on eligible windows cut it to 2.1 s with the same 75,702 search nodes. The open edit remains expensive.
+
 ## Signed sums · December 31, 2026
 
 Run `node tests/bench-signed-sums.mjs` after a build. These p50 / p95 times in milliseconds include engine setup on Apple M6 with Node 24.22.2, three warm-ups and 20 timed passes. The editor also has worker messaging, a 90 ms debounce for live preview and rendering.

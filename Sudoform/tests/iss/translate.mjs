@@ -67,7 +67,7 @@ export function translate(parsed, api) {
     regions.forEach((g, r) => g.forEach((i) => (p.regions[i] = r)));
   }
   function add(kind, cells = [], value, extra = {}) {
-    if (new Set(cells).size !== cells.length) gap("Repeated cell · " + kind);
+    if (kind !== "machine" && new Set(cells).size !== cells.length) gap("Repeated cell · " + kind);
     if (p.elements.length >= 2000) gap("Element limit");
     p.elements.push({ kind, cells, value, ...extra });
   }

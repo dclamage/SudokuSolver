@@ -121,7 +121,7 @@ const synonyms: Record<string, string> = {
   nc: "non consecutive",
   recipe:
     "dutch flatmates neighbors global chess moves leaper pair graph symbols negative custom rules ten lines consecutive segments sliding windows psycho killer index lookup",
-  machine: "state machines finite automaton automata custom line fsm nfa dfa",
+  machine: "state machines finite automaton automata custom line fsm nfa dfa loop revisit repeated cells",
   negativeRatio: "negative black kropki dots ratio all given",
   negativeDifference: "negative white kropki dots difference all given",
   negativeXV: "negative xv x v sums all given",
@@ -191,9 +191,12 @@ export function toolHint(tool: Tool, template?: ElementSpec) {
   if (tool === "reveal") return "Start with the trigger, then tap the cells it reveals.";
   if (tool === "killer" || tool === "sum")
     return "Drag a cage, type the sum, then press Enter. Tap an existing cage to edit.";
-  if (tool === "segmentSum" || (tool === "machine" && template?.machine?.boundary))
+  if (tool === "machine")
+    return template?.machine?.boundary
+      ? "Draw or tap in order, then add dots. Tap a cell again to revisit it."
+      : "Draw from the bulb or tap in order. Tap a cell again to revisit it.";
+  if (tool === "segmentSum")
     return "Draw the line, then tap gaps to place segment dots.";
-  if (tool === "machine") return "Draw from the bulb. Open Edit & test to try a sequence.";
   if (tool === "arrow") return "Drag from the circle to the tip, or tap cells in order.";
   if (tool === "thermo" || tool === "slow") return "Start at the bulb. Drag or tap each cell in order.";
   if (tool === "region") return "Choose a region, then drag across its cells.";

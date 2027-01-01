@@ -1252,7 +1252,9 @@ a.primary {
 #keypad .context-actions .picked .icon {
   stroke: white;
 }
-#below:not(.can-place) .context-actions button[data-do="finish"] {
+#below:not(.can-place) .context-actions button[data-do="finish"],
+#below:not(.can-place) .context-actions button[data-do="undo-visit"],
+#below.can-place .machine-title {
   display: none;
 }
 .instruction {
@@ -2026,6 +2028,7 @@ dialog:has(#machine-editor) > #form-error:empty {
 }
 .test-case .choice > b {
   flex: 1;
+  overflow-wrap: anywhere;
 }
 .test-case .choice > span {
   font-size: 0.95em;
@@ -2477,6 +2480,10 @@ dialog:has(#visual-preview) {
 .cut-strip b:first-child {
   margin-left: auto;
 }
+.cut-strip b small {
+  display: block;
+  font-weight: 500;
+}
 .cut-strip b:last-child {
   margin-right: auto;
 }
@@ -2519,6 +2526,7 @@ dialog:has(#visual-preview) {
   font-size: 0.86em;
 }
 #segment-editor #cut-error:empty,
+#machine-visits:empty,
 #machine-dot-help:empty,
 #vr-gaps:empty,
 #sample-gaps:empty {

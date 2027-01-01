@@ -23,7 +23,7 @@ import {
 
 import { compileRecipe } from "./recipe-rules.js";
 import { regionCuts, splitAt } from "./segments.js";
-import { machineRule } from "./machine.js";
+import { machineRules, type CompiledMachine } from "./machine.js";
 import { patternRule } from "./pattern.js";
 
 export type Board = Uint16Array;
@@ -39,6 +39,8 @@ export const digits = (mask: number) => {
 };
 
 export interface Rule {
+  // Independent part of a machine. Keep the complete source for logical explanations.
+  segment?: CompiledMachine;
   signed?: { weights: number[]; target: number };
   connection?: { mask: number; target?: number };
   // Compiled alternatives of an inclusive OR. The branches can overlap.
@@ -519,7 +521,7 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, pr
       chain((a, b) => a + b === (e.value === 5 ? 5 : 10));
       break;
     case "machine":
-      add(machineRule(e.machine!, n, c, e.cuts, prefix));
+      machineRules(e.machine!, n, c, e.cuts, prefix).forEach(add);
       break;
     case "pattern":
       add(patternRule(e.pattern!, n, c));
