@@ -4,7 +4,17 @@ import { standalone } from "../dist/field-editor.js";
 import { fieldName, newField } from "../dist/fields.js";
 import { blank, validate } from "../dist/model.js";
 import { Engine } from "../dist/engine.js";
-import { tapaBase, tapaClues, tapaRing, tapaRule, tapaValue, tapaValues } from "../dist/tapa.js";
+import {
+  parseTapa,
+  tapaDigits,
+  tapaWildcards,
+  tapaBase,
+  tapaClues,
+  tapaRing,
+  tapaRule,
+  tapaValue,
+  tapaValues,
+} from "../dist/tapa.js";
 import { setTapa, surveyTapa } from "../dist/tapa-analysis.js";
 import { describeProposal, propose } from "../dist/proposals.js";
 import { review } from "../dist/review.js";
@@ -136,4 +146,59 @@ test("Find clues supplies Tapa numbers and Review clues can disprove them on ope
   assert.equal(states[0], 1);
   states[0] = 2;
   assert.equal(rule.filter(states), false);
+});
+
+test("positive wildcards, mixed runs and their negations match all 256 rings", () => {
+  assert.equal(tapaWildcards.length, 19);
+  assert.equal(parseTapa("?1?"), parseTapa("1??"));
+  assert.equal(parseTapa("1?"), parseTapa("?1"));
+  for (const text of ["9", "?0", "6?", "???1?", "33?", "00", "0?", ""])
+    assert.equal(parseTapa(text), undefined);
+  const ring = tapaRing(n, 6);
+  for (const v of tapaWildcards) {
+    const pattern = tapaDigits(v);
+    assert.equal(parseTapa(pattern), v);
+    const allow = tapaRule(n, 6, v),
+      reject = tapaRule(n, 6, v, 0, true);
+    for (let m = 0; m < 256; m++) {
+      const raw = m.toString(2).padStart(8, "0");
+      const at = raw.indexOf("0");
+      const lengths = (raw.slice(at) + raw.slice(0, at))
+        .split("0")
+        .filter(Boolean)
+        .map((s) => String(s.length));
+      let match = lengths.length === pattern.length;
+      for (const ch of pattern) {
+        if (ch === "?") continue;
+        const pos = lengths.indexOf(ch);
+        if (pos < 0) match = false;
+        else lengths.splice(pos, 1);
+      }
+      const b = new Uint16Array(n * n).fill(2);
+      ring.forEach((cell, i) => (b[cell] = m & (1 << i) ? 1 : 2));
+      assert.equal(allow.filter(b.slice()), match);
+      assert.equal(reject.filter(b.slice()), !match);
+    }
+  }
+});
+
+test("wildcard swaps retain overlapping answers and agree with fresh counts and intentions", () => {
+  const p = { ...unique, intentions: [{ cells: [9], layer: "layout", mask: 1, mode: "every", count: 1 }] };
+  const options = surveyTapa(p, { ...req, wildcards: true, protect: true, prove: true });
+  const first = new Engine(p).firstAnswer();
+  for (const row of options.options) {
+    const q = setTapa(p, row.cell, row.value);
+    const answers = new Engine(q).search(1000, 1000).samples;
+    assert.deepEqual(row.total, exact(answers.length));
+    assert.deepEqual(row.joint, exact(answers.filter((a) => a[9] === 1).length));
+    if (row.value === parseTapa("1?")) assert.ok(answers.some((a) => String(a) === String(first)));
+  }
+  const scan = surveyTapa(start, { value: parseTapa("?5"), cap: 10, protect: false, prove: true });
+  assert.equal(scan.options.find((o) => o.cell === 6).status, "unique");
+  const q = validate(JSON.parse(JSON.stringify(setTapa(unique, 6, parseTapa("5?")))));
+  assert.deepEqual(new Engine(q).firstAnswer(), first);
+  assert.ok(review(q).rows.some((r) => r.verdict === "needed"));
+  const pad = scl(q);
+  assert.ok(pad.overlays.some((item) => item.text === "?"));
+  assert.match(pad.metadata.rules, /Each \? represents one run of any positive length/);
 });

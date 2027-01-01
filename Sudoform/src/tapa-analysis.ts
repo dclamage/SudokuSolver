@@ -10,7 +10,15 @@ import {
 import { Engine, type Search } from "./engine.js";
 import { intentionRule } from "./intentions.js";
 import { range, type Puzzle } from "./model.js";
-import { tapaClues, tapaRing, tapaValue, tapaValues } from "./tapa.js";
+import {
+  allTapaValues,
+  tapaClues,
+  tapaRing,
+  tapaValue,
+  tapaValues,
+  tapaMatches,
+  tapaWildcards,
+} from "./tapa.js";
 
 export interface TapaRequest {
   cell?: number;
@@ -18,6 +26,7 @@ export interface TapaRequest {
   cap: number;
   protect: boolean;
   prove?: boolean;
+  wildcards?: boolean;
 }
 
 export interface TapaOption {
@@ -37,7 +46,7 @@ export interface TapaReport {
 export function setTapa(p: Puzzle, cell: number, value: number): Puzzle {
   if (p.field?.kind !== "tapa" || !Number.isInteger(cell) || cell < 0 || cell >= p.n * p.n)
     throw Error("Choose a Tapa cell.");
-  if (value !== 0 && !tapaValues.includes(value)) throw Error("Choose a Tapa clue.");
+  if (value !== 0 && !allTapaValues.includes(value)) throw Error("Choose a Tapa clue.");
   const clues = p.field.clues.slice();
   clues[cell] = value;
   return { ...p, field: { ...p.field, clues } };
@@ -45,18 +54,22 @@ export function setTapa(p: Puzzle, cell: number, value: number): Puzzle {
 
 // Each solution with this cell light supplies exactly one possible label.
 // At an occupied cell, remove the old constraint before generating labels.
-// Replacing one number group with another loses every old solution.
+// Wildcards can share answers with exact clues or other wildcard groups.
 function classify(samples: number[][], ring: number[], center: number, offset: number, value: number) {
   let count = 0;
-  for (const a of samples) if (tapaValue(a, center, ring, offset) === value) count++;
+  for (const a of samples) if (tapaMatches(tapaValue(a, center, ring, offset), value)) count++;
   return count;
 }
 
-function alternatives(n: number, cell: number) {
+function alternatives(n: number, cell: number, wildcards = false) {
   const ring = tapaRing(n, cell);
   const outside = ring.reduce((m, v, k) => (v < 0 ? m | (1 << k) : m), 0);
   const labels = new Set<number>();
   for (let bits = 0; bits < 256; bits++) if (!(bits & outside)) labels.add(tapaClues[bits]);
+  if (wildcards) {
+    const actual = [...labels];
+    return tapaWildcards.filter((v) => actual.some((a) => tapaMatches(a, v)));
+  }
   return tapaValues.filter((v) => labels.has(v));
 }
 
@@ -72,7 +85,7 @@ export function surveyTapa(
     offset = f.digits ? m : 0;
   if (cell !== undefined && (!Number.isInteger(cell) || cell < 0 || cell >= m || value !== undefined))
     throw Error("Choose a cell or a number group.");
-  if (value !== undefined && !tapaValues.includes(value)) throw Error("Choose a Tapa clue.");
+  if (value !== undefined && !allTapaValues.includes(value)) throw Error("Choose a Tapa clue.");
   const goals = !!p.intentions?.length;
   const budget = prove ? Infinity : 16000;
   const current = measureEdit(p, cap, budget, true, cap);
@@ -80,7 +93,10 @@ export function surveyTapa(
   if (cell === undefined && value === undefined) return report;
   const choices =
     cell !== undefined
-      ? (f.clues[cell] ? [0, ...alternatives(p.n, cell)] : alternatives(p.n, cell)).map((v) => ({
+      ? (f.clues[cell]
+          ? [0, ...alternatives(p.n, cell, request.wildcards)]
+          : alternatives(p.n, cell, request.wildcards)
+        ).map((v) => ({
           cell,
           value: v,
         }))

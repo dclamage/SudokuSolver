@@ -85,6 +85,7 @@ function example(kind = "tapa", o = {}) {
 }
 import { penpaData, penpaLimit } from "../dist/penpa-data.js";
 import { penpaLayout, penpaSettings } from "../dist/penpa-layout.js";
+import { parseTapa } from "../dist/tapa.js";
 import { penpaLoopKind, penpaLoop } from "../dist/penpa-loops.js";
 import { checkGrid, publicGrid } from "../dist/custom-grid.js";
 import { Engine } from "../dist/engine.js";
@@ -227,4 +228,14 @@ test("Penpa loop checks refuse the wrong layer, broken loops, repeated edges, in
     assert.throws(() => penpaLoop({ ...data, q, answer: undefined }));
     assert.throws(() => penpaLoop({ ...data, q: { ...data.q, line: { a: 3 } } }), /additional/);
   }
+});
+
+test("question marks need explicit positive-run interpretation before checking the supplied answer", async () => {
+  const data = await penpaData(example("tapa", { clue: "?1" }));
+  assert.throws(() => penpaLayout(data), /Confirm/);
+  const result = penpaLayout(data, undefined, undefined, true);
+  assert.ok(result.checked);
+  assert.equal(result.p.field.clues[0], parseTapa("1?"));
+  const invalid = await penpaData(example("tapa", { clue: "?" }));
+  assert.throws(() => penpaLayout(invalid, undefined, undefined, true), /answer/);
 });

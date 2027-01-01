@@ -27,8 +27,9 @@ If you use the offline file, keep the same file name and location to retain acce
 
 Choose the puzzle title → **Import from Penpa+** or open `#penpa`. Paste a direct [Penpa+](https://github.com/opt-pan/penpa-edit) solve link. The browser decodes it locally, including in the portable app. Open a shortened link yourself first and copy its full address.
 
-- Use standard numeric Tapa, Star Battle, LITS, Masyu or Slitherlink on a complete square grid from 4×4 through 16×16. Extra canvas margins are fine. The star quota comes from the number above the grid. If it is missing, select the quota.
+- Use Tapa, Star Battle, LITS, Masyu or Slitherlink on a complete square grid from 4×4 through 16×16. Extra canvas margins are fine. The star quota comes from the number above the grid. If it is missing, select the quota.
 - Black and white pearls open as Masyu. Plain numbers from 0 to 3 can represent different puzzles. Check the Slitherlink interpretation in **Compare rules** before opening. An embedded solution must use the correct center or border layer and satisfy every clue. Neither the answer nor the original link is saved.
+- Question marks in Tapa require explicit confirmation that each stands for one positive run. If zero or another rule applies, leave this option off.
 - For a drawing with just room borders, choose **LITS** or **Star Battle**. The importer suggests a game from the question. A LITS room may have a decorative fill covering the entire room. Partial shading is rejected because it might be a clue.
 - Review the grid and **Compare rules**. Custom instructions stay in the preview. Only the standard rules apply to the copy. Inspect any omitted marks such as decorative shading before opening. Wildcards, rotated boards, partial answer checks and other unsupported clues may prevent import.
 - If an answer key is present, Pencilshire checks it against the clues. **Check uniqueness** runs a separate search. Stop a long check at any time.
@@ -129,9 +130,10 @@ For Tapa and LITS, tap **Check** in Playtest after shading the dark cells. Unmar
 
 Choose **Tapa** in New grid or Tools. **Edit Tapa clues** reopens the editor. The shading must form one nonempty orthogonally connected group with no solid 2×2. Each number group sits on a light cell. Its digits are the lengths of consecutive shaded runs among the eight surrounding cells, read in a circle in either direction. Zero means all neighbors are light.
 
+- Choose **? Wildcards** to compare partial clues or stamp them on the grid. Each ? means one positive run. For example, 1? requires exactly two runs and at least one of length one. They may both have length one. A single ? excludes zero. Type a mix of digits and question marks in any order, then press Enter.
 - **Pick cell** shows possible number groups and their solution counts. Tap one to apply it. On a keyboard, focus a cell, type the digits in either order and press Enter. Use Delete to remove a clue.
 - **Place clue** works in the reverse direction. Choose a number group to see where it fits. A 1 marks a unique result and a plus marks several solutions. Tap a marker to add the clue. Tap an existing clue to compare replacements.
-- **Candidates** shows forced shading. **Example** favors a layout satisfying all private intentions. The count and uniqueness label always refer to the public puzzle. A cross on a placement indicates a conflict with intentions. A question mark indicates an unfinished check. Use **Finish check** to try again with an unlimited search budget or **Stop** to cancel.
+- **Candidates** shows forced shading. **Example** favors a layout satisfying all private intentions. The count and uniqueness label always refer to the public puzzle. A cross on a placement indicates a conflict with intentions. An ellipsis indicates an unfinished check. Use **Finish check** to try again with an unlimited search budget or **Stop** to cancel.
 - Changing a number group discards every old solution. Removing a clue can recover previously impossible layouts. Try a 4×4 with **1·1** in r1c1. Three clues in r2c3 each give a different unique solution. They are **5**, **6** and **1·5**.
 - **Find clues** can suggest Tapa numbers that support the intended answer. **Review clues** can show an example that breaks a removed clue. SudokuPad receives clue artwork and rules. Playtest the shading in Pencilshire.
 

@@ -6,7 +6,7 @@ import { penpaLoop, penpaLoopKind } from "./penpa-loops.js";
 import { fieldDescription, fieldTitles } from "./fields.js";
 import type { Puzzle } from "./model.js";
 import { penpaData, penpaLimit, type PenpaData } from "./penpa-data.js";
-import { penpaSettings, penpaLayout } from "./penpa-layout.js";
+import { hasTapaWildcards, penpaSettings, penpaLayout } from "./penpa-layout.js";
 import { Tasks } from "./session.js";
 import { heading } from "./ui.js";
 
@@ -17,6 +17,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
     <div class="stack">
     <label>Direct link<textarea id="pp-link" maxlength="${penpaLimit}" rows="2" spellcheck="false" autocapitalize="none" autocomplete="off" placeholder="Paste a Penpa+ solve link"></textarea></label>
     <small id="pp-help">For Tapa, Star Battle, LITS, Masyu and Slitherlink. The link is read on this device. Only the editable puzzle is saved.</small>
+    <label id="pp-wildcard" class="flex" hidden><input type="checkbox" id="pp-positive">Each ? means one shaded run of positive length. Zero is excluded.</label>
     <label id="pp-rooms" hidden>Use the outlined rooms for<select id="pp-type">
       <option value="stars">Star Battle</option><option value="lits">LITS</option>
     </select></label>
@@ -47,6 +48,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
     status = get("message"),
     result = get("result"),
     check = get("check");
+  const positive = get("positive") as HTMLInputElement;
   let data: PenpaData | undefined,
     puzzle: Puzzle | undefined,
     grid: CustomGrid | undefined,
@@ -88,11 +90,17 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
       }
       const settings = penpaSettings(data);
       const { quota } = settings;
+      if (settings.kind === "tapa" && hasTapaWildcards(data) && !positive.checked) {
+        status.textContent = "The drawing does not specify what ? means. Confirm the rule above to continue.";
+        get("original").textContent = "";
+        if (data.instructions) status.textContent += " From the link — " + data.instructions;
+        return;
+      }
       const use = type.value === "lits" ? "lits" : "stars";
       const kind = settings.roomsOnly ? use : settings.kind;
       get("choice").hidden = kind !== "stars" || !!quota;
       if (kind === "stars" && !quota && !stars.value) return;
-      const { p, checked, ignored } = penpaLayout(data, Number(stars.value), use);
+      const { p, checked, ignored } = penpaLayout(data, Number(stars.value), use, positive.checked);
       const f = p.field!;
       puzzle = p;
       const info =
@@ -124,12 +132,13 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
     get("open").textContent = "Open as " + title;
     preview.hidden = false;
   }
-  type.onchange = stars.onchange = show;
+  positive.onchange = type.onchange = stars.onchange = show;
   link.oninput = async () => {
     const current = ++version;
     data = undefined;
     cancel();
-    get("rooms").hidden = get("choice").hidden = true;
+    positive.checked = false;
+    get("wildcard").hidden = get("rooms").hidden = get("choice").hidden = true;
     get("help").hidden = !!link.value;
     if (!link.value.trim()) return;
     status.textContent = "Reading the drawing…";
@@ -140,6 +149,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
       link.blur();
       if (penpaLoopKind(next)) return show();
       const settings = penpaSettings(next);
+      get("wildcard").hidden = settings.kind !== "tapa" || !hasTapaWildcards(next);
       get("rooms").hidden = !settings.roomsOnly;
       type.value = settings.kind;
       stars.replaceChildren(new Option("Choose the star count…", ""));

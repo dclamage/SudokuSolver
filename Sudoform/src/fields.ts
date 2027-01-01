@@ -1,4 +1,4 @@
-import { tapaBase, tapaLabel, tapaValues } from "./tapa.js";
+import { tapaBase, tapaLabel, allTapaValues, tapaWildcards } from "./tapa.js";
 import { blank, type Puzzle } from "./model.js";
 
 interface Layer {
@@ -76,7 +76,7 @@ export function validateField(p: Puzzle, f: Field) {
     !Array.isArray(f.clues) ||
     f.clues.length !== n * n ||
     !f.clues.every(
-      (v) => within(v, 0, f.kind === "snake" ? n + 3 : 2) || (f.kind === "tapa" && tapaValues.includes(v)),
+      (v) => within(v, 0, f.kind === "snake" ? n + 3 : 2) || (f.kind === "tapa" && allTapaValues.includes(v)),
     )
   )
     throw Error("Invalid layout clues.");
@@ -129,7 +129,12 @@ export function fieldDescription(f: Field, n: number) {
       "Shade one nonempty orthogonally connected area with no fully shaded 2×2. Clue cells stay light. " +
       "Read the eight neighbors of each clue in a circle. Its numbers give the lengths of all runs of shaded neighbors, in any order. " +
       "Separate runs with at least one unshaded space. Zero means no shaded neighbors. " +
-      (f.clues.some((v) => v === 1 || v === 2) ? "Filled and hollow circles mark dark and light cells. " : "") +
+      (f.clues.some((v) => tapaWildcards.includes(v))
+        ? "Each ? represents one run of any positive length. Run lengths may repeat. "
+        : "") +
+      (f.clues.some((v) => v === 1 || v === 2)
+        ? "Filled and hollow circles mark dark and light cells. "
+        : "") +
       link
     ).trim();
   if (f.kind === "lits")

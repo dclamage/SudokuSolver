@@ -1,5 +1,5 @@
 import { type PenpaData, record } from "./penpa-data.js";
-import { tapaBase, tapaValues } from "./tapa.js";
+import { parseTapa } from "./tapa.js";
 import { fieldRules } from "./field-rules.js";
 import { standalone } from "./fields.js";
 import { validate, type Puzzle } from "./model.js";
@@ -76,13 +76,18 @@ export function areas(data: PenpaData) {
   return { regions, count };
 }
 
-function tapaClues(data: PenpaData, p: Puzzle) {
+export function hasTapaWildcards(data: PenpaData) {
+  return entries(data, "number").some(
+    ([, v]) => Array.isArray(v) && v[2] === "4" && String(v[0]).includes("?"),
+  );
+}
+function tapaClues(data: PenpaData, p: Puzzle, positiveRuns: boolean) {
   guard(data, ["number"]);
   const f = p.field!;
   for (const [pos, raw] of entries(data, "number")) {
     const i = data.cell(Number(pos));
-    if (Array.isArray(raw) && String(raw[0]).includes("?"))
-      throw Error("Question-mark Tapa clues need an additional rule. Only numeric Tapa is supported.");
+    if (!positiveRuns && Array.isArray(raw) && String(raw[0]).includes("?"))
+      throw Error("Question-mark Tapa clues need a rule. Confirm that each ? stands for one positive run.");
     if (
       !/^\d+$/.test(pos) ||
       i < 0 ||
@@ -91,11 +96,11 @@ function tapaClues(data: PenpaData, p: Puzzle) {
       raw[2] !== "4" ||
       raw[1] !== 1 ||
       typeof raw[0] !== "string" ||
-      !/^(?:0|[1-8]{1,4})$/.test(raw[0])
+      !/^(?:0|[1-8?]{1,4})$/.test(raw[0])
     )
-      throw Error("Use standard Tapa numbers on cells, with no wildcards or other clues.");
-    const value = tapaBase + Number([...raw[0]].sort().join(""));
-    if (!tapaValues.includes(value)) throw Error("A Tapa clue cannot fit in an eight-cell ring.");
+      throw Error("Use standard Tapa numbers or positive run wildcards on cells.");
+    const value = parseTapa(raw[0]);
+    if (value === undefined) throw Error("A Tapa clue cannot fit in an eight-cell ring.");
     f.clues[i] = value;
   }
   if (!f.clues.some(Boolean)) throw Error("No standard Tapa numbers found in this drawing.");
@@ -194,14 +199,19 @@ function checkAnswer(data: PenpaData, p: Puzzle) {
   return true;
 }
 
-export function penpaLayout(data: PenpaData, stars?: number, roomsAs?: "stars" | "lits") {
+export function penpaLayout(
+  data: PenpaData,
+  stars?: number,
+  roomsAs?: "stars" | "lits",
+  positiveRuns = false,
+) {
   const settings = penpaSettings(data);
   const kind = settings.roomsOnly && roomsAs ? roomsAs : settings.kind;
   const p = standalone(kind, data.n);
   if (data.title) p.title = data.title.slice(0, 100);
   p.author = data.author.slice(0, 100);
   const ignored: string[] = [];
-  if (kind === "tapa") tapaClues(data, p);
+  if (kind === "tapa") tapaClues(data, p, positiveRuns);
   else {
     if (kind === "lits") litsClues(data, p);
     else starClues(data, p, settings.quota ?? stars);

@@ -4595,8 +4595,10 @@ button.ec-line {
 #tp-grid .tp-pin.unique { background: #08736a }
 #tp-grid .tp-pin:is(.unknown,.conflict) { background: var(--muted) }
 #tp-grid .tp-pin.shifted { inset: 52% 2% 2% 52%; font-size: .68em }
+#tp-palette .brushes {margin-block: .35rem}
+#tp-palette .brushes button, #pp-wildcard {min-height:44px}
 #tp-values { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: .3rem; margin-block: .5rem }
-#tp-values button { flex-direction: column; gap: .17rem; min-height: 2.5rem; padding: .4rem 0; font-size: .95rem; line-height: 1.2 }
+#tp-values button { flex-direction: column; gap: .17rem; min-height: 44px; padding: .4rem 0; font-size: .95rem; line-height: 1.2 }
 #tp-values .tp-single { border-color: #68b4a8; background: #edf9f6 }
 #tp-values .tp-single small { color: #076c61 }
 #tp-values button[aria-pressed="true"] { color: white; background: var(--accent); border-color: var(--accent) }

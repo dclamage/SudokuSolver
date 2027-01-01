@@ -3,7 +3,11 @@ import type { Rule } from "./rules.js";
 // Field entries 0, 1 and 2 are blank, dark and light. The remaining
 // values encode a light cell with its sorted digits, including "0".
 export const tapaBase = 4;
-export const tapaDigits = (v: number) => String(v - tapaBase);
+// Keep wildcards separate from existing numeric codes, even invalid
+// codes such as a length nine. In the new range only, 9 encodes ?.
+const wildcardBase = 10000;
+export const tapaDigits = (v: number) =>
+  v >= wildcardBase ? String(v - wildcardBase).replaceAll("9", "?") : String(v - tapaBase);
 export const tapaLabel = (v: number) => [...tapaDigits(v)].join("·");
 
 function clue(bits: number) {
@@ -24,6 +28,34 @@ function clue(bits: number) {
 
 export const tapaClues = Array.from({ length: 256 }, (_, i) => clue(i));
 export const tapaValues = [...new Set(tapaClues)].sort((a, b) => a - b);
+
+// Generate only groups realized by actual rings. A question mark is
+// exactly one positive run, so a zero clue never matches it.
+const wild = new Map<number, Set<number>>();
+for (const actual of tapaValues) {
+  if (actual === tapaBase) continue;
+  const digits = [...tapaDigits(actual)];
+  for (let mask = 1; mask < 1 << digits.length; mask++) {
+    const pattern = digits
+      .map((d, i) => (mask & (1 << i) ? "9" : d))
+      .sort()
+      .join("");
+    const value = wildcardBase + Number(pattern);
+    if (!wild.has(value)) wild.set(value, new Set());
+    wild.get(value)!.add(actual);
+  }
+}
+export const tapaWildcards = [...wild.keys()].sort((a, b) => a - b);
+export const allTapaValues = tapaValues.concat(tapaWildcards);
+export function parseTapa(text: string) {
+  if (!/^(0|[1-8?]{1,4})$/.test(text)) return;
+  const value =
+    (text.includes("?") ? wildcardBase : tapaBase) + Number([...text.replaceAll("?", "9")].sort().join(""));
+  if (allTapaValues.includes(value)) return value;
+}
+export function tapaMatches(actual: number, pattern: number) {
+  return actual === pattern || !!wild.get(pattern)?.has(actual);
+}
 
 // Keep gaps in the circle even at a corner. Outside cells are always light.
 export function tapaRing(n: number, i: number) {
@@ -68,7 +100,7 @@ function supports(value: number, negate: boolean) {
     add(bits >> 1, k + 1, index * 3 + 2, mask);
   }
   for (let bits = 0; bits < 256; bits++)
-    if ((tapaClues[bits] === value) !== negate) add(bits, 0, 0, bits | ((255 ^ bits) << 8));
+    if (tapaMatches(tapaClues[bits], value) !== negate) add(bits, 0, 0, bits | ((255 ^ bits) << 8));
   tables.set(key, result);
   return result;
 }
@@ -99,7 +131,7 @@ export function tapaRule(n: number, i: number, value: number, offset = 0, negate
       const ok = table[code];
       // Review can disprove the original clue with any dark center.
       // When dark is still possible, all neighbor values have support.
-      if (negate && (b[center] & 1)) {
+      if (negate && b[center] & 1) {
         if (!ok) b[center] = 1;
         return true;
       }
