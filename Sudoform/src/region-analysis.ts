@@ -1,3 +1,4 @@
+import { FillSearch } from "./fill-search.js";
 import { fillLabels, fillQuantity } from "./fillomino.js";
 import { markValue, regionRays, type RegionBrush } from "./region-clues.js";
 import { edgesOf, type Edge } from "./chaos.js";
@@ -153,7 +154,7 @@ export function analyzeRegions(p: Puzzle, q: RegionRequest): RegionResult {
     };
   }
   if (!Number.isInteger(q.cap) || q.cap < 1 || q.cap > 10000) throw Error("Choose a limit from 1 to 10,000.");
-  const e = q.level === "joint" ? new Engine(p) : undefined;
+  const e = q.level === "joint" && !p.fill ? new Engine(p) : undefined;
   const masks: number[] = [];
   const shapes = q.level === "tiling" ? new RegionPlan(p, true) : undefined;
   const pairs = edgesOf(n);
@@ -189,11 +190,15 @@ export function analyzeRegions(p: Puzzle, q: RegionRequest): RegionResult {
       });
   };
   if (shapes) tilings(p, shapes, q.cap + 1, record);
-  else if (e) {
+  else if (p.fill) {
+    const s = new FillSearch(p).search(q.cap, q.cap);
+    for (const sol of s.samples) record(fillLabels(n, sol), sol);
+    capped = s.capped;
+  } else if (e) {
     const domains = e.root.slice();
     if (e.propagate(domains)) masks.push(...domains.subarray(0, m));
     const s = e.search(q.cap, q.cap);
-    for (const sol of s.samples) record(p.fill ? fillLabels(n, sol) : sol.slice(off), sol);
+    for (const sol of s.samples) record(sol.slice(off), sol);
     capped = s.capped;
   }
   let possibleMarks: boolean[] | undefined;
@@ -232,7 +237,12 @@ export function analyzeRegions(p: Puzzle, q: RegionRequest): RegionResult {
   }
   function find(probe: RegionProbe) {
     if (shapes) return tilings(p, shapes, 1, remember, probe) > 0;
-    const sample = probeAnswer(p, e!, regionRule(p, probe));
+    const sample = p.fill
+      ? new FillSearch(p, [{ anchor: probe.a, cells: [probe.b], lo: 1, hi: 1, negate: !probe.same }]).search(
+          0,
+          1,
+        ).solution
+      : probeAnswer(p, e!, regionRule(p, probe));
     if (!sample.length) return false;
     remember(p.fill ? fillLabels(n, sample) : sample.slice(off));
     return true;

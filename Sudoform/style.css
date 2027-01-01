@@ -3835,6 +3835,17 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
 #fi-options .btn {display:grid; gap:.12rem; padding:.35rem .1rem; height:auto; line-height:1.2}
 #fi-options .btn small {color:inherit}
 #fi-options .btn:disabled {opacity:1}
+#fi-options .btn {position:relative}
+#fill-editor .fi-goal {
+  position:absolute;
+  right:5%;
+  top:2%;
+  line-height:1;
+  font-weight:750;
+  color:#47329b;
+  font-size:.9rem;
+}
+#fi-grid .fi-goal {font-size:calc(24cqw / var(--n))}
 #fi-pen button {padding:0;min-height:38px}
 #fill-editor .lab-actions button, #fill-editor .brushes button {
   flex:1;

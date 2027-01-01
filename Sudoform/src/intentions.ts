@@ -1,3 +1,6 @@
+import { FillSearch, type FillTest } from "./fill-search.js";
+import { fillLabels } from "./fillomino.js";
+
 import { routeOffset, stepVariables } from "./route.js";
 import { followsRegions } from "./chaos.js";
 import { variable } from "./exterior.js";
@@ -126,13 +129,67 @@ export function intentionRule(p: Puzzle, t: Intention, negate = false): Rule {
   };
 }
 
+export function fillTest(t: Intention, negate = false): FillTest {
+  let [lo, hi] = intentionBounds(t);
+  const cells = t.cells;
+  if (t.layer === "region") {
+    if (t.mask === 2) [lo, hi] = [cells.length - hi, cells.length - lo];
+    return { anchor: t.anchor!, cells, lo, hi, negate };
+  }
+  return {
+    sizes: range(16)
+      .map((i) => i + 1)
+      .filter((d) => t.mask & bit(d)),
+    cells,
+    lo,
+    hi,
+    negate,
+  };
+}
+
+export function fillMatches(test: FillTest, answer: number[], labels: number[]) {
+  const { cells, lo, hi, anchor, sizes } = test;
+  let hits = 0;
+  for (const i of cells) if (sizes ? sizes.includes(answer[i]) : labels[i] === labels[anchor!]) hits++;
+  return (lo <= hits && hits <= hi) !== !!test.negate;
+}
+
+function fillWitness(p: Puzzle, tests: FillTest[]) {
+  return new FillSearch(p, tests).search(0, 1).solution;
+}
+
+function checkFill(p: Puzzle): IntentionCheck {
+  const publicAnswer = fillWitness(p, []);
+  if (!publicAnswer.length) return { publicAnswer, possible: [], tests: [] };
+  const intentions = p.intentions ?? [];
+  const conditions = intentions.map((t) => fillTest(t));
+  const possible = conditions.length ? fillWitness(p, conditions) : publicAnswer;
+  const labels = fillLabels(p.n, publicAnswer);
+  const tests = intentions.map((t, k) => {
+    const matches = fillMatches(conditions[k], publicAnswer, labels);
+    const counterexample = matches ? fillWitness(p, [fillTest(t, true)]) : publicAnswer;
+    const verdict: Verdict = !counterexample.length
+      ? "forced"
+      : possible.length || matches || fillWitness(p, [conditions[k]]).length
+        ? "open"
+        : "impossible";
+    return { counterexample, verdict };
+  });
+  return { publicAnswer, possible, tests };
+}
+
 function witness(p: Puzzle, base: Engine, extra: Rule[]) {
   return new Engine(p, [...extra, ...base.rules]).firstAnswer();
 }
-export function intendedAnswer(p: Puzzle, base = new Engine(p)) {
+export function intendedAnswer(p: Puzzle, base?: Engine) {
+  if (p.fill)
+    return fillWitness(
+      p,
+      (p.intentions ?? []).map((t) => fillTest(t)),
+    );
   return witness(
     p,
-    base,
+    base ?? new Engine(p),
     (p.intentions ?? []).map((t) => intentionRule(p, t)),
   );
 }
@@ -140,6 +197,7 @@ export function intendedAnswer(p: Puzzle, base = new Engine(p)) {
 // A requested outcome is forced only if the PUBLIC puzzle is feasible and
 // its negation has no witness. Never test a goal assuming the other goals.
 export function checkIntentions(p: Puzzle): IntentionCheck {
+  if (p.fill) return checkFill(p);
   const base = new Engine(p);
   const publicAnswer = base.firstAnswer();
   if (!publicAnswer.length) return { publicAnswer, possible: [], tests: [] };

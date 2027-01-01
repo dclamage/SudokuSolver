@@ -1,3 +1,5 @@
+import { fillLabels } from "./fillomino.js";
+import { fillTest, fillMatches } from "./intentions.js";
 import { exact, tally, type Tally } from "./edit-outcomes.js";
 import { FillSearch } from "./fill-search.js";
 import { range, type Puzzle } from "./model.js";
@@ -12,9 +14,11 @@ export interface FillOption {
   cell: number;
   size: number;
   total?: Tally;
+  intended?: boolean;
 }
 export interface FillSurvey {
   current?: Tally;
+  goals: boolean;
   options: FillOption[];
   size: number;
 }
@@ -45,15 +49,25 @@ export function surveyFill(
   }
   const samples = Math.min(cap + 1, Math.floor(500000 / m));
   const givens = p.givens.slice();
+  const goals = (p.intentions ?? []).map((t) => fillTest(t));
   const budget = prove ? Infinity : Math.max(300, Math.min(8000, Math.floor(64000 / (choices.length || 1))));
-  function trial(limit: number, keep: number, i?: number, v = 0) {
+  function trial(limit: number, keep: number, i?: number, v = 0, joint = false) {
     if (i !== undefined) givens[i] = v;
-    const search = new FillSearch({ ...p, givens }).boundedSearch(cap, keep, limit);
+    const search = new FillSearch({ ...p, givens }, joint ? goals : []).boundedSearch(
+      joint ? 0 : cap,
+      keep,
+      limit,
+    );
     if (i !== undefined) givens[i] = p.givens[i];
     return search;
   }
   const current = trial(prove ? Infinity : 16000, samples);
-  const report: FillSurvey = { current: tally(current), options: [], size: choices.length };
+  const report: FillSurvey = {
+    current: tally(current),
+    goals: !!goals.length,
+    options: [],
+    size: choices.length,
+  };
   progress?.(report);
 
   // Comparing sizes in an occupied cell partitions the answers of the
@@ -62,9 +76,23 @@ export function surveyFill(
     cell !== undefined && p.givens[cell] ? trial(prove ? Infinity : 16000, samples, cell) : current;
   const complete = pool && !pool.capped && pool.samples.length === pool.count;
   const freq = range(cell === undefined ? m : p.fill.max + 1).map(() => 0);
+  const intended = new Uint8Array(freq.length);
   for (const answer of pool?.samples ?? []) {
-    if (cell !== undefined) freq[answer[cell]]++;
-    else for (let j = 0; j < m; j++) if (answer[j] === brush) freq[j]++;
+    let matches = false;
+    if (goals.length) {
+      const labels = fillLabels(p.n, answer);
+      matches = goals.every((t) => fillMatches(t, answer, labels));
+    }
+    if (cell !== undefined) {
+      const d = answer[cell];
+      freq[d]++;
+      if (matches) intended[0] = intended[d] = 1;
+    } else
+      for (let j = 0; j < m; j++)
+        if (answer[j] === brush) {
+          freq[j]++;
+          if (matches) intended[j] = 1;
+        }
   }
   let last = performance.now();
   for (const option of choices) {
@@ -79,7 +107,14 @@ export function surveyFill(
       else if (k > cap) total = { count: cap, capped: true };
     }
     if (!total) total = tally(trial(budget, 0, i, size));
-    report.options.push({ ...option, total });
+    let joint: boolean | undefined;
+    if (goals.length) {
+      if (total?.count === 0) joint = false;
+      else if ((cell !== undefined || !old) && (intended[cell === undefined ? i : size] || complete))
+        joint = !!intended[cell === undefined ? i : size];
+      else joint = trial(budget, 0, i, size, true)?.capped;
+    }
+    report.options.push(goals.length ? { ...option, total, intended: joint } : { ...option, total });
     if (performance.now() - last > 60) {
       progress?.(report);
       last = performance.now();

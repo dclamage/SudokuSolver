@@ -41,6 +41,30 @@ function pieces(n: number, f: Fillomino) {
   return { group, weight, adjacent, apart, valid };
 }
 
+// A quantity is either the number of selected cells in the anchor's
+// component, or the number whose values are in an allowed set of sizes.
+export type FillTest = {
+  cells: number[];
+  lo: number;
+  hi: number;
+  negate?: boolean;
+} & ({ anchor: number; sizes?: never } | { sizes: number[]; anchor?: never });
+
+function compileTest(test: FillTest, group: Uint16Array, maximum: number) {
+  const allowed = new Uint8Array(maximum + 1);
+  if (test.sizes) for (const d of test.sizes) allowed[d] = 1;
+  return {
+    ...test,
+    allowed,
+    anchor: test.anchor === undefined ? -1 : group[test.anchor],
+    // Preserve multiplicities. Two selected cells joined by a bar still
+    // count twice towards a requested quantity.
+    cells: test.cells.map((i) => group[i]),
+  };
+}
+
+type Condition = ReturnType<typeof compileTest>;
+
 const exhausted = Symbol("Fillomino search budget");
 
 // Standalone Fillomino has no digit houses. Grow numbered components first,
@@ -60,6 +84,9 @@ export class FillSearch {
   private readonly extension: Int16Array;
   private readonly queue: Uint16Array;
   private readonly seen: Uint32Array;
+  private readonly tests: Condition[];
+  private readonly distance: Uint16Array;
+  private readonly hit: Int8Array;
   private stamp = 0;
   private readonly activity: Uint32Array;
   private pivot = -1;
@@ -72,7 +99,10 @@ export class FillSearch {
   private samples: number[][] = [];
   visits = 0;
 
-  constructor(p: Pick<Puzzle, "n" | "givens" | "fill" | "givenMarks" | "centerHints">) {
+  constructor(
+    p: Pick<Puzzle, "n" | "givens" | "fill" | "givenMarks" | "centerHints">,
+    tests: FillTest[] = [],
+  ) {
     const { n, fill: f, givens } = p;
     if (
       !f ||
@@ -91,6 +121,9 @@ export class FillSearch {
     const { group, weight } = this.graph;
     const m = (this.length = weight.length);
     this.maximum = Math.min(n * n, f.max);
+    this.tests = tests.map((t) => compileTest(t, group, this.maximum));
+    this.hit = new Int8Array(this.tests.length ? n * n : 0);
+    this.distance = new Uint16Array(this.tests.length ? m : 0);
     this.activity = new Uint32Array(m);
     this.value = new Uint16Array(m);
     // Keys below m denote newly assigned pieces. All other keys undo
@@ -252,6 +285,16 @@ export class FillSearch {
     this.pivot = -1;
     this.bound = Infinity;
     this.choice = 0;
+    // A membership question can otherwise sit behind every unrelated
+    // partition of a large pocket. Choose its reference size up front.
+    for (let k = 0; k < this.tests.length; k++) {
+      const anchor = this.tests[k].anchor;
+      if (anchor >= 0 && !value[anchor]) {
+        this.pivot = anchor;
+        this.bound = this.maximum;
+        return;
+      }
+    }
     for (let i = 0; i < value.length; i++) {
       if (value[i] || seen[i] === stamp) continue;
       let end = 1,
@@ -302,10 +345,98 @@ export class FillSearch {
     return true;
   }
 
+  // Lower bounds on path length in the piece graph. With all regions
+  // grown, this flood visits precisely the anchor's connected component.
+  private reach(anchor: number) {
+    const { value, queue, seen, distance, banned, length, maximum } = this;
+    const d = value[anchor],
+      stamp = this.mark();
+    queue[0] = anchor;
+    seen[anchor] = stamp;
+    distance[anchor] = 1;
+    let end = 1;
+    for (let k = 0; k < end; k++) {
+      const j = queue[k],
+        next = distance[j] + 1;
+      if (next > (d || maximum)) continue;
+      const near = this.graph.adjacent[j];
+      for (let h = 0; h < near.length; h++) {
+        const t = near[h];
+        if (seen[t] === stamp) continue;
+        if (d && (value[t] ? value[t] !== d : banned[d * length + t])) continue;
+        seen[t] = stamp;
+        distance[t] = next;
+        queue[end++] = t;
+      }
+    }
+    return stamp;
+  }
+
+  private condition(c: Condition) {
+    const { cells, allowed, anchor } = c;
+    const { value, component, seen, distance, area } = this;
+    const region = anchor >= 0;
+    const d = region ? value[anchor] : 0;
+    const stamp = region ? this.reach(anchor) : 0;
+    let sure = 0,
+      possible = 0;
+    for (let k = 0; k < cells.length; k++) {
+      const i = cells[k],
+        v = value[i];
+      let state: number;
+      if (!region) state = !v ? 0 : allowed[v] ? 1 : -1;
+      else if (i === anchor || (d && component[i] === component[anchor])) state = 1;
+      else if (seen[i] !== stamp || (d && area[component[anchor]] === d) || (v && distance[i] > v))
+        state = -1;
+      else state = 0;
+      this.hit[k] = state;
+      if (state > 0) sure++;
+      if (state >= 0) possible++;
+    }
+    let { lo, hi } = c;
+    if (c.negate) {
+      if (sure < lo && possible > hi) return true;
+      if (sure < lo) {
+        hi = lo - 1;
+        lo = 0;
+      } else if (possible > hi) {
+        lo = hi + 1;
+        hi = cells.length;
+      } else return false;
+    }
+    if (sure > hi || possible < lo) return false;
+    if (sure === possible || (sure !== hi && possible !== lo)) return true;
+
+    const required = possible === lo;
+    for (let k = 0; k < cells.length; k++) {
+      if (this.hit[k]) continue;
+      const i = cells[k];
+      if (!region) {
+        for (let v = this.graph.weight[i]; v <= this.maximum; v++)
+          if (!!allowed[v] !== required && !this.exclude(i, v)) return false;
+      } else if (required) {
+        // Equal size is necessary. The flood above still has to prove
+        // connectivity after all paths have been assigned.
+        if (value[anchor] && !this.assign(i, value[anchor])) return false;
+        if (value[i] && !this.assign(anchor, value[i])) return false;
+        if (!value[anchor]) for (let v = 1; v < distance[i]; v++) this.exclude(anchor, v);
+      } else if (d && distance[i] === 2 && !this.exclude(i, d)) return false;
+    }
+    return true;
+  }
+
   private propagate() {
     const { component, value, area, exits, extension } = this;
     for (;;) {
       if (!this.components()) return false;
+      if (this.tests.length) {
+        const before = this.cursor;
+        // Rebuild labels after a forced assignment before checking the
+        // next goal. Two newly filled pieces may still have label -1.
+        for (let k = 0; k < this.tests.length && before === this.cursor; k++)
+          if (!this.condition(this.tests[k])) return false;
+        if (before !== this.cursor) continue;
+      }
       this.exitsForBlanks();
       const start = this.cursor;
       let best = Infinity,

@@ -275,3 +275,109 @@ test("comparing Fillomino sizes keeps exact counts at the cap, even above size 1
   assert.throws(() => surveyFill(p, { brush: 2, cell: 1, cap: 1 }), /cell/);
   assert.throws(() => surveyFill(p, { brush: 1, cap: 0 }), /cap/);
 });
+
+test("Fillomino quantities and their complements match independent connected partitions", () => {
+  const p = newFill(4, 4);
+  p.fill.joins = [
+    [0, 1],
+    [1, 5],
+  ];
+  p.fill.borders = [[3, 7]];
+  const legal = answers.filter((a) => a[0] === a[1] && a[1] === a[5] && a[3] !== a[7]);
+  assert(legal.length > 50);
+  const area = (a, i) => {
+    const path = new Set([i]);
+    for (const k of path)
+      for (let j = 0; j < 16; j++) if (a[k] === a[j] && neighbors[k] & (1 << j)) path.add(j);
+    return path;
+  };
+  const passes = (a, t) => {
+    const path = t.sizes ? null : area(a, t.anchor);
+    const k = t.cells.filter((i) => (path ? path.has(i) : t.sizes.includes(a[i]))).length;
+    return (t.lo <= k && k <= t.hi) !== !!t.negate;
+  };
+  const cells = [0, 1, 5, 6, 9, 11];
+  for (let i = 0; i < 32; i++) {
+    const lo = i % 5,
+      hi = lo + (i % 3);
+    const goal = { cells, lo, hi, anchor: i % 16 };
+    const digit = { cells: [2, 4, 5, 8], sizes: i % 2 ? [1, 3] : [2, 4], lo: i % 4, hi: 3 };
+    for (const tests of [
+      [goal],
+      [{ ...goal, negate: true }],
+      [digit, { ...goal, negate: !!(i % 2) }],
+      [{ ...digit, negate: true }],
+    ]) {
+      const expect = legal.filter((a) => tests.every((t) => passes(a, t)));
+      const engine = new FillSearch(p, tests);
+      assert.deepEqual(engine.search(11000, 11000).samples.map(String).sort(), expect.map(String).sort());
+    }
+  }
+});
+test("Fillomino proofs see all 35 possible singleton positions after a capped count", () => {
+  const p = newFill(6, 36);
+  p.givens[0] = 35;
+  const q = { anchor: 0, level: "joint", prove: true, cap: 1 };
+  const proof = analyzeRegions(p, q);
+  assert(proof.capped);
+  assert.deepEqual(proof.states, [1, ...Array(35).fill(3)]);
+  assert(proof.edges.every((e) => e.state === 3));
+  const exact = analyzeRegions(p, { ...q, cap: 35 });
+  assert.equal(exact.count, 35);
+  assert(!exact.capped);
+  assert.deepEqual(exact.freq, [35, ...Array(35).fill(34)]);
+  const goal = { cells: [1, 8, 18, 35], mode: "exactly", count: 1, anchor: 0, layer: "region", mask: 2 };
+  p.intentions = [
+    goal,
+    { ...goal, count: 2 },
+    { ...goal, mode: "most" },
+    { layer: "digits", cells: [35], mode: "every", count: 0, mask: 1 },
+  ];
+  const s = checkIntentions(p);
+  assert.deepEqual(
+    s.tests.map((t) => t.verdict),
+    ["open", "impossible", "forced", "open"],
+  );
+  assert.deepEqual(s.possible, []);
+  assert(s.tests[0].counterexample.every((v, i) => !goal.cells.includes(i) || v === 35));
+  p.intentions.splice(1, 1);
+  assert.equal(checkIntentions(p).possible[35], 1);
+});
+
+test("an edit can preserve a public answer and still conflict with private Fillomino intentions", () => {
+  const p = newFill(4, 4);
+  p.givens[0] = 2;
+  p.intentions = [
+    { layer: "region", cells: [1], anchor: 0, mask: 1, mode: "every", count: 0 },
+    { layer: "digits", cells: [1, 14], mask: 2, mode: "every", count: 0 },
+  ];
+  const good = answers.filter((a) => a[0] === 2 && a[1] === 2 && a[14] === 2);
+  assert(good.length > 0);
+  for (const query of [{ cell: 0 }, { cell: 1 }, { cell: 14 }, { brush: 2 }, { brush: 3 }, { brush: 0 }]) {
+    const r = surveyFill(validate(p), { cap: 1, ...query, prove: true });
+    assert(r.goals);
+    for (const o of r.options)
+      assert.equal(
+        o.intended,
+        good.some((a) => !o.size || a[o.cell] === o.size),
+      );
+  }
+  const r = surveyFill(p, { cap: 1, cell: 1 });
+  assert(r.options[0].total.count === 1 && !r.options[0].intended);
+  const impossible = newFill(4, 4);
+  impossible.givens[0] = 1;
+  impossible.givens[1] = 1;
+  impossible.intentions = p.intentions;
+  const fix = surveyFill(impossible, { cap: 1, brush: 2 });
+  assert.equal(fix.options[1].intended, false);
+});
+
+test("large open region witnesses start with the reference piece and finish within a small visit budget", () => {
+  const p = newFill(9, 81);
+  for (const i of range(72)) {
+    const t = { anchor: i, cells: [i + 9], lo: 1, hi: 1, negate: true };
+    const s = new FillSearch(p, [t]).boundedSearch(0, 1, 20);
+    assert(s?.capped);
+    assert.notEqual(s.solution[i], s.solution[i + 9]);
+  }
+});

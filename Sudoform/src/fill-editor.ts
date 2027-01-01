@@ -6,7 +6,7 @@ import { paintGrid } from "./paint-grid.js";
 import { Tasks } from "./session.js";
 import { heading, options } from "./ui.js";
 import type { RegionResult } from "./region-analysis.js";
-import type { FillSurvey } from "./fill-survey.js";
+import type { FillSurvey, FillOption } from "./fill-survey.js";
 import type { Tally } from "./edit-outcomes.js";
 import { fillDescription } from "./fillomino.js";
 
@@ -142,6 +142,16 @@ export function fillEditor(
         if (i >= 0) cells[i].classList.add("cc-pending");
       },
     );
+    function goalBadge(o: FillOption) {
+      if (!survey?.goals || o.total?.count === 0) return "";
+      const label =
+        o.intended === undefined
+          ? "Intentions pending"
+          : o.intended
+            ? "All intentions possible"
+            : "Conflicts with intentions";
+      return `<span class="fi-goal" aria-label="${label}" title="${label}">${o.intended === undefined ? "?" : o.intended ? "★" : "!"}</span>`;
+    }
     function draw() {
       const f = draft.fill!;
       for (const b of host.querySelectorAll<HTMLElement>("[data-fi-tool]"))
@@ -159,9 +169,10 @@ export function fillEditor(
       get("pen").hidden = comparing;
       if (comparing)
         options.innerHTML = (survey?.options ?? [])
-          .map(({ size, total }) => {
+          .map((o) => {
+            const { size, total } = o;
             const active = size === draft.givens[anchor];
-            return `<button class="btn" data-fi-set="${size}" aria-pressed="${active}" ${active ? "disabled" : ""}><b>${size || "Erase"}</b><small>${countText(total)}</small></button>`;
+            return `<button class="btn" data-fi-set="${size}" aria-pressed="${active}" ${active ? "disabled" : ""}><b>${size || "Erase"}</b><small>${countText(total)}</small>${goalBadge(o)}</button>`;
           })
           .join("");
       const impact = mode === "impact";
@@ -217,6 +228,7 @@ export function fillEditor(
         const corner = impact && d ? `<span class="fi-old">${d}</span>` : "";
         b.innerHTML =
           corner + `<strong style="color:${d && !edit ? "#181623" : "#47329b"}">${display}</strong>`;
+        if (edit) b.insertAdjacentHTML("beforeend", goalBadge(edit));
         if (edit) b.classList.add(!edit.total ? "cc-unknown" : edit.total.count ? "cc-must" : "cc-never");
         const font = String(display).length > 3 ? 23 : String(display).length > 1 ? 34 : 49;
         b.style.fontSize = `calc(${corner ? Math.min(font, 34) : font}cqw / var(--n))`;
@@ -231,6 +243,8 @@ export function fillEditor(
                   (edit.total.count === 1 && !edit.total.capped ? " solution" : " solutions")
                 : "pending")
             : display);
+        const label = b.querySelector(".fi-goal")?.getAttribute("aria-label");
+        if (label) b.title += " · " + label;
         b.setAttribute("aria-label", b.title);
       });
       const info = get("info");
@@ -247,6 +261,8 @@ export function fillEditor(
                 : result.capped && !input("prove").checked
                   ? "The count is capped. Unknowns are unproved."
                   : "All region relationships to this cell and all neighboring pairs checked.";
+      if (survey?.goals)
+        info.textContent += " ★ keeps all intentions possible. ! conflicts with at least one.";
     }
     function message(text: string, busy = false, error = false) {
       get("status").textContent = text;
@@ -275,7 +291,7 @@ export function fillEditor(
         if (mode === "impact" || mode === "compare") {
           function show(s: FillSurvey, busy: boolean) {
             survey = s;
-            const pending = s.options.filter((o) => !o.total).length;
+            const pending = s.options.filter((o) => !o.total || (s.goals && o.intended === undefined)).length;
             btn("finish").hidden = busy || !pending;
             const base = s.current ? countText(s.current) + " now" : "Current count pending";
             message(
