@@ -1,3 +1,4 @@
+import { nurikabeRule } from "./nurikabe.js";
 import { tapaBase, tapaRule } from "./tapa.js";
 import { starStrip } from "./star-lines.js";
 import { starPacking } from "./star-packing.js";
@@ -257,19 +258,26 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
   }
   if (f.kind === "stars") rules.push(...stars(p, f, offset));
   else {
+    if (f.kind === "nurikabe") rules.push(nurikabeRule(p.n, f.clues, offset));
     if (f.kind === "lits") rules.push(litsRule(p.n, f.areas, offset));
     if (f.kind === "tapa")
       f.clues.forEach((v, i) => {
         if (v >= tapaBase) rules.push(tapaRule(p.n, i, v, offset));
       });
-    rules.push(shadeArea(
-      p.n,
-      range(p.n * p.n).map((i) => i + offset),
-      f.kind === "yin" ? f : {
-        clues: f.kind === "tapa" ? f.clues.map((v) => v >= tapaBase ? 2 : v) : f.clues,
-        connected: 1, noSquare: 1,
-      },
-    ));
+    rules.push(
+      shadeArea(
+        p.n,
+        range(p.n * p.n).map((i) => i + offset),
+        f.kind === "yin"
+          ? f
+          : {
+              clues:
+                f.kind === "nurikabe" || f.kind === "tapa" ? f.clues.map((v) => (v > 2 ? 2 : v)) : f.clues,
+              connected: 1,
+              noSquare: 1,
+            },
+      ),
+    );
   }
   return rules;
 }

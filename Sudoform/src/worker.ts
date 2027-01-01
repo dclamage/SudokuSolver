@@ -79,7 +79,7 @@ export type Job =
   | { op: "route"; cap: number; prove: boolean }
   | { op: "fill-survey"; request: FillRequest }
   | { op: "regions"; request: RegionRequest }
-  | { op: "survey"; brush: number; cap: number }
+  | { op: "survey"; brush: number; cap: number; prove?: boolean }
   | { op: "intentions" | "intended" }
   | { op: "alternatives" }
   | { op: "sketch" }
@@ -175,7 +175,7 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" }>
     case "intended":
       return intendedAnswer(p);
     case "survey":
-      return survey(p, job.brush, job.cap);
+      return survey(p, job.brush, job.cap, job.prove);
     case "alternatives":
       return alternatives(p);
     case "sketch": {

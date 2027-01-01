@@ -522,6 +522,21 @@ export function layoutArt(
         }
       }
     }
+    if (f.kind === "nurikabe" && clue > 3) {
+      const text = String(clue - 3);
+      const scale = f.digits ? 0.37 : 0.92;
+      s.overlays.push({
+        center: f.digits ? [pos[0] - 0.295, pos[1] + 0.295] : pos,
+        width: scale,
+        height: scale,
+        color,
+        text,
+        rounded: false,
+        fontSize: Math.round(scale * (text.length === 1 ? 56 : text.length === 2 ? 43 : 32)),
+        backgroundColor: f.digits ? "#ffffff" : undefined,
+      });
+      continue;
+    }
     if (f.kind === "tapa" && clue >= tapaBase) {
       const digits = tapaDigits(clue);
       const side = f.digits ? 0.24 : digits.length === 1 ? 0.65 : 0.4;

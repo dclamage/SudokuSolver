@@ -13,7 +13,7 @@ import {
 } from "./fields.js";
 import { heading, options, countLabel } from "./ui.js";
 import { clueOverlay } from "./board.js";
-import { paintGrid } from "./paint-grid.js";
+import { gridKeys, paintGrid } from "./paint-grid.js";
 import { Tasks } from "./session.js";
 import type { Survey } from "./layout-analysis.js";
 import type { Search } from "./engine.js";
@@ -66,13 +66,14 @@ export function fieldEditor(
       draft.field.regions = false;
     drafts.set(key, draft);
     history.length = 0;
-    brush = 1;
+    brush = kind === "nurikabe" ? 4 : 1;
     render();
   }
   function render() {
     const { n, field: f } = draft;
     const digits = range(n).map((i) => i + 1);
     const create = !editing && !f.digits;
+    const islands = f.kind === "nurikabe";
     const tags = (v: number) =>
       `<button class="btn" data-paint="${v}" aria-pressed="${brush === v}">${v ? fieldName(f, v) : "Erase"}</button>`;
     const modes = (id: string, label: string, selected: number) =>
@@ -92,6 +93,19 @@ export function fieldEditor(
       heading(title, "dismiss") +
       `<div class="lab-body">
       <section class="lab-board">
+      ${
+        islands
+          ? `<div class="island-sizes" role="group" aria-label="Island size">
+        ${range(5)
+          .map(
+            (k) =>
+              `<button class="btn" data-paint="${k + 4}" aria-label="Island of ${k + 1}">${k + 1}</button>`,
+          )
+          .join("")}
+        <input type="number" inputmode="numeric" min="1" max="${n * n}" id="island-size" aria-label="Other island size" placeholder="6+">
+      </div>`
+          : ""
+      }
       <div class="brushes field-brushes">${tags(1)}${tags(2)}${kind === "snake" ? tags(3) + '<button class="btn" id="size-tool">Size</button>' : ""}${tags(0)}</div>
       <div class="paint-grid" id="field-grid"></div>
       <div class="spread"><small id="field-total"></small><button class="link" id="field-undo">Undo stroke</button><button class="link" id="field-clear">Clear</button></div>
@@ -116,6 +130,7 @@ export function fieldEditor(
         <div class="lab-actions"><button id="field-clues">Clues</button><button id="field-forced">Forced</button><button id="field-example">Example</button><button id="field-impact">Impact</button></div>
         <div id="impact-tools" hidden><label>Count cap <input type="number" id="impact-cap" min="1" max="10000" value="${n < 8 ? 100 : 5}"></label><span id="impact-key"></span></div>
         <small id="field-note"></small>
+        ${islands ? '<button class="link" id="island-finish" hidden>Finish check</button>' : ""}
       </div>
       <small id="field-description"></small>
       </section></div>
@@ -138,6 +153,8 @@ export function fieldEditor(
       draft,
       (i, start) => {
         if (roomEditor?.touch(i, start)) return;
+        if (islands && !start && mode === "impact") return;
+        if (islands && !inputSize.reportValidity()) return;
         if (start) {
           saveStroke();
           stroke = f.clues[i] === brush ? 0 : brush;
@@ -161,6 +178,7 @@ export function fieldEditor(
         paint();
       });
     const sizes = get("egg-brush") as HTMLSelectElement;
+    const inputSize = get("island-size") as HTMLInputElement;
     function paint() {
       for (const b of host.querySelectorAll<HTMLButtonElement>("[data-paint]"))
         b.setAttribute("aria-pressed", String(!roomEditor?.active() && brush === Number(b.dataset.paint)));
@@ -177,11 +195,28 @@ export function fieldEditor(
       button("field-undo").disabled = !history.length;
       button("field-clear").disabled = !f.clues.some(Boolean);
       get("impact-tools").hidden = mode !== "impact";
-      button("field-impact").disabled = !result?.count || !brush;
+      button("field-impact").disabled = islands ? !result : !result?.count || !brush;
+      if (islands) {
+        const pending = survey?.edits?.some(
+          (t, i) =>
+            (t.after || f.clues[i]) &&
+            (t.count === undefined || (t.count && draft.intentions?.length && t.intended === undefined)),
+        );
+        get("island-finish").hidden = mode !== "impact" || !pending;
+        inputSize.setAttribute("data-selected", String(brush > 8));
+        if (brush <= 8 && document.activeElement !== inputSize) inputSize.value = "";
+      }
       button("field-example").disabled = !result?.count;
       button("field-forced").disabled = !result?.count;
       const clueCount = f.clues.filter(Boolean).length;
       get("field-total").textContent = clueCount + (clueCount === 1 ? " clue" : " clues");
+      if (islands) {
+        const sizes = f.clues.filter((v) => v > 3);
+        const area = sizes.reduce((a, v) => a + v - 3, 0);
+        get("field-total").textContent = area
+          ? `${sizes.length} island${sizes.length === 1 ? "" : "s"} · ${area} land · ${area > n * n ? `${area - n * n} over` : `${n * n - area} sea`}`
+          : "Choose a size and tap a cell";
+      }
       const sol = mode === "example" ? result?.samples[sample] : undefined;
       get("field-note").textContent = sol
         ? `Example ${sample + 1} of ${result!.samples.length}. ${result!.samples.length > 1 ? "Tap Example again to cycle. " : ""}Only clues are saved.`
@@ -192,12 +227,16 @@ export function fieldEditor(
           : "Drag to paint. Tap a matching clue to erase.";
       const impact = mode === "impact" ? survey : undefined;
       if (mode === "impact") {
-        get("impact-key").textContent = fieldName(f, brush) + " · × impossible";
+        get("impact-key").textContent = (brush ? fieldName(f, brush) : "Erase") + " · × impossible";
         get("field-note").textContent = impact
           ? "Tap to place. " +
             (impact.edges.length ? "Solid links are forced. Dashes are possible. " : "") +
             "Numbers show answers left after adding this clue."
           : "Checking placements…";
+        if (impact?.edits)
+          get("field-note").textContent =
+            "Counts after a tap. A matching clue erases. … unfinished." +
+            (draft.intentions?.length ? " ★ fits intentions. ! conflicts." : "");
       }
       tiles.forEach((b, i) => {
         const preview = sol?.[i + offset] ?? (mode === "forced" ? forced?.[i + offset] : 0);
@@ -211,13 +250,37 @@ export function fieldEditor(
         b.title = "";
         if (impact) {
           const k = impact.cells[i];
+          const edit = impact.edits?.[i];
+          if (edit && !edit.after && !f.clues[i]) {
+            b.setAttribute("aria-label", rc(i, n) + " · No clue to erase");
+            return;
+          }
           if (digit) b.innerHTML = `<b>${fieldSymbol(f, v)}</b><em>${digit}</em>`;
           b.classList.add(
             "survey",
-            k === 0 ? "never" : k === 1 && +capInput.value > 1 ? "single" : "possible",
+            k === 0
+              ? "never"
+              : k === 1 && (edit ? !edit.capped : +capInput.value > 1)
+                ? "single"
+                : "possible",
           );
-          b.innerHTML += `<span>${countLabelFor(k)}</span>`;
-          b.title = fieldName(f, brush) + " · " + countLabelFor(k);
+          const label = edit
+            ? k < 0
+              ? "…"
+              : !k
+                ? "×"
+                : (edit.capped ? ">" : "") +
+                  k +
+                  (draft.intentions?.length
+                    ? edit.intended === undefined
+                      ? "…"
+                      : edit.intended
+                        ? "★"
+                        : "!"
+                    : "")
+            : countLabelFor(k);
+          b.innerHTML += `<span>${label}</span>`;
+          b.title = (edit && !edit.after ? "Erase" : fieldName(f, brush)) + " · " + label;
         }
         b.setAttribute(
           "aria-label",
@@ -260,8 +323,14 @@ export function fieldEditor(
         message(
           result.count
             ? `${countLabel(result.count, result.capped)} ${f.digits ? "joint answer" : "layout"}${result.count === 1 ? "" : "s"}`
-            : "No solution",
-          result.count ? "lab-ok" : "danger",
+            : islands && !f.clues.some((v) => v > 3)
+              ? "Place the first island"
+              : islands
+                ? mode === "impact"
+                  ? "No layout before editing"
+                  : "No layout yet · try Impact"
+                : "No solution",
+          result.count || (islands && !f.clues.some((v) => v > 3)) ? "lab-ok" : "danger",
         );
     }
     function check() {
@@ -300,7 +369,7 @@ export function fieldEditor(
             (r) => {
               result = r;
               describe();
-              if (mode === "impact" && r.count) inspect();
+              if (mode === "impact" && (islands || r.count)) inspect();
               else {
                 mode = "clues";
                 paint();
@@ -311,16 +380,16 @@ export function fieldEditor(
         110,
       );
     }
-    function inspect() {
+    function inspect(prove = false) {
       roomEditor?.close();
-      if (!result || !brush || !capInput.reportValidity()) return;
+      if (!result || (!islands && !brush) || !capInput.reportValidity()) return;
       mode = "impact";
       survey = undefined;
       paint();
-      message("Testing " + fieldName(f, brush).toLowerCase() + "…", "", true);
+      message(brush ? "Testing " + fieldName(f, brush).toLowerCase() + "…" : "Testing removals…", "", true);
       tasks.run<Survey>(
         draft,
-        { op: "survey", brush, cap: +capInput.value },
+        { op: "survey", brush, cap: +capInput.value, prove },
         (answer) => {
           survey = answer;
           describe();
@@ -333,10 +402,46 @@ export function fieldEditor(
         },
       );
     }
-    button("field-impact").onclick = inspect;
-    capInput.onchange = inspect;
+    button("field-impact").onclick = capInput.onchange = () => inspect();
+    if (islands) {
+      button("island-finish").onclick = () => inspect(true);
+      inputSize.oninput = () => {
+        if (!inputSize.value || !inputSize.validity.valid) return;
+        brush = 3 + inputSize.valueAsNumber;
+        changeBrush();
+      };
+      inputSize.onfocus = () => inputSize.select();
+      inputSize.onblur = () => {
+        if (!inputSize.value || !inputSize.validity.valid)
+          inputSize.value = brush > 8 ? String(brush - 3) : "";
+      };
+      const grid = get("field-grid");
+      gridKeys(grid, tiles, n, () => false);
+      grid.addEventListener("keydown", (ev) => {
+        const i = tiles.indexOf(ev.target as HTMLButtonElement);
+        if (i < 0 || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        const value =
+          ev.key === "Backspace" || ev.key === "Delete"
+            ? 0
+            : /^[1-9]$/.test(ev.key)
+              ? 3 + Number(ev.key)
+              : -1;
+        if (value < 0) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (value) {
+          brush = value;
+          inputSize.value = value > 8 ? ev.key : "";
+        }
+        if (f.clues[i] !== value) {
+          saveStroke();
+          f.clues[i] = value;
+          check();
+        } else paint();
+      });
+    }
     function changeBrush() {
-      if (mode === "impact" && brush && result) inspect();
+      if (mode === "impact" && (islands || brush) && result) inspect();
       else {
         if (mode === "impact" && !brush) {
           if (result) {
@@ -351,6 +456,7 @@ export function fieldEditor(
     for (const b of host.querySelectorAll<HTMLButtonElement>("[data-paint]"))
       b.onclick = () => {
         roomEditor?.close();
+        if (islands) inputSize.value = "";
         brush = +b.dataset.paint!;
         changeBrush();
       };
@@ -480,7 +586,7 @@ export function fieldEditor(
     button("field-save").onclick = () => save(draft, create);
     check();
   }
-  let lastOrder = kind === "lits" ? 6 : kind === "snake" ? 5 : 4;
+  let lastOrder = kind === "nurikabe" ? 8 : kind === "lits" ? 6 : kind === "snake" ? 5 : 4;
   open(String(lastOrder));
   return () => {
     roomEditor?.close();

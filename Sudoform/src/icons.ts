@@ -23,6 +23,7 @@ const paths: Record<string, string> = {
   lits:'<path d="M3 3h18v6h-6v12H9V9H3Z" stroke="#315b92" fill="#bad9ff"/><path d="M9 3v6h6V3M9 15h6" stroke="#315b92"/>',
   snake:'<g stroke="#137d75"><path d="M5 19h12a3.5 3.5 0 0 0 0-7H7a3.5 3.5 0 0 1 0-7h10" stroke-width="3"/><circle cx="18" cy="5" r="3" fill="#137d75"/></g>',
   stars:'<path d="m12 2 3 6.5 7 .9-5.2 5.1 1.4 7L12 18l-6.2 3.5 1.4-7L2 9.4l7-.9z" stroke="#b27910" fill="#f9cf70"/>',
+  nurikabe:'<path d="M2 3h6v6h7V3h7v12H9v7H2z" fill="#479795" stroke="none"/><text x="17" y="23" stroke="none" font-size="10" font-weight="700" text-anchor="middle" fill="#31295a">3</text>',
   tapa:'<path d="M3 3h18v18H3z" stroke="#605287"/><path d="M3 3h7v7H3zM14 14h7v7h-7z" fill="#379890" stroke="none"/><path d="M14 6h3l-3 4h3M6 14l1-1v5" stroke="#6045cb" stroke-width="1.65"/>',
   yin:'<circle cx="12" cy="12" r="10"/><path fill="currentColor" d="M12 2a10 10 0 0 0 0 20c-7-3 7-14 0-20"/>',
   group:'<g stroke="#6546cd"><rect x="2" y="3" width="7" height="7" rx="2"/><rect x="2" y="14" width="7" height="7" rx="2"/><path d="M9 6.5h4v11H9m4-5.5h4"/><circle cx="20" cy="12" r="2.8" fill="#6546cd"/></g>',

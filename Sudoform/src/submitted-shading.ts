@@ -8,7 +8,7 @@ export function submittedShading(p: Puzzle) {
   const f = p.field;
   if (
     !f ||
-    (f.kind !== "tapa" && f.kind !== "lits") ||
+    (f.kind !== "tapa" && f.kind !== "lits" && f.kind !== "nurikabe") ||
     !f.clues.includes(1) ||
     !f.clues.includes(0) ||
     (f.digits && p.givens.includes(0)) ||

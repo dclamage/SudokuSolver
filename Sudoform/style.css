@@ -3261,6 +3261,22 @@ dialog:has(.lab) {
   color: var(--muted);
   line-height: 1.4;
 }
+#field-editor .island-sizes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(3.7rem, 1.5fr);
+  gap: .25rem;
+}
+#field-editor .island-sizes > * {
+  min-height: 44px;
+  min-width: 0;
+  text-align: center;
+  padding-inline: .1rem;
+}
+#field-editor .island-sizes :is([aria-pressed="true"], [data-selected="true"]) {
+  background: var(--lavender);
+  color: #4c2ebb;
+  border-color: var(--accent);
+}
 #field-grid .on {
   background: #c6eae3;
 }

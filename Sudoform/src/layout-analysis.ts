@@ -1,3 +1,4 @@
+import { intentionRule } from "./intentions.js";
 import { type Puzzle, range } from "./model.js";
 import { afterExterior, afterRoute, edgeOffset, routeEdges, hasDigits } from "./route.js";
 import { unplaced } from "./region-plan.js";
@@ -64,6 +65,7 @@ export function alternatives(p: Puzzle) {
 
 export interface Survey {
   cells: number[];
+  edits?: { after: number; count?: number; capped?: boolean; intended?: boolean }[];
   // Counts for the right and lower edges inside the board.
   // An edge is forced iff both cells are forced on.
   edges: { a: number; b: number; count: number; forced: boolean }[];
@@ -74,9 +76,41 @@ function adjacent(i: number, n: number) {
 
 // Reuse complete witnesses. A sample can prove a lower bound, never an
 // impossibility. Every unresolved count gets its own bounded search.
-export function survey(p: Puzzle, brush: number, cap: number): Survey {
+export function survey(p: Puzzle, brush: number, cap: number, prove = false): Survey {
   const f = p.field,
     n = p.n;
+  if (f?.kind === "nurikabe") {
+    if (
+      !Number.isInteger(brush) ||
+      brush < 0 ||
+      brush === 3 ||
+      brush > n * n + 3 ||
+      !Number.isInteger(cap) ||
+      cap < 1 ||
+      cap > 10000
+    )
+      throw Error("Choose a valid island size or shading mark and a cap from 1 to 10,000.");
+    // Adding a numbered island changes the total area of land. None of
+    // the existing layouts survive. Rebuild the trial from its own clues,
+    // including swaps, deletions and recovery from zero solutions.
+    const budget = prove ? Infinity : Math.max(2000, cap * 2);
+    const edits: NonNullable<Survey["edits"]> = f.clues.map((old, i) => {
+      const after = old === brush ? 0 : brush;
+      if (!after && !old) return { after };
+      const clues = f.clues.slice();
+      clues[i] = after;
+      const q = { ...p, field: { ...f, clues } },
+        e = new Engine(q);
+      const answer = e.boundedSearch(cap, 0, budget);
+      let intended: boolean | undefined;
+      if (answer?.count && q.intentions?.length) {
+        const goals = q.intentions.map((t) => intentionRule(q, t));
+        intended = new Engine(q, [...goals, ...e.rules]).boundedSearch(0, 0, budget)?.capped;
+      }
+      return { after, count: answer?.count, capped: answer?.capped, intended };
+    });
+    return { cells: edits.map((t) => t.count ?? -1), edges: [], edits };
+  }
   if (
     !f ||
     !Number.isInteger(brush) ||
