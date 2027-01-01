@@ -550,7 +550,7 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, pr
       all(c);
       break;
     case "tomtom":
-      add(arithmeticRule(n,e,withHouses?groups(p):[]));
+      if (e.value !== undefined) add(arithmeticRule(n, e, withHouses ? groups(p) : []));
       break;
     case "rellik":
       all(c);

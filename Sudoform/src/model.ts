@@ -364,6 +364,8 @@ export const nameOf = (e: ElementSpec) =>
     ? e.label
     : tools[e.kind][0];
 export function ruleFor(e: ElementSpec, p: Puzzle): string {
+  if (e.kind === "tomtom" && e.value === undefined)
+    return "Blank and question-mark outlines impose no arithmetic restriction.";
   if (e.shading) {
     const s = e.shading;
     const colors = ["", "dark", "light", "either"];
@@ -693,7 +695,9 @@ function checkDocument(p: Puzzle, extra: number, expanded = extra > 0): Puzzle {
         (edges.includes(k) && len !== 2) ||
         (e.color !== undefined && (typeof e.color !== "string" || !/^#[0-9a-f]{6}$/i.test(e.color))) ||
         (k === "tomtom"
-          ? !integer(e.value!, -n*n*n, Number.MAX_SAFE_INTEGER)
+          ? e.value === undefined
+            ? (e.label !== "" && e.label !== "?") || e.operation !== undefined
+            : !integer(e.value, -n*n*n, Number.MAX_SAFE_INTEGER)
           : e.value !== undefined && !integer(e.value, 0, n * n * n)) ||
         (e.operation !== undefined && (k !== "tomtom" || !["+","-","*","/"].includes(e.operation))) ||
         (e.width !== undefined && !(typeof e.width === "number" && e.width >= 1 && e.width <= 48)) ||

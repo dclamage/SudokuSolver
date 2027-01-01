@@ -680,3 +680,105 @@ test("Sight import rejects unsupported layers, mixed number styles and impossibl
   assert.throws(() => penpaSight({ ...d, q: { ...d.q, line: { x: 1 } } }, "kuromasu"));
   assert.equal(sightStyle(await penpaData(example("kurotto", { style: true }))), undefined);
 });
+
+function arithmeticExample(opts = {}) {
+  const n = 4,
+    stride = n + 4,
+    plane = stride * (n + 5),
+    origin = 3 * stride + 2;
+  const at = (i) => origin + (i % n) + Math.floor(i / n) * stride;
+  const answer = [[], [], [], [], [], []];
+  const ids = Array.from({ length: 16 }, (_, i) => at(i));
+  const values = ids.map((_, i) => 1 + (((i % n) + Math.floor(i / n)) % n));
+  answer[4] = ids.map((id, i) => id + "," + values[i]);
+  const regions = [0, 0, 0, 1, 2, 2, 3, 1, 4, 4, 3, 5, 6, 6, 6, 5];
+  const edges = {};
+  for (let i = 0; i < 16; i++) {
+    const v = plane + at(i);
+    if (i % n !== 3 && regions[i] !== regions[i + 1]) edges[[v - stride, v]] = opts.style ?? 21;
+    if (i < 12 && regions[i] !== regions[i + 4]) edges[[v - 1, v]] = opts.style ?? 21;
+  }
+  const small = {};
+  for (const [i, label] of [
+    [0, " 0 "],
+    [3, "4÷"],
+    [4, "1－"],
+    [6, "4×"],
+    [9, " 7+ "],
+    [11, "?"],
+  ])
+    small[4 * (plane + at(i))] = [label, 1];
+  const drawing = `{zE:${JSON.stringify(edges)},z1:${JSON.stringify(small)},zS:{"${at(8)}":3},zN:{"${origin - stride}":["1-4",1,"6"]}}`;
+  const deltas = ids.map((id, i) => id - (ids[i - 1] ?? 0));
+  const question = [
+    `square,4,5,38,0,1,1,180,180,20,20,0,0,0,0,Title: Arithmetic,Author: Test,,Test,OFF,false`,
+    "[0,0,0,0]",
+    "",
+    drawing,
+    "",
+    JSON.stringify(deltas),
+  ].join("\n");
+  return (
+    "https://example.invalid/penpa/#m=solve&p=" +
+    zip(question) +
+    (opts.omit ? "" : "&a=" + zip(JSON.stringify(answer)))
+  );
+}
+
+import { hasArithmeticCages, penpaTomTom } from "../dist/penpa-tomtom.js";
+import { outsideValues as cageOptions } from "../dist/outside-values.js";
+import { scene as cageDrawing, rulesText as cageRules } from "../dist/scene.js";
+test("TomTom recognizes small results on a padded grid, including zero, ? and blank rooms", async () => {
+  for (const style of [2, 21]) {
+    const data = await penpaData(arithmeticExample({ style }));
+    assert.equal(hasArithmeticCages(data), true);
+    const { p, checked, notes, numeric } = penpaTomTom(data);
+    assert.equal(checked, true);
+    assert.equal(numeric, 5);
+    assert.match(notes, /1 marked \?, 1 blank/);
+    assert.match(notes, /Moved corner/);
+    assert.equal(p.houses.regions, false);
+    const copy = penpaTomTom(await penpaData(arithmeticExample({ style, omit: true })));
+    assert.equal(copy.checked, false);
+    assert.deepEqual(copy.p, p);
+    assert.equal(p.elements.at(-1).kind, "shade");
+    assert.equal(p.givens.some(Boolean), false);
+    assert.deepEqual(
+      cageDrawing(p.n, p.elements).cages.map((c) => c.value),
+      ["0", "4÷", "1−", "4×", "7+", "?", ""],
+    );
+    assert.match(cageRules(p), /no arithmetic restriction/);
+    assert.ok(scl(validate(JSON.parse(JSON.stringify(p)))));
+    const answers = new Engine(p).search(288, 288);
+    assert.ok(answers.count >= 1);
+    const stripped = { ...p, elements: p.elements.slice(0, 5) };
+    assert.deepEqual(
+      answers.samples.map((s) => s.join()).sort(),
+      new Engine(stripped)
+        .search(288, 288)
+        .samples.map((s) => s.join())
+        .sort(),
+    );
+    for (const i of [5, 6]) {
+      const options = cageOptions(p, p.elements[i], i);
+      assert.equal(options.complete, true);
+      assert.ok(options.rows.some((r) => r.value === (i === 5 ? 5 : 7)));
+    }
+  }
+});
+test("TomTom refuses malformed corner clues, hidden rules and incompatible answer keys", async () => {
+  const data = await penpaData(arithmeticExample());
+  const [first] = Object.keys(data.q.numberS);
+  const change = (override) => penpaTomTom({ ...data, q: { ...data.q, ...override } });
+  const add = (entry) => change({ numberS: { ...data.q.numberS, ...entry } });
+  assert.throws(() => add({ [+first + 4]: ["1", 1] }), /share a cage/);
+  assert.throws(() => add({ [+first + 2]: ["1", 1] }), /upper-left/);
+  assert.throws(() => add({ [first]: ["7≠", 1] }), /integer/);
+  assert.throws(() => add({ [first]: ["7+", 1] }), /disagrees/);
+  assert.throws(() => change({ symbol: { 1: [1, "circle", 1] } }), /additional marks/);
+  const answer = structuredClone(data.answer);
+  answer[4][0] = data.origin + ",2";
+  assert.throws(() => penpaTomTom({ ...data, answer }), /row and column/);
+  answer[0] = ["1"];
+  assert.throws(() => penpaTomTom({ ...data, answer }), /number layer/);
+});

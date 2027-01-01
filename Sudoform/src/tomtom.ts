@@ -5,7 +5,8 @@ export const operators = { "+": "+", "-": "−", "*": "×", "/": "÷" };
 export type Operator = keyof typeof operators;
 
 export function arithmeticLabel(e: ElementSpec) {
-  return (e.value?.toString() ?? "") + (e.operation ? operators[e.operation] : "");
+  if (e.value === undefined) return e.label === "?" ? "?" : "";
+  return e.value.toString() + (e.operation ? operators[e.operation] : "");
 }
 
 // The largest digit is the first operand. Multiplying both sides by

@@ -2114,6 +2114,7 @@ function importPenpa() {
     (q) => {
       create(q);
       if (q.elements.some((e) => e.kind === "sky")) changeTool("sky");
+      if (q.elements.some((e) => e.kind === "tomtom")) changeTool("tomtom");
     },
     (grid) => openCustomGrid(undefined, undefined, undefined, grid),
   );
@@ -3245,7 +3246,17 @@ modal.addEventListener("submit", (event) => {
   const e = { ...edit! };
   const field = (id: string) => modal.querySelector<HTMLInputElement>("#" + id)?.value;
   if (field("value") !== undefined) e.value = Number(field("value"));
-  if (e.kind === "tomtom") e.operation = (field("operation") || undefined) as ElementSpec["operation"];
+  if (e.kind === "tomtom") {
+    const action = (event.submitter as HTMLButtonElement | null)?.dataset.outline;
+    if (action !== undefined || (!field("value") && (e.label === "" || e.label === "?"))) {
+      e.label = action ?? e.label;
+      delete e.value;
+      delete e.operation;
+    } else {
+      delete e.label;
+      e.operation = (field("operation") || undefined) as ElementSpec["operation"];
+    }
+  }
   if (field("color")) e.color = field("color");
   if (field("width")) e.width = Number(field("width"));
   if (field("label")) e.label = field("label");
@@ -3395,6 +3406,18 @@ svg.addEventListener("pointerleave", () => {
   hoverEdge = undefined;
   renderBoard();
 });
+// Chromium can retarget a touch click to a control in the dialog opened
+// by that same board gesture. A new press or a keyboard click is valid.
+let boardTouch = false;
+document.addEventListener("pointerdown", (event) => {
+  boardTouch = event.pointerType === "touch" && svg.contains(event.target as Node);
+}, true);
+modal.addEventListener("click", (event) => {
+  if (!boardTouch || !event.detail) return;
+  boardTouch = false;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}, true);
 svg.addEventListener("pointerdown", (e) => {
   if (pointer !== undefined) return;
   if (e.button === 2) {

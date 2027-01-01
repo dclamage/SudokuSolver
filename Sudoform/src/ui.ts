@@ -355,7 +355,7 @@ export function parameterFields(e: ElementSpec, n: number) {
   if (outside.includes(k))
     return `<label>Clue<input required id="value" type="number" min="${k === "sandwich" ? 0 : 1}" max="${n * n}" value="${e.value ?? ""}"></label>`;
   if (k === "tomtom")
-    return `<label>Result<input required id="value" type="number" inputmode="numeric" min="${-n*n*n}" max="${Number.MAX_SAFE_INTEGER}" value="${e.value??""}"></label><label>Operation<select id="operation"><option value="">Hidden</option>${Object.entries(operators).map(([op,label])=>`<option value="${op}" ${e.operation===op?"selected":""}>${label}</option>`).join("")}</select></label>`;
+    return `<label>Result<input ${e.value === undefined && (e.label === "?" || e.label === "") ? 'placeholder="' + (e.label || "Blank") + '"' : "required"} id="value" type="number" inputmode="numeric" min="${-n*n*n}" max="${Number.MAX_SAFE_INTEGER}" value="${e.value??""}"></label><label>Operation<select id="operation"><option value="">Hidden</option>${Object.entries(operators).map(([op,label])=>`<option value="${op}" ${e.operation===op?"selected":""}>${label}</option>`).join("")}</select></label>`;
   if (k === "rellik")
     return `<label>Forbidden sum<input required id="value" type="number" min="1" max="${n * n * n}" value="${e.value ?? ""}"></label>`;
   if (k === "lunchbox")
@@ -476,6 +476,9 @@ export function editor(e: ElementSpec, n: number, index: number) {
         : ""
     }
     <div class="pair">${index >= 0 ? button("remove:" + index, "Delete", "trash", "btn danger") : ""}<button class="primary">${index >= 0 ? "Save changes" : e.cells.length || globals.includes(k) ? "Add to grid" : "Use tool"}</button></div>
+    ${k === "tomtom" && suggest ? `<details><summary>Save without a result</summary>
+      <p class="help">These outlines add no arithmetic rule. Choose a result later by tapping the cage.</p>
+      <div class="pair"><button class="btn" formnovalidate data-outline="?">Mark with ?</button><button class="btn" formnovalidate data-outline="">Leave blank</button></div></details>` : ""}
     </form>`
   );
 }

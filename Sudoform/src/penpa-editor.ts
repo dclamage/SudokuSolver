@@ -1,3 +1,5 @@
+import { hasArithmeticCages, penpaTomTom } from "./penpa-tomtom.js";
+import { rulesText } from "./scene.js";
 import { penpaSight, sightStyle, penpaKurotto, hasKurottoCircles, penpaNurikabe } from "./penpa-islands.js";
 import { plainNumbers } from "./penpa-numbers.js";
 import { yajilinRules } from "./yajilin.js";
@@ -22,7 +24,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
     `
     <div class="stack">
     <label>Direct link<textarea id="pp-link" maxlength="${penpaLimit}" rows="2" spellcheck="false" autocapitalize="none" autocomplete="off" placeholder="Paste a Penpa+ solve link"></textarea></label>
-    <small id="pp-help">For Tapa, Star Battle, LITS, Masyu, Slitherlink, Yajilin, Nurikabe, Kurotto, Cave, Kuromasu, Fillomino and Skyscrapers. The link is read on this device. Only the editable puzzle is saved.</small>
+    <small id="pp-help">For Tapa, Star Battle, LITS, Masyu, Slitherlink, Yajilin, Nurikabe, Kurotto, Cave, Kuromasu, Fillomino, TomTom and Skyscrapers. The link is read on this device. Only the editable puzzle is saved.</small>
     <label id="pp-blocks" class="flex" hidden><input type="checkbox" id="pp-gray">Treat gray cells without arrows as Yajilin blocks.</label>
     <label id="pp-wildcard" class="flex" hidden><input type="checkbox" id="pp-positive">Each ? means one shaded run of positive length. Zero is excluded.</label>
     <label id="pp-plain" hidden>Read these numbers as<select id="pp-numbers">
@@ -89,6 +91,17 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
     cancel();
     if (!data) return;
     try {
+      if (hasArithmeticCages(data)) {
+        const { p, checked, notes, numeric } = penpaTomTom(data);
+        puzzle = p;
+        get("size").textContent = `TomTom · ${p.n}×${p.n} · ${numeric} numbered cage${numeric === 1 ? "" : "s"}`;
+        get("title").textContent = [p.title, p.author].filter(Boolean).join(" · ");
+        get("rules").textContent = rulesText(p);
+        get("grid").innerHTML =
+          `<svg viewBox="-.05 -.05 ${p.n + 0.1} ${p.n + 0.1}" role="img" aria-label="Puzzle preview">${board(p, { selected: [], hidden: new Set() })}</svg>`;
+        finishPreview("TomTom", checked, notes || "Check the arithmetic rules below.");
+        return;
+      }
       if (hasSkyMargin(data)) {
         const { p, checked } = penpaSky(data);
         puzzle = p;
@@ -251,6 +264,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
       data = next;
       link.blur();
       if (
+        hasArithmeticCages(next) ||
         hasSkyMargin(next) ||
         hasKurottoCircles(next) ||
         canBeFill(next) ||

@@ -22,14 +22,14 @@ export function guard(data: PenpaData, supported: string[]) {
 
 // Penpa's corner at the top left of a center is one row and column
 // earlier in the second plane of the padded square lattice.
-export function areas(data: PenpaData) {
+export function areas(data: PenpaData, styles = [21]) {
   const { n, stride, plane, origin } = data;
   const corner = origin + plane - stride - 1;
   const walls = new Map<number, [number, number]>();
   const key = (i: number, j: number) => Math.min(i, j) * n * n + Math.max(i, j);
   for (const [edge, style] of entries(data, "lineE")) {
     if (style === 80) continue;
-    if (!/^\d+,\d+$/.test(edge) || style !== 21) throw Error("Use ordinary region borders along grid edges.");
+    if (!/^\d+,\d+$/.test(edge) || typeof style !== "number" || !styles.includes(style)) throw Error("Use ordinary region borders along grid edges.");
     const [u, v] = edge
       .split(",")
       .map(Number)
