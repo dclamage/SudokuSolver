@@ -1,5 +1,5 @@
 import { sizeKeys, sizeBox, bindSize } from "./size-entry.js";
-import { blank, range, rc, validate, type Puzzle } from "./model.js";
+import { range, rc, validate, type Puzzle } from "./model.js";
 import { edgesOf, setRegionEdge, type Edge, type Relation } from "./chaos.js";
 import { clueOverlay, regionOverlay } from "./board.js";
 import { edgeGesture } from "./edge-gesture.js";
@@ -9,20 +9,13 @@ import { heading, options } from "./ui.js";
 import type { RegionResult } from "./region-analysis.js";
 import type { FillSurvey, FillOption } from "./fill-survey.js";
 import type { Tally } from "./edit-outcomes.js";
-import { fillDescription } from "./fillomino.js";
+import { fillDescription, newFill } from "./fillomino.js";
 
 function countText(t?: Tally) {
   return t ? String(t.count) + (t.capped ? "+" : "") : "?";
 }
 
-export function newFill(n: number, max = n * n) {
-  const p = blank(n);
-  p.houses = { rows: false, columns: false, regions: false };
-  p.regions.fill(0);
-  p.title = "Fillomino";
-  p.fill = { max, joins: [], borders: [] };
-  return p;
-}
+export { newFill } from "./fillomino.js";
 
 export function fillEditor(
   host: HTMLElement,

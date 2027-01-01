@@ -1,6 +1,15 @@
 import { orthogonal, type Boundaries } from "./chaos.js";
-import type { Puzzle } from "./model.js";
+import { blank, type Puzzle } from "./model.js";
 import { type Board, type Rule, bit, digit, size } from "./rules.js";
+
+export function newFill(n: number, max = n * n) {
+  const p = blank(n);
+  p.houses = { rows: false, columns: false, regions: false };
+  p.regions.fill(0);
+  p.title = "Fillomino";
+  p.fill = { max, joins: [], borders: [] };
+  return p;
+}
 
 export interface Fillomino extends Boundaries {
   max: number;

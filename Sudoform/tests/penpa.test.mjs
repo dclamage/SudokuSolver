@@ -22,7 +22,10 @@ function example(kind = "tapa", o = {}) {
     edges = {},
     surface = {},
     hide = {};
-  if (kind === "masyu") {
+  if (kind === "fill") {
+    numbers[at(0)] = [o.small ? "2" : String(n * n - 1), 1, "1"];
+    if (!o.ungiven) numbers[at(n * n - 1)] = ["1", 1, "1"];
+  } else if (kind === "masyu") {
     symbols[at(0)] = [2, "circle_M", 1];
     symbols[at(1)] = [8, "circle_M", 1];
   } else if (kind === "slitherlink") {
@@ -66,6 +69,15 @@ function example(kind = "tapa", o = {}) {
   ].join("\n");
   const url = "https://example.invalid/penpa/" + (o.query ? "?" : "#") + "m=solve&p=" + zip(text);
   if (o.omit) return url;
+  if (kind === "fill") {
+    const sizes = ids.slice(1, -1).map((i) => i + "," + (n * n - 1));
+    if (o.ungiven) sizes.push(at(n * n - 1) + ",1");
+    const borders = [
+      vertex(n - 1, n) + "," + vertex(n - 1, n - 1) + ",1",
+      vertex(n - 1, n - 1) + "," + vertex(n, n - 1) + ",1",
+    ];
+    return url + "&a=" + zip(JSON.stringify([sizes, borders]));
+  }
   const a = [[], [], [], [], [], []];
   if (kind === "masyu" || kind === "slitherlink") {
     const center = kind === "masyu";
@@ -83,6 +95,8 @@ function example(kind = "tapa", o = {}) {
     a[0] = (o.active ?? (kind === "lits" ? [0, 1, 2, 4, 8, 9, 10, 11] : tapaDark)).map((i) => String(at(i)));
   return url + "&a=" + zip(JSON.stringify(o.answer ?? a));
 }
+import { canBeFill, penpaFill } from "../dist/penpa-fill.js";
+import { FillSearch } from "../dist/fill-search.js";
 import { penpaData, penpaLimit } from "../dist/penpa-data.js";
 import { penpaLayout, penpaSettings } from "../dist/penpa-layout.js";
 import { penpaSky, hasSkyMargin } from "../dist/penpa-sky.js";
@@ -354,4 +368,93 @@ test("Skyscrapers refuses a wrong clue, missing cells, duplicate keys and incomp
     change(data);
     assert.throws(() => penpaSky(data));
   }
+});
+
+test("Penpa Fillomino validates every size and internal separator without saving the key", async () => {
+  for (const n of [4, 6, 12, 16]) {
+    const d = await penpaData(example("fill", { left: 2, bottom: 1, n }));
+    assert(canBeFill(d));
+    assert.equal(hasSkyMargin(d), false);
+    const { p, checked } = penpaFill(d);
+    assert(checked);
+    assert.equal(p.fill.max, n * n);
+    assert.deepEqual(p.givens.filter(Boolean), [n * n - 1, 1]);
+    assert.deepEqual(p.fill.borders, []);
+    assert.deepEqual(p, validate(JSON.parse(JSON.stringify(p))));
+    assert.equal(p.author, "Test");
+    assert.equal(p.title, "A, B");
+    const count = new FillSearch(p).search(2);
+    assert.equal(count.count, 1);
+    assert.equal(count.solution[1], n * n - 1);
+    const open = penpaFill({ ...d, answer: undefined });
+    assert(!open.checked);
+    assert.deepEqual(open.p, p);
+  }
+  const d = await penpaData(example("fill", { n: 6, ungiven: true }));
+  assert.equal(new FillSearch(penpaFill(d).p).search(100).count, 35);
+  const q = await penpaData(example("fill", { small: true, omit: true }));
+  assert(canBeFill(q));
+  assert.equal(penpaLoopKind(q), "slitherlink");
+  for (const kind of ["tapa", "stars", "masyu", "slitherlink", "lits"])
+    assert(!canBeFill(await penpaData(example(kind))));
+});
+test("invalid size keys, partial boundaries and hidden drawing marks cannot silently change a Fillomino", async () => {
+  const source = await penpaData(example("fill", { n: 6 }));
+  const variant = (mutate) => {
+    const d = { ...source, q: structuredClone(source.q), answer: structuredClone(source.answer) };
+    mutate(d);
+    return () => penpaFill(d);
+  };
+  assert.throws(
+    variant((d) => d.answer[1].pop()),
+    /boundaries/,
+  );
+  assert.throws(
+    variant((d) => d.answer[1].push(d.answer[1][0])),
+    /boundary/,
+  );
+  assert.throws(
+    variant((d) => (d.answer[1][0] = "3,4,1")),
+    /boundary/,
+  );
+  assert.throws(
+    variant((d) => (d.answer[1][1] = d.answer[1][1].slice(0, -1) + "2")),
+    /boundary/,
+  );
+  assert.throws(
+    variant((d) => d.answer[0].pop()),
+    /missing/,
+  );
+  assert.throws(
+    variant((d) => d.answer[0].push(d.answer[0][0])),
+    /repeats/,
+  );
+  assert.throws(
+    variant((d) => d.answer[0].push(d.origin + ",1")),
+    /given/,
+  );
+  assert.throws(
+    variant((d) => (d.answer[0][0] = d.answer[0][0].replace(",35", ",2"))),
+    /wrong size/,
+  );
+  assert.throws(
+    variant((d) => d.answer.push([])),
+    /boundaries/,
+  );
+  assert.throws(
+    variant((d) => (d.q.number[d.origin][0] = "37")),
+    /ordinary/,
+  );
+  assert.throws(
+    variant((d) => (d.q.number[d.origin][0] = "0")),
+    /ordinary/,
+  );
+  assert.throws(
+    variant((d) => (d.q.number[d.origin - 1] = ["1", 1, "1"])),
+    /inside/,
+  );
+  assert.throws(
+    variant((d) => (d.q.surface[d.origin] = 1)),
+    /additional marks/,
+  );
 });

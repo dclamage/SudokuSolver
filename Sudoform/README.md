@@ -27,8 +27,9 @@ If you use the offline file, keep the same file name and location to retain acce
 
 Choose the puzzle title → **Import from Penpa+** or open `#penpa`. Paste a direct [Penpa+](https://github.com/opt-pan/penpa-edit) solve link. The browser decodes it locally, including in the portable app. Open a shortened link yourself first and copy its full address.
 
-- Use Tapa, Star Battle, LITS, Masyu, Slitherlink or Skyscrapers on a complete square grid from 4×4 through 16×16. Extra canvas margins are fine. The star quota comes from the number above the grid. If it is missing, select the quota.
+- Use Tapa, Star Battle, LITS, Masyu, Slitherlink, Fillomino or Skyscrapers on a complete square grid from 4×4 through 16×16. Extra canvas margins are fine. The star quota comes from the number above the grid. If it is missing, select the quota.
 - **Skyscrapers** reads the outside numbers as visible heights and keeps any interior givens. Check the directions in the preview. The copy has row and column uniqueness with boxes off. A frame around a manually drawn margin must be complete.
+- **Fillomino** reads positive sizes inside the grid. When every number is 1, 2 or 3, choose between Fillomino and Slitherlink. A Fillomino key must supply the remaining numbers and all internal borders. The importer checks both and saves only the original clues.
 - Black and white pearls open as Masyu. Plain numbers from 0 to 3 can represent different puzzles. Check the Slitherlink interpretation in **Compare rules** before opening. An embedded solution must use the correct center or border layer and satisfy every clue. Neither the answer nor the original link is saved.
 - Question marks in Tapa require explicit confirmation that each stands for one positive run. If zero or another rule applies, leave this option off.
 - For a drawing with just room borders, choose **LITS** or **Star Battle**. The importer suggests a game from the question. A LITS room may have a decorative fill covering the entire room. Partial shading is rejected because it might be a clue.
