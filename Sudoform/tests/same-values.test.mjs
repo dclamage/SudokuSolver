@@ -182,3 +182,86 @@ test("house exclusions affect only digit bindings on active houses during grid s
   binary[4] = bit(2);
   assert(!rule().filter(binary));
 });
+
+test("a house inside either group caps repeats and forces the last home of a missing value", () => {
+  const p = blank(9);
+  // Use external, independent positions for the sums and eight box cells
+  // plus an extra position for the matching values.
+  const loose = [54, 55, 56, 63, 64, 65, 72, 73, 4];
+  const open = range(9).map((i) => 81 + i);
+  const r = compileElement(p, clue([open, loose]), true)[0];
+  const initial = () => new Uint16Array(90).fill(510);
+  const over = initial();
+  over[81] = over[82] = over[83] = bit(4);
+  assert.equal(r.filter(over), false);
+  const partial = initial();
+  partial[81] = partial[82] = bit(4);
+  for (let i = 83; i < 89; i++) partial[i] &= ~bit(9);
+  assert(r.filter(partial));
+  assert.equal(partial[89], bit(9));
+  for (let i = 83; i < 89; i++) assert(!(partial[i] & bit(4)));
+  const noBoxes = { ...p, houses: { rows: true, columns: true, regions: false } };
+  const free = initial();
+  free[81] = free[82] = free[83] = bit(4);
+  assert(compileElement(noBoxes, clue([open, loose]), true)[0].filter(free));
+});
+
+test("a partial house on either side keeps all completions, even with repeats and canceled cells", () => {
+  const p = blank(4);
+  const grids = new Engine(p).search(300, 300).samples;
+  for (const paths of [
+    [
+      [0, 1, 2, 3, 4],
+      [5, 6, 7, 8, 9],
+    ],
+    [
+      [0, 1, 2, 3, 0],
+      [4, 5, 6, 7, 8],
+    ],
+    [
+      [4, 5, 6, 7, 8, 9],
+      [0, 1, 2, 3, 10, 9],
+    ],
+    [
+      [2, 5, 7, 8, 10],
+      [0, 1, 4, 5, 12],
+    ],
+  ]) {
+    const expected = grids
+      .filter((g) => agrees(paths, g))
+      .map(String)
+      .sort();
+    for (const sides of [paths, paths.toReversed()]) {
+      const doc = validate({ ...p, elements: [clue(sides)] });
+      const r = new Engine(doc).search(300, 300);
+      assert.deepEqual(r.samples.map(String).sort(), expected);
+    }
+  }
+});
+
+test("short arrow masks match all supported triples, including sums through digit 16", () => {
+  let seed = 921;
+  for (const n of [4, 9, 16])
+    for (const distinct of [false, true]) {
+      const p = blank(n);
+      const [r] = compileElement(p, { kind: "arrow", cells: [0, 1, 2] }, distinct);
+      for (let trial = 0; trial < 1000; trial++) {
+        const b = Uint16Array.from(range(3), () => {
+          seed = Math.imul(seed, 16807) >>> 0;
+          return ((seed >>> 8) % ((1 << n) - 1)) + 1;
+        });
+        const out = new Uint16Array(3);
+        for (let i = 1; i < n; i++)
+          for (let j = 1; i + j <= n; j++) {
+            if (distinct && i === j) continue;
+            if (b[0] & bit(i + j) && b[1] & bit(i) && b[2] & bit(j)) {
+              out[0] |= bit(i + j);
+              out[1] |= bit(i);
+              out[2] |= bit(j);
+            }
+          }
+        assert.equal(r.filter(b), !!out[0]);
+        if (out[0]) assert.deepEqual(b, out);
+      }
+    }
+});

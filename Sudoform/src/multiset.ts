@@ -1,7 +1,7 @@
 import { matching } from "./matching.js";
 import { deterministic } from "./deterministic.js";
 import type { ElementSpec } from "./model.js";
-import { bit, low, digit, type Rule } from "./rules.js";
+import { bit, low, digit, size, type Rule } from "./rules.js";
 
 // Prove that a machine accepts exactly when one digit appears equally
 // often on the two halves. Paths with the same count difference must
@@ -34,6 +34,79 @@ function balanced(e: ElementSpec, n: number) {
   return 0;
 }
 
+// Distinct positions on either side of a pairing set a lower bound
+// on the number of different values for both sides.
+// Greedily grow a mutually exclusive set from each seed. Missing a
+// larger set can only weaken this bound.
+function minimumDistinct(cells: number[], conflict: (a: number, b: number) => boolean) {
+  const k = cells.length / 2;
+  let width = 1;
+  for (let start = 0; start < cells.length; start++) {
+    const side = start < k ? 0 : k;
+    const seen = [cells[start]];
+    for (let i = side; i < side + k; i++) {
+      const cell = cells[i];
+      if (seen.every((id) => id !== cell && conflict(cell, id))) seen.push(cell);
+    }
+    width = Math.max(width, seen.length);
+  }
+  return width;
+}
+
+function restrictRepeats(b: Uint16Array, cells: number[], length: number, min: number) {
+  let common = 65535,
+    required = 0;
+  for (let side = 0; side <= length; side += length) {
+    let fixed = 0,
+      filled = 0,
+      available = 0;
+    for (let j = side; j < side + length; j++) {
+      const mask = b[cells[j]];
+      available |= mask;
+      if (size[mask] === 1) {
+        fixed |= mask;
+        filled++;
+      }
+    }
+    common &= available;
+    required |= fixed;
+    if (size[common] < min || required & ~common) return false;
+    // After using the last allowed repeat, every remaining value must be new.
+    const repeats = filled - size[fixed];
+    if (repeats > length - min) return false;
+    if (repeats === length - min && fixed)
+      for (let j = side; j < side + length; j++) {
+        const i = cells[j];
+        if (size[b[i]] !== 1 && !(b[i] &= ~fixed)) return false;
+      }
+  }
+  // All remaining values must appear on each side when there are
+  // exactly enough of them. Look for values with a single position.
+  if (size[common] === min) required = common;
+  for (let side = 0; side <= length; side += length) {
+    let once = 0,
+      twice = 0;
+    for (let j = side; j < side + length; j++) {
+      const m = (b[cells[j]] &= common);
+      if (!m) return false;
+      twice |= once & m;
+      once |= m;
+    }
+    if (required & ~once) return false;
+    const singles = required & ~twice;
+    if (!singles) continue;
+    for (let j = side; j < side + length; j++) {
+      const i = cells[j],
+        only = b[i] & singles;
+      if (only) {
+        if (size[only] > 1) return false;
+        b[i] = only;
+      }
+    }
+  }
+  return true;
+}
+
 // Match positions on the left to positions on the right. A legal edge
 // must belong to a full pairing, and both cells must take the same digit.
 function multiset(cells: number[], conflict?: (i: number, j: number) => boolean): Rule {
@@ -60,11 +133,13 @@ function multiset(cells: number[], conflict?: (i: number, j: number) => boolean)
       },
     };
   }
+  const width = conflict && k >= 5 ? minimumDistinct(cells, conflict) : 1;
   const edges = new Uint16Array(k);
   const keep = new Uint16Array(cells.length);
   return {
     cells,
     filter(b) {
+      if (width > 1 && !restrictRepeats(b, cells, k, width)) return false;
       for (let i = 0; i < k; i++) {
         let m = 0;
         for (let j = 0; j < k; j++) if (b[cells[i]] & b[cells[k + j]]) m |= 1 << j;

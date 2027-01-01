@@ -1,5 +1,13 @@
 # Variant search performance
 
+## Repeated sums and short arrows · January 1, 2027
+
+When two groups contain matching values, mutually exclusive positions on either side set a minimum number of different digits. A greedy scan at compilation finds a lower bound. In search, reject excess repeats and force any required value with a single remaining position. In `d4OxH2XyzrE` (*Broken Arrows*), eight loose circles share a box. The nine matching arrow sums therefore need at least eight different digits. The three-run median was 184 ms versus 902 ms for ISS. Before the change, our search took about 19 s. The repeat bound alone captured most of the gain.
+
+For two-term arrows, try each digit of one shaft cell by shifting the bulb mask. Intersect with the other shaft cell, then shift back to mark all supported sums at once. A precomputed pair-mask table had similar timing but used extra memory.
+
+A deterministic sample of 100 validated puzzles with three or more two-term arrows compared the original filter, direct shifts and the table. At 650 ms per full solve all three finished 98 cases. The middle completed time was 3.50, 3.38 and 3.36 ms respectively. After alternating clue removals with candidate cap 8 and 820 ms per trial, all three finished 94. The middle times were 12.70, 9.94 and 10.49 ms. The timing differences are small and hardware-dependent. Completed solutions and candidate counts agreed.
+
 ## Alternative layouts · January 1, 2027
 
 An OR of entire layouts may contain constraints that become effective only when that branch stands alone. For a single large OR of 8–64 conjunctions, isolate one branch at a time alongside the unconditional rules. Limit a probe to 2,048 search visits and share a budget of 8,192 across branches. A completed branch with at most two answers contributes their masks. A capped or unfinished probe retains all of its propagated candidates. Exhausting the budget before visiting every branch leaves the original masks intact. The ordinary search still checks the original OR, so overlapping layouts cannot inflate solution counts or True Candidates. An explicitly bounded caller skips the extra probes.

@@ -140,6 +140,37 @@ export function binary(n: number, test: Relation) {
 }
 
 // For a small sum, retain exactly the digits in at least one valid tuple.
+// For a + b = total, shifting the total domain by a leaves exactly
+// the b values that complete the sum. Shift back to keep matching totals.
+function twoTermSum(total: number, x: number, y: number, distinct: boolean): Rule {
+  return {
+    cells: [x, y, total],
+    filter(b) {
+      const first = b[x],
+        second = b[y],
+        sums = b[total];
+      let left = 0,
+        right = 0,
+        keep = 0;
+      for (let m = first; m; m &= m - 1) {
+        const at = low(m),
+          d = digit(at);
+        const pairs = (sums >>> d) & second & (distinct ? ~at : 65535);
+        if (pairs) {
+          right |= pairs;
+          left |= at;
+          keep |= pairs << d;
+        }
+      }
+      if (!keep) return false;
+      b[x] = left;
+      b[y] = right;
+      b[total] = keep;
+      return true;
+    },
+  };
+}
+
 // Long sums use bounds propagation to avoid enumerating factorially many tuples.
 export function equation(positive: number[], negative: number[], total: number, unique = false): Rule {
   const cells = [...positive, ...negative],
@@ -509,7 +540,9 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, pr
       add(
         c.length > 3
           ? equalTotals(p, [c.slice(1), [c[0]]], undefined, false, withHouses)
-          : equation(c.slice(1), [c[0]], 0),
+          : c.length === 3
+            ? twoTermSum(c[0], c[1], c[2], withHouses && sharedHouse(p, c.slice(1)))
+            : equation(c.slice(1), [c[0]], 0),
       );
       break;
     case "double":
