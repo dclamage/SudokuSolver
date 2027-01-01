@@ -13,7 +13,10 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void) {
     `
     <div class="stack">
     <label>Direct link<textarea id="pp-link" maxlength="${penpaLimit}" rows="2" spellcheck="false" autocapitalize="none" autocomplete="off" placeholder="Paste a Penpa+ solve link"></textarea></label>
-    <small id="pp-help">For standard Tapa and Star Battle. The link is read on this device. Only the editable puzzle is saved.</small>
+    <small id="pp-help">For standard Tapa, Star Battle and LITS. The link is read on this device. Only the editable puzzle is saved.</small>
+    <label id="pp-rooms" hidden>Use the outlined rooms for<select id="pp-type">
+      <option value="stars">Star Battle</option><option value="lits">LITS</option>
+    </select></label>
     <label id="pp-choice" hidden>Stars per row, column and region<select id="pp-stars"></select></label>
     <div id="pp-message" role="status"></div>
     <div id="pp-preview" hidden>
@@ -35,6 +38,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void) {
    </div>`;
   const get = (id: string) => host.querySelector<HTMLElement>("#pp-" + id)!;
   const link = get("link") as HTMLTextAreaElement;
+  const type = get("type") as HTMLSelectElement;
   const stars = get("stars") as HTMLSelectElement;
   const preview = get("preview"),
     status = get("message"),
@@ -60,13 +64,21 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void) {
     cancel();
     if (!data) return;
     try {
-      const { kind, quota } = penpaSettings(data);
+      const settings = penpaSettings(data);
+      const { quota } = settings;
+      const use = type.value === "lits" ? "lits" : "stars";
+      const kind = settings.roomsOnly ? use : settings.kind;
       get("choice").hidden = kind !== "stars" || !!quota;
       if (kind === "stars" && !quota && !stars.value) return;
-      const { p, checked, ignored } = penpaLayout(data, Number(stars.value));
+      const { p, checked, ignored } = penpaLayout(data, Number(stars.value), use);
       const f = p.field!;
       puzzle = p;
-      const info = f.kind === "stars" ? `${f.count} per region` : `${f.clues.filter(Boolean).length} clues`;
+      const info =
+        f.kind === "stars"
+          ? `${f.count} per region`
+          : f.kind === "lits"
+            ? `${new Set(f.areas).size} rooms`
+            : `${f.clues.filter(Boolean).length} clues`;
       get("size").textContent = `${fieldTitles[kind]} · ${p.n}×${p.n} · ${info}`;
       get("title").textContent = [data.title, p.author].filter(Boolean).join(" · ");
       get("match").textContent = checked
@@ -86,12 +98,12 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void) {
       error(e);
     }
   }
-  stars.onchange = show;
+  type.onchange = stars.onchange = show;
   link.oninput = async () => {
     const current = ++version;
     data = undefined;
     cancel();
-    get("choice").hidden = true;
+    get("rooms").hidden = get("choice").hidden = true;
     get("help").hidden = !!link.value;
     if (!link.value.trim()) return;
     status.textContent = "Reading the drawing…";
@@ -99,6 +111,10 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void) {
       const next = await penpaData(link.value);
       if (current !== version) return;
       data = next;
+      link.blur();
+      const settings = penpaSettings(next);
+      get("rooms").hidden = !settings.roomsOnly;
+      type.value = settings.kind;
       stars.replaceChildren(new Option("Choose the star count…", ""));
       for (let d = 1; d <= Math.ceil(data.n / 2); d++) stars.add(new Option(String(d), String(d)));
       show();

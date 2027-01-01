@@ -665,6 +665,16 @@ dialog {
 }
 #penpa-editor .stack {gap:.75em;overflow-wrap:anywhere}
 #pp-link {width:100%;min-height:3.5rem;font-size:1rem;resize:vertical}
+#penpa-editor select {
+  appearance:none;
+  min-height:44px;
+  padding:.5rem 1.75rem .5rem .65rem;
+  font-size:1rem;
+  background:
+    linear-gradient(45deg, transparent 50%, currentColor 50%) right 1rem center/5px 5px no-repeat,
+    linear-gradient(135deg, currentColor 50%, transparent 50%) right calc(1rem - 5px) center/5px 5px no-repeat,
+    white;
+}
 #pp-message:empty,#pp-result:empty,#pp-omitted:empty {display:none}
 .pp-summary {display:grid;gap:.7rem}
 #pp-title {display:block}
@@ -674,6 +684,13 @@ dialog {
 .pp-actions {display:flex;align-items:center;justify-content:space-between;gap:.3rem;flex-wrap:wrap;margin-top:1rem}
 .pp-actions button {min-height:2.75rem;white-space:normal}
 @media (max-width:420px) {
+  dialog:has(#penpa-editor) {padding:1rem}
+  #penpa-editor .panel-heading {margin-bottom:.6rem}
+  #penpa-editor .panel-heading h2 {font-size:1.2rem}
+  #penpa-editor .stack,.pp-summary {gap:.5rem}
+  #pp-link:not(:placeholder-shown) {min-height:44px;height:44px;white-space:pre;overflow:auto}
+  #pp-grid svg {width:min(100%,30dvh)}
+  .pp-actions {margin-top:.5rem}
   .pp-actions button {width:100%}
 }
 dialog::backdrop {

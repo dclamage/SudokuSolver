@@ -27,10 +27,11 @@ If you use the offline file, keep the same file name and location to retain acce
 
 Choose the puzzle title → **Import from Penpa+** or open `#penpa`. Paste a direct [Penpa+](https://github.com/opt-pan/penpa-edit) solve link. The browser decodes it locally, including in the portable app. Open a shortened link yourself first and copy its full address.
 
-- Use standard numeric Tapa or Star Battle on a complete square grid from 4×4 through 16×16. Extra canvas margins are fine. The star quota comes from the number above the grid. If it is missing, select the quota.
+- Use standard numeric Tapa, Star Battle or LITS on a complete square grid from 4×4 through 16×16. Extra canvas margins are fine. The star quota comes from the number above the grid. If it is missing, select the quota.
+- For a drawing with just room borders, choose **LITS** or **Star Battle**. The importer suggests a game from the question. A LITS room may have a decorative fill covering the entire room. Partial shading is rejected because it might be a clue.
 - Review the grid and **Compare rules**. Custom instructions stay in the preview. Only the standard rules apply to the copy. Inspect any omitted marks such as decorative shading before opening. Wildcards, rotated boards, partial answer checks and other unsupported clues may prevent import.
 - If an answer key is present, Pencilshire checks it against the clues. **Check uniqueness** runs a separate search. Stop a long check at any time.
-- **Open as Tapa** or **Open as Star Battle** creates a separate editable puzzle and keeps the title and author. The source link and answer key are left out. Existing projects remain available under **Local puzzles**.
+- **Open as Tapa**, **Open as Star Battle** or **Open as LITS** creates a separate editable puzzle and keeps the title and author. The source link and answer key are left out. Existing projects remain available under **Local puzzles**.
 
 ## Try an edit that changes the answer
 

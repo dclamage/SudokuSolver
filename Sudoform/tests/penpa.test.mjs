@@ -22,7 +22,14 @@ function example(kind = "tapa", o = {}) {
     edges = {},
     surface = {},
     hide = {};
-  if (stars) {
+  if (kind === "lits") {
+    // Two 4-by-2 rooms, plus a full exterior frame.
+    for (let x = 0; x < n; x++) {
+      for (const y of [0, 2, n]) edges[vertex(x, y) + "," + vertex(x + 1, y)] = 21;
+      for (const y of [0, n]) edges[vertex(y, x) + "," + vertex(y, x + 1)] = 21;
+    }
+    for (let i = 0; i < (o.surface ?? 0); i++) surface[at(i)] = 5;
+  } else if (stars) {
     const legend = origin - stride + n - 1;
     if (!o.unknown) {
       numbers[3 * plane + legend - 1] = [String(o.count ?? 1), 1, "1"];
@@ -55,7 +62,8 @@ function example(kind = "tapa", o = {}) {
   if (o.omit) return url;
   const a = [[], [], [], [], [], []];
   if (stars) a[5] = (o.active ?? [1, 7, 8, 14]).map((i) => at(i) + ",1E");
-  else a[0] = (o.active ?? tapaDark).map((i) => String(at(i)));
+  else
+    a[0] = (o.active ?? (kind === "lits" ? [0, 1, 2, 4, 8, 9, 10, 11] : tapaDark)).map((i) => String(at(i)));
   return url + "&a=" + zip(JSON.stringify(o.answer ?? a));
 }
 import { penpaData, penpaLimit } from "../dist/penpa-data.js";
@@ -135,4 +143,22 @@ test("reject partial drawings, unsupported clues, inconsistent answers and overs
   await assert.rejects(penpaData("x".repeat(penpaLimit + 1)), /512 KB/);
   await assert.rejects(penpaData("https://example.invalid/"), /direct Penpa/);
   await assert.rejects(penpaData("javascript:bad#p=bad"), /direct Penpa/);
+});
+
+test("unlabeled room drawings can be interpreted explicitly without using the answer to choose a type", async () => {
+  const data = await penpaData(example("lits", { surface: 8 }));
+  assert.deepEqual(penpaSettings(data), { kind: "lits", roomsOnly: true });
+  assert.deepEqual(penpaSettings({ ...data, answer: undefined }), penpaSettings(data));
+  const { p, ignored, checked } = penpaLayout(data);
+  assert(checked);
+  assert.deepEqual(ignored, ["shading"]);
+  assert.equal(p.field.kind, "lits");
+  assert.deepEqual(
+    p.field.areas,
+    Array.from({ length: 16 }, (_, i) => i >> 3),
+  );
+  assert.equal(new Engine(p).search(100).count, 84);
+  assert.throws(() => penpaLayout(data, 1, "stars"), /regions/);
+  await assert.rejects(convert("lits", { surface: 1 }), /Partial room shading/);
+  await assert.rejects(convert("lits", { active: [0, 1, 2, 4, 8, 12, 13, 14] }), /fails these rules/);
 });

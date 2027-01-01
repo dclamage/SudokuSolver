@@ -4,7 +4,7 @@ import { fieldRules } from "./field-rules.js";
 import { standalone } from "./fields.js";
 import { validate, type Puzzle } from "./model.js";
 
-export type PenpaKind = "stars" | "tapa";
+export type PenpaKind = "stars" | "tapa" | "lits";
 
 function entries(data: PenpaData, key: string) {
   const layer = data.q[key];
@@ -103,10 +103,16 @@ function tapaClues(data: PenpaData, p: Puzzle) {
 
 // The legend is a drawing of one star regardless of its numeric quota.
 // The number is on the right-edge plane, one row above the active grid.
-export function penpaSettings(data: PenpaData): { kind: PenpaKind; quota?: number } {
+export function penpaSettings(data: PenpaData): { kind: PenpaKind; quota?: number; roomsOnly?: boolean } {
   const numbers = entries(data, "number");
   const symbols = entries(data, "symbol");
   if (!entries(data, "lineE").length && !symbols.length) return { kind: "tapa" };
+  // Borders alone can describe several games. Offer a choice without
+  // reading the answer key to decide how to interpret the question.
+  if (!numbers.length && !symbols.length) {
+    const lits = /\blits\b/i.test(data.title + " " + data.instructions) || areas(data).count !== data.n;
+    return { kind: lits ? "lits" : "stars", roomsOnly: true };
+  }
   const { stride, plane, origin, n } = data;
   const legend = origin - stride + n - 1;
   if (symbols.length) {
@@ -139,6 +145,25 @@ function starClues(data: PenpaData, p: Puzzle, stars?: number) {
   f.count = stars;
 }
 
+function litsClues(data: PenpaData, p: Puzzle) {
+  guard(data, ["lineE", "surface"]);
+  const f = p.field!;
+  if (f.kind !== "lits") throw Error("Choose LITS.");
+  const { regions, count } = areas(data);
+  const sizes = new Uint16Array(count);
+  for (const id of regions) sizes[id]++;
+  if (sizes.some((n) => n < 4)) throw Error("Each LITS room needs at least four cells.");
+  const colored = new Uint16Array(count);
+  for (const [pos, style] of entries(data, "surface")) {
+    const i = data.cell(Number(pos));
+    if (i < 0 || style !== 5) throw Error("Only decorative whole-room shading can be left out of LITS.");
+    colored[regions[i]]++;
+  }
+  if (colored.some((n, i) => n !== 0 && n !== sizes[i]))
+    throw Error("Partial room shading may be a clue. Remove it before importing standard LITS.");
+  f.areas = regions;
+}
+
 // A solution key is only an independent check on the conversion. It does
 // not supply givens, choose rules or prove that the solution is unique.
 function checkAnswer(data: PenpaData, p: Puzzle) {
@@ -169,15 +194,17 @@ function checkAnswer(data: PenpaData, p: Puzzle) {
   return true;
 }
 
-export function penpaLayout(data: PenpaData, stars?: number) {
-  const { kind, quota } = penpaSettings(data);
+export function penpaLayout(data: PenpaData, stars?: number, roomsAs?: "stars" | "lits") {
+  const settings = penpaSettings(data);
+  const kind = settings.roomsOnly && roomsAs ? roomsAs : settings.kind;
   const p = standalone(kind, data.n);
   if (data.title) p.title = data.title.slice(0, 100);
   p.author = data.author.slice(0, 100);
   const ignored: string[] = [];
   if (kind === "tapa") tapaClues(data, p);
   else {
-    starClues(data, p, quota ?? stars);
+    if (kind === "lits") litsClues(data, p);
+    else starClues(data, p, settings.quota ?? stars);
     if (entries(data, "surface").length) ignored.push("shading");
     if (entries(data, "lineE").some(([, style]) => style === 80)) ignored.push("decorative lines");
     if (entries(data, "deletelineE").length) ignored.push("frame overrides");
