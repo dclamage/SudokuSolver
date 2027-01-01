@@ -1,3 +1,4 @@
+import { mineRules } from "./mines.js";
 import { inventoryRule } from "./inventory.js";
 import { hasSight, sightRule, separateDark } from "./sight-lines.js";
 import { kurottoRule, kurottoOverlap, circleBase } from "./kurotto.js";
@@ -291,6 +292,14 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
       ),
     );
     return rules;
+  }
+  if (f.kind === "mines") {
+    const total = f.total;
+    if (total !== undefined) {
+      const cells = range(p.n * p.n).map((i) => i + offset);
+      rules.push({ cells, filter: (b) => quota(b, cells, total) });
+    }
+    return rules.concat(mineRules(p.n, f.clues, offset));
   }
   if (f.kind === "kurotto") {
     rules.push(kurottoOverlap(p.n, f.clues, offset));

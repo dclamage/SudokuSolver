@@ -3333,6 +3333,12 @@ dialog:has(.lab) {
   grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(3.7rem, 1.5fr);
   gap: .25rem;
 }
+#field-editor .island-sizes.mine-counts {
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+}
+#mine-total {
+  max-width: 7rem;
+}
 #field-editor .island-sizes > * {
   min-height: 44px;
   min-width: 0;

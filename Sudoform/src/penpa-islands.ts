@@ -1,9 +1,41 @@
+import { mineBase } from "./mines.js";
 import { blankCircle, circleBase } from "./kurotto.js";
 import { standalone } from "./fields.js";
 import { validate } from "./model.js";
 import type { PenpaData } from "./penpa-data.js";
 import { checkAnswer, guard, entries } from "./penpa-layout.js";
 import { plainNumbers } from "./penpa-numbers.js";
+
+export function canBeMines(data: PenpaData) {
+  const labels = entries(data, "number");
+  return (
+    !!labels.length &&
+    !["numberS", "symbol", "lineE", "surface"].some((k) => entries(data, k).length) &&
+    labels.every(
+      ([key, v]) =>
+        String(Number(key)) === key &&
+        data.cell(+key) >= 0 &&
+        Array.isArray(v) &&
+        v.length === 3 &&
+        v[1] === 1 &&
+        v[2] === "1" &&
+        typeof v[0] === "string" &&
+        /^[0-8]$/.test(v[0]),
+    )
+  );
+}
+
+export function penpaMines(data: PenpaData) {
+  guard(data, ["number"]);
+  if (!canBeMines(data)) throw Error("Use ordinary counts from 0 to 8 on the grid.");
+  const p = standalone("mines", data.n);
+  if (data.title) p.title = data.title.slice(0, 100);
+  p.author = data.author.slice(0, 100);
+  for (const [key, v] of entries(data, "number"))
+    p.field!.clues[data.cell(+key)] = mineBase + Number((v as string[])[0]);
+  validate(p);
+  return { p, checked: checkAnswer(data, p) };
+}
 
 export function penpaNurikabe(data: PenpaData) {
   guard(data, ["number"]);

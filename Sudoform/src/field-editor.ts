@@ -1,5 +1,6 @@
 import { fleetBoard, inventoryControls, inventoryPanel } from "./inventory-controls.js";
 import { partMarks, partNames } from "./pieces.js";
+import { clueMineSketch, clueSafeCells, mineBase, mineRing } from "./mines.js";
 import { hasSight } from "./sight-lines.js";
 import { islandOptions, islandLabel, unfinished } from "./island-options.js";
 import type { IslandOption } from "./island-survey.js";
@@ -43,7 +44,13 @@ export function fieldEditor(
     brush = 1,
     stroke = 1;
   let draft: Draft;
-  const history: { clues: number[]; areas?: number[]; pieces?: string[]; totals?: number[] }[] = [];
+  const history: {
+    clues: number[];
+    areas?: number[];
+    pieces?: string[];
+    totals?: number[];
+    total?: number;
+  }[] = [];
   let roomEditor: ReturnType<typeof litsControls> | undefined;
   function stop() {
     tasks.cancel();
@@ -72,7 +79,14 @@ export function fieldEditor(
       draft.field.regions = false;
     drafts.set(key, draft);
     history.length = 0;
-    brush = kind === "kurotto" ? circleBase + 1 : kind === "nurikabe" || hasSight(kind) ? 4 : 1;
+    brush =
+      kind === "mines"
+        ? mineBase + 1
+        : kind === "kurotto"
+          ? circleBase + 1
+          : kind === "nurikabe" || hasSight(kind)
+            ? 4
+            : 1;
     render();
   }
   function render() {
@@ -80,12 +94,13 @@ export function fieldEditor(
     const digits = range(n).map((i) => i + 1);
     const create = !editing && !f.digits;
     const bank = f.kind === "ships" || f.kind === "park";
-    const rings = f.kind === "kurotto",
+    const mines = f.kind === "mines",
+      rings = f.kind === "kurotto",
       sight = hasSight(f.kind),
-      numbered = bank || sight || f.kind === "nurikabe" || rings;
-    const sizeBase = rings ? circleBase : 3;
-    const first = rings ? 0 : 1;
-    const lastQuick = sizeBase + first + 4;
+      numbered = mines || bank || sight || f.kind === "nurikabe" || rings;
+    const sizeBase = mines ? mineBase : rings ? circleBase : 3;
+    const first = mines || rings ? 0 : 1;
+    const lastQuick = sizeBase + first + (mines ? 8 : 4);
     const grid = `<div class="paint-grid${bank ? " piece-grid" : ""}" id="field-grid"></div>`;
     const parts =
       kind === "ships"
@@ -114,14 +129,14 @@ export function fieldEditor(
         numbered
           ? `<div id="island-pager" hidden><strong></strong>
           <button class="btn" aria-label="Previous choices">‹</button><span></span><button class="btn" aria-label="Next choices">›</button>
-        </div><div id="island-list" role="group" aria-label="Clue choices and answers left" hidden></div><div class="island-sizes" role="group" aria-label="${sight ? "Sight count" : rings ? "Circle count" : "Island size"}">
-        ${range(bank ? 0 : 5)
+        </div><div id="island-list" role="group" aria-label="Clue choices and answers left" hidden></div><div class="island-sizes${mines ? " mine-counts" : ""}" role="group" aria-label="${mines ? "Nearby mines" : sight ? "Sight count" : rings ? "Circle count" : "Island size"}">
+        ${range(bank ? 0 : mines ? 9 : 5)
           .map(
             (k) =>
-              `<button class="btn" data-paint="${sizeBase + first + k}" aria-label="${sight ? "Sees" : rings ? "Circle" : "Island of"} ${k + first}">${k + first}</button>`,
+              `<button class="btn" data-paint="${sizeBase + first + k}" aria-label="${mines ? "Nearby mines" : sight ? "Sees" : rings ? "Circle" : "Island of"} ${k + first}">${k + first}</button>`,
           )
           .join("")}
-        <input type="number" inputmode="numeric" min="${first}" max="${sight ? 2 * n - 1 : n * n - Number(rings)}" id="island-size" aria-label="${sight ? "Other sight count" : rings ? "Other circle count" : "Other island size"}" placeholder="${first + 5}+">
+        <input ${mines ? "hidden" : ""} type="number" inputmode="numeric" min="${first}" max="${sight ? 2 * n - 1 : n * n - Number(rings)}" id="island-size" aria-label="${sight ? "Other sight count" : rings ? "Other circle count" : "Other island size"}" placeholder="${first + 5}+">
       </div>`
           : ""
       }
@@ -143,13 +158,15 @@ export function fieldEditor(
             }</div>`
       }
       ${rules}
+      ${mines ? `<label class="flex">Total mines<input type="number" id="mine-total" inputmode="numeric" min="0" max="${n * n}" placeholder="Optional" value="${f.total ?? ""}"></label>` : ""}
       ${f.kind === "cave" || f.kind === "kuromasu" ? `<label class="flex"><input type="checkbox" id="field-circled" ${f.circled ? "checked" : ""}>Circle the numbers</label>` : ""}
-      ${f.digits && f.kind !== "snake" ? `<div class="spread"><b>Allowed on ${kind === "stars" ? "stars" : "dark cells"}</b><button class="link" id="field-odd">Odd</button><button class="link" id="field-any">Any</button></div><div class="dark-digits">${digits.map((d) => `<button data-allow="${d}">${symbol(d)}</button>`).join("")}</div>` : ""}
+      ${f.digits && f.kind !== "snake" ? `<div class="spread"><b>Allowed on ${mines ? "mines" : kind === "stars" ? "stars" : "dark cells"}</b><button class="link" id="field-odd">Odd</button><button class="link" id="field-any">Any</button></div><div class="dark-digits">${digits.map((d) => `<button data-allow="${d}">${symbol(d)}</button>`).join("")}</div>` : ""}
       <div class="preview-box">
         <div class="spread"><b role="status" id="field-status"></b>${numbered ? '<button id="field-compare">Compare cell</button>' : ""}<button class="link" id="field-cancel">Stop</button></div>
         <div class="lab-actions"><button id="field-clues">Clues</button><button id="field-forced">Forced</button><button id="field-example">Example</button><button id="field-impact">Impact</button></div>
         <div id="impact-tools" hidden><label>Count cap <input type="number" id="impact-cap" min="1" max="10000" value="${n < 8 ? 100 : 5}"></label><span id="impact-key"></span>${numbered ? '<label id="island-filter" hidden><input type="checkbox" id="island-all"> Show ×</label>' : ""}</div>
         <small id="field-note"></small>
+        ${mines ? '<button id="mine-example" hidden>Clue empty safe cells from example</button><button id="mine-sketch" hidden>Hide marked mines and fill counts</button>' : ""}
         ${numbered ? '<button class="link" id="island-finish" hidden>Finish check</button>' : ""}
       </div>
       ${f.kind === "ships" || f.kind === "park" ? inventoryPanel(f) : ""}
@@ -189,6 +206,7 @@ export function fieldEditor(
         clues: f.clues.slice(),
         areas: f.kind === "lits" ? f.areas.slice() : undefined,
         pieces: "pieces" in f ? f.pieces.slice() : undefined,
+        total: mines ? f.total : undefined,
         totals: f.kind === "ships" ? f.totals.slice() : undefined,
       });
     const pieces =
@@ -282,6 +300,10 @@ export function fieldEditor(
           : "Choose a size and tap a cell";
       }
       const sol = mode === "example" ? result?.samples[sample] : undefined;
+      if (mines) {
+        button("mine-example").hidden = !sol;
+        button("mine-sketch").hidden = mode !== "clues" || !f.clues.includes(1);
+      }
       get("field-note").textContent = sol
         ? `Example ${sample + 1} of ${result!.samples.length}. ${result!.samples.length > 1 ? "Tap Example again to cycle. " : ""}Only clues are saved.`
         : mode === "forced"
@@ -380,6 +402,7 @@ export function fieldEditor(
       }
       roomEditor?.draw(tiles);
       if (comparing && sight) previewSight();
+      if (comparing && mines) for (const i of mineRing(n, anchor)) tiles[i].classList.add("sight");
     }
     function previewSight(target?: EventTarget | null) {
       const option =
@@ -420,6 +443,12 @@ export function fieldEditor(
       sample = 0;
       survey = undefined;
       if (mode !== "impact" && mode !== "compare") mode = "clues";
+      if (mines && (get("mine-total") as HTMLInputElement).validity.badInput) {
+        paint();
+        button("field-save").disabled = true;
+        message("Enter a whole number of mines or leave the total blank.", "danger");
+        return;
+      }
       if (f.kind === "snake") {
         const available = Array.from(new Set(f.sizes)).filter((k) => Number.isInteger(k) && k > 0 && k <= n);
         sizes.innerHTML = options(available, brush > 3 ? brush - 3 : +sizes.value);
@@ -557,7 +586,7 @@ export function fieldEditor(
               ? (kind === "ships" ? /^[1-8]$/ : /^[1-2]$/).test(ev.key)
                 ? Number(ev.key)
                 : -1
-              : (rings ? /^[0-9]$/ : /^[1-9]$/).test(ev.key)
+              : (mines ? /^[0-8]$/ : rings ? /^[0-9]$/ : /^[1-9]$/).test(ev.key)
                 ? sizeBase + Number(ev.key)
                 : -1;
         if (value < 0 || (sight && value > 2 * n + 2) || (mode === "compare" && !capInput.reportValidity()))
@@ -667,10 +696,41 @@ export function fieldEditor(
       f.clues.fill(0);
       check();
     };
+    if (mines) {
+      const total = get("mine-total") as HTMLInputElement;
+      total.oninput = () => {
+        saveStroke();
+        if (total.value === "") delete f.total;
+        else f.total = total.valueAsNumber;
+        check();
+      };
+      button("mine-sketch").onclick = () => {
+        try {
+          const clues = clueMineSketch(n, f.clues, f.total);
+          saveStroke();
+          f.clues = clues;
+          check();
+        } catch (error) {
+          get("field-note").textContent = (error as Error).message;
+        }
+      };
+      button("mine-example").onclick = () => {
+        const sampleBoard = result?.samples[sample];
+        if (!sampleBoard || mode !== "example") return;
+        saveStroke();
+        f.clues = clueSafeCells(n, f.clues, sampleBoard, offset);
+        check();
+      };
+    }
     button("field-undo").onclick = () => {
       roomEditor?.close();
       const prev = history.pop()!;
       f.clues = prev.clues;
+      if (mines) {
+        if (prev.total === undefined) delete f.total;
+        else f.total = prev.total;
+        (get("mine-total") as HTMLInputElement).value = String(f.total ?? "");
+      }
       if (f.kind === "lits") f.areas = prev.areas!;
       if ("pieces" in f) f.pieces = prev.pieces!;
       if (f.kind === "ships") f.totals = prev.totals!;
@@ -742,7 +802,7 @@ export function fieldEditor(
       ? 10
       : kind === "park"
         ? 7
-        : hasSight(kind) || kind === "kurotto" || kind === "nurikabe"
+        : hasSight(kind) || kind === "mines" || kind === "kurotto" || kind === "nurikabe"
           ? 8
           : kind === "lits"
             ? 6

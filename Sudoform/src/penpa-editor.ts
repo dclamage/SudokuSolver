@@ -2,7 +2,15 @@ import { inventoryKind, penpaPieces } from "./penpa-pieces.js";
 import { bankSummary } from "./inventory-controls.js";
 import { hasArithmeticCages, penpaTomTom } from "./penpa-tomtom.js";
 import { rulesText } from "./scene.js";
-import { penpaSight, sightStyle, penpaKurotto, hasKurottoCircles, penpaNurikabe } from "./penpa-islands.js";
+import {
+  canBeMines,
+  penpaMines,
+  penpaSight,
+  sightStyle,
+  penpaKurotto,
+  hasKurottoCircles,
+  penpaNurikabe,
+} from "./penpa-islands.js";
 import { plainNumbers } from "./penpa-numbers.js";
 import { yajilinRules } from "./yajilin.js";
 import { canBeFill, penpaFill } from "./penpa-fill.js";
@@ -26,13 +34,14 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
     `
     <div class="stack">
     <label>Direct link<textarea id="pp-link" maxlength="${penpaLimit}" rows="2" spellcheck="false" autocapitalize="none" autocomplete="off" placeholder="Paste a Penpa+ solve link"></textarea></label>
-    <small id="pp-help">For Battleships, Statue Park, Tapa, Star Battle, LITS, Masyu, Slitherlink, Yajilin, Nurikabe, Kurotto, Cave, Kuromasu, Fillomino, TomTom and Skyscrapers. The link is read on this device. Only the editable puzzle is saved.</small>
+    <small id="pp-help">For Minesweeper, Battleships, Statue Park, Tapa, Star Battle, LITS, Masyu, Slitherlink, Yajilin, Nurikabe, Kurotto, Cave, Kuromasu, Fillomino, TomTom and Skyscrapers. The link is read on this device. Only the editable puzzle is saved.</small>
     <label id="pp-park" hidden>Gray cells in Statue Park<select id="pp-surface">
     <option value="">Choose their meaning…</option><option value="clear">Must be clear</option><option value="art">Artwork only</option></select></label>
     <label id="pp-blocks" class="flex" hidden><input type="checkbox" id="pp-gray">Treat gray cells without arrows as Yajilin blocks.</label>
     <label id="pp-wildcard" class="flex" hidden><input type="checkbox" id="pp-positive">Each ? means one shaded run of positive length. Zero is excluded.</label>
     <label id="pp-plain" hidden>Read these numbers as<select id="pp-numbers">
       <option value="">Choose a puzzle type…</option>
+      <option value="mines">Minesweeper counts</option>
       <option value="cave">Cave sight lines</option>
       <option value="kuromasu">Kuromasu sight lines</option>
       <option value="kurotto">Kurotto group sizes</option>
@@ -149,17 +158,20 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
       }
       const style = sightStyle(data);
       const circles = hasKurottoCircles(data);
-      if (circles || canBeFill(data)) {
+      const mines = canBeMines(data),
+        fill = canBeFill(data);
+      if (mines || circles || fill) {
         const types: string[] = [];
+        if (mines) types.push("mines");
         if (style) types.push("cave", "kuromasu");
         if (circles) types.push("kurotto");
-        else {
+        else if (fill) {
           types.push("fill");
           // A valid island layout leaves room for a nonempty sea.
           if (plainNumbers(data, data.n * data.n).reduce((sum, [, size]) => sum + size, 0) < data.n * data.n)
             types.push("nurikabe");
-          if (penpaLoopKind(data) === "slitherlink") types.push("slitherlink");
         }
+        if (!circles && penpaLoopKind(data) === "slitherlink") types.push("slitherlink");
         const ambiguous = types.length > 1;
         for (const option of numbers.options)
           option.hidden = option.disabled = !!option.value && !types.includes(option.value);
@@ -173,17 +185,25 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
         const type = ambiguous ? numbers.value : types[0];
         if (type !== "slitherlink") {
           const { p, checked } =
-            type === "cave" || type === "kuromasu"
-              ? penpaSight(data, type)
-              : type === "kurotto"
-                ? penpaKurotto(data)
-                : type === "nurikabe"
-                  ? penpaNurikabe(data)
-                  : penpaFill(data);
+            type === "mines"
+              ? penpaMines(data)
+              : type === "cave" || type === "kuromasu"
+                ? penpaSight(data, type)
+                : type === "kurotto"
+                  ? penpaKurotto(data)
+                  : type === "nurikabe"
+                    ? penpaNurikabe(data)
+                    : penpaFill(data);
           puzzle = p;
           const title = p.field ? fieldTitles[p.field.kind] : "Fillomino";
           const unit =
-            type === "kurotto" ? "circles" : type === "cave" || type === "kuromasu" ? "sight clues" : "sizes";
+            type === "mines"
+              ? "counts"
+              : type === "kurotto"
+                ? "circles"
+                : type === "cave" || type === "kuromasu"
+                  ? "sight clues"
+                  : "sizes";
           get("size").textContent =
             `${title} · ${p.n}×${p.n} · ${(p.field?.clues ?? p.givens).filter(Boolean).length} ${unit}`;
           get("title").textContent = [p.title, p.author].filter(Boolean).join(" · ");
@@ -193,11 +213,13 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
           finishPreview(
             title,
             checked,
-            type === "kurotto"
-              ? "Blank circles stay light and have no count."
-              : p.field
-                ? ""
-                : "Numbers give region sizes. Confirm the rules below.",
+            type === "mines"
+              ? "No mine total assumed. Set one in Minesweeper if needed."
+              : type === "kurotto"
+                ? "Blank circles stay light and have no count."
+                : p.field
+                  ? ""
+                  : "Numbers give region sizes. Confirm the rules below.",
           );
           return;
         }
@@ -306,6 +328,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
         hasArithmeticCages(next) ||
         hasSkyMargin(next) ||
         hasKurottoCircles(next) ||
+        canBeMines(next) ||
         canBeFill(next) ||
         penpaLoopKind(next) ||
         grayOnly(next)

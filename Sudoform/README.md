@@ -28,6 +28,7 @@ If you use the offline file, keep the same file name and location to retain acce
 Choose the puzzle title → **Import from Penpa+** or open `#penpa`. Paste a direct [Penpa+](https://github.com/opt-pan/penpa-edit) solve link. The browser decodes it locally, including in the portable app. Open a shortened link yourself first and copy its full address.
 
 - Use a supported puzzle type on a complete square grid from 4×4 through 16×16. Extra canvas margins are fine. The star quota comes from the number above the grid. If it is missing, select the quota.
+- **Minesweeper** reads plain counts, including zero, with optional mine-symbol checks. Choose the game if those numbers could also be another kind of clue. The drawing supplies no overall mine total.
 - **Battleships** reads the drawn fleet, ship parts, water and totals along the right and bottom. **Statue Park** reads the piece bank and circles. Choose how to interpret any additional gray cells. The answer never supplies a missing piece or decides what gray means.
 - **TomTom** reads small corner results inside bordered cages, including zero, explicit operations and hidden operations. A question mark or a blank outline has no arithmetic effect. Tap a cage to try possible results, or choose **Save without a result** to keep an outline. Review the preview for omitted marks, repositioned clues and decorative gray cells. A supplied Latin square is checked against every numbered cage.
 - **Skyscrapers** reads the outside numbers as visible heights and keeps any interior givens. Check the directions in the preview. The copy has row and column uniqueness with boxes off. A frame around a manually drawn margin must be complete.
@@ -144,6 +145,12 @@ Choose **Tapa** in New grid or Tools. **Edit Tapa clues** reopens the editor. Th
 - **Candidates** shows forced shading. **Example** favors a layout satisfying all private intentions. The count and uniqueness label always refer to the public puzzle. A cross on a placement indicates a conflict with intentions. An ellipsis indicates an unfinished check. Use **Finish check** to try again with an unlimited search budget or **Stop** to cancel.
 - Changing a number group discards every old solution. Removing a clue can recover previously impossible layouts. Try a 4×4 with **1·1** in r1c1. Three clues in r2c3 each give a different unique solution. They are **5**, **6** and **1·5**.
 - **Find clues** can suggest Tapa numbers that support the intended answer. **Review clues** can show an example that breaks a removed clue. SudokuPad receives clue artwork and rules. Playtest the shading in Pencilshire.
+
+### Minesweeper
+
+Open `#mines` or choose **Minesweeper** under **New grid**. The [standard rules](https://www.gmpuzzles.com/blog/minesweeper-rules-and-info/) count mines in all eight neighboring cells. Tap 0–8 or type a number on a focused cell. Zero means every neighbor is safe. Tap a matching clue again to erase it. Leave **Total mines** blank for unrestricted counts. A total of zero rules out every mine.
+
+Draw the whole minefield with **Mine**, then choose **Hide marked mines and fill counts**. This checks the total and any counts already on the board before hiding the mines. Alternatively choose **Example** and **Clue empty safe cells from example** to fill the counts in one undoable step. This leaves mine positions unmarked. **Impact** compares taps using the current brush, including replacements and erasures. **Compare cell** highlights its neighbors and offers alternative counts and marks with the number of answers left. In a Sudoku hybrid, restrict which digits can hide mines.
 
 ### Battleships and Statue Park
 

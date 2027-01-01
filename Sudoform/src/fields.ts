@@ -8,6 +8,7 @@ import {
   tetrominoes,
 } from "./pieces.js";
 import { hasSight } from "./sight-lines.js";
+import { mineBase } from "./mines.js";
 import { blankCircle, circleBase } from "./kurotto.js";
 import { tapaBase, tapaLabel, allTapaValues, tapaWildcards } from "./tapa.js";
 import { blank, type Puzzle } from "./model.js";
@@ -27,6 +28,7 @@ export type Field = Layer &
     | { kind: "stars"; count: number; regions: boolean; allowed: number[] }
     | { kind: "cave"; allowed: number[]; circled?: boolean }
     | { kind: "kuromasu"; allowed: number[]; circled?: boolean }
+    | { kind: "mines"; total?: number; allowed: number[] }
     | { kind: "kurotto"; allowed: number[] }
     | { kind: "nurikabe"; allowed: number[] }
     | { kind: "tapa"; allowed: number[] }
@@ -40,6 +42,7 @@ export const fieldTitles = {
   stars: "Star Battle",
   cave: "Cave",
   kuromasu: "Kuromasu",
+  mines: "Minesweeper",
   kurotto: "Kurotto",
   nurikabe: "Nurikabe",
   tapa: "Tapa",
@@ -54,6 +57,7 @@ export const fieldNames = {
   stars: ["Unknown", "Star", "No star"],
   cave: ["Unknown", "Wall", "Cave"],
   kuromasu: ["Unknown", "Dark", "Light"],
+  mines: ["Unknown", "Mine", "Clear"],
   kurotto: ["Unknown", "Dark", "Light"],
   nurikabe: ["Unknown", "Sea", "Land"],
   tapa: ["Unknown", "Dark", "Light"],
@@ -61,6 +65,7 @@ export const fieldNames = {
 };
 export function fieldName(f: Field, v: number) {
   if (f.kind === "ships") return v ? partNames[v] : "Unknown";
+  if (f.kind === "mines" && v >= mineBase) return "Nearby mines " + (v - mineBase);
   if (hasSight(f.kind) && v > 3) return "Sees " + (v - 3);
   if (f.kind === "kurotto" && v >= blankCircle)
     return v === blankCircle ? "Blank circle" : "Circle " + (v - circleBase);
@@ -69,6 +74,7 @@ export function fieldName(f: Field, v: number) {
 }
 export function fieldSymbol(f: Field, v: number) {
   if (!v) return "";
+  if (f.kind === "mines" && v >= mineBase) return String(v - mineBase);
   if (f.kind === "ships") return partMarks[v];
   if (f.kind === "kurotto" && v >= blankCircle) return v === blankCircle ? "" : String(v - circleBase);
   if (f.kind === "tapa" && v >= tapaBase) return tapaLabel(v);
@@ -106,6 +112,7 @@ export function newField(n: number, kind: Genre, digits = false): Field {
     return { kind, clues, digits, pieces: pieces.slice(), allowed: all };
   }
   if (kind === "cave" || kind === "kuromasu") return { kind, clues, digits, allowed: all };
+  if (kind === "mines") return { kind, clues, digits, allowed: all };
   if (kind === "kurotto") return { kind, clues, digits, allowed: all };
   if (kind === "nurikabe") return { kind, clues, digits, allowed: all };
   if (kind === "tapa") return { kind, clues, digits, allowed: all };
@@ -138,6 +145,7 @@ export function validateField(p: Puzzle, f: Field) {
       (v) =>
         within(v, 0, f.kind === "snake" ? n + 3 : 2) ||
         (f.kind === "ships" && within(v, 3, 8)) ||
+        (f.kind === "mines" && within(v, mineBase, mineBase + 8)) ||
         (f.kind === "tapa" && allTapaValues.includes(v)) ||
         (f.kind === "kurotto" && within(v, blankCircle, n * n - 1 + circleBase)) ||
         (hasSight(f.kind) && within(v, 4, 2 * n + 2)) ||
@@ -188,6 +196,11 @@ export function validateField(p: Puzzle, f: Field) {
       throw Error("Give one total or blank for each row and column.");
     return;
   }
+  if (f.kind === "mines") {
+    if (f.total !== undefined && !within(f.total, 0, n * n))
+      throw Error("Enter a mine total up to the grid area or leave it blank.");
+    return;
+  }
   if (hasSight(f.kind) || f.kind === "tapa" || f.kind === "nurikabe" || f.kind === "kurotto") return;
   if (f.kind === "stars" && typeof f.regions === "boolean" && within(f.count, 1, Math.ceil(n / 2))) return;
   if (f.kind === "yin" && within(f.connected, 0, 3) && within(f.noSquare, 0, 3)) return;
@@ -208,7 +221,7 @@ export function fieldDescription(f: Field, n: number) {
       .join(" ");
   const link =
     f.digits && f.allowed.length < n
-      ? (f.kind === "stars" ? "Stars" : "Dark cells") +
+      ? (f.kind === "stars" ? "Stars" : f.kind === "mines" ? "Mines" : "Dark cells") +
         " may only occupy digits " +
         f.allowed.join(", ") +
         ". Other cells may contain any digit."
@@ -245,6 +258,14 @@ export function fieldDescription(f: Field, n: number) {
     ]
       .join(" ")
       .trim();
+  if (f.kind === "mines")
+    return (
+      (f.total === undefined
+        ? "Place mines in empty cells. "
+        : `Place exactly ${f.total} mine${f.total === 1 ? "" : "s"}. `) +
+      "Each number counts mines in neighboring cells, including diagonals. Numbered cells are safe. Filled dots mark mines and hollow dots mark safe cells. " +
+      link
+    ).trim();
   if (f.kind === "kurotto")
     return (
       "Keep circles light. Each number counts all cells in the orthogonally connected dark groups touching its circle on a side. Count each group once. Blank circles have no count. Filled dots mark dark cells and hollow dots mark light cells. " +

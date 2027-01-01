@@ -176,17 +176,18 @@ export function checkAnswer(data: PenpaData, p: Puzzle) {
   if (answer === undefined) return false;
   const field = p.field!;
   const star = field.kind === "stars";
-  const slot = star ? 5 : 0;
+  const mines = field.kind === "mines";
+  const slot = star || mines ? 5 : 0;
   if (
     !Array.isArray(answer) ||
     answer.length !== 6 ||
     answer.some((a, j) => !Array.isArray(a) || (j !== slot && a.length)) ||
-    !answer[slot].length
+    (!mines && !answer[slot].length)
   )
     throw Error("This link uses additional or unsupported answer checks.");
   const b = new Uint16Array(n * n).fill(2);
   for (const value of answer[slot]) {
-    const match = (star ? /^(\d+),1E$/ : /^(\d+)$/).exec(String(value));
+    const match = (mines ? /^(\d+),4I$/ : star ? /^(\d+),1E$/ : /^(\d+)$/).exec(String(value));
     const i = match ? data.cell(Number(match[1])) : -1;
     if (i < 0 || b[i] === 1) throw Error("The answer key has invalid or repeated cells.");
     b[i] = 1;

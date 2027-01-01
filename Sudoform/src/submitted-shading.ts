@@ -10,11 +10,12 @@ export function submittedShading(p: Puzzle) {
   if (
     !f ||
     (!hasSight(f.kind) &&
+      f.kind !== "mines" &&
       f.kind !== "tapa" &&
       f.kind !== "lits" &&
       f.kind !== "nurikabe" &&
       f.kind !== "kurotto") ||
-    !f.clues.includes(1) ||
+    (f.kind !== "mines" && !f.clues.includes(1)) ||
     !f.clues.includes(0) ||
     (f.digits && p.givens.includes(0)) ||
     p.exterior?.cells.some((c) => !c.value)

@@ -1,3 +1,4 @@
+import { mineBase, mineCount, mineRing } from "./mines.js";
 import { hasSight, sightRays, visibleCells } from "./sight-lines.js";
 import { Engine } from "./engine.js";
 import { intentionRule } from "./intentions.js";
@@ -76,6 +77,7 @@ export function compareIslands(
       f.kind !== "park" &&
       !hasSight(f.kind) &&
       f.kind !== "nurikabe" &&
+      f.kind !== "mines" &&
       f.kind !== "kurotto")
   )
     throw Error("Choose a numbered shading puzzle.");
@@ -89,6 +91,7 @@ export function compareIslands(
     }
     return options;
   }
+  const mines = f.kind === "mines" ? mineRing(n, cell) : undefined;
   const rings = f.kind === "kurotto",
     sight = hasSight(f.kind);
   const neighbors = rectangularNeighbors(n);
@@ -99,13 +102,13 @@ export function compareIslands(
     1,
     2,
     ...(rings ? [blankCircle] : []),
-    ...range(sight ? 2 * n - 1 : length).map((i) => i + (rings ? circleBase : 4)),
+    ...range(mines ? 9 : sight ? 2 * n - 1 : length).map((i) => i + (rings ? circleBase : 4)),
   ].map((after) => ({ after }));
   function tally(row: IslandOption, count: number) {
     row.count = Math.min(count, cap);
     row.capped = count > cap;
   }
-  if (!rings && !sight) {
+  if (!rings && !sight && !mines) {
     const max = islandLimit(f.clues, cell, around);
     // Every 2×2 must touch land. Each island starts by covering the
     // blocks at its seed. Each connected step covers at most two more.
@@ -116,11 +119,11 @@ export function compareIslands(
     for (const row of rows)
       if (row.after > 3 && (row.after > 3 + max || 2 * (row.after - 4) < uncovered)) tally(row, 0);
   }
-  // Removing a sight or Kurotto clue is an exact relaxation. One complete layout
+  // Removing a sight, mine or Kurotto clue is an exact relaxation. One complete layout
   // supports an empty cell, its color, and if light, exactly one number.
   // Deduplicate dark groups that touch the circle from several sides.
   const goals = !!p.intentions?.length;
-  if (rings || sight) {
+  if (rings || sight || mines) {
     const clues = f.clues.slice();
     clues[cell] = 0;
     const q = { ...p, field: { ...f, clues } };
@@ -134,6 +137,10 @@ export function compareIslands(
       const color = sample[cell + offset];
       counts[color]++;
       if (color === 1) continue;
+      if (mines) {
+        counts[mineBase + mineCount(mines, sample, offset)]++;
+        continue;
+      }
       if (rays) {
         const view = visibleCells(rays, sample, offset);
         const number = view.length + 4;

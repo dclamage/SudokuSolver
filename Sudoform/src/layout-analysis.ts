@@ -114,12 +114,13 @@ export function survey(p: Puzzle, brush: number, cap: number, prove = false): Su
     });
     return { cells: edits.map((x) => x.count ?? -1), edits, edges: [] };
   }
-  if (f && (hasSight(f.kind) || f.kind === "nurikabe" || f.kind === "kurotto")) {
+  if (f && (hasSight(f.kind) || f.kind === "mines" || f.kind === "nurikabe" || f.kind === "kurotto")) {
     if (
       !Number.isInteger(brush) ||
       brush < 0 ||
       brush === 3 ||
-      brush > (hasSight(f.kind) ? 2 * n + 2 : n * n + (f.kind === "kurotto" ? 4 : 3)) ||
+      brush >
+        (f.kind === "mines" ? 12 : hasSight(f.kind) ? 2 * n + 2 : n * n + (f.kind === "kurotto" ? 4 : 3)) ||
       !Number.isInteger(cap) ||
       cap < 1 ||
       cap > 10000
