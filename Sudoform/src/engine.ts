@@ -1,3 +1,4 @@
+import { choiceCounts } from "./choice-counts.js";
 import { hasSight } from "./sight-lines.js";
 import { PatternPool } from "./pattern-pool.js";
 import { answerProjection, puzzleGroups, type VariableGroup, type AnswerSelection } from "./answer-groups.js";
@@ -208,6 +209,7 @@ export class Engine {
         rules = network.schedule;
       }
     }
+    rules = choiceCounts("domains" in input ? input.symbols : input.n, rules);
     this.schedule = rules;
     const length = this.root.length + (this.sums?.length ?? 0);
     if (

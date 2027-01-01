@@ -161,7 +161,7 @@ function combineCounts(n: number, rules: Rule[], units: Rule[]) {
 
 // Recognize machines whose state can change on just one digit. Trace
 // that digit through the actual automaton to get every accepted count.
-function repetition(e: ElementSpec, n: number, limit = e.cells.length) {
+export function repetition(e: ElementSpec, n: number, limit = e.cells.length) {
   const a = deterministic(e, n);
   if (!a || a.start < 0) return;
   let active = 0;
