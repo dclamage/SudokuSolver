@@ -272,7 +272,10 @@ export function board(p: Puzzle, v: View) {
   exteriorArt(s, p);
   if (p.chaos || p.fill) regionArt(s, n, (p.chaos ?? p.fill)!);
   if (v.boundaries) regionArt(s, n, v.boundaries, true);
-  if (p.field) layoutArt(s, n, p.field, v.solution, v.layoutEntries, v.mask, totalMargin(p));
+  // Border and selection strokes otherwise cut directly through vertex numbers.
+  // When fog is active keep all clues under its mask.
+  const badges = p.field?.kind === "template" && !v.visible ? [] as Shape[] : undefined;
+  if (p.field) layoutArt(s, n, p.field, v.solution, v.layoutEntries, v.mask, totalMargin(p), badges);
   if (v.inventory) s.overlays.push(...v.inventory);
   routeArt(s, p, v.solution, v.mask, v.routeNotes);
   if (v.visible && p.trimFog !== false) trimCorners(s);
@@ -535,6 +538,7 @@ export function board(p: Puzzle, v: View) {
     }
   }
   contents += `<rect width="${n}" height="${n}" fill="none" stroke="#11101a" stroke-width=".059"/>`;
+  if (badges) contents += badges.map(drawShape).join("");
   for (const i of all)
     contents += `<rect x="${i % n}" y="${Math.floor(i / n)}" width="1" height="1" fill="transparent" data-cell="${i}" aria-label="${rc(i, n)}"/>`;
   return contents + exteriorInk(p, v);

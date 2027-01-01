@@ -92,6 +92,7 @@ export type Job =
   | { op: "alternatives" }
   | { op: "sketch" }
   | { op: "check"; submitShading?: boolean }
+  | { op: "hint-consistency" }
   | { op: "unique" }
   | { op: "estimate"; groups?: AnswerSelection }
   | { op: "count"; cap: number; groups?: AnswerSelection }
@@ -218,6 +219,8 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" }>
       }
       return { ...result, masks };
     }
+    case "hint-consistency":
+      return new Engine(p).boundedSearch(0, 0, 12000)?.capped;
     case "check":
     case "count": {
       if (job.op === "check" && job.submitShading) {

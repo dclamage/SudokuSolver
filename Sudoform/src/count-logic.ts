@@ -1,0 +1,117 @@
+import { countScopes, type CountScope, type Template } from "./puzzle-types.js";
+
+export interface CountMove {
+  anchors: number[];
+  premises: string;
+  focus: number[];
+  shared: number[];
+  dark: number[];
+  light: number[];
+  reason: string;
+}
+
+interface Residual {
+  anchor: number;
+  marks: string;
+  open: number[];
+  need: number;
+}
+
+function remaining(scope: CountScope, known: number[], tone: 1 | 2): Residual {
+  const open: number[] = [];
+  let need = scope.total;
+  for (const cell of scope.cells) {
+    if (!known[cell]) open.push(cell);
+    else if (known[cell] === 1) need--;
+  }
+  // Solver quotas are normalized to dark. Explain the clue in its own color.
+  return {
+    anchor: scope.anchor,
+    marks: scope.cells.map((i) => known[i]).join(""),
+    open,
+    need: tone === 1 ? need : open.length - need,
+  };
+}
+
+// Exact for two binary counts. The shared part can take every integer between
+// these bounds. Only a fixed count at an extreme fixes individual cells.
+export function countMoves(scopes: CountScope[], known: number[], tone: 1 | 2 = 1) {
+  const moves: CountMove[] = [];
+  const open = scopes.map((s) => remaining(s, known, tone));
+  const color = tone === 1 ? "dark" : "light",
+    other = tone === 1 ? "light" : "dark";
+  for (const a of open) {
+    if (a.need < 0 || a.need > a.open.length) return { conflict: [a.anchor], moves: [] };
+    if (a.open.length && (!a.need || a.need === a.open.length)) {
+      const dark = !!a.need === (tone === 1);
+      moves.push({
+        anchors: [a.anchor],
+        premises: a.marks,
+        focus: a.open,
+        shared: [],
+        dark: dark ? a.open : [],
+        light: dark ? [] : a.open,
+        reason: a.need
+          ? `Every remaining cell must be ${color} to meet the count.`
+          : `No more ${color} cells are allowed. Mark the rest ${other}.`,
+      });
+    }
+  }
+  // Index by undecided cell. Disjoint neighborhoods cannot force another
+  // mark, so no quadratic scan of all clue pairs is needed.
+  const byCell: Residual[][] = Array.from({ length: known.length }, () => []);
+  for (const b of open) {
+    if (!b.open.length) continue;
+    const peers = new Set<Residual>();
+    for (const cell of b.open) {
+      for (const prior of byCell[cell]) peers.add(prior);
+      byCell[cell].push(b);
+    }
+    for (const a of peers) {
+      const shared = a.open.filter((i) => b.open.includes(i));
+      const onlyA = a.open.filter((i) => !b.open.includes(i)),
+        onlyB = b.open.filter((i) => !a.open.includes(i));
+      const low = Math.max(0, a.need - onlyA.length, b.need - onlyB.length);
+      const high = Math.min(shared.length, a.need, b.need);
+      const anchors = [a.anchor, b.anchor];
+      if (low > high) return { conflict: anchors, moves: [] };
+      if (low !== high || !a.need || !b.need || a.need === a.open.length || b.need === b.open.length)
+        continue;
+      const dark: number[] = [],
+        light: number[] = [];
+      const force = (cells: number[], n: number) => {
+        if (!n) (tone === 1 ? light : dark).push(...cells);
+        else if (n === cells.length) (tone === 1 ? dark : light).push(...cells);
+      };
+      force(shared, low);
+      force(onlyA, a.need - low);
+      force(onlyB, b.need - low);
+      if (!dark.length && !light.length) continue;
+      const bound = a.need - onlyA.length === low ? a : b;
+      const limit = bound === a ? b : a;
+      const outside = bound.open.length - shared.length;
+      const reason = `One clue needs ${bound.need} more ${color} ${bound.need === 1 ? "cell" : "cells"} but has only ${outside} outside the overlap. At least ${low} must be shared. The other clue allows at most ${limit.need}, so exactly ${low} must be shared.`;
+      moves.push({
+        anchors,
+        premises: a.marks + b.marks,
+        focus: [...a.open, ...onlyB],
+        shared,
+        dark,
+        light,
+        reason,
+      });
+    }
+  }
+  return { conflict: [] as number[], moves };
+}
+export function templateMoves(n: number, f: Template & { clues: number[] }) {
+  return countMoves(countScopes(n, f), f.clues, f.definition.tool.tone);
+}
+export function tipFor(f: Template, move: CountMove) {
+  return f.tips.find((t) => t.premises === move.premises && t.anchors.join() === move.anchors.join())?.text;
+}
+export function setTip(f: Template, move: CountMove, text: string) {
+  const next = f.tips.filter((t) => t.premises !== move.premises || t.anchors.join() !== move.anchors.join());
+  if (text.trim()) next.push({ anchors: move.anchors.slice(), premises: move.premises, text: text.trim() });
+  f.tips = next;
+}

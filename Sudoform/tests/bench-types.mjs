@@ -1,0 +1,38 @@
+// Run after npm run build. Times the worker's calculation, excluding worker launch and rendering.
+import { performance } from "node:perf_hooks";
+import { compareRoom } from "../dist/room-survey.js";
+import { typePuzzle, creekExample } from "../dist/type-library.js";
+import { creek, starterTypes } from "../dist/puzzle-types.js";
+
+const impossible = creekExample();
+impossible.field.counts[0] = 1;
+impossible.field.counts[1] = 0;
+const cases = [
+  ["unique", creekExample(), 12],
+  ["contradiction", impossible, 12],
+  ["open 6", typePuzzle(creek, 6), 24],
+  ["open 9", typePuzzle(creek, 9), 44],
+  ["open 16", typePuzzle(creek, 16), 144],
+  ["open cell 9", typePuzzle(starterTypes[1], 9), 40],
+];
+function times(values) {
+  values.sort((a, b) => a - b);
+  return [0.5, 0.95].map((p) => values[Math.ceil(values.length * p) - 1].toFixed(3)).join(" / ");
+}
+console.log("Cap 8, milliseconds, median / p95. Last column counts unresolved options per survey.");
+for (const [label, p, at] of cases) {
+  const partial = [],
+    total = [];
+  let pending;
+  for (let i = -10; i < 60; i++) {
+    let first;
+    const start = performance.now();
+    const rows = compareRoom(p, at, 8, false, () => (first ??= performance.now()));
+    const end = performance.now();
+    if (i < 0) continue;
+    partial.push((first ?? end) - start);
+    total.push(end - start);
+    pending = rows.filter((r) => r.count === undefined).length;
+  }
+  console.log(label, times(partial), times(total), pending);
+}

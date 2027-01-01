@@ -4,6 +4,7 @@ import { rooms } from "./lits.js";
 import { intentionRules } from "./intentions.js";
 import type { IslandOption } from "./island-survey.js";
 import type { Puzzle } from "./model.js";
+import { scopeAt, editCount } from "./puzzle-types.js";
 
 // Relax just the selected room. A solution supports one total and also
 // the unnumbered choice. A capped sample never proves an absence.
@@ -15,16 +16,44 @@ export function compareRoom(
   progress?: (r: IslandOption[]) => void,
 ) {
   const { field: f, n } = p;
+  if (f?.kind === "template") {
+    const { tool } = f.definition;
+    const area = scopeAt(n, tool, cell);
+    if (!area.length || !Number.isInteger(cap) || cap < 1 || cap > 10000)
+      throw Error("Choose a nonempty neighborhood and a cap from 1 to 10,000.");
+    const field = { ...f, counts: f.counts.slice() };
+    editCount(field, cell, -1);
+    return compareTotals({ ...p, field }, field.counts, cell, area, cap, tool.tone, prove, progress);
+  }
   if (f?.kind !== "aqre") throw Error("Choose an Aqre puzzle.");
   const area = rooms(n, f.areas).find((a) => a.includes(cell));
   if (!area || !Number.isInteger(cap) || cap < 1 || cap > 10000)
     throw Error("Choose a room and a cap from 1 to 10,000.");
   const counts = replaceCount(f.counts, area, cell, -1);
-  const q = { ...p, field: { ...f, counts } };
-  const offset = f.digits ? n * n : 0;
-  const { samples, complete } = new Engine(q).sampleSpace(1, 256, 1600);
+  return compareTotals({ ...p, field: { ...f, counts } }, counts, cell, area, cap, 1, prove, progress);
+}
+
+// With one count lifted, every complete answer contributes to exactly one
+// numbered option and to blank. This works for a room or an arbitrary stencil.
+function compareTotals(
+  q: Puzzle,
+  counts: number[],
+  cell: number,
+  area: number[],
+  cap: number,
+  tone: 1 | 2,
+  prove: boolean,
+  progress?: (r: IslandOption[]) => void,
+) {
+  const { n } = q;
+  const offset = q.field!.digits ? n * n : 0;
+  // On small stencils an open board often saturates each count faster
+  // by direct probing. Keep a short sample to close nearly unique boards.
+  const limit = q.field?.kind === "template" ? Math.min(256, Math.max(32, cap + 1)) : 256;
+  const { samples, complete } = new Engine(q).sampleSpace(1, limit, 1600);
   const tally = new Uint16Array(area.length + 1);
-  for (const answer of samples) tally[area.reduce((sum, i) => sum + Number(answer[i + offset] === 1), 0)]++;
+  for (const answer of samples)
+    tally[area.reduce((sum, i) => sum + Number(answer[i + offset] === tone), 0)]++;
   const rows: IslandOption[] = [];
   const budget = prove ? Infinity : Math.max(n * n + 40, Math.floor(14000 / (area.length + 2)));
   for (let after = -1; after <= area.length; after++) {

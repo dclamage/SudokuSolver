@@ -84,6 +84,9 @@ import { emptyChaos, boundariesComplete, withBoundaries, type Boundaries } from 
 import { growEditor } from "./grow-editor.js";
 import { regionEditor } from "./region-editor.js";
 import { fieldEditor, standalone } from "./field-editor.js";
+import { typeStudio } from "./type-editor.js";
+import { countHint } from "./count-hint.js";
+import { setTip } from "./count-logic.js";
 import { bankSummary } from "./inventory-controls.js";
 import { pieceSize } from "./pieces.js";
 import { fieldName, fieldTitles, type Genre } from "./fields.js";
@@ -426,14 +429,14 @@ function renderLeft() {
   }
   if (p.field && pure() && !play) {
     get("left").innerHTML =
-      `<div class="spread"><h2>${fieldTitles[p.field.kind]}</h2>${button("tool:grid", "New grid", "plus", "link")}${ib("close-drawer", "Close tools", "close", "mobile")}</div>
+      `<div class="spread"><h2>${p.field.kind === "template" ? esc(p.field.definition.name) : fieldTitles[p.field.kind]}</h2>${button("tool:grid", "New grid", "plus", "link")}${ib("close-drawer", "Close tools", "close", "mobile")}</div>
     <div class="stack">${button("tool:" + p.field.kind, p.field.kind === "tapa" ? "Edit Tapa clues" : "Edit clues and rules", p.field.kind, "primary")}
     ${starBorders(p) ? button("tool:star-regions", "Region impact", "stars") : ""}
     ${p.field.kind === "stars" ? button("tool:region", "Paint regions", "grid") : ""}
     ${button("tool:route", p.route ? "Edit route" : "Add a path or loop", "route")}${layerLinks()}
     ${button("tool:cosmetics", "Cosmetics", "cosmetics")}
     <h3>Rules</h3><p class="help">${esc(rulesText(p))}</p>
-    <h3>New layout</h3>${(Object.keys(fieldTitles) as Genre[])
+    <h3>New layout</h3>${p.field.kind === "template" ? button("tool:types", "Puzzle types", "template") : (Object.keys(fieldTitles) as Genre[])
       .filter((k) => k !== p.field?.kind)
       .map((k) => button("tool:" + k, fieldTitles[k], k))
       .join("")}</div>`;
@@ -517,6 +520,7 @@ function toolbar() {
       `${"pieces" in f ? `<div class="bank-strip">${bankSummary(f)}</div>` : ""}<div class="context-actions">${toggle(1, fieldName(f, 1))}${toggle(2, fieldName(f, 2))}${!play && f.kind === "snake" ? toggle(3, "End") : ""}${toggle(0, "Erase")}${toggle(-1, "Inspect")}</div>`;
     get("hint").innerHTML = play
       ? (f.digits ? button("layout-ink", "Digits", "given") : "") +
+        (f.kind === "template" && !f.digits && !visibleCells(p, [], []) ? button("count-hint", "Hint") : "") +
         button("play-check", "Check") +
         (p.route ? button("route-notes", "Route") : button("restart", "Reset"))
       : button("tool:" + f.kind, f.kind === "tapa" ? "Edit Tapa clues" : "Clues & rules", f.kind) +
@@ -674,7 +678,7 @@ function placed(e: ElementSpec, cells: number[]): ElementSpec {
     : { ...e, cells };
 }
 function extent() {
-  const padding =
+  let padding =
     p.field?.kind === "ships" && p.field.totals.some((t) => t >= 0)
       ? 0.8 + totalMargin(p)
       : p.exterior || p.perimeterFog
@@ -684,6 +688,8 @@ function extent() {
             (preview && (outside.includes(preview.kind) || outsideRecipe(preview.recipe)))
           ? 0.8
           : 0;
+  if (p.field?.kind === "template" && p.field.definition.tool.anchor === "vertex")
+    padding = Math.max(padding, 0.35);
   const extra = p.field?.kind === "streams" ? streamMargin(p.field) : 0;
   return { padding: padding + extra, scale: p.n + padding * 2 + extra };
 }
@@ -1510,6 +1516,17 @@ function openCustomGrid(preset?: Preset, size?: number, height?: number, importe
   closeEditor = customGridEditor(get("custom-grid"), preset, size, height, imported);
 }
 function selectTool(k: string) {
+  if (k === "types" || k === "template" || k === "creek") {
+    closeEditor?.();
+    dialog('<div id="type-studio" class="lab"></div>');
+    closeEditor = typeStudio(get("type-studio"), p, k, candidateCap, (next, fresh) => {
+      if (fresh) return create(next);
+      commit((q) => (q.field = next.field));
+      modal.close();
+      drawer();
+    });
+    return;
+  }
   if (k === "grids" || k === "doppelganger" || k === "deconstruction" || k === "samurai" || k === "hex" || k === "overlap" || usesFrame(k))
     return openCustomGrid(k === "grids" ? undefined : k);
   if (k === "escape") return openExterior();
@@ -2716,6 +2733,30 @@ function act(action: string) {
       notes = initialNotes(p);
       render();
       break;
+    case "count-hint": {
+      if (!play || p.field?.kind !== "template" || p.field.digits || visibleCells(p, [], [])) break;
+      dialog('<div id="type-studio" class="lab"></div>');
+      closeEditor = countHint(get("type-studio"), playBoard(), (move) => {
+        past.push({ entries, notes, layoutEntries, boundaries, routeNotes });
+        future = [];
+        layoutEntries = layoutEntries.slice();
+        for (const i of move.dark) layoutEntries[i] = 1;
+        for (const i of move.light) layoutEntries[i] = 2;
+        modal.close();
+        clearAnalysis();
+        if (stickyCandidates) candidates();
+        render();
+      }, (move, text) => {
+        // Only the nudge belongs to the puzzle. Preserve the playtest and its undo stack.
+        const next = structuredClone(p);
+        if (next.field?.kind !== "template") return false;
+        setTip(next.field, move, text);
+        workspace.commit(next);
+        p = workspace.puzzle;
+        return workspace.status === "Saved";
+      });
+      break;
+    }
     case "play-check": {
       const trial = playBoard();
       command<Search & { shadingComplete?: boolean }>(
@@ -3734,6 +3775,10 @@ document.addEventListener("keydown", (e) => {
 });
 function openLayout() {
   const kind = location.hash.slice(1);
+  if ((kind === "types" || kind === "creek") && !modal.open && !play) {
+    window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
+    return selectTool(kind);
+  }
   if ((kind === "skyscrapers" || kind === "tomtom") && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     selectTool("grid");

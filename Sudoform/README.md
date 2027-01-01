@@ -2,7 +2,7 @@
 
 Pencilshire is a desktop and mobile app for creating, testing, and solving grid-based logic puzzles. The browser runs the editor and a TypeScript solver locally. It uses Web Workers and SVG, has no runtime package dependencies, and requires no account, solver service, .NET runtime, or WebAssembly.
 
-[Requirements, design decisions and reference puzzles](DESIGN.md)
+[Development plan](ROADMAP.md) · [Requirements, design decisions and reference puzzles](DESIGN.md)
 
 ## Run locally
 
@@ -136,6 +136,18 @@ Select **Snake Egg**, **Star Battle**, **Tapa**, **LITS** or **Yin-Yang** under 
 **Count** defaults to layouts for a standalone puzzle and joint answers for hybrids. [Count distinct](#choose-what-counts-as-an-answer) lets you switch layers. **Check digits and layout** tests uniqueness of each part separately and can show an alternative with changed cells highlighted. In **Playtest**, switch between **Layout** and **Digits**. The human logical steps currently cover digit rules only. SudokuPad receives clue graphics and rules, plus a verified digit solution when available. Use Pencilshire for layout validation or custom house settings.
 
 For Tapa and LITS, tap **Check** in Playtest after shading the dark cells. Unmarked cells can stay blank. Pencilshire checks that exact shaded set first. If more cells need shading, it still checks whether you can finish from your current marks. A light mark keeps a cell out of every completion.
+
+### Puzzle types, Creek and count hints
+
+Open **New grid → Browse or create puzzle types** or `#types`. **My Library** starts with Creek. **Discover** includes Cross Count and imported types on this device. Pin favorites or search by creator, name or rule. **Remix** creates a new type with credit for the original revision. **My Creations** keeps locally authored types even after you unpin them.
+
+Choose a grid size, then **Create type** or **Remix**. Tap the squares each vertex or cell number should count. Choose dark or light, connectivity, forbidden solid 2×2 blocks, badge and ink. Cells outside the board never count. The first type format covers one counting tool on square two-color grids from 4×4 to 16×16. It cannot yet combine multiple tools in one definition.
+
+- **Try example** or `#creek` opens a 4×4 draft. Tap the central 3. With the other clues in place, 3 gives one answer, 2 gives five, and 4 is impossible. **Blank** removes the number. A zero is a real clue. Change **Limit** to count further. Pending counts can be finished explicitly. Stars and exclamation marks check private intentions separately.
+- Enable **Repeat** and choose a value to paint it with a tap. Tap a matching number again to remove it. Arrow keys move the selection, 0–9 enter counts and Delete clears. Zoom enlarges the targets on dense boards. **Undo** works inside the draft. Saving an existing puzzle commits the edits together.
+- **Create puzzle → Playtest → Hint** shows an applicable count or overlap. Choose another step, request its explanation, reveal the marks or apply them with one undo. On the example the central 3 shares exactly one dark cell with the 1 to its left. That forces two dark and two light cells.
+- Use **Write a setter nudge** at any of these steps. Your wording is shown when the relevant numbers and local marks match again. Replacing a number clears its nudges. The count deduction uses only its cited clues and marks. Free text is author commentary. A separate bounded consistency check withholds hints when entries conflict or the search is inconclusive.
+- **Export** on a type card saves the definition and attribution. **Import type** adds a definition to local storage. The editable puzzle embeds its own copy and carries private goals and nudges. SudokuPad export includes rules and clue artwork. It does not carry Pencilshire’s analysis or hint system.
 
 ### Tapa
 

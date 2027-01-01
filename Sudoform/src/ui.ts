@@ -95,6 +95,7 @@ export const defaults: Record<string, [string, string]> = {
   nurikabe: [fieldTitles.nurikabe, ""],
   tapa: [fieldTitles.tapa, ""],
   yin: [fieldTitles.yin, ""],
+  template: [fieldTitles.template, ""],
   given: ["Digits", "D"],
   select: ["Select", "V"],
   erase: ["Erase", "E"],
@@ -163,6 +164,7 @@ const fieldSearch: Record<string, string> = {
   yajilin: "arrows shading loop yajirin",
   slitherlink: "loop edge border counts",
   streams: "wildcard nonogram shading runs",
+  template: "creek cross count puzzle types custom create discover remix templates",
   ships: "ships fleet submarine",
   park: "shapes polyomino tetromino pentomino",
   route: "flow rat run maze route",
@@ -317,6 +319,7 @@ export function settings(p: Puzzle) {
   return (
     heading("Grid settings", "dismiss") +
     `<div class="stack">
+    ${button("tool:types", "Browse or create puzzle types", "template")}
     <div class="pair"><label id="square-size">Grid size<select id="size">${options(
       range(13).map((i) => i + 4),
       p.n,

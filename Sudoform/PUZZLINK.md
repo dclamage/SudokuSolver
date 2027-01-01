@@ -42,6 +42,8 @@ This is the order within the source effort. The [overall roadmap](ROADMAP.md) st
 
 ### Next 12
 
+Square Creek now has a [native setting and playtest example](README.md#puzzle-types-creek-and-count-hints) with vertex replacements. Player links, rectangle support and comparison with the puzz.link answer checker remain open.
+
 | Order | Genres | Reusable work and setter test |
 | --- | --- | --- |
 | 1 | Nonogram, Creek, Hitori | Separate run matching from connectivity and 2×2 bans. Blank Nonogram margins force empty lines. Add corner counts with connected light cells and duplicate exclusions for Hitori. Offer valid replacements at the selected margin, vertex or cell. |

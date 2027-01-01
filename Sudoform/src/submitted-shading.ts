@@ -13,6 +13,7 @@ export function submittedShading(p: Puzzle) {
       f.kind !== "mines" &&
       f.kind !== "tapa" &&
       f.kind !== "streams" &&
+      f.kind !== "template" &&
       f.kind !== "aqre" &&
       f.kind !== "lits" &&
       f.kind !== "nurikabe" &&

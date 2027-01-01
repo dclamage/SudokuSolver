@@ -18,6 +18,12 @@ Use one real puzzle to test a change from creation through play. Each row is a d
 | 6 | Source compatibility and coverage | Follow the [source plan](PUZZLINK.md#delivery-order) for player links and rectangles. Test the next genres through author-facing tools. Continue the private GM comparison, full ISS regression and slow-edit work in parallel with these increments. |
 | 7 | Optional accounts and community | Add synchronization, attribution, moderated submissions and discovery after the portable format and solving experience work locally. Preserve offline use and private projects. |
 
+### First delivery
+
+The [local type library and count editor](README.md#puzzle-types-creek-and-count-hints) cover the first examples in rows 1 and 2. Creek and Cross Count are data using the same primitives. The editor compares replacement counts and the playtest can find, explain and apply single or overlapping counts, including setter-authored nudges. The [independent checks](tests/puzzle-types.test.mjs) enumerate full and partially marked boards.
+
+The current format supports a single count tool on a two-color square board. Versions are pinned snapshots. There is no hosted catalog, general technique editor or automatic proof of setter prose. The local deductions are exact for their cited counts. They do not solve arbitrary connectivity or find every possible human move.
+
 ### Library and authoring
 
 - **My Library** holds a removable starter selection, pins and personal organization. **Discover** searches by name, author, compatible layer and behavior, with an example to try before installing. **My Creations** contains local drafts, versions and remixes. Search from the current tool palette too. Never require a long genre list to make a new grid.

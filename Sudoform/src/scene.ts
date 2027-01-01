@@ -565,6 +565,7 @@ export function layoutArt(
   marks?: number[],
   masks?: number[],
   gap = 0,
+  countBadges = s.overlays,
 ) {
   if ("areas" in f) litsArt(s, n, f.areas, f.kind === "aqre" ? f.counts : undefined);
   if (f.kind === "streams")
@@ -678,6 +679,19 @@ export function layoutArt(
       fontSize: Math.round(scale * (v > 12 ? 38 : 56)),
       backgroundColor: f.digits || (f.kind !== "ships" && v > 3) ? "#ffffff" : undefined,
       borderColor: f.kind !== "ships" && v > 3 ? color : undefined,
+    });
+  }
+  if (f.kind === "template") {
+    const t = f.definition.tool;
+    const vertex = t.anchor === "vertex", side = n + Number(vertex);
+    const shift = vertex ? 0 : 0.22, width = vertex ? 0.54 : 0.39;
+    f.counts.forEach((v,i)=>{
+      if (v < 0) return;
+      countBadges.push({
+        center: [Math.floor(i/side)+shift, i%side+shift], width, height:width,
+        rounded:t.shape==="circle", color:t.ink, borderColor:t.ink,
+        fontSize:Math.round(width * (v>9?33:44)), text:String(v),backgroundColor:"#ffffff",
+      });
     });
   }
 }

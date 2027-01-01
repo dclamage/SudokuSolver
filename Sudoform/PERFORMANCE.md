@@ -1,5 +1,20 @@
 # Variant search performance
 
+## Count clue edits
+
+Run `npm run build && node tests/bench-types.mjs`. On January 1, 2027 UTC, Node 24.22.2 on an Apple M6 ran 10 warm-ups and 60 measurements for each case at cap 8. Times cover the calculation behind one selected clue, including every number and blank. The first update follows four options. Excluded costs include browser input, the 8 ms delay for rapid selection changes, worker startup, message transfer and rendering.
+
+| Draft | First update median / p95 ms | All options median / p95 ms |
+| --- | ---: | ---: |
+| Unique Creek 4×4 | 0.045 / 0.087 | 0.045 / 0.087 |
+| Contradiction away from the edit | 0.007 / 0.016 | 0.007 / 0.016 |
+| Open Creek 6×6 | 0.168 / 0.213 | 0.203 / 0.247 |
+| Open Creek 9×9 | 0.474 / 0.522 | 0.583 / 0.632 |
+| Open Creek 16×16 | 3.550 / 3.634 | 4.491 / 4.577 |
+| Open Cross Count 9×9 | 0.570 / 0.586 | 0.882 / 0.932 |
+
+All six probes finished with exact or capped results. In a separate comparison the open 9×9 median for Creek was 1.12 ms with a 256-answer sample, 0.66 at 64, 0.57 at 32 and 0.51 at 9. The editor starts at 32 to retain small exhaustive sets, scaling toward 256 for larger caps. A capped sample can establish presence but never absence. Reusing an existing survey when changing only the selected number avoids another search.
+
 ## Response times on edits
 
 The [full comparison](AUDIT.md#full-comparison-on-january-1-2027-utc) and all timing runs used Pencilshire `2631597`, Node 24.22.2 and an Apple M6 on January 1, 2027 UTC. Each run used the same deterministic 400 of 5,751 unique inputs. A wrong given had to survive initial propagation. Only 343 inputs allowed that edit.

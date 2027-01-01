@@ -13,6 +13,7 @@ import type { Field } from "./fields.js";
 import { type Puzzle, enabled, geometry, range } from "./model.js";
 import { type Board, type Rule, bit, size } from "./rules.js";
 import { shadeArea } from "./shading.js";
+import { countScopes } from "./puzzle-types.js";
 
 export function quota(b: Board, cells: number[], count: number) {
   let free = 0;
@@ -261,6 +262,16 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
         },
       });
     }
+  }
+  if (f.kind === "template") {
+    const { connected, noSquare } = f.definition;
+    if (connected || noSquare)
+      rules.push(shadeArea(p.n, range(p.n * p.n).map((i) => i + offset), { connected, noSquare, clues: f.clues }));
+    for (const scope of countScopes(p.n, f)) {
+      const cells = scope.cells.map((i) => i + offset);
+      rules.push({ cells, filter: (b) => quota(b, cells, scope.total) });
+    }
+    return rules;
   }
   if (f.kind === "ships" || f.kind === "park") {
     rules.push(inventoryRule(p.n, f, offset));

@@ -34,6 +34,7 @@ const paths: Record<string, string> = {
   nurikabe:'<path d="M2 3h6v6h7V3h7v12H9v7H2z" fill="#479795" stroke="none"/><text x="17" y="23" stroke="none" font-size="10" font-weight="700" text-anchor="middle" fill="#31295a">3</text>',
   tapa:'<path d="M3 3h18v18H3z" stroke="#605287"/><path d="M3 3h7v7H3zM14 14h7v7h-7z" fill="#379890" stroke="none"/><path d="M14 6h3l-3 4h3M6 14l1-1v5" stroke="#6045cb" stroke-width="1.65"/>',
   yin:'<circle cx="12" cy="12" r="10"/><path fill="currentColor" d="M12 2a10 10 0 0 0 0 20c-7-3 7-14 0-20"/>',
+  template:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h5m8 0h5M12 3v5m0 8v5"/><circle cx="12" cy="12" r="4"/>',
   group:'<g stroke="#6546cd"><rect x="2" y="3" width="7" height="7" rx="2"/><rect x="2" y="14" width="7" height="7" rx="2"/><path d="M9 6.5h4v11H9m4-5.5h4"/><circle cx="20" cy="12" r="2.8" fill="#6546cd"/></g>',
   values:'<rect x="2" y="2" width="20" height="20" rx="3"/><path d="M6 10l2-2v8m5-8h4l-3 4q6 5-1 4"/>',
   shading:'<circle cx="12" cy="12" r="10"/><path fill="currentColor" d="M12 2a10 10 0 0 0 0 20c-7-3 7-14 0-20"/>',

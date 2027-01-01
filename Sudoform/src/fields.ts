@@ -14,6 +14,7 @@ import { mineBase } from "./mines.js";
 import { blankCircle, circleBase } from "./kurotto.js";
 import { tapaBase, tapaLabel, allTapaValues, tapaWildcards } from "./tapa.js";
 import { blank, type Puzzle } from "./model.js";
+import { checkTemplate, creek, newTemplate, templateRules, type Template } from "./puzzle-types.js";
 
 interface Layer {
   // 0 unknown, 1 occupied, 2 unoccupied. A snake endpoint is 3.
@@ -23,6 +24,7 @@ interface Layer {
 }
 export type Field = Layer &
   (
+    | Template
     | { kind: "ships"; pieces: string[]; totals: number[]; allowed: number[] }
     | { kind: "park"; pieces: string[]; allowed: number[] }
     | { kind: "streams"; runs: string[]; allowed: number[] }
@@ -39,6 +41,7 @@ export type Field = Layer &
     | { kind: "yin"; connected: number; noSquare: number; allowed: number[] }
   );
 export const fieldTitles = {
+  template: "Puzzle types",
   ships: "Battleships",
   park: "Statue Park",
   streams: "Cross the Streams",
@@ -56,6 +59,7 @@ export const fieldTitles = {
 };
 export type Genre = keyof typeof fieldTitles;
 export const fieldNames = {
+  template: ["Unknown", "Dark", "Light"],
   ships: partNames,
   park: ["Unknown", "Shape", "Clear"],
   streams: ["Unknown", "Dark", "Light"],
@@ -103,6 +107,7 @@ export function defaultAreas(n: number) {
 }
 export function newField(n: number, kind: Genre, digits = false): Field {
   const clues = Array(n * n).fill(0);
+  if (kind === "template") return { ...newTemplate(n, creek), clues, digits };
   const all = Array.from({ length: n }, (_, i) => i + 1);
   if (kind === "ships")
     return { kind, clues, digits, pieces: defaultFleet(n), totals: Array(2 * n).fill(-1), allowed: all };
@@ -233,6 +238,7 @@ export function validateField(p: Puzzle, f: Field) {
       throw Error("Enter a mine total up to the grid area or leave it blank.");
     return;
   }
+  if (f.kind === "template") return checkTemplate(n, f);
   if (hasSight(f.kind) || f.kind === "tapa" || f.kind === "nurikabe" || f.kind === "kurotto") return;
   if (f.kind === "stars" && typeof f.regions === "boolean" && within(f.count, 1, Math.ceil(n / 2))) return;
   if (f.kind === "yin" && within(f.connected, 0, 3) && within(f.noSquare, 0, 3)) return;
@@ -258,6 +264,8 @@ export function fieldDescription(f: Field, n: number) {
         f.allowed.join(", ") +
         ". Other cells may contain any digit."
       : "";
+  if (f.kind === "template")
+    return [templateRules(f.definition), "Filled circles are dark and hollow circles are light.", link].filter(Boolean).join(" ");
   if (f.kind === "ships" || f.kind === "park") {
     const ships = f.kind === "ships";
     const bank = [...new Set(f.pieces)]

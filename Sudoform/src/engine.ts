@@ -279,6 +279,7 @@ export class Engine {
       input.field &&
       (hasSight(input.field.kind) ||
         input.field.kind === "streams" ||
+        input.field.kind === "template" ||
         input.field.kind === "aqre" ||
         input.field.kind === "mines" ||
         input.field.kind === "tapa" ||
