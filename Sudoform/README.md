@@ -448,6 +448,16 @@ Open **Global rules → Draft markers** or **Analyze → Draft markers**. The `#
 
 Use the amber counter to resume. **Elements → Draft markers** can hide the question marks while you work. Editable files retain them. Resolve every family before exporting artwork or a SudokuPad puzzle. Turning off a family's last negative rule clears its question marks.
 
+### Set a marker budget
+
+Turn on **Marker budget** below the grid to aim for exactly, at most or at least a chosen number of marked edges. Include the markers already on the grid. Two dots stacked on the same edge count once. Each family has its own target. Pencilshire checks the active family and leaves undecided edges in other families open. **Save draft** remembers the target for this puzzle on this device. Changing only a target adds no puzzle undo step. Targets stay out of files and exports.
+
+The **Public** count still uses the current puzzle. **Answers** counts distinct solutions that fit at least one finished layout within budget. **Layouts** counts distinct ways to finish the markers, even if several answers share them. For instance, open every edge on a blank 4×4 with both Kropki negatives enabled. Exactly 14 dots gives 16 answers and 64 layouts from 288 public solutions. A 1–2 pair can often take either color.
+
+Tap a total to try that exact count. **Possible** lists all attainable totals. **Seen** lists examples only. **≥** gives a proven lower bound and **Unknown** leaves the question open. The buttons for an undecided edge count answers after that choice with the target still in effect. **Review forced** includes only decisions proved necessary within budget. **Use an answer** previews one valid layout. Both can narrow the public answer set. Check the before and after counts before applying. You can still save a draft that misses your target.
+
+Budgets support fixed regions and ungrouped Kropki, XV and custom pair families with up to 15 marker types plus blank.
+
 ## Compare dots and XV
 
 Select **White dot**, **Black dot**, **X** or **V**, then **Compare**. You can also open **Analyze → Compare dots and XV**. Tap an edge, drag across it, or pick its two cells. On a keyboard, focus the grid and use an arrow key. Shift with an arrow moves focus without choosing an edge.

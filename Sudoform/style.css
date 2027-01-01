@@ -4530,6 +4530,65 @@ button.ec-line {
   font-size: .91rem;
   padding: .38rem;
 }
+#dm-budget {
+  border-block: 1px solid var(--line);
+  scroll-margin-block: 1rem 6rem;
+  padding-block: .35rem;
+  font-size: .92rem;
+}
+#dm-budget label {
+  min-height: 2.25rem;
+  color: var(--ink);
+  cursor: pointer;
+  font-weight: 550;
+}
+#dm-target {
+  display: grid;
+  gap: .46rem;
+  padding-bottom: .35rem;
+}
+#dm-target > .flex {
+  gap: .45rem;
+}
+#dm-target select,
+#dm-target input {
+  width: auto;
+  min-width: 0;
+  margin: 0;
+}
+#dm-target input {
+  width: 4.6rem;
+  scroll-margin-block: 1rem 14rem;
+}
+#dm-target span {
+  min-width: 4rem;
+}
+#dm-feasible {
+  display: block;
+  padding-block: .18rem .35rem;
+  font-size: .96rem;
+  font-variant-numeric: tabular-nums;
+}
+#dm-adjust {
+  min-height: 2.4rem;
+  margin-left: .45rem;
+}
+#dm-totals {
+  display: flex;
+  gap: .25rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#dm-totals button {
+  min-height: 2.4rem;
+  min-width: 2.4rem;
+  padding: .24rem;
+}
+#dm-totals button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: currentColor;
+  background: var(--lavender);
+}
 #dm-preview {
   padding: 1rem;
   background: #f7f6ff;

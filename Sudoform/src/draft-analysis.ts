@@ -1,3 +1,5 @@
+import type { MarkerBudget } from "./marker-target.js";
+import { budgetEdge, budgetIssue, finishBudget, type BudgetResult } from "./marker-budget.js";
 import type { Edge } from "./chaos.js";
 import { brushes, paintMarkers, type Decision } from "./draft-markers.js";
 import { measureEdit, type Tally } from "./edit-outcomes.js";
@@ -10,6 +12,7 @@ import { negativeFamily, undecidedEdges } from "./undecided.js";
 
 export interface DraftReport {
   total?: Tally;
+  budget?: BudgetResult;
   forced: Decision[];
   blocked: Edge[];
   proposal?: Decision[];
@@ -54,10 +57,15 @@ function options(p: Puzzle, family: string) {
     });
 }
 
-export function analyzeDraft(p: Puzzle, family: string, protect: boolean): DraftReport {
+export function analyzeDraft(
+  p: Puzzle,
+  family: string,
+  protect: boolean,
+  budget?: MarkerBudget,
+): DraftReport {
   const open = undecidedEdges(p, family);
   const report: DraftReport = { forced: [], blocked: [] };
-  const withGoals = protect && !!p.intentions?.length;
+  const withGoals = !budget && protect && !!p.intentions?.length;
   const { base, search, joint, outcome } = measureEdit(
     withGoals ? p : { ...p, intentions: undefined },
     512,
@@ -66,6 +74,10 @@ export function analyzeDraft(p: Puzzle, family: string, protect: boolean): Draft
     32,
   );
   report.total = outcome.public;
+  if (budget) {
+    const tables = budgetIssue(p, family, budget) ? [] : open.map(options(p, family));
+    return { ...report, ...finishBudget(p, family, budget, base, search, tables, protect) };
+  }
   if (!open.length || !search?.count) return report;
   if (!local(p, family)) return { ...report, manual: true };
   const choices = options(p, family);
@@ -125,7 +137,11 @@ export function analyzeDraft(p: Puzzle, family: string, protect: boolean): Draft
 
 // When the board has too many answers to enumerate, directly check
 // the selected edge. A budget overrun leaves that choice unknown.
-export function countDraftEdge(p: Puzzle, family: string, cells: Edge) {
+export function countDraftEdge(p: Puzzle, family: string, cells: Edge, budget?: MarkerBudget) {
+  if (budget) {
+    if (budgetIssue(p, family, budget)) return [];
+    return budgetEdge(p, family, budget, cells, undecidedEdges(p, family).map(options(p, family)));
+  }
   return brushes(p, family).map(({ id }) => {
     const q = paintMarkers(p, family, [{ cells, brush: id }]);
     return measureEdit({ ...q, intentions: undefined }, 512, 3000, false).outcome.public;

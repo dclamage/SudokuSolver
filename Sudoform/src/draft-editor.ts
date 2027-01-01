@@ -1,6 +1,8 @@
 import type { Edge } from "./chaos.js";
 import type { Tally, Outcome } from "./edit-outcomes.js";
 import type { DraftReport } from "./draft-analysis.js";
+import { limits, type MarkerBudgets } from "./marker-target.js";
+import { budgetControls, draftBudget, quantity, zero } from "./draft-budget.js";
 import { brushes, paintMarkers, type Decision } from "./draft-markers.js";
 import { edgeBoard, midpoint } from "./edge-board.js";
 import { escapeHtml as esc, icon } from "./icons.js";
@@ -23,7 +25,8 @@ export function draftEditor(
   original: Puzzle,
   initial: string,
   selected: number[],
-  save: (next: Puzzle) => void,
+  budgets: MarkerBudgets,
+  save: (next: Puzzle, budgets?: MarkerBudgets) => void,
 ) {
   const families = draftFamilies(original);
   let family = initial;
@@ -63,6 +66,7 @@ export function draftEditor(
         </div>
         <div class="edge-board" id="dm-grid"></div>
         <div class="spread dm-progress"><b id="dm-progress"></b><span id="dm-count" role="status"></span></div>
+        ${budgetControls}
       </section>
       <section class="lab-controls">
         <div class="brushes" id="dm-modes"><button class="btn" id="dm-decide">Decide one</button><button class="btn" id="dm-paint">Paint edges</button></div>
@@ -90,6 +94,7 @@ export function draftEditor(
     </div>
     <div class="lab-foot"><small id="dm-status" role="status"></small><button class="btn" id="dm-cancel">Cancel</button><button class="primary" id="dm-save">Save draft</button></div>`;
   const picker = get("family") as HTMLSelectElement;
+  const target = draftBudget(host, budgets, check);
   const protect = get("protect") as HTMLInputElement;
   const open = () => undecidedEdges(p, family);
   const match = (a: Edge, b: Edge) => edgeKey(...a) === edgeKey(...b);
@@ -105,6 +110,7 @@ export function draftEditor(
         return;
       }
       focus = edge;
+      if (start) target.focusGrid();
       if (painting) decide(brush, !stroke);
       else render();
     },
@@ -144,6 +150,9 @@ export function draftEditor(
   }
 
   function render() {
+    target.render(p, family, !!preview, report);
+    const budget = target.current();
+    const result = report?.budget;
     const pending = open();
     const n = pending.length;
     const total = openCount(p);
@@ -155,6 +164,8 @@ export function draftEditor(
       current &&
       report &&
       !report.counts &&
+      !result?.reason &&
+      !zero(result?.answers) &&
       report.total?.count !== 0 &&
       !edgeCounts.has(index) &&
       counting !== index
@@ -162,7 +173,7 @@ export function draftEditor(
       counting = index;
       tasks.run<(Tally | undefined)[]>(
         p,
-        { op: "draft-edge", family, cells: current },
+        { op: "draft-edge", family, cells: current, budget },
         (data) => {
           edgeCounts.set(index, data);
           counting = -1;
@@ -187,7 +198,7 @@ export function draftEditor(
           ),
       ),
     );
-    picker.disabled = !!preview || families.size === 1;
+    picker.disabled = !!preview || !target.valid() || families.size === 1;
     btn("undo").disabled = !!preview || !past.length;
     btn("redo").disabled = !!preview || !future.length;
     const amount = report?.total;
@@ -201,6 +212,7 @@ export function draftEditor(
         ? "Count unknown"
         : "Checking…";
     get("count").classList.toggle("danger", amount?.count === 0);
+    if (budget && amount) get("count").textContent = "Public · " + get("count").textContent;
     if (preview) {
       const short = (t?: Tally) => (t ? (t.capped ? ">" : "") + t.count : "?");
       const after = preview.after?.public;
@@ -222,7 +234,7 @@ export function draftEditor(
       : total
         ? total + " left before export"
         : "No undecided markers";
-    btn("save").disabled = !!preview || p === original;
+    btn("save").disabled = !!preview || !target.valid() || (p === original && !target.changed());
     btn("save").textContent = total ? "Save draft" : "Save changes";
     get("preview").hidden = !preview;
     for (const id of ["modes", "context", "tools", "hint", "actions", "explain"]) get(id).hidden = !!preview;
@@ -236,7 +248,9 @@ export function draftEditor(
         ? "Confirm remaining blanks"
         : preview.fromAnswer
           ? "Complete from this answer"
-          : "Forced decisions";
+          : budget
+            ? "Forced within budget"
+            : "Forced decisions";
       get("summary").textContent = tools
         .map((t) => {
           const count = list.filter((d) => d.brush === t.id).length;
@@ -249,8 +263,10 @@ export function draftEditor(
         : "Rings mark new clues. Checkmarks confirm blanks. " +
           (preview.fromAnswer
             ? "The displayed answer will still work. Its digits stay out of the givens."
-            : "Every current solution requires these choices. Remaining question marks stay open.");
-      const warning =
+            : budget
+              ? "Every completion within budget needs these choices. Other answers may be lost."
+              : "Every current solution requires these choices. Remaining question marks stay open.");
+      let warning =
         preview.after?.public?.count === 0
           ? "This leaves no solution."
           : preview.after?.joint?.count === 0
@@ -258,6 +274,10 @@ export function draftEditor(
             : preview.after && !preview.after.public
               ? "The count is unfinished."
               : "";
+      if (budget && preview.clear) {
+        const { min, max } = limits(preview.puzzle, family, budget);
+        if (min > max) warning = ("This misses your marker budget. " + warning).trim();
+      }
       get("warning").hidden = !warning;
       get("warning").textContent = warning;
       btn("accept").textContent = "Apply " + list.length;
@@ -294,7 +314,21 @@ export function draftEditor(
       const count = button.querySelector("small")!;
       count.hidden = !show || !i;
       if (count.hidden) return;
-      const trial = edgeCounts.get(index)?.[i - 1];
+      let trial = edgeCounts.get(index)?.[i - 1];
+      if (budget) {
+        const seen = result?.observed?.[index]?.[i - 1] ?? 0;
+        const exact = zero(result?.answers) ? 0 : report?.counts?.[index]?.[i - 1];
+        if (exact !== undefined) trial = { count: exact, capped: false };
+        else if (seen && (!trial || (trial.capped && trial.count < seen)))
+          trial = { count: seen - 1, capped: true };
+        count.classList.toggle("danger", zero(trial));
+        count.textContent = trial
+          ? quantity(trial, "answer")
+          : edgeCounts.has(index) || result?.reason
+            ? "Unknown"
+            : "…";
+        return;
+      }
       const left = report?.counts?.[index]?.[i - 1] ?? trial?.count ?? (amount?.count === 0 ? 0 : undefined);
       count.classList.toggle("danger", left === 0);
       count.textContent =
@@ -307,7 +341,9 @@ export function draftEditor(
     get("hint").textContent = painting
       ? "Choose a brush, then tap a border or drag through cells. One stroke is one undo."
       : index >= 0
-        ? "Choose a result to advance. A blank enforces the negative rule."
+        ? budget
+          ? "Counts show answers that still fit the budget after each choice."
+          : "Choose a result to advance. A blank enforces the negative rule."
         : "Tap a border or two neighbors. A ? allows any pair for this family.";
     const count = report?.forced.length ?? 0;
     btn("fill").textContent = n ? "Reopen all blanks" : "Mark blanks undecided";
@@ -324,6 +360,13 @@ export function draftEditor(
   function explanation(n: number) {
     if (!n) return "Start with every blank undecided, or reopen a single edge with ?.";
     if (!report) return "";
+    if (report.budget) {
+      if (report.budget.reason) return "Turn off the budget to check individual changes.";
+      if (zero(report.total)) return "The public clues conflict. Reopen an edge with ?.";
+      if (zero(report.budget.answers)) return "Try another total or reopen an edge with ?.";
+      if (!report.proposal) return "No example found yet. You can keep editing.";
+      return "The grid count ignores your budget. Forced choices and examples use it.";
+    }
     if (report.manual) return "Choose edges manually for Chaos Construction or conditional rules.";
     if (report.blocked.length) return "No available choice works at the red rings. Check the negative rules.";
     if (!report.total) return "Check unfinished. You can keep editing.";
@@ -346,7 +389,7 @@ export function draftEditor(
     timer = setTimeout(() => {
       tasks.run<DraftReport>(
         p,
-        { op: "draft-markers", family, protect: protect.checked },
+        { op: "draft-markers", family, protect: protect.checked, budget: target.current() },
         (r) => {
           report = r;
           render();
@@ -466,7 +509,14 @@ export function draftEditor(
   protect.onchange = check;
   const dialog = host.closest("dialog")!;
   function shortcut(e: KeyboardEvent) {
-    if (preview || e.isComposing || e.altKey || e.target === picker) return;
+    if (
+      preview ||
+      e.isComposing ||
+      e.altKey ||
+      e.target instanceof HTMLSelectElement ||
+      e.target instanceof HTMLInputElement
+    )
+      return;
     const key = e.key.toLowerCase();
     const mod = e.ctrlKey || e.metaKey;
     const brush: Record<string, string> = {
@@ -491,7 +541,7 @@ export function draftEditor(
     }
   }
   dialog.addEventListener("keydown", shortcut);
-  btn("save").onclick = () => save(p);
+  btn("save").onclick = () => save(p, target.changed());
   btn("cancel").onclick = () => host.closest("dialog")!.close();
   focus =
     eligible().find((e) => selected.length === 2 && e.every((i) => selected.includes(i))) ??

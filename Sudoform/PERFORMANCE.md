@@ -1,5 +1,22 @@
 # Variant search performance
 
+## Marker budgets · January 1, 2027
+
+Run `node tests/bench-marker-budget.mjs` after building. Both Kropki negatives are enabled with every edge open. Each completed grid gives an interval of possible marker counts. A prefix search counts distinct layouts across those grids. When the public count is incomplete, the joint search adds one variable per open edge and a shared quota. A verified example can establish a lower bound. Only exhaustive enumeration or propagation over every possibility can prove a choice forced.
+
+| Exact goal | Result | Analyze p50 / p95 (ms) | First edge p50 / p95 (ms) |
+| --- | --- | ---: | ---: |
+| 4×4, 13 | Impossible | 0.54 / 0.72 | 0.58 / 0.67 |
+| 4×4, 14 | 16 answers, 64 layouts | 0.49 / 0.63 | 0.95 / 1.09 |
+| 9×9, 0 | All blanks forced | 11.94 / 14.77 | 4.54 / 4.91 |
+| 9×9, 1 | Verified example | 10.66 / 13.90 | 11.81 / 14.69 |
+| 9×9, 20 | Verified examples | 7.31 / 8.36 | 25.17 / 40.29 |
+| 9×9, 42 | Verified examples | 2.16 / 2.86 | 15.35 / 17.46 |
+| 9×9, 60 | Verified examples | 2.21 / 2.71 | 18.87 / 19.89 |
+| 9×9, 144 | Impossible | 17.43 / 21.81 | 0.21 / 0.22 |
+
+Node 24.22.2 on Apple M6, three warm-ups and 20 timed calls alongside browser checks. First edge times include all brush trials at r1c1–r1c2, even when the UI can reuse the exact counts. On large drafts these bounded trials may return unknown. Times exclude debounce, worker messaging and rendering.
+
 ## Counting selected positions · January 1, 2027
 
 [Answer groups](README.md#count-a-few-positions) count each distinct selected pattern once. For True Candidates with cap 8, the first subset implementation probed each unselected digit separately. The [pattern pool](src/pattern-pool.ts) records which values have already appeared with a pattern. It steers the next completion of that pattern toward unseen values. Hash collisions require an exact comparison of the selected positions. When all 256 rows are occupied, probes still count exactly. Chaos partitions, caps over 128 and boards over 1,024 slots use direct probes. Where unused digits can be renamed freely, count one representative per cell. A permutation that changes a full solution can leave a pattern unchanged, so factorial multiplication is unsafe.
@@ -26,6 +43,8 @@ On the [106 new matches](AUDIT.md#progress-since-the-baseline) after `fce7d14`, 
 | Wrong given surviving initial propagation | 92 | 3.509 / 100.339 | 1.273 / 187.402 |
 
 Use `106 1000 remove 8` and `106 1000 contradict 8` with the pinned mappings filtered to the gains. Of the 62 paired removal results, 61 had multiple answers and one stayed unique. Eight originals had no suitable wrong given. Results are percentiles of per-puzzle medians from three timed calls after warm-up on Node 24.22.2, Apple M6. They exclude translation and worker startup. Timeouts are omitted from the percentiles, so these do not describe the full set of 106.
+
+Retried the 44 unfinished removals and six unfinished wrong givens at ten seconds. Another 18 removals and four contradictions matched. Pencilshire missed four removals and ISS missed 25. Both missed `gXJ2MfLmftk`, `CF6PhuwbOY8` and `Ldi3EJxJ25I`. Pencilshire also missed `8e8NrFkUqT8`. On the wrong givens Pencilshire finished all six retries and ISS missed two. No completed comparison disagreed.
 
 ### Why some large machines got faster
 

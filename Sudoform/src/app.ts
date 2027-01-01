@@ -1238,14 +1238,17 @@ function editDrafts(start?: string, preferred?: string) {
   const family = start ?? (preferred && families.has(preferred) ? preferred : p.undecided?.[0]?.family) ??
     (active && families.has(active) ? active : [...families.keys()][0]);
   dialog('<div class="lab" id="draft-editor"></div>');
-  closeEditor = draftEditor(get("draft-editor"), q, family, selected, (next) => {
-    selected = [];
-    hidden.delete("undecided");
-    for (const e of next.elements) if (markerFamily(e)) hidden.delete(toolKey(e.kind, e));
-    commit((doc) => {
-      doc.elements = next.elements;
-      doc.undecided = next.undecided;
-    });
+  closeEditor = draftEditor(get("draft-editor"), q, family, selected, workspace.markerBudgets, (next, budgets) => {
+    if (next !== q || start) {
+      selected = [];
+      hidden.delete("undecided");
+      for (const e of next.elements) if (markerFamily(e)) hidden.delete(toolKey(e.kind, e));
+      commit((doc) => {
+        doc.elements = next.elements;
+        doc.undecided = next.undecided;
+      });
+    }
+    if (budgets && !workspace.saveBudgets(budgets)) notify("Could not save marker budgets on this device.");
     modal.close();
     drawer();
   });

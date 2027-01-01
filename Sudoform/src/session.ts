@@ -1,4 +1,5 @@
 import { savedScopes, type AnswerScope } from "./answer-scope.js";
+import { savedBudgets, type MarkerBudgets } from "./marker-target.js";
 import { type Puzzle, validate } from "./model.js";
 import { answerProjection, puzzleGroups, type AnswerSelection } from "./answer-groups.js";
 import { knownMultiplicity } from "./answer-picker.js";
@@ -93,6 +94,21 @@ export class Workspace {
   saveScopes(scopes: AnswerScope[]) {
     try {
       localStorage.setItem(key + ".scopes." + this.current, JSON.stringify(scopes));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  get markerBudgets(): MarkerBudgets {
+    try {
+      return savedBudgets(JSON.parse(localStorage.getItem(key + ".budgets." + this.current) ?? "[]"));
+    } catch {
+      return new Map();
+    }
+  }
+  saveBudgets(budgets: MarkerBudgets) {
+    try {
+      localStorage.setItem(key + ".budgets." + this.current, JSON.stringify([...budgets]));
       return true;
     } catch {
       return false;

@@ -1,3 +1,4 @@
+import type { MarkerBudget } from "./marker-target.js";
 import type { AnswerSelection } from "./answer-groups.js";
 import { surveyTapa, type TapaRequest } from "./tapa-analysis.js";
 import { measureEdit } from "./edit-outcomes.js";
@@ -53,8 +54,8 @@ export type Job =
   | { op: "star-regions"; request: StarRequest }
   | { op: "edge"; request: EdgeRequest }
   | { op: "draft-preview" }
-  | { op: "draft-edge"; family: string; cells: [number, number] }
-  | { op: "draft-markers"; family: string; protect: boolean }
+  | { op: "draft-edge"; budget?: MarkerBudget; family: string; cells: [number, number] }
+  | { op: "draft-markers"; budget?: MarkerBudget; family: string; protect: boolean }
   | { op: "complete-markers"; request: MarkerRequest }
   | { op: "survey-edges"; kind: MarkerKind; value: number; protect: boolean }
   | { op: "suggest"; request: Request }
@@ -119,9 +120,9 @@ function run(p: Puzzle, job: Job, id: number) {
     case "draft-preview":
       return measureEdit(p, 512, 12000, false).outcome;
     case "draft-edge":
-      return countDraftEdge(p, job.family, job.cells);
+      return countDraftEdge(p, job.family, job.cells, job.budget);
     case "draft-markers":
-      return analyzeDraft(p, job.family, job.protect);
+      return analyzeDraft(p, job.family, job.protect, job.budget);
     case "complete-markers":
       return completeMarkers(p, job.request);
     case "survey-edges":
