@@ -1,3 +1,4 @@
+import { hasSight } from "./sight-lines.js";
 import { islandOptions, islandLabel, unfinished } from "./island-options.js";
 import type { IslandOption } from "./island-survey.js";
 import { blankCircle, circleBase } from "./kurotto.js";
@@ -69,7 +70,7 @@ export function fieldEditor(
       draft.field.regions = false;
     drafts.set(key, draft);
     history.length = 0;
-    brush = kind === "kurotto" ? circleBase + 1 : kind === "nurikabe" ? 4 : 1;
+    brush = kind === "kurotto" ? circleBase + 1 : kind === "nurikabe" || hasSight(kind) ? 4 : 1;
     render();
   }
   function render() {
@@ -77,7 +78,8 @@ export function fieldEditor(
     const digits = range(n).map((i) => i + 1);
     const create = !editing && !f.digits;
     const rings = f.kind === "kurotto",
-      numbered = f.kind === "nurikabe" || rings;
+      sight = hasSight(f.kind),
+      numbered = sight || f.kind === "nurikabe" || rings;
     const sizeBase = rings ? circleBase : 3;
     const first = rings ? 0 : 1;
     const lastQuick = sizeBase + first + 4;
@@ -104,14 +106,14 @@ export function fieldEditor(
         numbered
           ? `<div id="island-pager" hidden><strong></strong>
           <button class="btn" aria-label="Previous choices">‹</button><span></span><button class="btn" aria-label="Next choices">›</button>
-        </div><div id="island-list" role="group" aria-label="Clue choices and answers left" hidden></div><div class="island-sizes" role="group" aria-label="${rings ? "Circle count" : "Island size"}">
+        </div><div id="island-list" role="group" aria-label="Clue choices and answers left" hidden></div><div class="island-sizes" role="group" aria-label="${sight ? "Sight count" : rings ? "Circle count" : "Island size"}">
         ${range(5)
           .map(
             (k) =>
-              `<button class="btn" data-paint="${sizeBase + first + k}" aria-label="${rings ? "Circle" : "Island of"} ${k + first}">${k + first}</button>`,
+              `<button class="btn" data-paint="${sizeBase + first + k}" aria-label="${sight ? "Sees" : rings ? "Circle" : "Island of"} ${k + first}">${k + first}</button>`,
           )
           .join("")}
-        <input type="number" inputmode="numeric" min="${first}" max="${n * n - Number(rings)}" id="island-size" aria-label="${rings ? "Other circle count" : "Other island size"}" placeholder="${first + 5}+">
+        <input type="number" inputmode="numeric" min="${first}" max="${sight ? 2 * n - 1 : n * n - Number(rings)}" id="island-size" aria-label="${sight ? "Other sight count" : rings ? "Other circle count" : "Other island size"}" placeholder="${first + 5}+">
       </div>`
           : ""
       }
@@ -280,7 +282,9 @@ export function fieldEditor(
       if (comparing) {
         choices!(anchor, rows, showAll.checked);
         get("field-note").textContent =
-          "Tap a cell, then a choice above the grid. Counts after editing. × impossible. … unfinished." +
+          (sight
+            ? "Tap a cell, then a clue. Teal shows one possible view. Counts after editing. × impossible. … unfinished."
+            : "Tap a cell, then a choice above the grid. Counts after editing. × impossible. … unfinished.") +
           (goals ? " ★ fits intentions. ! conflicts." : "");
       }
       tiles.forEach((b, i) => {
@@ -346,6 +350,18 @@ export function fieldEditor(
           }
       }
       roomEditor?.draw(tiles);
+      if (comparing && sight) previewSight();
+    }
+    function previewSight(target?: EventTarget | null) {
+      const option =
+        target instanceof Element ? target.closest<HTMLButtonElement>("button[data-option]") : undefined;
+      const value = option ? Number(option.dataset.option) : f.clues[anchor];
+      const view = rows.find((r) => r.after === value)?.view;
+      for (const tile of tiles) tile.classList.remove("sight");
+      if (mode !== "compare") return;
+      const label = get("island-pager").querySelector("strong")!;
+      label.textContent = rc(anchor, n) + (view ? " · View " + (view.length + 1) : " · Clues");
+      if (view) for (const i of view) tiles[i].classList.add("sight");
     }
     function message(text: string, css = "", busy = false) {
       status.textContent = text;
@@ -481,6 +497,14 @@ export function fieldEditor(
       button("field-compare").onclick = () =>
         mode === "compare" ? button("field-clues").click() : compare();
       showAll.onchange = paint;
+      if (sight) {
+        panel.onpointerover = (e) => {
+          if (e.pointerType === "mouse") previewSight(e.target);
+        };
+        panel.onpointerleave = () => previewSight();
+        panel.addEventListener("focusin", (e) => previewSight(e.target));
+        panel.addEventListener("focusout", () => previewSight());
+      }
       button("island-finish").onclick = () => (mode === "compare" ? compare(true) : inspect(true));
       inputSize.oninput = () => {
         if (!inputSize.value || !inputSize.validity.valid) return;
@@ -503,7 +527,8 @@ export function fieldEditor(
             : (rings ? /^[0-9]$/ : /^[1-9]$/).test(ev.key)
               ? sizeBase + Number(ev.key)
               : -1;
-        if (value < 0 || (mode === "compare" && !capInput.reportValidity())) return;
+        if (value < 0 || (sight && value > 2 * n + 2) || (mode === "compare" && !capInput.reportValidity()))
+          return;
         ev.preventDefault();
         ev.stopPropagation();
         if (value) {
@@ -671,7 +696,13 @@ export function fieldEditor(
     check();
   }
   let lastOrder =
-    kind === "kurotto" || kind === "nurikabe" ? 8 : kind === "lits" ? 6 : kind === "snake" ? 5 : 4;
+    hasSight(kind) || kind === "kurotto" || kind === "nurikabe"
+      ? 8
+      : kind === "lits"
+        ? 6
+        : kind === "snake"
+          ? 5
+          : 4;
   open(String(lastOrder));
   return () => {
     roomEditor?.close();

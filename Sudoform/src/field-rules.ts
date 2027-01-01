@@ -1,3 +1,4 @@
+import { hasSight, sightRule, separateDark } from "./sight-lines.js";
 import { kurottoRule, kurottoOverlap, circleBase } from "./kurotto.js";
 import { nurikabeRule } from "./nurikabe.js";
 import { tapaBase, tapaRule } from "./tapa.js";
@@ -256,6 +257,27 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
         },
       });
     }
+  }
+  if (hasSight(f.kind)) {
+    const cave = f.kind === "cave";
+    if (!cave) rules.push(separateDark(p.n, offset));
+    for (let i = 0; i < f.clues.length; i++)
+      if (f.clues[i] > 3) rules.push(sightRule(p.n, i, f.clues[i] - 3, offset));
+    rules.push(
+      shadeArea(
+        p.n,
+        range(p.n * p.n).map((i) => i + offset),
+        {
+          clues: f.clues.map((v) => (v > 2 ? 2 : v)),
+          connected: cave ? 3 : 2,
+          noSquare: 0,
+        },
+        1,
+        2,
+        cave,
+      ),
+    );
+    return rules;
   }
   if (f.kind === "kurotto") {
     rules.push(kurottoOverlap(p.n, f.clues, offset));

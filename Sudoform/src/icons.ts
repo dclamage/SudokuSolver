@@ -23,6 +23,8 @@ const paths: Record<string, string> = {
   lits:'<path d="M3 3h18v6h-6v12H9V9H3Z" stroke="#315b92" fill="#bad9ff"/><path d="M9 3v6h6V3M9 15h6" stroke="#315b92"/>',
   snake:'<g stroke="#137d75"><path d="M5 19h12a3.5 3.5 0 0 0 0-7H7a3.5 3.5 0 0 1 0-7h10" stroke-width="3"/><circle cx="18" cy="5" r="3" fill="#137d75"/></g>',
   stars:'<path d="m12 2 3 6.5 7 .9-5.2 5.1 1.4 7L12 18l-6.2 3.5 1.4-7L2 9.4l7-.9z" stroke="#b27910" fill="#f9cf70"/>',
+  cave:'<path d="M2 2h13v6H8v8H2zm14 13h6v7H9v-6z" fill="#43776e" stroke="none"/><path d="M12 11h9M12 11v3" stroke="#6e44df" stroke-width="2"/>',
+  kuromasu:'<path d="M2 2h6v6H2zm14 14h6v6h-6z" fill="#403b65" stroke="none"/><path d="M3 12h18M12 3v18" stroke="#218678"/><circle cx="12" cy="12" r="4" fill="#fcfbff" stroke="#6e44df"/>',
   kurotto:'<circle cx="10" cy="10" r="8" fill="white" stroke="#29294c"/><text x="10" y="14" stroke="none" font-size="11" font-weight="700" text-anchor="middle" fill="#29294c">4</text><path d="M18 14h5v9h-9v-5h4z" fill="#379890" stroke="none"/>',
   nurikabe:'<path d="M2 3h6v6h7V3h7v12H9v7H2z" fill="#479795" stroke="none"/><text x="17" y="23" stroke="none" font-size="10" font-weight="700" text-anchor="middle" fill="#31295a">3</text>',
   tapa:'<path d="M3 3h18v18H3z" stroke="#605287"/><path d="M3 3h7v7H3zM14 14h7v7h-7z" fill="#379890" stroke="none"/><path d="M14 6h3l-3 4h3M6 14l1-1v5" stroke="#6045cb" stroke-width="1.65"/>',

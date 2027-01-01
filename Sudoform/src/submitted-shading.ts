@@ -1,3 +1,4 @@
+import { hasSight } from "./sight-lines.js";
 import { Engine } from "./engine.js";
 import type { Puzzle } from "./model.js";
 
@@ -8,7 +9,11 @@ export function submittedShading(p: Puzzle) {
   const f = p.field;
   if (
     !f ||
-    (f.kind !== "tapa" && f.kind !== "lits" && f.kind !== "nurikabe" && f.kind !== "kurotto") ||
+    (!hasSight(f.kind) &&
+      f.kind !== "tapa" &&
+      f.kind !== "lits" &&
+      f.kind !== "nurikabe" &&
+      f.kind !== "kurotto") ||
     !f.clues.includes(1) ||
     !f.clues.includes(0) ||
     (f.digits && p.givens.includes(0)) ||

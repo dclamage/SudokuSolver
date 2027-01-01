@@ -1,3 +1,4 @@
+import { hasSight } from "./sight-lines.js";
 import { tapaBase, tapaDigits } from "./tapa.js";
 import { openCount } from "./undecided.js";
 import { boardSpan, shownCells, padScene, trimCorners, sources, targets } from "./fog.js";
@@ -522,7 +523,7 @@ export function layoutArt(
         }
       }
     }
-    if ((f.kind === "nurikabe" || f.kind === "kurotto") && clue > 3) {
+    if ((hasSight(f.kind) || f.kind === "nurikabe" || f.kind === "kurotto") && clue > 3) {
       const ring = f.kind === "kurotto";
       const text = fieldSymbol(f, clue);
       const scale = f.digits ? 0.37 : ring ? 0.83 : 0.92;

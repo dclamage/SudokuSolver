@@ -1,3 +1,4 @@
+import { hasSight } from "./sight-lines.js";
 import { islandTrial, type IslandOption } from "./island-survey.js";
 import { type Puzzle, range } from "./model.js";
 import { afterExterior, afterRoute, edgeOffset, routeEdges, hasDigits } from "./route.js";
@@ -79,12 +80,12 @@ function adjacent(i: number, n: number) {
 export function survey(p: Puzzle, brush: number, cap: number, prove = false): Survey {
   const f = p.field,
     n = p.n;
-  if (f?.kind === "nurikabe" || f?.kind === "kurotto") {
+  if (f && (hasSight(f.kind) || f.kind === "nurikabe" || f.kind === "kurotto")) {
     if (
       !Number.isInteger(brush) ||
       brush < 0 ||
       brush === 3 ||
-      brush > n * n + (f.kind === "kurotto" ? 4 : 3) ||
+      brush > (hasSight(f.kind) ? 2 * n + 2 : n * n + (f.kind === "kurotto" ? 4 : 3)) ||
       !Number.isInteger(cap) ||
       cap < 1 ||
       cap > 10000

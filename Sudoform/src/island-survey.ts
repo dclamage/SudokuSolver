@@ -1,3 +1,4 @@
+import { hasSight, sightRays, visibleCells } from "./sight-lines.js";
 import { Engine } from "./engine.js";
 import { intentionRule } from "./intentions.js";
 import { blankCircle, circleBase } from "./kurotto.js";
@@ -9,6 +10,7 @@ export interface IslandOption {
   count?: number;
   capped?: boolean;
   intended?: boolean;
+  view?: number[];
 }
 
 export function islandTrial(p: Puzzle, i: number, after: number, cap: number, budget: number): IslandOption {
@@ -17,13 +19,17 @@ export function islandTrial(p: Puzzle, i: number, after: number, cap: number, bu
   clues[i] = after;
   const q = { ...p, field: { ...f, clues } },
     e = new Engine(q);
-  const answer = e.boundedSearch(cap, 0, budget);
+  const preview = after > 3 && hasSight(f.kind);
+  const answer = e.boundedSearch(cap, Number(preview), budget);
   let intended: boolean | undefined;
   if (answer?.count && q.intentions?.length) {
     const goals = q.intentions.map((t) => intentionRule(q, t));
     intended = new Engine(q, [...goals, ...e.rules]).boundedSearch(0, 0, budget)?.capped;
   }
-  return { after, count: answer?.count, capped: answer?.capped, intended };
+  const result: IslandOption = { after, count: answer?.count, capped: answer?.capped, intended };
+  if (preview && answer?.count)
+    result.view = visibleCells(sightRays(p.n, i), answer.solution, f.digits ? clues.length : 0);
+  return result;
 }
 
 // The land area changes when an island number changes. A member cannot
@@ -64,25 +70,28 @@ export function compareIslands(
 ) {
   const { n, field: f } = p,
     length = n * n;
-  if (f?.kind !== "nurikabe" && f?.kind !== "kurotto") throw Error("Choose Nurikabe or Kurotto.");
+  if (!f || (!hasSight(f.kind) && f.kind !== "nurikabe" && f.kind !== "kurotto"))
+    throw Error("Choose a numbered shading puzzle.");
   if (!Number.isInteger(cell) || cell < 0 || cell >= length) throw Error("Select a cell to compare.");
   if (!Number.isInteger(cap) || cap < 1 || cap > 10000) throw Error("Choose a cap from 1 to 10,000.");
-  const rings = f.kind === "kurotto";
+  const rings = f.kind === "kurotto",
+    sight = hasSight(f.kind);
   const neighbors = rectangularNeighbors(n);
   const around = range(length).map((i) => neighbors(i).filter((j) => j >= 0 && j < length));
-  const max = rings ? length - 1 : islandLimit(f.clues, cell, around);
+  const rays = sight ? sightRays(n, cell) : undefined;
   const rows: IslandOption[] = [
     0,
     1,
     2,
     ...(rings ? [blankCircle] : []),
-    ...range(length).map((i) => i + (rings ? circleBase : 4)),
+    ...range(sight ? 2 * n - 1 : length).map((i) => i + (rings ? circleBase : 4)),
   ].map((after) => ({ after }));
   function tally(row: IslandOption, count: number) {
     row.count = Math.min(count, cap);
     row.capped = count > cap;
   }
-  if (!rings) {
+  if (!rings && !sight) {
+    const max = islandLimit(f.clues, cell, around);
     // Every 2×2 must touch land. Each island starts by covering the
     // blocks at its seed. Each connected step covers at most two more.
     const blocks = (i: number) => 1 << (around[i].length - 2);
@@ -92,11 +101,11 @@ export function compareIslands(
     for (const row of rows)
       if (row.after > 3 && (row.after > 3 + max || 2 * (row.after - 4) < uncovered)) tally(row, 0);
   }
-  // Removing a Kurotto clue is an exact relaxation. One complete layout
+  // Removing a sight or Kurotto clue is an exact relaxation. One complete layout
   // supports an empty cell, its color, and if light, exactly one number.
   // Deduplicate dark groups that touch the circle from several sides.
   const goals = !!p.intentions?.length;
-  if (rings) {
+  if (rings || sight) {
     const clues = f.clues.slice();
     clues[cell] = 0;
     const q = { ...p, field: { ...f, clues } };
@@ -110,6 +119,13 @@ export function compareIslands(
       const color = sample[cell + offset];
       counts[color]++;
       if (color === 1) continue;
+      if (rays) {
+        const view = visibleCells(rays, sample, offset);
+        const number = view.length + 4;
+        counts[number]++;
+        rows[number - 1].view ??= view;
+        continue;
+      }
       counts[blankCircle]++;
       seen.fill(0);
       let end = 1;

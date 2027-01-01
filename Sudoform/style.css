@@ -3268,6 +3268,10 @@ dialog:has(.lab) {
   white-space: nowrap;
 }
 #field-editor #field-cancel { flex: none; }
+#field-grid button.sight {
+  background: #c4f1ee;
+  box-shadow: inset 0 0 0 2px #46a59b;
+}
 #field-grid .comparing {
   outline: 3px solid var(--accent);
   outline-offset: -3px;

@@ -19,6 +19,7 @@ export function shadeArea(
   s: Pick<Shading, "connected" | "noSquare" | "clues">,
   dark = 1,
   light = 2,
+  outsideDark = false,
 ): Rule {
   const length = cells.length;
   if (!Number.isInteger(width) || width < 1 || !length || length % width || new Set(cells).size !== length)
@@ -26,7 +27,7 @@ export function shadeArea(
   const height = length / width;
   const positions = range(length);
   const adjacent = rectangularNeighbors(width);
-  const color = new Uint8Array(length);
+  const color = new Uint8Array(length + Number(outsideDark));
   const neighbors = positions.map((i) => adjacent(i).filter((j) => j >= 0 && j < length));
   const squares = positions
     .filter((i) => i % width < width - 1 && i + width < length)
@@ -42,6 +43,13 @@ export function shadeArea(
           ...horizontal.map((c) => length - 1 - c),
           ...vertical.map((r) => width * (height - 1 - r)),
         ];
+  // In Cave the outside is a single dark vertex touching every edge.
+  // It never occupies a solver variable or counts as a second solution.
+  if (outsideDark) {
+    color[length] = 1;
+    neighbors.push(perimeter);
+    for (const i of perimeter) neighbors[i].push(length);
+  }
   // Connected opposite colors cannot cross on a planar grid. Around the
   // outer face or any 2×2 face there can be at most two changes of color.
   function noncrossing(face: number[]) {
@@ -68,8 +76,8 @@ export function shadeArea(
     }
     return true;
   }
-  const order = new Uint16Array(length),
-    low = new Uint16Array(length);
+  const order = new Uint16Array(color.length),
+    low = new Uint16Array(color.length);
   let time = 0;
   // Start at a required cell. If a child subtree contains a required cell
   // and has no back edge above i, i is a mandatory connection.
@@ -101,12 +109,12 @@ export function shadeArea(
   return {
     cells,
     filter(board) {
-      for (let i = 0; i < color.length; i++) {
+      for (let i = 0; i < length; i++) {
         const m = (board[cells[i]] &= dark | light);
         if (!(color[i] = ((m & dark ? 1 : 0) | (m & light ? 2 : 0)) & (s.clues[i] || 3))) return false;
       }
       if (s.connected === 3) {
-        if (!noncrossing(perimeter)) return false;
+        if (!outsideDark && !noncrossing(perimeter)) return false;
         for (const square of squares) if (!noncrossing(square)) return false;
       }
       for (let v = 1; v <= 2; v++) {
@@ -126,8 +134,7 @@ export function shadeArea(
           }
         if (s.connected & v && !connected(v)) return false;
       }
-      for (let i = 0; i < color.length; i++)
-        if (color[i] !== 3) board[cells[i]] &= color[i] === 1 ? dark : light;
+      for (let i = 0; i < length; i++) if (color[i] !== 3) board[cells[i]] &= color[i] === 1 ? dark : light;
       return true;
     },
   };

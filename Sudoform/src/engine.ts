@@ -1,3 +1,4 @@
+import { hasSight } from "./sight-lines.js";
 import { PatternPool } from "./pattern-pool.js";
 import { answerProjection, puzzleGroups, type VariableGroup, type AnswerSelection } from "./answer-groups.js";
 import { complementCounts } from "./machine-search.js";
@@ -241,7 +242,8 @@ export class Engine {
     });
     if (
       !("domains" in input) &&
-      (input.field?.kind === "tapa" || input.field?.kind === "kurotto") &&
+      input.field &&
+      (hasSight(input.field.kind) || input.field.kind === "tapa" || input.field.kind === "kurotto") &&
       !input.field.digits &&
       !input.route &&
       !input.exterior &&
@@ -252,7 +254,7 @@ export class Engine {
       this.shadingPriority = this.shadingWeight
         ? new Uint32Array(length)
         : Uint32Array.from(this.watchers, (list) => list.length);
-      if (input.field.kind === "kurotto") this.shareCandidates = true;
+      if (input.field.kind !== "tapa") this.shareCandidates = true;
     }
     this.queued = new Uint8Array(rules.length);
     this.queue = new Uint32Array(rules.length);
