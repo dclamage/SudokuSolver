@@ -312,7 +312,6 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
   if (f.kind === "stars") rules.push(...stars(p, f, offset));
   else {
     if (f.kind === "nurikabe") rules.push(nurikabeRule(p.n, f.clues, offset));
-    if (f.kind === "aqre") rules.push(...aqreRules(p.n, f, offset));
     if (f.kind === "lits") rules.push(litsRule(p.n, f.areas, offset));
     if (f.kind === "tapa")
       f.clues.forEach((v, i) => {
@@ -333,5 +332,8 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
       ),
     );
   }
+  // The propagation queue is a stack. Give cheap room and strip
+  // deductions a chance to settle before scanning connectivity.
+  if (f.kind === "aqre") rules.push(...aqreRules(p.n, f, offset));
   return rules;
 }

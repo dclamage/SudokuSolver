@@ -37,7 +37,13 @@ export function inventoryRule(n: number, f: Inventory, offset: number): Rule {
   const levels: Placement[][] = [];
   const rows = range(2 * n).map((j) => range(n).map((t) => offset + (j < n ? j * n + t : t * n + j - n)));
   const limits = Int16Array.from(sea ? f.totals : []);
-  // With one missing total on a side its value follows from the fleet.
+  // Missing totals on the same side share the remaining fleet area.
+  // A partial puzzle can exhaust that allowance before any specific
+  // row total is known, even if no complete answer has been found.
+  const pools: { cells: number[]; target: number; axis: number }[] = [];
+  const pooled = new Uint8Array(2 * n);
+  const space = new Int16Array(2),
+    water = new Int16Array(2);
   let impossible = false;
   if (sea)
     for (const start of [0, n]) {
@@ -51,6 +57,18 @@ export function inventoryRule(n: number, f: Inventory, offset: number): Rule {
         } else left -= limits[j];
       if (left < 0 || left > free * n) impossible = true;
       if (free === 1) limits[slot] = left;
+      else if (free > 1 && free < n) {
+        const missing: number[] = [];
+        for (let j = start; j < start + n; j++)
+          if (limits[j] < 0) {
+            if (!left || left === free * n) limits[j] = left ? n : 0;
+            else {
+              pooled[j] = 1;
+              missing.push(...rows[j]);
+            }
+          }
+        if (missing.length) pools.push({ cells: missing, target: left, axis: start / n });
+      }
     }
   // A ship spends both occupied places and water places. Compile the
   // affected parts of each strip once, including both ends of its moat.
@@ -67,7 +85,8 @@ export function inventoryRule(n: number, f: Inventory, offset: number): Rule {
         for (const i of border) add(i, 2 * n);
         const triples: number[] = [];
         for (let j = 0; j < 2 * n; j++)
-          if (limits[j] >= 0 && (masks[j] || masks[2 * n + j])) triples.push(j, masks[j], masks[2 * n + j]);
+          if ((limits[j] >= 0 || pooled[j]) && (masks[j] || masks[2 * n + j]))
+            triples.push(j, masks[j], masks[2 * n + j]);
         return triples;
       })
     : [];
@@ -104,8 +123,10 @@ export function inventoryRule(n: number, f: Inventory, offset: number): Rule {
     last.fill(0);
     if (impossible || !quota(b, cells, area)) return false;
     for (let j = 0; j < limits.length; j++) if (limits[j] >= 0 && !quota(b, rows[j], limits[j])) return false;
+    for (let t = 0; t < pools.length; t++) if (!quota(b, pools[t].cells, pools[t].target)) return false;
+    space[0] = space[1] = water[0] = water[1] = 0;
     for (let j = 0; j < limits.length; j++)
-      if (limits[j] >= 0) {
+      if (limits[j] >= 0 || pooled[j]) {
         const row = rows[j];
         let one = 0,
           maybe = 0;
@@ -116,7 +137,17 @@ export function inventoryRule(n: number, f: Inventory, offset: number): Rule {
         }
         occupied[j] = one;
         possible[j] = maybe;
+        if (pooled[j]) {
+          const side = j < n ? 0 : 1;
+          space[side] -= size[one];
+          water[side] += size[maybe];
+        }
       }
+    for (let t = 0; t < pools.length; t++) {
+      const axis = pools[t].axis;
+      space[axis] += pools[t].target;
+      water[axis] -= pools[t].target;
+    }
     support.fill(0);
     status.fill(0);
     let best = Infinity;
@@ -141,8 +172,20 @@ export function inventoryRule(n: number, f: Inventory, offset: number): Rule {
         }
         if (sea && undecided) {
           const line = strips[k];
+          let rowSpace = space[0],
+            colSpace = space[1],
+            rowWater = water[0],
+            colWater = water[1];
           for (let d = 0; d < line.length; d += 3) {
             const j = line[d];
+            if (pooled[j]) {
+              const add = size[line[d + 1] & ~occupied[j]],
+                remove = size[line[d + 2] & possible[j]];
+              if (j < n) {
+                if ((rowSpace -= add) < 0 || (rowWater -= remove) < 0) continue next;
+              } else if ((colSpace -= add) < 0 || (colWater -= remove) < 0) continue next;
+              continue;
+            }
             if (size[occupied[j] | line[d + 1]] > limits[j] || size[possible[j] & ~line[d + 2]] < limits[j])
               continue next;
           }

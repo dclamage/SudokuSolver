@@ -80,6 +80,7 @@ export interface Rule {
   variableSum?: boolean;
   // Optional dynamic tie breaker for standalone two-color fields.
   shadingWeight?: Float64Array;
+  rankShading?: (b: Board, priority: Uint32Array) => number;
   prefer?: (board: Board, covered?: Board) => [number, number] | undefined;
   regionProbe?: import("./region-plan.js").RegionProbe;
   pieces?: (b: Board, depth: number) => import("./pieces.js").Placement[] | undefined;

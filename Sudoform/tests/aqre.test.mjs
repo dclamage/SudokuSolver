@@ -121,3 +121,21 @@ test("Aqre import keeps centered or corner counts at their cells and permits dar
   q.numberS[649] = ["3", 1];
   assert.equal(canBeAqre(d), false);
 });
+
+test("a room search restart respects the original budget and discards partial samples", () => {
+  const p = standalone("aqre", 8);
+  const f = p.field;
+  for (const room of new Set(f.areas)) f.counts[f.areas.indexOf(room)] = 4;
+  const engine = new Engine(p);
+  const before = engine.root.slice();
+  const r = engine.boundedSearch(100, 100, 10000);
+  assert.equal(r.count, 100);
+  assert.equal(r.capped, true);
+  assert.ok(r.visits > 512);
+  assert.equal(new Set(r.samples.map((a) => a.join())).size, 100);
+  assert.deepEqual(engine.root, before);
+  const retry = new Engine(p);
+  assert.equal(retry.boundedSearch(100, 100, r.visits - 1), undefined);
+  assert.equal(retry.search(100, 100).count, 100);
+  assert.deepEqual(retry.root, before);
+});

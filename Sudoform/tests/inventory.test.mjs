@@ -334,3 +334,20 @@ test("Penpa allows a fleet or its labels halfway between centers, only outside t
   m[84 + 4 * p.plane] = m[84];
   assert.throws(() => penpaPieces(p, "park"), /coordinate/);
 });
+test("unnumbered rows and columns can already be full before any one strip gets its own total", () => {
+  const p = standalone("ships", 6);
+  const f = p.field;
+  f.pieces = ["I2", "I1", "I1"];
+  f.totals[0] = 2;
+  f.totals[6] = 2;
+  f.clues[3 * 6] = 1;
+  f.clues[5 * 6 + 5] = 1;
+  const e = new Engine(p);
+  const root = e.root.slice();
+  assert.ok(e.propagate(root));
+  for (const i of range(36)) {
+    if (i >= 6 && !f.clues[i]) assert.equal(root[i], 2);
+  }
+  assert.equal(e.search(10).count, 1);
+  assert.equal(f.totals.filter((v) => v < 0).length, 10);
+});

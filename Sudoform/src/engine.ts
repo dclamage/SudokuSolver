@@ -87,6 +87,7 @@ function explicitHouses(domains: Board, rules: Rule[]) {
 }
 
 const exhausted = Symbol("probe budget");
+const openingBudget = 512;
 
 export class Engine {
   private digits?: DigitSearch;
@@ -112,6 +113,7 @@ export class Engine {
   private readonly previous: Board;
   private readonly stack: Board[] = [];
   private readonly shadingPriority?: Uint32Array;
+  private readonly rankShading?: Rule["rankShading"];
   private readonly shadingWeight?: Float64Array;
   private readonly shareCandidates?: boolean;
   private readonly scanStars?: boolean;
@@ -286,6 +288,7 @@ export class Engine {
       !input.chaos &&
       !input.fill
     ) {
+      this.rankShading = rules.find((r) => r.rankShading)?.rankShading;
       this.shadingWeight = rules.find((rule) => rule.shadingWeight)?.shadingWeight;
       this.shadingPriority = this.shadingWeight
         ? new Uint32Array(length)
@@ -378,6 +381,7 @@ export class Engine {
   // subtrees before branching in distant, almost unconstrained areas.
   // Only the recursive search uses this history. Partitions stay stable.
   private pickShading(b: Board, priority: Uint32Array) {
+    if (this.rankShading && this.maxVisits > openingBudget) return this.rankShading(b, priority);
     let best = -1, score = -1;
     for (let i = 0; i < b.length; i++) {
       if (b[i] !== 3) continue;
@@ -675,9 +679,31 @@ export class Engine {
   }
 
   search(limit = 2, sampleLimit = 1, start = this.root): Search {
+    // A lightly constrained grid often supplies the requested samples
+    // before computing room priorities could recover its setup cost.
+    if (this.rankShading && this.maxVisits > openingBudget && limit <= 100) {
+      const budget = this.maxVisits;
+      this.maxVisits = openingBudget;
+      try {
+        return this.searchCore(limit, sampleLimit, start);
+      } catch (error) {
+        if (error !== exhausted) throw error;
+      } finally {
+        this.maxVisits = budget;
+      }
+      // The first attempt cannot contribute partial counts or samples
+      // to a restart. Charge those visits against the original budget.
+      const priority = this.shadingPriority!;
+      for (let i = 0; i < priority.length; i++) priority[i] = this.watchers[i].length;
+      return this.searchCore(limit, sampleLimit, start, openingBudget);
+    }
+    return this.searchCore(limit, sampleLimit, start);
+  }
+
+  private searchCore(limit: number, sampleLimit: number, start: Board, spent = 0): Search {
     const b = this.expand(start),
       samples: number[][] = [];
-    this.visits = 0;
+    this.visits = spent;
     this.digits?.reset();
     const live = this.prepareRoot(b);
     if (live && this.named && this.projection && limit) {

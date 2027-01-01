@@ -40,13 +40,16 @@ export function aqreRules(n: number, f: Aqre, offset: number) {
   const rules = range(2 * n).map((k) =>
     strip(range(n).map((t) => offset + (k < n ? k * n + t : t * n + k - n))),
   );
+  const numbered: { area: number[]; count: number }[] = [];
   for (const area of rooms(n, f.areas)) {
     const at = area.find((i) => f.counts[i] >= 0);
     if (at === undefined) continue;
     const count = f.counts[at],
       cells = area.map((i) => i + offset);
+    numbered.push({ area, count });
     rules.push({ cells, filter: (b) => quota(b, cells, count) });
   }
+  if (!offset && numbered.length) rules[0].rankShading = aqrePriority(n, numbered, rules);
   return rules;
 }
 
@@ -65,4 +68,51 @@ export function missingCounts(n: number, f: Aqre, sample: ArrayLike<number>) {
     next[area[0]] = area.reduce((sum, i) => sum + Number(sample[offset + i] === 1), 0);
   }
   return next;
+}
+
+// Rank cells that occur in nearly complete four-cell windows and tight
+// room counts. Reuse the strip and quota data compiled for propagation.
+function aqrePriority(n: number, groups: { area: number[]; count: number }[], rules: Rule[]) {
+  const weights = new Float64Array(n * n);
+
+  return (b: Uint16Array, priority: Uint32Array) => {
+    weights.fill(0);
+    for (let g = 0; g < groups.length; g++) {
+      const { area, count } = groups[g];
+      let free = 0,
+        left = count;
+      for (let j = 0; j < area.length; j++)
+        if (b[area[j]] === 1) left--;
+        else if (b[area[j]] === 3) free++;
+      if (!free) continue;
+      const value = 16 / Math.max(1, Math.min(left, free - left)) + 8 / free;
+      for (let j = 0; j < area.length; j++) weights[area[j]] += value;
+    }
+    for (let k = 0; k < 2 * n; k++) {
+      const { cells } = rules[k];
+      for (let t = 3; t < n; t++) {
+        let used = 0,
+          free = 0;
+        for (let j = t - 3; j <= t; j++) {
+          const m = b[cells[j]];
+          if (m === 3) free++;
+          else used |= m;
+        }
+        if (used === 3) continue;
+        const value = free === 2 ? 8 : free === 3 ? 2 : 0.2;
+        for (let j = t - 3; j <= t; j++) weights[cells[j]] += value;
+      }
+    }
+    let best = -1,
+      index = -1;
+    for (let i = 0; i < b.length; i++)
+      if (b[i] === 3) {
+        const score = weights[i] + Math.sqrt(priority[i]);
+        if (score > best) {
+          best = score;
+          index = i;
+        }
+      }
+    return index;
+  };
 }
