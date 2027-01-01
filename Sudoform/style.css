@@ -5963,3 +5963,15 @@ button.ec-line {
   #color-view .lab-body {grid-template-columns:minmax(0,1fr)}
   .cf-grid {width:min(100%,36dvh);margin:auto}
 }
+
+/* Relations have their own symbols until a group is actually known. */
+.cw-grid {position:relative}
+.cw-grid button {font-size:calc(35cqi / var(--n))}
+.cw-grid .cw-side0 {background:#d3ebff}
+.cw-grid .cw-side1 {background:#ffe3ad}
+.cw-grid .cw-focus {box-shadow:inset 0 0 0 2px var(--accent)}
+.cw-grid .cw-changed:not(.cw-focus) {box-shadow:inset 0 0 0 1px #197459}
+.cw-grid .cw-match {outline:2px solid #20183a;outline-offset:-4px}
+.cw-dot {position:absolute;width:calc(23% / var(--n));aspect-ratio:1;border-radius:50%;border:1px solid var(--ink);transform:translate(-50%,-50%);pointer-events:none}
+#cw-inspect {background:#f7f6fb;border-radius:8px;padding:.65rem;font-size:.93rem;font-variant-numeric:tabular-nums}
+#cw-inspect,#cw-why {overflow-wrap:anywhere}

@@ -88,6 +88,8 @@ import { typeStudio } from "./type-editor.js";
 import { countHint } from "./count-hint.js";
 import { setTip } from "./count-logic.js";
 import { colorView } from "./color-view.js";
+import { colorGroups } from "./color-facts.js";
+import { colorWalk } from "./color-walk.js";
 import { bankSummary } from "./inventory-controls.js";
 import { pieceSize } from "./pieces.js";
 import { fieldName, fieldTitles, type Genre } from "./fields.js";
@@ -873,7 +875,7 @@ function renderRight(reset = false) {
           !!p.fill,
           simpleLoop(p) ? "Loop edges" : "Forced cells",
           answerPicker(groups, countGroups, play ? "" : groupStatus, !play),
-          showCandidates && canGroupDigits(),
+          canGroupDigits(),
         ) +
         (wideFill(p) && showCandidates && !colorCounts
           ? '<div id="cell-counts" class="precise"></div>'
@@ -2289,11 +2291,19 @@ function cellCount(i: number, d: number) {
   return count === candidateCap || counting ? count + "+" : String(count);
 }
 function showColorFacts() {
-  colorView(get("color-view"), p, candidateData, selected[0], (cells) => {
+  const host = get("color-view");
+  colorView(host, p, candidateData, selected[0], (cells) => {
     modal.close();
     drawer();
     selected = cells;
     render();
+  }, (categories) => {
+    const saved = Array.from(host.childNodes);
+    closeEditor = colorWalk(host, play ? playBoard() : p, categories, play, () => {
+      closeEditor?.();
+      closeEditor = undefined;
+      host.replaceChildren(...saved);
+    });
   });
 }
 function renderCounts() {
@@ -3033,6 +3043,12 @@ function act(action: string) {
       savePreferences();
       candidates();
       renderBoard();
+      break;
+    case "color-logic":
+      if (canGroupDigits()) {
+        dialog('<div class="lab" id="color-view"></div>');
+        closeEditor = colorWalk(get("color-view"), play ? playBoard() : p, colorGroups(p.n, "parity"), play);
+      }
       break;
     case "color-facts":
       if (showCandidates && canGroupDigits()) {

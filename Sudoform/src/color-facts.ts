@@ -49,12 +49,10 @@ export function digitList(mask: number) {
   return digits(mask).map(symbol).join("");
 }
 
-// These are facts about solution support. They cannot serve as a human
-// derivation. Only explicit, unconditional clone rules link identities.
-export function colorFacts(p: Puzzle, data: { masks: number[]; pending?: number[] }, groups: Category[]) {
+// Only unconditional clone rules link identities. A clone inside an
+// alternative may never be active, even if its letter appears in the grid.
+export function cloneIndex(p: Puzzle) {
   const cells = range(p.n * p.n);
-  if (data.pending?.some(Boolean)) throw Error("Waiting for confirmed candidates.");
-  if (cells.some((i) => !data.masks[i])) throw Error("No solution. Check the grid before reading colors.");
   const root = cells.slice();
   function find(i: number) {
     while (root[i] !== i) i = root[i];
@@ -71,12 +69,21 @@ export function colorFacts(p: Puzzle, data: { masks: number[]; pending?: number[
     mask: (1 << p.n) - 1,
   }));
   for (const e of clones) identities[find(e.cells[0])].labels.push(e.label!);
-  const members = cells.map((i) => {
+  return cells.map((i) => {
     const id = identities[find(i)];
-    id.mask &= data.masks[i];
     id.cells.push(i);
     return id;
   });
+}
+
+// These are facts about solution support. They cannot serve as a human
+// derivation. Each call owns its local copy of the label domains.
+export function colorFacts(p: Puzzle, data: { masks: number[]; pending?: number[] }, groups: Category[]) {
+  const members = cloneIndex(p);
+  if (data.pending?.some(Boolean)) throw Error("Waiting for confirmed candidates.");
+  if (members.some((_, i) => !data.masks[i]))
+    throw Error("No solution. Check the grid before reading colors.");
+  members.forEach((id, i) => (id.mask &= data.masks[i]));
   if (members.some((id) => !id.mask)) throw Error("A clone has no shared candidate.");
   const category = members.map(({ mask }) => groups.findIndex((g) => (mask & g.mask) === mask));
   return {

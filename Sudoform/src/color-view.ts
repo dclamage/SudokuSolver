@@ -1,7 +1,7 @@
-import { colorFacts, colorGroups, digitList } from "./color-facts.js";
+import { colorFacts, colorGroups, digitList, type Category } from "./color-facts.js";
 import { rc, type Puzzle } from "./model.js";
 import { escapeHtml as esc } from "./icons.js";
-import { button, heading } from "./ui.js";
+import { heading } from "./ui.js";
 import type { CandidateUpdate } from "./worker.js";
 
 export function colorView(
@@ -10,6 +10,7 @@ export function colorView(
   data: CandidateUpdate | undefined,
   start: number,
   select: (cells: number[]) => void,
+  explain: (groups: Category[]) => void,
 ) {
   const n = p.n;
   const title = heading("Color facts", "dismiss");
@@ -35,7 +36,7 @@ export function colorView(
     <div id="cf-selected" aria-live="polite"></div>
     <small>Based on True Candidates across all solutions. Matching clone labels share a digit. Colors show digit groups.</small>
   </div></div>
-  <div class="lab-foot"><div><button id="cf-select" class="link"></button></div>${button("dismiss", "Done", "", "primary")}</div>`;
+  <div class="lab-foot"><div><button id="cf-select" class="link"></button></div><button class="primary" id="cf-explain">Explain groups</button></div>`;
   const mode = host.querySelector<HTMLSelectElement>("#cf-mode")!;
   const custom = host.querySelector<HTMLInputElement>("#cf-custom")!;
   const el = (id: string) => host.querySelector<HTMLElement>("#cf-" + id)!;
@@ -50,6 +51,7 @@ export function colorView(
       el("error").textContent = (err as Error).message;
       grid.replaceChildren();
       el("select").hidden = true;
+      el("explain").hidden = true;
       for (const k of ["summary", "key", "selected"]) el(k).replaceChildren();
       return;
     }
@@ -61,6 +63,8 @@ export function colorView(
       return;
     }
     const { members, category, known, fixed } = facts;
+    el("explain").hidden = false;
+    el("explain").onclick = () => explain(groups);
     if (mode.value !== "custom") custom.value = groups.map((g) => digitList(g.mask)).join(" / ");
     const paint = (i: number) => (i < 0 ? "" : `style="--cf-tint:hsl(${(169 + i * 137.5) % 360} 69% 85%)"`);
     el("summary").innerHTML =

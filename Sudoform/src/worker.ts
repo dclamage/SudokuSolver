@@ -3,6 +3,8 @@ import { fillCandidates } from "./fill-candidates.js";
 import { answerProjection, puzzleGroups } from "./answer-groups.js";
 import { FillSearch } from "./fill-search.js";
 import { submittedShading } from "./submitted-shading.js";
+import { deriveColors } from "./color-logic.js";
+import type { Category } from "./color-facts.js";
 import type { MarkerBudget } from "./marker-target.js";
 import type { AnswerSelection } from "./answer-groups.js";
 import { surveyTapa, type TapaRequest } from "./tapa-analysis.js";
@@ -93,6 +95,7 @@ export type Job =
   | { op: "sketch" }
   | { op: "check"; submitShading?: boolean }
   | { op: "hint-consistency" }
+  | { op: "color-proof"; groups: Category[]; hasWitness: boolean }
   | { op: "unique" }
   | { op: "estimate"; groups?: AnswerSelection }
   | { op: "count"; cap: number; groups?: AnswerSelection }
@@ -218,6 +221,14 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" }>
         for (const sample of result.samples) for (let i = 0; i < masks.length; i++) masks[i] |= sample[i];
       }
       return { ...result, masks };
+    }
+    case "color-proof": {
+      if (!job.hasWitness) {
+        const witness = new Engine(p).boundedSearch(0, 0, 12000);
+        if (!witness) throw Error("The consistency check is unfinished. Try True candidates first.");
+        if (!witness.capped) throw Error("These clues and entries cannot all be true.");
+      }
+      return deriveColors(p, job.groups);
     }
     case "hint-consistency":
       return new Engine(p).boundedSearch(0, 0, 12000)?.capped;

@@ -24,7 +24,7 @@ The [local type library and count editor](README.md#puzzle-types-creek-and-count
 
 The current format supports a single count tool on a two-color square board. Versions are pinned snapshots. There is no hosted catalog, general technique editor or automatic proof of setter prose. The local deductions are exact for their cited counts. They do not solve arbitrary connectivity or find every possible human move.
 
-Row 3 has a [solution-backed color view](README.md#color-facts). Explicit clone labels, candidate intersections and digit groups can be inspected and selected on the board. The [9×9 fixture](tests/color-facts.test.mjs) checks the eight assignments, the even-total result and the unique Little Killer. **Next** derive parity flips and label intersections from public clues with replayable reasons, including steps that remove no candidate. Compare the results with the solution-backed view. Keep player hypotheses and cosmetic colors separate from both.
+Row 3 has a [solution-backed color view](README.md#color-facts) and a separate [logical walkthrough](README.md#color-logic). The [9×9 fixture](tests/color-facts.test.mjs) checks eight assignments, the even-total result and the unique Little Killer. [Replay checks](tests/color-logic.test.mjs) cover deductions with no mask change, label intersections, group relations, complete house quotas, pair tables and sum parity. **Next** connect these steps to guided hints and the main logical solver. Keep player hypotheses and cosmetic colors separate from both.
 
 ### Library and authoring
 

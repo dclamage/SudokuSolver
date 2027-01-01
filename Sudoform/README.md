@@ -76,6 +76,14 @@ Choose parity, thirds on compatible sizes, remainders modulo 3, primality or **M
 
 Try `#coloring` or **Setting examples → Color before digits**. The nine labels admit eight assignments with 45 known parities and no fixed digit. Select E to see its nine positions. A Little Killer of 28 from R1C5 toward R5C1 includes E twice and leaves a single solution.
 
+### Color logic
+
+Choose **Explain groups** in Color facts to replay deductions in the selected grouping. With True Candidates off, choose **Solver → Color logic** to start directly with parity. Playtest offers a nudge before explaining each step. Tap a cell to inspect its candidates at that point. The walkthrough leaves the puzzle and player marks alone.
+
+On `#coloring` the first two steps use consecutive pairs to establish two independent chains. Plus and minus indicate the two sides of the current chain. The signs have no fixed parity. A through D supply two odds either way. Row 1 needs five, so E, G and I must supply the other three. No digit placement is necessary.
+
+The derivation starts with entries, given domains, solved peers and unconditional clues. It intersects clone candidates, projects binary relations onto groups, checks complete house quotas and uses parity in sums and arrows. A separate consistency check can refuse an inconsistent or unfinished position. The trace can stop short of the full answer analysis. It never reads solution masks to fill in missing steps.
+
 ### Choose a clue value
 
 Select **Full Rank** (`#full-rank`), **Sandwich**, **X-sum**, **Skyscraper** or **Hidden Skyscraper** and tap a margin to look inward. Tap an existing clue to replace it. For **Little killer**, drag diagonally from the edge. Tap a possible value to fill the input or type your own, then press Enter or save. Color and value stay independent.
