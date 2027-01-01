@@ -1,10 +1,11 @@
+import { markValue, regionRays } from "./region-clues.js";
 import { orthogonal, regionClues, type Edge } from "./chaos.js";
 import { range, rc, type Puzzle } from "./model.js";
 import { bit, size, type Board } from "./rules.js";
 
 export interface Shape {
   cells: number[];
-  // For zippers counting their own region, alternate cell and digit mask.
+  // For clues counting their own region, alternate cell and digit mask.
   counts: number[];
 }
 
@@ -40,12 +41,13 @@ export class ShapeGenerator {
   readonly incompatible: number[][];
   readonly same: number[][];
   readonly centers: number[];
+  readonly marks: { at: number; rays: number[][]; include: boolean }[];
   private readonly nearby: number[][];
   private readonly visited: Uint16Array;
   private readonly queue: Uint16Array;
   private stamp = 0;
 
-  constructor(p: Puzzle, extra: { join?: Edge; apart?: Edge } = {}) {
+  constructor(p: Puzzle, extra: { join?: Edge; apart?: Edge } = {}, geometryOnly = false) {
     this.n = p.n;
     this.total = p.n * p.n;
     const all = range(this.total),
@@ -64,6 +66,9 @@ export class ShapeGenerator {
       this.incompatible[b].push(a);
     }
     this.centers = centers;
+    this.marks = geometryOnly
+      ? []
+      : (p.chaos?.marks ?? []).map((m) => ({ at: m.at, rays: regionRays(n, m.at, m), include: m.include }));
     this.neighbors = all.map((i) => orthogonal(n, i).filter((j) => !this.incompatible[i].includes(j)));
     this.nearby = all.map((i) =>
       all.filter(
@@ -172,6 +177,11 @@ export class ShapeGenerator {
               let value = 0;
               for (const j of nearby[c]) if (state[j] === 1) value++;
               counts.push(c, bit(value));
+            }
+          for (const m of this.marks)
+            if (state[m.at] === 1) {
+              const value = markValue(m.rays, m.include, state);
+              counts.push(m.at, value ? bit(value) : 0);
             }
           add({ cells: Array.from(cells), counts });
         }

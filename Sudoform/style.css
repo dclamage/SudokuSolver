@@ -3621,6 +3621,63 @@ dialog:has(.lab) {
   font-size: .8rem;
 }
 #cc-key:empty, #region-editor [hidden], #intent-anchor[hidden] { display: none; }
+#cc-brush {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+}
+.cc-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: .2rem;
+}
+#region-editor .cc-pad button {
+  width: 2.4rem;
+  padding: .2rem;
+  min-height: 2.4rem;
+  font-size: 1.18rem;
+}
+.cc-pad button[aria-pressed="true"] {
+  background: var(--lavender);
+  border-color: var(--accent);
+  color: #502eb3;
+}
+.cc-presets {
+  flex: 1;
+  display: grid;
+  gap: .35rem;
+}
+.cc-presets .brushes button:first-child { flex: 1.5; }
+#cc-grid .cc-some { background: #cef0e6; }
+#cc-grid .cc-all { background: #f2f4f8; }
+#cc-grid .cc-unseen { background: #fff0d6; }
+#cc-grid .cc-zero { background: #ffdedb; }
+#cc-grid button:has(.cc-impact) { display: grid; align-content: center; }
+#cc-grid .cc-impact {
+  display: block;
+  z-index: 1;
+  position: relative;
+  width: 100%;
+  font-size: .59em;
+  font-weight: 700;
+  letter-spacing: -.035em;
+  pointer-events: none;
+}
+#cc-grid strong:not(:empty):has(+ .cc-impact) {
+  display: block;
+  font-size: .9em;
+}
+#cc-grid .cc-impact:not(:empty) { line-height: 1.1; }
+#cc-grid .cc-zero .cc-impact { color: #932e23; }
+#cc-key { font-size: .9rem; }
+@media (max-width: 480px) {
+  #region-editor .cc-tools {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  #region-editor .cc-presets label, #region-editor .cc-presets small { font-size: .79rem; }
+  #cc-brush { gap: .35rem; }
+}
 #region-editor .lab-actions button { flex: 1; padding-inline: .2em; }
 #region-editor .lab-line label { flex: 1; }
 #region-editor .lab-line label:last-child { flex: 2; }

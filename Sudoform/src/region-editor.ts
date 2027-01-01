@@ -14,9 +14,10 @@ import { edgeGesture } from "./edge-gesture.js";
 import type { RegionRequest, RegionResult } from "./region-analysis.js";
 import { Tasks } from "./session.js";
 import { gdc } from "./sample.js";
+import { brushPanel, sameBrush, brushName } from "./region-brush.js";
 import { heading } from "./ui.js";
 
-type Tool = "inspect" | "include" | "exclude" | Relation;
+type Tool = "near" | "sight" | "inspect" | "include" | "exclude" | Relation;
 type Snapshot = { chaos: Chaos; include: number[]; exclude: number[] };
 const checks = {
   entropy: "Entropic cells are all in different regions",
@@ -72,12 +73,15 @@ export function regionEditor(
       `
       <div class="lab-body">
       <section class="lab-board">
-        <div class="brushes">${tools([
+        <div class="brushes cc-tools">${tools([
           ["inspect", "Inspect"],
           ["join", "Join"],
           ["border", "Border"],
           ["off", "Erase"],
+          ["near", "Count"],
+          ["sight", "Sight"],
         ])}</div>
+        <div id="cc-brush" hidden></div>
         <div class="paint-grid" id="cc-grid"></div>
         <div class="spread"><b id="cc-anchor"></b><button class="link" id="cc-undo">Undo stroke</button><button class="link" id="cc-clear">Clear edges</button></div>
         <small id="cc-hint"></small>
@@ -104,7 +108,7 @@ export function regionEditor(
         </div>
         <div id="cc-full" class="stack">
           <div class="lab-line"><label>Count up to<input id="cc-cap" type="number" min="1" max="10000" value="100"></label>
-          <label class="flex"><input id="cc-prove" type="checkbox">Prove missing options after the cap</label></div>
+          <label class="flex"><input id="cc-prove" type="checkbox"><span id="cc-prove-label">Prove missing options after the cap</span></label></div>
           <small>Purple lines show forced borders. Green bars show forced joins in undecided areas. Select a cell to inspect its region.</small>
         </div>
         <hr>
@@ -122,6 +126,9 @@ export function regionEditor(
     const cells = paintGrid(grid, draft, () => {}, false);
     grid.insertAdjacentHTML("beforeend", clueOverlay({ ...draft, chaos: undefined }));
     const allEdges = edgesOf(n);
+    const brushes = brushPanel(get("brush"), run);
+    let proveRings = false,
+      proveRegions = false;
     function push() {
       history.push(structuredClone({ chaos: c, include: q.include, exclude: q.exclude }));
       if (history.length > 100) history.shift();
@@ -129,9 +136,22 @@ export function regionEditor(
     const deselect = edgeGesture(
       grid,
       n,
-      () => !trial(tool) && tool !== "inspect",
+      () => !trial(tool) && tool !== "inspect" && !q.brush,
       (i, start) => {
-        if (tool === "inspect") {
+        if (q.brush) {
+          const brush = q.brush;
+          const prior = c.marks?.find((m) => m.at === i);
+          if (start) {
+            push();
+            q.anchor = i;
+            adding = !prior || !sameBrush(prior, brush);
+          }
+          if (!adding && !prior) return;
+          c.marks = (c.marks ?? []).filter((m) => m.at !== i);
+          if (adding) c.marks.push({ ...brush, at: i });
+          if (!c.marks.length) delete c.marks;
+          run();
+        } else if (tool === "inspect") {
           if (!start) return;
           q.anchor = i;
           run();
@@ -163,6 +183,11 @@ export function regionEditor(
     }
     function draw() {
       const local = q.level === "local";
+      brushes.show(q.brush);
+      input("prove").checked = q.prove;
+      get("prove-label").textContent = q.brush
+        ? "Prove missing ring placements after the cap"
+        : "Prove missing options after the cap";
       for (const b of host.querySelectorAll<HTMLElement>("[data-cc-tool]"))
         b.setAttribute("aria-pressed", String(b.dataset.ccTool === tool));
       for (const b of host.querySelectorAll<HTMLElement>("[data-cc-level]"))
@@ -173,10 +198,11 @@ export function regionEditor(
       get("level-text").textContent = local
         ? `Connected ${n}-cell shapes through the reference cell, using the region clues alone.`
         : q.level === "tiling"
-          ? "Build every region together. Ignore digits, including zipper counts."
+          ? "Build every region together. Ignore all digit clues, including counts and sight lines."
           : "Solve the public puzzle, including digits and all layouts. Each complete answer counts once.";
       btn("undo").disabled = !history.length;
-      btn("clear").disabled = !(c.joins.length + c.borders.length);
+      btn("clear").disabled = q.brush ? !c.marks?.length : !(c.joins.length + c.borders.length);
+      btn("clear").textContent = q.brush ? "Clear rings" : "Clear edges";
       btn("reset").disabled = !(q.include.length + q.exclude.length);
       btn("map").setAttribute("aria-pressed", String(!sol));
       btn("sample").setAttribute("aria-pressed", String(!!sol));
@@ -187,8 +213,9 @@ export function regionEditor(
         rc(q.anchor, n) +
         " · " +
         (result && !sol ? result.states.filter((s) => s === 1).length + " forced" : "Reference");
-      get("hint").textContent =
-        tool === "inspect"
+      get("hint").textContent = q.brush
+        ? "Tap or drag to place rings. Tap a matching ring to erase it, or use different settings to replace it."
+        : tool === "inspect"
           ? "Select a reference cell. Joins and borders become public clues when saved."
           : trial(tool)
             ? "Paint a private trial. Drag over a marked cell to clear that kind of mark."
@@ -196,6 +223,19 @@ export function regionEditor(
       get("key").innerHTML = sol
         ? ""
         : '<span class="cc-must">Same</span><span class="cc-may">Either</span><span class="cc-never">Apart</span><span class="cc-unknown">Unknown</span>';
+      const preview = !sol && q.brush && result?.count ? result.retained : undefined;
+      if (q.brush && !sol) {
+        get("anchor").textContent = (c.marks?.length ?? 0) + (c.marks?.length === 1 ? " ring" : " rings");
+        get("key").textContent = preview
+          ? result!.capped
+            ? "Matches among the first " +
+              result!.count +
+              (result!.possibleMarks
+                ? " solutions. ✓ found later, 0 impossible."
+                : " solutions. ? means untested beyond this sample.")
+            : "Each number shows how many of " + result!.count + " solutions a new ring would keep."
+          : "";
+      }
       const joins: Edge[] = [],
         borders: Edge[] = [];
       let unresolved = 0;
@@ -220,17 +260,51 @@ export function regionEditor(
         const m = result?.masks[i] ?? 0;
         const fixed = m && !(m & (m - 1)) ? String(32 - Math.clz32(m)) : "";
         const mark = local ? (q.include.includes(i) ? "+" : q.exclude.includes(i) ? "−" : "") : "";
+        const prior = c.marks?.find((m) => m.at === i);
+        const kept = preview?.[i] ?? -1;
+        const extra = kept === 0 && result!.capped;
+        const proof = extra ? result!.possibleMarks?.[i] : undefined;
+        const badge = extra && proof !== false ? (proof ? "✓" : "?") : kept;
         b.className =
-          (result?.count ? ["cc-unknown", "cc-must", "cc-may", "cc-never"][status] : "") +
-          (i === q.anchor ? " cc-reference" : "") +
-          (i === pending ? " cc-pending" : "");
-        b.innerHTML = `<strong>${v}</strong>${mark ? `<em>${mark}</em>` : ""}`;
+          kept >= 0
+            ? !kept
+              ? proof
+                ? "cc-some"
+                : result!.capped && proof !== false
+                  ? "cc-unseen"
+                  : "cc-zero"
+              : kept === result!.count
+                ? "cc-all"
+                : "cc-some"
+            : q.brush && !sol
+              ? ""
+              : (result?.count ? ["cc-unknown", "cc-must", "cc-may", "cc-never"][status] : "") +
+                (i === q.anchor ? " cc-reference" : "") +
+                (i === pending ? " cc-pending" : "");
+        b.innerHTML = `<strong>${v}</strong>${kept >= 0 ? `<span class="cc-impact">${badge}</span>` : ""}${mark ? `<em>${mark}</em>` : ""}`;
         b.title =
           rc(i, n) +
           (fixed ? " = " + fixed : "") +
           " · " +
           info[status] +
           (result?.count && !result.capped ? ` · ${result.freq[i]} of ${result.count} together` : "");
+        if (prior) b.title += " · " + brushName(prior);
+        if (kept >= 0)
+          b.title =
+            rc(i, n) +
+            " · " +
+            kept +
+            " of " +
+            result!.count +
+            (result!.capped ? " sampled" : "") +
+            " solutions match";
+        if (extra)
+          b.title +=
+            proof === undefined
+              ? " · Unproven"
+              : proof
+                ? " · Another solution matches"
+                : " · Proven impossible";
         b.setAttribute("aria-label", b.title + (mark === "+" ? " included" : mark ? " excluded" : ""));
       });
       get("proof").textContent = !result
@@ -250,6 +324,12 @@ export function regionEditor(
                   ? "All relations checked independently. Total count capped."
                   : "Count capped. Unconfirmed relations are unknown."
                 : "All possibilities checked at this level.";
+      if (preview)
+        get("proof").textContent = result!.capped
+          ? result!.possibleMarks
+            ? "Every open cell checked for this brush."
+            : "Enable proof to check unsampled placements."
+          : "All placements counted for this brush.";
       const mask = result?.masks[q.anchor] ?? 0;
       if (!sol && result?.count && mask && !(mask & (mask - 1)))
         get("proof").textContent +=
@@ -262,6 +342,7 @@ export function regionEditor(
     }
     function run() {
       stop();
+      q.prove = q.brush ? proveRings : proveRegions;
       sample = -1;
       result = undefined;
       draw();
@@ -290,14 +371,21 @@ export function regionEditor(
     for (const b of host.querySelectorAll<HTMLElement>("[data-cc-tool]"))
       b.onclick = () => {
         deselect();
+        const previous = q.brush;
         tool = b.dataset.ccTool as Tool;
+        q.brush = tool === "near" || tool === "sight" ? brushes[tool] : undefined;
+        if (q.brush) q.level = "joint";
         sample = -1;
-        draw();
+        if (q.brush || (previous && (!result || proveRings || proveRegions))) run();
+        else draw();
       };
     for (const b of host.querySelectorAll<HTMLElement>("[data-cc-level]"))
       b.onclick = () => {
         q.level = b.dataset.ccLevel as RegionRequest["level"];
-        if (trial(tool)) tool = "inspect";
+        if (trial(tool) || (q.level !== "joint" && q.brush)) {
+          tool = "inspect";
+          q.brush = undefined;
+        }
         deselect();
         run();
       };
@@ -322,7 +410,8 @@ export function regionEditor(
       run();
     };
     input("prove").onchange = () => {
-      q.prove = input("prove").checked;
+      if (q.brush) proveRings = input("prove").checked;
+      else proveRegions = input("prove").checked;
       run();
     };
     btn("stop").onclick = () => {
@@ -346,8 +435,11 @@ export function regionEditor(
     };
     btn("clear").onclick = () => {
       push();
-      c.joins = [];
-      c.borders = [];
+      if (q.brush) delete c.marks;
+      else {
+        c.joins = [];
+        c.borders = [];
+      }
       deselect();
       run();
     };

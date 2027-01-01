@@ -1,8 +1,9 @@
 import { fillLabels, fillQuantity } from "./fillomino.js";
+import { markValue, regionRays, type RegionBrush } from "./region-clues.js";
 import { edgesOf, type Edge } from "./chaos.js";
 import { Engine } from "./engine.js";
 import { range, type Puzzle } from "./model.js";
-import { type Board, type Rule, digit } from "./rules.js";
+import { type Board, type Rule, digit, bit } from "./rules.js";
 import { normalizeRegions, RegionPlan, regionOffset, type RegionProbe, unplaced } from "./region-plan.js";
 import { localShapes, type LocalRequest } from "./region-shapes.js";
 
@@ -10,9 +11,13 @@ export interface RegionRequest extends LocalRequest {
   level: "local" | "tiling" | "joint";
   cap: number;
   prove: boolean;
+  brush?: RegionBrush;
 }
 export interface RegionResult {
   reason?: string;
+  // Number of observed solutions retained by a new mark. Occupied cells are skipped.
+  retained?: number[];
+  possibleMarks?: boolean[];
   count: number;
   capped: boolean;
   // 1 together only, 2 apart only, 3 both, 0 unresolved.
@@ -141,12 +146,22 @@ export function analyzeRegions(p: Puzzle, q: RegionRequest): RegionResult {
   const examples: RegionResult["examples"] = [];
   let count = 0,
     capped = false;
+  const brush = q.level === "joint" && p.chaos ? q.brush : undefined;
+  const rays = brush
+    ? all.map((i) => (p.chaos?.marks?.some((m) => m.at === i) ? undefined : regionRays(n, i, brush)))
+    : undefined;
+  const retained = rays?.map((r) => (r ? 0 : -1));
   const record = (labels: number[], solution?: number[]) => {
     if (count >= q.cap) {
       capped = true;
       return;
     }
     count++;
+    if (rays && retained && brush && solution)
+      for (const i of all) {
+        const path = rays[i];
+        if (path && solution[i] === markValue(path, brush.include, labels)) retained[i]++;
+      }
     for (const i of all) if (labels[i] === labels[a]) freq[i]++;
     for (let k = 0; k < pairs.length; k++) if (labels[pairs[k][0]] === labels[pairs[k][1]]) joins[k]++;
     if (examples.length < 12)
@@ -164,10 +179,38 @@ export function analyzeRegions(p: Puzzle, q: RegionRequest): RegionResult {
     for (const sol of s.samples) record(p.fill ? fillLabels(n, sol) : sol.slice(off), sol);
     capped = s.capped;
   }
+  let possibleMarks: boolean[] | undefined;
+  if (capped && count && q.prove && e && brush && rays && retained) {
+    // Reuse the public shape catalog. Choosing the clue's whole region
+    // first fixes the length on every ray, even before the other regions
+    // are named. One witness may prove several other placements too.
+    possibleMarks = retained.map((k) => k > 0);
+    for (const i of all) {
+      const path = rays[i];
+      if (!path || possibleMarks[i]) continue;
+      const rule: Rule = {
+        cells: [i, off + i],
+        regionProbe: { a: i, b: i, same: true },
+        filter(b) {
+          if (b[off + i] === unplaced) return true;
+          const total = markValue(path, brush.include, b, off);
+          return !!total && !!(b[i] &= bit(total));
+        },
+      };
+      const witness = new Engine(p, [...e.rules, rule]).firstAnswer();
+      if (!witness.length) continue;
+      for (const j of all) {
+        const other = rays[j];
+        if (other && witness[j] === markValue(other, brush.include, witness, off)) possibleMarks[j] = true;
+      }
+    }
+  }
   const cache = new Map<number, number>();
   function support(i: number, j: number, k: number) {
     const known = state(count, k, capped);
-    if (known || !q.prove || !count) return known;
+    // Rings and memberships have different hypotheses. A ring preview
+    // should not wait for exhaustive proofs of every border on the grid.
+    if (known || !q.prove || brush || !count) return known;
     if (i === j) return 1;
     const key = Math.min(i, j) * m + Math.max(i, j);
     const prior = cache.get(key);
@@ -190,6 +233,8 @@ export function analyzeRegions(p: Puzzle, q: RegionRequest): RegionResult {
     freq,
     examples,
     masks: shapes ? [] : masks,
+    retained,
+    possibleMarks,
     states: freq.map((k, i) => support(a, i, k)),
     edges: pairs.map((pair, k) => ({ pair, state: support(pair[0], pair[1], joins[k]), joined: joins[k] })),
   };

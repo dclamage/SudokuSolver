@@ -2,6 +2,7 @@ import { afterExterior } from "./route.js";
 import { quota } from "./field-rules.js";
 import { matching } from "./matching.js";
 import { zipperSupport } from "./zipper-support.js";
+import { regionArrow } from "./region-measure.js";
 import { followsRegions } from "./chaos.js";
 import { initialMask, range, type Puzzle } from "./model.js";
 import { type Rule, type Board, bit, distinct, compileElement, compile } from "./rules.js";
@@ -37,8 +38,6 @@ export class RegionPlan {
   private readonly occupied: Uint8Array;
   private byCell?: Shape[][];
   private priority: number[] = [];
-  private readonly last: Board;
-  private active: Rule[] = [];
 
   constructor(
     p: Puzzle,
@@ -46,18 +45,21 @@ export class RegionPlan {
   ) {
     this.p = p;
     this.offset = regionOffset(p);
-    this.geometry = new ShapeGenerator(p);
+    this.geometry = new ShapeGenerator(p, {}, geometryOnly);
     this.cells = range(p.n * p.n);
     this.occupied = new Uint8Array(this.cells.length);
     this.initial = Uint16Array.from(this.cells, (i) => (geometryOnly ? (1 << p.n) - 1 : initialMask(p, i)));
-    this.last = new Uint16Array(this.cells.length);
     this.dynamic = p.elements.some(followsRegions);
   }
 
   // A compiled rule is shared by every digit branch below this partition.
   // Recompile only when the assignment of cells to regions changes.
   rule(): Rule {
-    const { p, offset, cells, geometry: g, last } = this;
+    const { p, offset, cells, geometry: g } = this;
+    // Probes share the shape catalog. Each compiled rule owns the last
+    // partition together with all deductions derived from that partition.
+    const last = new Uint16Array(cells.length);
+    let active: Rule[] = [];
     const checks: Rule[] = [];
     for (const i of cells) {
       for (const j of g.same[i]) if (i < j) checks.push(distinct([i, j], p.n));
@@ -79,6 +81,17 @@ export class RegionPlan {
         }
       checks.push({ cells: [i], filter: (b) => !!(b[i] &= allowed) });
     }
+    // A chosen shape is complete, so every unplaced cell is outside
+    // every placed region. For a clue only two labels matter, inside
+    // and outside its origin. Keep the plan's unplaced sentinel intact.
+    const scratch = new Uint16Array(cells.length + 1);
+    const totals = g.marks.map(({ at, rays, include }) => {
+      const path = [at, ...rays.flatMap((r) => r.slice(1))];
+      const enclosed = g.neighbors[at].every((j) => rays.some((r) => r[1] === j));
+      const rule = regionArrow(cells.length, rays, p.n, +!include, enclosed);
+      return { at, path, rule };
+    });
+    const allowed = new Uint16Array(totals.length);
     return {
       cells: range(offset + cells.length),
       filter: (b) => {
@@ -90,8 +103,31 @@ export class RegionPlan {
             break;
           }
         if (changed) {
+          for (let k = 0; k < totals.length; k++) {
+            const { at, path, rule } = totals[k];
+            const origin = b[offset + at];
+            for (const j of path) {
+              const label = b[offset + j];
+              scratch[j] =
+                j === at || g.same[at].includes(j)
+                  ? 1
+                  : g.incompatible[at].includes(j)
+                    ? 2
+                    : origin === unplaced && label === unplaced
+                      ? 3
+                      : label === origin
+                        ? 1
+                        : 2;
+            }
+            scratch[cells.length] = (1 << p.n) - 1;
+            if (!rule.filter(scratch)) {
+              last.fill(0);
+              return false;
+            }
+            allowed[k] = scratch[cells.length];
+          }
           last.set(b.subarray(offset, offset + cells.length));
-          this.active = [];
+          active = [];
           const areas = new Map<number, number[]>();
           for (const i of cells) {
             const id = last[i];
@@ -100,19 +136,20 @@ export class RegionPlan {
             areas.get(id)!.push(i);
           }
           for (const region of areas.values()) {
-            this.active.push(matching(region));
+            active.push(matching(region));
             if (p.field?.kind === "stars" && p.field.regions) {
               const count = p.field.count,
                 vars = region.map((i) => cells.length + i);
-              this.active.push({ cells: vars, filter: (board) => quota(board, vars, count) });
+              active.push({ cells: vars, filter: (board) => quota(board, vars, count) });
             }
           }
           if (areas.size === p.n && this.dynamic) {
             const q = { ...p, chaos: undefined, regions: normalizeRegions(last) };
-            for (const e of p.elements) if (followsRegions(e)) this.active.push(...compileElement(q, e));
+            for (const e of p.elements) if (followsRegions(e)) active.push(...compileElement(q, e));
           }
         }
-        for (const r of this.active) if (!r.filter(b)) return false;
+        for (let k = 0; k < totals.length; k++) if (!(b[totals[k].at] &= allowed[k])) return false;
+        for (const r of active) if (!r.filter(b)) return false;
         return true;
       },
     };

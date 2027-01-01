@@ -14,6 +14,7 @@ import {
 import { fillDescription } from "./fillomino.js";
 import { oneUpRules } from "./one-up.js";
 import { valueCount } from "./values.js";
+import { compass, type RegionMark } from "./region-clues.js";
 import { chaosDescription, type Chaos } from "./chaos.js";
 import { fieldDescription, fieldSymbol, type Field } from "./fields.js";
 import { needsValue, outsideRecipe } from "./recipe.js";
@@ -555,9 +556,66 @@ export function layoutArt(
   }
 }
 
+// Draw short chevrons as artwork so SudokuPad never interprets a
+// region sight line as an ordinary sum arrow.
+function regionSymbol(s: Scene, n: number, m: RegionMark) {
+  const [y, x] = center(m.at, n);
+  const color = m.kind === "near" ? "#087f79" : "#7243af";
+  const radius = 0.329;
+  if (m.include)
+    s.overlays.push({
+      center: [y, x],
+      width: radius * 2,
+      height: radius * 2,
+      rounded: true,
+      borderColor: color,
+    });
+  else
+    for (let j = 0; j < 12; j++) {
+      const wayPoints: Point[] = [];
+      for (let i = 0; i <= 3; i++) {
+        const t = ((j + i * 0.21) * Math.PI) / 6;
+        wayPoints.push([y + radius * Math.sin(t), x + radius * Math.cos(t)]);
+      }
+      s.lines.push({ wayPoints, thickness: 2.2, color });
+    }
+  if (m.kind === "near" && m.directions === 255) return;
+  for (let k = 0; k < 8; k++) {
+    if (!(m.directions & (1 << k))) continue;
+    const [dy, dx] = compass[k];
+    if (m.kind === "near") {
+      s.overlays.push({
+        center: [y + 0.412 * dy, x + 0.412 * dx],
+        width: 0.094,
+        height: 0.094,
+        rounded: true,
+        backgroundColor: color,
+      });
+    } else {
+      const r = dx && dy ? 0.345 : 0.375,
+        tip = dx && dy ? 0.435 : 0.455;
+      s.lines.push({
+        wayPoints: [
+          [y + r * dy - 0.076 * dx, x + r * dx + 0.076 * dy],
+          [y + tip * dy, x + tip * dx],
+          [y + r * dy + 0.076 * dx, x + r * dx - 0.076 * dy],
+        ],
+        color,
+        thickness: 2.25,
+      });
+    }
+  }
+}
+
 // Share the same public joins and borders in the editor and SudokuPad.
 // A hidden partition is never included in this artwork.
-export function regionArt(s: Scene, n: number, chaos: Pick<Chaos, "joins" | "borders">, inferred = false) {
+export function regionArt(
+  s: Scene,
+  n: number,
+  chaos: Pick<Chaos, "joins" | "borders" | "marks">,
+  inferred = false,
+) {
+  if (chaos.marks) for (const m of chaos.marks) regionSymbol(s, n, m);
   for (const [list, join] of [
     [chaos.joins, true],
     [chaos.borders, false],

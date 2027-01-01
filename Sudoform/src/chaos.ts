@@ -1,8 +1,10 @@
+import { checkRegionMarks, markRules, type RegionMark } from "./region-clues.js";
 import type { Puzzle, ElementSpec } from "./model.js";
 
 export type Edge = [number, number];
 export type Relation = "off" | "join" | "border";
 export interface Chaos {
+  marks?: RegionMark[];
   joins: Edge[];
   borders: Edge[];
   white: Relation;
@@ -56,6 +58,7 @@ export function validateChaos(n: number, c: Chaos) {
   )
     throw Error("Invalid region rules.");
   validateBoundaries(n, c);
+  if (c.marks !== undefined) checkRegionMarks(n, c.marks);
 }
 export function validateBoundaries(n: number, c: Boundaries) {
   const seen = new Set<number>();
@@ -144,6 +147,7 @@ export function chaosDescription(c: Chaos, n: number) {
     text.push(
       "A zipper's central digit counts cells of its region in the surrounding 3×3 area, including itself.",
     );
+  if (c.marks) text.push(...markRules(c.marks));
   return text.join(" ");
 }
 
