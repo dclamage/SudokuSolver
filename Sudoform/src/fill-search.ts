@@ -1,0 +1,374 @@
+import { edgesOf, validateBoundaries } from "./chaos.js";
+import type { Search } from "./engine.js";
+import type { Fillomino } from "./fillomino.js";
+import type { Puzzle } from "./model.js";
+
+// A joined set is one indivisible piece with its own area. It may meet
+// another piece on multiple sides. Keep exactly one adjacency in that case.
+function pieces(n: number, f: Fillomino) {
+  const parent = Int16Array.from({ length: n * n }, (_, i) => i);
+  function root(i: number) {
+    while (parent[i] !== i) i = parent[i];
+    return i;
+  }
+  for (const [i, j] of f.joins) parent[root(i)] = root(j);
+  const ids = new Map<number, number>();
+  const group = Uint16Array.from(parent, (_, i) => {
+    const r = root(i);
+    if (!ids.has(r)) ids.set(r, ids.size);
+    return ids.get(r)!;
+  });
+  const weight = new Uint16Array(ids.size);
+  for (const j of group) weight[j]++;
+  const list = () => Array.from({ length: ids.size }, () => [] as number[]);
+  const adjacent = list(),
+    apart = list();
+  let valid = true;
+  for (const [a, b] of f.borders) {
+    const i = group[a],
+      j = group[b];
+    if (i === j) valid = false;
+    apart[i].push(j);
+    apart[j].push(i);
+  }
+  for (const [a, b] of edgesOf(n)) {
+    const i = group[a],
+      j = group[b];
+    if (i === j || adjacent[i].includes(j) || apart[i].includes(j)) continue;
+    adjacent[i].push(j);
+    adjacent[j].push(i);
+  }
+  return { group, weight, adjacent, apart, valid };
+}
+
+const exhausted = Symbol("Fillomino search budget");
+
+// Standalone Fillomino has no digit houses. Grow numbered components first,
+// then choose sizes in remaining pockets. A size can be as large as the
+// whole board. An empty cell can start a region with no given whatsoever.
+export class FillSearch {
+  private readonly graph: ReturnType<typeof pieces>;
+  private readonly length: number;
+  private readonly maximum: number;
+  private readonly value: Uint16Array;
+  private readonly banned: Uint8Array;
+  private readonly trail: Uint32Array;
+  private cursor = 0;
+  private readonly component: Int16Array;
+  private readonly area: Uint16Array;
+  private readonly exits: Uint16Array;
+  private readonly last: Int16Array;
+  private readonly queue: Uint16Array;
+  private readonly seen: Uint32Array;
+  private stamp = 0;
+  private pivot = -1;
+  private choice = 0;
+  private bound = 0;
+  private limit = Infinity;
+  private remaining = 0;
+  private found = 0;
+  private keep = 0;
+  private samples: number[][] = [];
+  visits = 0;
+
+  constructor(p: Pick<Puzzle, "n" | "givens" | "fill" | "givenMarks" | "centerHints">) {
+    const { n, fill: f, givens } = p;
+    if (
+      !f ||
+      !Number.isInteger(n) ||
+      n < 1 ||
+      n > 16 ||
+      !Number.isInteger(f.max) ||
+      f.max < 1 ||
+      f.max > 256 ||
+      givens.length !== n * n ||
+      !givens.every((d) => Number.isInteger(d) && d >= 0 && d <= f.max)
+    )
+      throw Error("Choose a valid Fillomino grid.");
+    validateBoundaries(n, f);
+    this.graph = pieces(n, f);
+    const { group, weight } = this.graph;
+    const m = (this.length = weight.length);
+    this.maximum = Math.min(n * n, f.max);
+    this.value = new Uint16Array(m);
+    // Keys below m denote newly assigned pieces. All other keys undo
+    // an excluded size, so no per-branch board copies are needed.
+    this.banned = new Uint8Array(m * (this.maximum + 1));
+    this.trail = new Uint32Array(this.banned.length);
+    this.component = new Int16Array(m);
+    this.area = new Uint16Array(m);
+    this.exits = new Uint16Array(m);
+    this.last = new Int16Array(m);
+    this.queue = new Uint16Array(m);
+    this.seen = new Uint32Array(m);
+    for (let i = 0; i < givens.length; i++) {
+      const mask = !p.centerHints && p.givenMarks?.center[i];
+      if (mask)
+        for (let d = 1; d <= this.maximum; d++)
+          if ((d > 16 || !(mask & (1 << (d - 1)))) && !this.exclude(group[i], d)) this.graph.valid = false;
+      if (givens[i] && !this.assign(group[i], givens[i])) this.graph.valid = false;
+    }
+  }
+
+  private exclude(i: number, d: number) {
+    if (this.value[i]) return this.value[i] !== d;
+    const key = d * this.length + i;
+    if (!this.banned[key]) {
+      this.banned[key] = 1;
+      this.trail[this.cursor++] = key;
+    }
+    return true;
+  }
+
+  private assign(i: number, d: number) {
+    if (this.value[i]) return this.value[i] === d;
+    if (d > this.maximum || d < this.graph.weight[i] || this.banned[d * this.length + i]) return false;
+    this.trail[this.cursor++] = i;
+    this.value[i] = d;
+    const neighbors = this.graph.apart[i];
+    for (let k = 0; k < neighbors.length; k++) if (!this.exclude(neighbors[k], d)) return false;
+    return true;
+  }
+
+  private restore(at: number) {
+    while (this.cursor > at) {
+      const key = this.trail[--this.cursor];
+      if (key < this.length) this.value[key] = 0;
+      else this.banned[key] = 0;
+    }
+  }
+
+  private mark() {
+    if (++this.stamp === 0xffffffff) {
+      this.seen.fill(0);
+      this.stamp = 1;
+    }
+    return this.stamp;
+  }
+
+  private components() {
+    const { component, value, area, queue } = this;
+    const { adjacent, weight } = this.graph;
+    component.fill(-1);
+    for (let i = 0; i < value.length; i++) {
+      const d = value[i];
+      if (!d || component[i] >= 0) continue;
+      queue[0] = i;
+      component[i] = i;
+      let end = 1,
+        total = 0;
+      for (let k = 0; k < end; k++) {
+        const j = queue[k],
+          near = adjacent[j];
+        total += weight[j];
+        if (total > d) return false;
+        for (let h = 0; h < near.length; h++) {
+          const t = near[h];
+          if (component[t] === -1 && value[t] === d) {
+            component[t] = i;
+            queue[end++] = t;
+          }
+        }
+      }
+      area[i] = total;
+    }
+    return true;
+  }
+
+  private exitsForBlanks() {
+    const { component, area, value, seen, exits, last, length, banned } = this;
+    const { adjacent, weight } = this.graph;
+    exits.fill(0);
+    last.fill(-1);
+    for (let i = 0; i < length; i++) {
+      if (value[i]) continue;
+      const near = adjacent[i];
+      for (let k = 0; k < near.length; k++) {
+        const id = component[near[k]];
+        if (id < 0 || last[id] === i) continue;
+        const d = value[id];
+        if (banned[d * length + i]) continue;
+        let total = weight[i];
+        const stamp = this.mark();
+        // Adding this piece coalesces all touching regions of size d.
+        for (let h = 0; h < near.length; h++) {
+          const other = component[near[h]];
+          if (other < 0 || seen[other] === stamp || value[other] !== d) continue;
+          seen[other] = stamp;
+          total += area[other];
+        }
+        if (total > d) {
+          this.exclude(i, d);
+        } else {
+          exits[id]++;
+          last[id] = i;
+        }
+      }
+    }
+  }
+
+  // Reachable area is an upper bound. Stop immediately when there is slack.
+  private capacity(i: number) {
+    const { value, seen, queue, banned, length } = this;
+    const { adjacent, weight } = this.graph;
+    const d = value[i],
+      stamp = this.mark();
+    seen[i] = stamp;
+    queue[0] = i;
+    let end = 1,
+      total = 0;
+    for (let k = 0; k < end; k++) {
+      const j = queue[k];
+      total += weight[j];
+      if (total > d) return true;
+      const near = adjacent[j];
+      for (let h = 0; h < near.length; h++) {
+        const t = near[h];
+        if (
+          seen[t] !== stamp &&
+          (value[t] === d || (!value[t] && !banned[d * length + t] && weight[t] <= d))
+        ) {
+          seen[t] = stamp;
+          queue[end++] = t;
+        }
+      }
+    }
+    if (total < d) return false;
+    for (let k = 0; k < end; k++) if (!this.assign(queue[k], d)) return false;
+    return true;
+  }
+
+  // Once the given regions are complete, a new size can only occupy
+  // unassigned pieces in its own connected pocket.
+  private pocket() {
+    const { value, queue, seen } = this;
+    const { adjacent, weight } = this.graph;
+    const stamp = this.mark();
+    this.pivot = -1;
+    this.bound = Infinity;
+    this.choice = 0;
+    for (let i = 0; i < value.length; i++) {
+      if (value[i] || seen[i] === stamp) continue;
+      let end = 1,
+        total = 0,
+        big = i;
+      queue[0] = i;
+      seen[i] = stamp;
+      for (let k = 0; k < end; k++) {
+        const t = queue[k],
+          near = adjacent[t];
+        total += weight[t];
+        if (weight[t] > weight[big]) big = t;
+        for (let h = 0; h < near.length; h++) {
+          const j = near[h];
+          if (!value[j] && seen[j] !== stamp) {
+            seen[j] = stamp;
+            queue[end++] = j;
+          }
+        }
+      }
+      if (total < this.bound) {
+        this.pivot = big;
+        this.bound = total;
+      }
+    }
+    this.bound = Math.min(this.bound, this.maximum);
+  }
+
+  private propagate() {
+    const { component, value, area, exits, last } = this;
+    for (;;) {
+      if (!this.components()) return false;
+      this.exitsForBlanks();
+      const start = this.cursor;
+      let best = Infinity,
+        pick = -1;
+      for (let i = 0; i < value.length; i++) {
+        if (component[i] !== i || area[i] === value[i]) continue;
+        if (!exits[i]) return false;
+        if (exits[i] === 1) {
+          if (!this.assign(last[i], value[i])) return false;
+        } else {
+          const score = exits[i] * 512 + value[i] - area[i];
+          if (score < best) {
+            best = score;
+            pick = i;
+          }
+        }
+      }
+      if (this.cursor !== start) continue;
+      if (pick < 0) {
+        this.pocket();
+        return true;
+      }
+      for (let i = 0; i < value.length; i++) {
+        if (component[i] !== i || area[i] === value[i]) continue;
+        if (!this.capacity(i)) return false;
+      }
+      if (this.cursor !== start) continue;
+      this.pivot = last[pick];
+      this.choice = value[pick];
+      return true;
+    }
+  }
+
+  private walk() {
+    if (++this.visits > this.limit) throw exhausted;
+    if (!this.propagate()) return;
+    const i = this.pivot,
+      d = this.choice;
+    if (i < 0) {
+      this.found++;
+      if (this.samples.length < this.keep)
+        this.samples.push(Array.from(this.graph.group, (k) => this.value[k]));
+      this.remaining--;
+      return;
+    }
+    const start = this.cursor;
+    if (d) {
+      // An extension and its complement partition the answers. Growing the
+      // same region in different orders must never inflate the count.
+      if (this.assign(i, d)) this.walk();
+      this.restore(start);
+      if (this.remaining && this.exclude(i, d)) this.walk();
+    } else {
+      const bound = this.bound;
+      for (let k = 0; k < bound && this.remaining; k++) {
+        const next = k || bound;
+        if (this.assign(i, next)) this.walk();
+        this.restore(start);
+      }
+    }
+  }
+
+  search(cap = 2, keep = 1): Search {
+    this.visits = this.found = 0;
+    this.keep = keep;
+    this.samples = [];
+    this.remaining = cap + 1;
+    const base = this.cursor;
+    try {
+      if (this.graph.valid) this.walk();
+      return {
+        count: Math.min(cap, this.found),
+        capped: this.found > cap,
+        visits: this.visits,
+        solution: this.samples[0] ?? [],
+        samples: this.samples,
+      };
+    } finally {
+      this.restore(base);
+    }
+  }
+
+  boundedSearch(cap: number, keep: number, limit: number) {
+    this.limit = limit;
+    try {
+      return this.search(cap, keep);
+    } catch (e) {
+      if (e !== exhausted) throw e;
+    } finally {
+      this.limit = Infinity;
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Engine } from "../dist/engine.js";
+import { FillSearch } from "../dist/fill-search.js";
 import { range, validate } from "../dist/model.js";
 import { newFill } from "../dist/fill-editor.js";
 import { analyzeRegions } from "../dist/region-analysis.js";
@@ -121,4 +122,78 @@ test("Independent full answer proof for each edge and membership uses connected 
   assert.ok(check.publicAnswer.length);
   assert.equal(check.tests[0].verdict, "impossible");
   assert.equal(check.tests[1].verdict, "impossible");
+});
+
+test("Fill search matches independent bounded and unrestricted partitions, including unnumbered regions", () => {
+  const p = newFill(4, 4);
+  const e = new FillSearch(p);
+  assert.equal(e.boundedSearch(100, 100, 1), undefined);
+  const r = e.search(11000, 11000);
+  assert.deepEqual(r.samples.map(String).sort(), answers.map(String).sort());
+  const open = new FillSearch(newFill(4, 16)).search(300000, 0);
+  assert.equal(
+    open.count,
+    bySize.reduce((a, b) => a + b),
+  );
+  assert.equal(open.capped, false);
+  for (let j = 0; j < 32; j++) {
+    const q = newFill(4, 4),
+      sample = answers[(738 * j) % answers.length];
+    for (const i of [j % 16, (j * 5 + 1) % 16]) q.givens[i] = sample[i];
+    q.fill.joins.push([0, 1], [1, 5]);
+    q.fill.borders.push([9, 13], [4, 5]);
+    const match = answers.filter(
+      (a) =>
+        q.givens.every((v, i) => !v || a[i] === v) &&
+        a[0] === a[1] &&
+        a[1] === a[5] &&
+        a[9] !== a[13] &&
+        a[4] !== a[5],
+    );
+    const search = new FillSearch(q);
+    assert.deepEqual(search.search(11000, 11000).samples.map(String).sort(), match.map(String).sort());
+    assert.equal(search.search(1).capped, match.length > 1);
+  }
+});
+
+test("Fill search handles 33 and 256 as whole sizes and distinguishes a touching duplicate", () => {
+  for (const n of [6, 16]) {
+    const p = newFill(n, n * n);
+    const full = Array(n * n).fill(n * n);
+    p.givens[0] = n * n;
+    const search = new FillSearch(p);
+    const r = search.search(1);
+    assert(!r.capped);
+    assert.deepEqual(r.solution, full);
+    p.fill.borders.push([0, 1]);
+    assert.equal(new FillSearch(p).search(1).count, 0);
+  }
+  const q = newFill(6, 36);
+  q.givens[0] = 33;
+  q.givens[35] = 3;
+  const result = new FillSearch(q).search(500, 500);
+  assert.ok(!result.capped && result.count > 1);
+  for (const answer of result.samples) assert.equal(answer.filter((v) => v === 33).length, 33);
+  q.givens[1] = 4;
+  assert.equal(new FillSearch(q).search(1).count, 0);
+});
+
+test("joined cells respect all given size restrictions and repeated calls restore exclusions", () => {
+  const p = newFill(4, 4);
+  p.fill.joins.push([0, 1], [1, 2]);
+  p.givenMarks = { center: Array(16).fill(0), corner: Array(16).fill(0) };
+  p.givenMarks.center[0] = 12;
+  p.givenMarks.center[2] = 4;
+  const groups = answers.filter((a) => a[0] === 3 && a[1] === 3 && a[2] === 3);
+  const engine = new FillSearch(p);
+  assert.equal(engine.search(0).capped, true);
+  assert.equal(engine.search(5000).count, groups.length);
+  assert.equal(engine.boundedSearch(100, 10, 1), undefined);
+  assert.equal(engine.search(5000).count, groups.length);
+  p.givens[1] = 4;
+  assert.equal(new FillSearch(p).search().count, 0);
+  p.centerHints = true;
+  assert.equal(new FillSearch(p).search(5000).count, new Engine(p).search(5000).count);
+  p.fill.borders = [[1, 2]];
+  assert.throws(() => new FillSearch(p));
 });

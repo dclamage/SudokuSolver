@@ -1,3 +1,4 @@
+import { FillSearch } from "./fill-search.js";
 import { submittedShading } from "./submitted-shading.js";
 import type { MarkerBudget } from "./marker-target.js";
 import type { AnswerSelection } from "./answer-groups.js";
@@ -190,6 +191,7 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" }>
       const limit = job.op === "count" ? job.cap : 2;
       const samples = job.op === "check" ? 2 : 10;
       const groups = job.op === "count" ? job.groups : undefined;
+      if (p.fill && !groups) return new FillSearch(p).search(limit, samples);
       const fast = !groups && (loopCounts(p, limit, "count", samples) ?? starSearch(p, limit, samples));
       if (fast) return fast;
       const engine = new Engine(p, undefined, groups);
