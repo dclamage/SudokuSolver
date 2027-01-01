@@ -62,6 +62,7 @@ export function placements(n: number, k: Kind, length: number, bend: boolean, an
     "whispers",
     "renban",
     "between",
+    "lockout",
     "double",
     "zipper",
     "palindrome",

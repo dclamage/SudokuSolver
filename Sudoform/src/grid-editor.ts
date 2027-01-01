@@ -26,7 +26,7 @@ import {
 import { gridBox, gridSVG } from "./grid-svg.js";
 import { GridWorkspace } from "./grid-workspace.js";
 import type { GridResult, GridRequest } from "./grid-analysis.js";
-import { range } from "./model.js";
+import { defaultGap, range } from "./model.js";
 import { bit, digits } from "./rules.js";
 import { Tasks } from "./session.js";
 import { escapeHtml as esc } from "./icons.js";
@@ -317,7 +317,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       : p.runs
         ? "Each horizontal and vertical run uses 1 through its length once each. Walls, holes and the outside edge end a run. Row and column rules are optional extras."
         : g.packing
-          ? "Each box contains every digit. Other cells stay empty. Lines skip empty cells. Empty cells count as zero on arrows and in cages. Dots require two digits. Box clues mark upper left corners."
+          ? "Each box contains every digit. Other cells stay empty. Lines skip empty cells. Empty cells count as zero on arrows and in cages. Dots and Lockout diamonds need digits. Box clues mark upper left corners."
           : p.hex
             ? "Checked axes cannot repeat a digit, even along short lines."
             : "Each checked group must have distinct digits on each board. Teal cells belong to multiple boards.";
@@ -500,9 +500,9 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
         .filter(Boolean)
         .join(" ");
     }
-    get("parameter").hidden = !["killer", "sum", "whispers", "quota", "variety"].includes(kind);
+    get("parameter").hidden = !["killer", "sum", "whispers", "lockout", "quota", "variety"].includes(kind);
     get("parameter").querySelector("span")!.textContent =
-      kind === "whispers" ? "Difference" : kind === "quota" || kind === "variety" ? "Types" : "Sum";
+      kind === "lockout" ? "Min. endpoint gap" : kind === "whispers" ? "Difference" : kind === "quota" || kind === "variety" ? "Types" : "Sum";
     input("length").disabled = kind === "dot" || kind === "ratio";
     button("next").disabled = (result?.examples.length ?? 0) < 2;
     button("example").disabled = !result?.count;
@@ -945,7 +945,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       });
   }
   const parameter = () =>
-    ["killer", "sum", "whispers", "quota", "variety"].includes(kind)
+    ["killer", "sum", "whispers", "lockout", "quota", "variety"].includes(kind)
       ? input("value").valueAsNumber
       : undefined;
   function place(e: GridClue = { kind, cells: path, value: parameter() }) {
@@ -1361,6 +1361,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     editingArea = -1;
     if (kind === "connected") input("size-limit").value = "";
     if (kind === "quota" || kind === "variety") input("value").value = String(Math.min(3, g.symbols));
+    else if (kind === "lockout") input("value").value = String(defaultGap(kind, g.symbols));
     else if (kind === "whispers") input("value").value = String(Math.min(5, g.symbols - 1));
     else if (kind === "killer" || kind === "sum") input("value").value = "10";
     if (kind === "dot" || kind === "ratio") input("length").value = "2";

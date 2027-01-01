@@ -31,6 +31,7 @@ export const exteriorLines: Kind[] = [
   "arrow",
   "zipper",
   "between",
+  "lockout",
   "double",
   "slow",
   "nabner",

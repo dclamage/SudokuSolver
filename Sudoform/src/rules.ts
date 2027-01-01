@@ -586,7 +586,9 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, pr
       all(c);
       add(renban(n, c));
       break;
-    case "between":
+    case "lockout":
+    case "between": {
+      const factor = k === "lockout" ? 1 << e.value! : 0;
       add({
         cells: c,
         filter(b) {
@@ -596,8 +598,11 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, pr
           for (let a = b[c[0]]; a; a &= a - 1)
             for (let z = b[c[end]]; z; z &= z - 1) {
               const x = low(a),
-                y = low(z),
-                mask = (Math.max(x, y) - 1) & ~(Math.min(x, y) * 2 - 1);
+                y = low(z);
+              const lo = Math.min(x, y),
+                hi = Math.max(x, y);
+              if (hi < lo * factor) continue;
+              const mask = factor ? (lo - 1) | ~(2 * hi - 1) : (hi - 1) & ~(2 * lo - 1);
               let ok = true;
               for (let j = 1; j < end; j++)
                 if (!(b[c[j]] & mask)) {
@@ -616,6 +621,8 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, pr
           return !!first;
         },
       });
+      break;
+    }
   }
   return rules;
 }

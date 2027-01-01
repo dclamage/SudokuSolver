@@ -22,6 +22,7 @@ import {
   negativeValues,
   kinds,
   minCells,
+  defaultGap,
   nameOf,
   ruleFor,
   outside,
@@ -330,8 +331,10 @@ export function parameterFields(e: ElementSpec, n: number) {
     return `<label>Rank (1–${4 * n})<input required id="value" type="number" min="1" max="${4 * n}" value="${e.value ?? ""}"></label>`;
   if (outside.includes(k))
     return `<label>Clue<input required id="value" type="number" min="${k === "sandwich" ? 0 : 1}" max="${n * n}" value="${e.value ?? ""}"></label>`;
-  if (k === "killer" || k === "sum" || k === "whispers")
-    return `<label>${k === "whispers" ? "Minimum difference" : "Sum"}<input required id="value" type="number" min="1" max="${k === "whispers" ? n - 1 : n * n * n}" value="${e.value ?? ""}"></label>`;
+  if (k === "whispers" || k === "lockout")
+    return `<label>${k === "lockout" ? "Minimum difference between diamonds" : "Minimum difference"}<input required id="value" type="number" min="1" max="${n - 1}" value="${e.value ?? defaultGap(k, n)}"></label>`;
+  if (k === "killer" || k === "sum")
+    return `<label>Sum<input required id="value" type="number" min="1" max="${n * n * n}" value="${e.value ?? ""}"></label>`;
   if (k === "values")
     return `<label>Digits (comma-separated)<input id="numbers" required value="${e.numbers?.join(", ") ?? ""}" placeholder="1, 3, 5"></label>`;
   if (k === "quad" || k === "multi")
@@ -637,8 +640,8 @@ export function scanFields(k: Kind, n: number, template?: ElementSpec) {
         cells: [],
         value:
           template?.value ??
-          (k === "whispers"
-            ? Math.ceil(n / 2)
+          (k === "whispers" || k === "lockout"
+            ? defaultGap(k, n)
             : k === "sky"
               ? 2
               : k === "sum" || k === "killer" || outside.includes(k)

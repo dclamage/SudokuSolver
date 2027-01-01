@@ -1,6 +1,7 @@
 import { center, vertex, midpoint, pairKey } from "./grid-geometry.js";
 import type { Link } from "./grid-loops.js";
 import { type CustomGrid, type GridClue, type GridGeometry, gridName, gridSymbol } from "./custom-grid.js";
+import { lockoutPaths } from "./scene.js";
 import { digits, bit } from "./rules.js";
 import { type GridResult } from "./grid-analysis.js";
 
@@ -102,6 +103,8 @@ function clueArt(p: CustomGrid, g: GridGeometry, e: GridClue) {
         line([wing(v - 0.65), z, wing(v + 0.65)], ink, 0.067)
       );
     }
+    case "lockout":
+      return lockoutPaths(points).map((path) => line(path, "#9679cd", 0.055)).join("");
     case "palindrome":
       return line(points, "#9399af", 0.16);
     case "renban":

@@ -27,6 +27,7 @@ export const strokes = {
   killer: "Killer cage",
   renban: "Renban",
   whispers: "Whispers",
+  lockout: "Lockout line",
   palindrome: "Palindrome",
   dot: "White dot",
   ratio: "Black dot",
@@ -322,8 +323,8 @@ export function checkClue(p: CustomGrid, g: GridGeometry, e: GridClue) {
       throw Error("Enter a sum within the digit range.");
     return;
   }
-  if (kind === "whispers" && !integer(e.value!, 1, g.symbols - 1))
-    throw Error("Choose a positive difference smaller than the grid order.");
+  if ((kind === "whispers" || kind === "lockout") && !integer(e.value!, 1, g.symbols - 1))
+    throw Error("Choose a positive difference smaller than the number of symbols.");
   if (e.value !== undefined && !integer(e.value, 1, 512)) throw Error("Invalid clue parameter.");
 }
 export function largestHouses(houses: number[][]) {

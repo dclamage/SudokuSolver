@@ -79,6 +79,7 @@ export const categories: [string, string[]][] = [
       "regionSum",
       "segmentSum",
       "between",
+      "lockout",
       "entropy",
       "modular",
       "zipper",
@@ -105,6 +106,7 @@ const synonyms: Record<string, string> = {
   regionSum: "rsl",
   segmentSum: "dotted segmented region sum line arbitrary equal sums",
   whispers: "german whispers",
+  lockout: "lock out diamonds minimum difference outside",
   unique: "different values",
   light: "fog lights",
   reveal: "custom fog clearing",
@@ -201,6 +203,8 @@ export function toolHint(tool: Tool, template?: ElementSpec) {
   if (tool === "thermo" || tool === "slow") return "Start at the bulb. Drag or tap each cell in order.";
   if (tool === "region") return "Choose a region, then drag across its cells.";
   if (tool === "select") return "Tap a mark to edit it. Drag across cells to select them.";
+  if (tool === "lockout")
+    return "Set the minimum gap between diamonds. Drag a line or tap cells in order and apply.";
   if (tool === "erase") return "Tap a digit or mark to remove it. Undo restores it.";
   if (isKind(tool)) return tools[tool][1];
   return "";

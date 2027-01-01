@@ -305,18 +305,24 @@ export function optionalClue(e: GridClue, cells: number[], n: number): Rule[] {
           () => true,
         ),
       ];
+    case "lockout":
     case "dot":
-    case "ratio":
+    case "ratio": {
+      // An empty interior slot sits above all digits in the mask, so
+      // the outside-range filter passes it through. Both diamonds need digits.
+      const ends = k === "lockout" ? [cells[0], cells.at(-1)!] : cells;
       return [
         {
-          cells,
+          cells: ends,
           filter(b) {
-            for (const i of cells) if (!(b[i] &= full)) return false;
+            for (const i of ends) if (!(b[i] &= full)) return false;
             return true;
           },
         },
-        ...compileElement(blank(n), { kind: "dot", value: k === "dot" ? 1 : 2, cells }),
+        ...compileElement(blank(n), k === "lockout" ? { kind: k, value: e.value, cells } :
+          { kind: "dot", value: k === "dot" ? 1 : 2, cells }),
       ];
+    }
     case "palindrome":
       return [
         {

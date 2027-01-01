@@ -17,6 +17,7 @@ const local = new Set([
   "arrow",
   "double",
   "between",
+  "lockout",
   "thermo",
   "renban",
   "segmentSum",

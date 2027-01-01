@@ -1,4 +1,4 @@
-import { type Puzzle, type ElementSpec, validate, tools, range, nameOf, symbol } from "./model.js";
+import { type Puzzle, type ElementSpec, validate, tools, defaultGap, range, nameOf, symbol } from "./model.js";
 import {
   type Exterior,
   type ExteriorKind,
@@ -105,10 +105,11 @@ export function exteriorEditor(
     const e = templates[+input("template").value];
     input("color").value = e.color ?? tools[e.kind][2];
     input("width").value = String(
-      e.width ?? (e.kind === "arrow" || e.kind === "between" || e.kind === "double" ? 4 : 11),
+      e.width ?? (e.kind === "arrow" || e.kind === "between" || e.kind === "lockout" || e.kind === "double" ? 4 : 11),
     );
-    input("gap").value = String(Math.ceil(n / 2));
-    get("gap-label").hidden = e.kind !== "whispers";
+    const gap = e.kind === "whispers" || e.kind === "lockout" ? defaultGap(e.kind, n) : undefined;
+    input("gap").value = String(e.value ?? gap ?? "");
+    get("gap-label").hidden = !gap;
   }
   function drawing() {
     const e = templates[+input("template").value];
@@ -117,7 +118,7 @@ export function exteriorEditor(
       cells: [...path],
       width: input("width").valueAsNumber,
       color: input("color").value,
-      ...(e.kind === "whispers" ? { value: input("gap").valueAsNumber } : {}),
+      ...(e.kind === "whispers" || e.kind === "lockout" ? { value: input("gap").valueAsNumber } : {}),
     };
   }
   function renderGrid() {

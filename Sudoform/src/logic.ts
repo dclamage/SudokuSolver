@@ -478,6 +478,18 @@ function variants(p: Puzzle, s: Position, moves: Move[], all: Rule[], requiredDi
         const runs = rules[0].runs ?? splitAt(e.cells, e.cuts ?? []);
         const sums = runs.map((run) => run.map((i) => rc(i, p.n)).join(" + "));
         reason += ` ${sums.join(" = ")}. ${show(remove[0][0])}.`;
+      } else if (e.kind === "lockout") {
+        const last = e.cells.at(-1)!;
+        if (size[b[a]] === 1 && size[b[last]] === 1) {
+          const x = digit(b[a]), y = digit(b[last]);
+          reason += ` The diamonds at ${rc(a, p.n)} and ${rc(last, p.n)} must be ${x} and ${y}.`;
+          if (rest.length > 1)
+            reason += ` That excludes ${Math.min(x, y)} through ${Math.max(x, y)} from the interior.`;
+        } else {
+          reason += ` For the diamonds, ${show(a)} and ${show(last)}.`;
+        }
+        const inside = remove.find(([i]) => i !== a && i !== last);
+        if (inside) reason += ` ${show(inside[0])}.`;
       } else if (e.kind === "machine" && new Set(e.cells).size < e.cells.length) {
         reason += ` Each visit to a cell must use the same digit on an accepting path. ${show(remove[0][0])}.`;
       } else if (e.kind === "machine" && e.machine?.boundary === "restart") {

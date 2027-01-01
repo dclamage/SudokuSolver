@@ -614,6 +614,11 @@ function adapt(parsed, api, search) {
           else add("dot", cells, type === "WhiteDot" ? 1 : 2);
         }
         return;
+      case "Lockout":
+        if (cells.length < 2 || !Number.isInteger(+t.minDiff) || t.minDiff < 1 || t.minDiff >= n)
+          gap("Lockout difference");
+        add("lockout", cells, +t.minDiff);
+        return;
       case "Whisper":
         if (t.difference === 1) chain(cells, (pair) => add("unique", pair));
         else if (new Set(cells).size < cells.length)

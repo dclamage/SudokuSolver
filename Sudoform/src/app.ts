@@ -24,6 +24,7 @@ import {
   type Marks,
   isKind,
   minCells,
+  defaultGap,
   nameOf,
   leaves,
   outside,
@@ -454,6 +455,15 @@ function renderStatus() {
       `aria-label="True candidates" aria-pressed="${showCandidates}"`,
     );
 }
+function gapControl() {
+  if (tool !== "lockout" && tool !== "whispers") return "";
+  const gap = template?.value ?? defaultGap(tool, p.n);
+  const where = tool === "lockout" ? "diamonds" : "neighbors";
+  const choices = range(p.n - 1)
+    .map((i) => `<option value="${i + 1}"${i + 1 === gap ? " selected" : ""}>≥ ${i + 1}</option>`)
+    .join("");
+  return `<select id="line-gap" aria-label="Minimum difference between ${where}">${choices}</select>`;
+}
 function toolbar() {
   get("toolbar").innerHTML =
     `<div class="flex">${button(play ? "drawer:left" : "tool:grid", `${p.n} × ${p.n} ${icon("down")}`, "grid", "btn")}
@@ -536,6 +546,7 @@ function toolbar() {
       region + 1,
     )}</select></label>${button("tool:given", "Done")}`;
   else if (isKind(tool)) {
+    const gap = gapControl();
     hint =
       (tool === "dot" || tool === "xv"
         ? `<div class="flex marker-switch">${markerKeys
@@ -546,6 +557,7 @@ function toolbar() {
         : tool === "machine"
           ? `<b class="machine-title">State machine</b>` + ib("undo-visit", "Undo last visit (Backspace)", "undo")
           : `<b>${tool === "recipe" || tool === "group" ? esc(template?.label || titleFor(tool)) : titleFor(tool)}</b>`) +
+      gap +
       ([
         "dot",
         "xv",
@@ -555,6 +567,7 @@ function toolbar() {
         "palindrome",
         "slow",
         "between",
+        "lockout",
         "double",
         "regionSum",
         "segmentSum",
@@ -572,7 +585,7 @@ function toolbar() {
       ].includes(tool)
         ? button(
             "style",
-            tool === "dot" || tool === "xv" ? "Style" : tool === "machine" ? "Edit & test" : "Style & rule",
+            gap || tool === "dot" || tool === "xv" ? "Style" : tool === "machine" ? "Edit & test" : "Style & rule",
             "",
             "link",
           )
@@ -589,6 +602,12 @@ function toolbar() {
   if (drawing) {
     get("keypad").innerHTML =
       `<div class="context-actions">${hint}</div><div class="instruction"${tool === "machine" ? ' id="visit-order"' : ""}>${esc(toolHint(tool, template))}</div>`;
+    const gap = get("keypad").querySelector<HTMLSelectElement>("#line-gap");
+    if (gap) gap.onchange = () => {
+      if (tool !== "lockout" && tool !== "whispers") return;
+      template = { ...template, kind: tool, cells: [], value: Number(gap.value) };
+      renderBoard();
+    };
     hint = "";
   }
   get("hint").innerHTML = hint || `<div class="mobile quick-tools">${quickTools(activeKey())}</div>`;
@@ -1713,7 +1732,7 @@ function finish(cells = selected) {
   }
   if (e.library && ["killer", "sum", "values", "multi", "difference", "ratio", "quad"].includes(e.kind))
     return addElement(e);
-  if (e.kind === "whispers") e.value ??= Math.ceil(p.n / 2);
+  if (e.kind === "whispers" || e.kind === "lockout") e.value ??= defaultGap(e.kind, p.n);
   if (e.kind === "clone") e.label = cloneLabel();
   if (tool === "dot" || tool === "xv") {
     selected = [];
@@ -2598,7 +2617,11 @@ function act(action: string) {
           if (idx >= 0) editElement(p.elements[idx], idx);
           break;
         }
-        editElement(tool === "whispers" ? { ...e, value: e.value ?? Math.ceil(p.n / 2) } : e);
+        editElement(
+          tool === "whispers" || tool === "lockout"
+            ? { ...e, value: e.value ?? defaultGap(tool, p.n) }
+            : e,
+        );
       }
       break;
     case "digit":

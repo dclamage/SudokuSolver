@@ -61,6 +61,7 @@ export const tools = {
     "#11815b",
   ],
   slow: ["Slow thermometer", "Digits never decrease from the bulb.", "#afc2ca"],
+  lockout: ["Lockout line", "Digits on the line are strictly outside the range of the two diamonds.", "#9679cd"],
   between: ["Between line", "Interior digits lie strictly between the two endpoints.", "#9999a1"],
   double: ["Double arrow", "The endpoints add to the sum of the interior.", "#888892"],
   segmentSum: [
@@ -202,6 +203,8 @@ export const singles: Kind[] = [
   "text",
 ];
 export const cages: Kind[] = ["killer", "unique", "sum", "multi"];
+export const defaultGap = (k: "lockout" | "whispers", n: number) =>
+  k === "lockout" ? Math.min(4, n - 1) : Math.ceil(n / 2);
 export const minCells = (k: Kind) =>
   globals.includes(k) || k === "recipe" || k === "group" || k === "shading"
     ? 0
@@ -430,6 +433,8 @@ export function ruleFor(e: ElementSpec, p: Puzzle): string {
           .map((j) => symbol(i + 1) + symbol(j + 1)),
       )
       .join(", ")}.`;
+  if (e.kind === "lockout")
+    return `The two diamonds differ by at least ${e.value}. Each interior digit is less than both diamonds or greater than both.`;
   return e.kind === "whispers" ? `Neighbors differ by at least ${e.value ?? 5}.` : tools[e.kind][1];
 }
 
@@ -650,7 +655,7 @@ function checkDocument(p: Puzzle, extra: number): Puzzle {
         (k === "distance" && !integer(e.value!, 1, 2 * n - 2)) ||
         (k === "difference" && !integer(e.value!, 1, n - 1)) ||
         (k === "ratio" && !integer(e.value!, 2, n)) ||
-        (k === "whispers" && !integer(e.value!, 1, n - 1)) ||
+        ((k === "whispers" || k === "lockout") && !integer(e.value!, 1, n - 1)) ||
         (k === "pattern" && (typeof e.pattern !== "string" || typeof e.description !== "string")) ||
         (k === "custom" && !array(e.table!, n, 0, (1 << n) - 1))
       )

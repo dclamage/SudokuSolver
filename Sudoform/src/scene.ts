@@ -75,7 +75,27 @@ export function towards([y, x]: Point, [b, a]: Point, r: number): Point {
   return [y + f * (b - y), x + f * (a - x)];
 }
 export const stroke = (e: ElementSpec) =>
-  e.width ?? (["arrow", "between", "double", "line", "diag", "antiDiag"].includes(e.kind) ? 3 : 11);
+  e.width ?? (["arrow", "between", "lockout", "double", "line", "diag", "antiDiag"].includes(e.kind) ? 3 : 11);
+
+// Trim a diagonal to the side of each diamond, not to an enclosing
+// circle. The same three strokes render in the editor and SudokuPad.
+export function lockoutPaths(points: Point[]): Point[][] {
+  if (points.length < 2) return [];
+  const radius = 0.38;
+  function end([a, b]: Point, [c, d]: Point): Point {
+    const scale = radius / (Math.abs(c - a) + Math.abs(d - b) || 1);
+    return [a + scale * (c - a), b + scale * (d - b)];
+  }
+  function diamond([a, b]: Point): Point[] {
+    return [[a - radius, b], [a, b + radius], [a + radius, b], [a, b - radius], [a - radius, b]];
+  }
+  const start = points[0], last = points.at(-1)!;
+  return [
+    [end(start, points[1]), ...points.slice(1, -1), end(last, points.at(-2)!)],
+    diamond(start),
+    diamond(last),
+  ];
+}
 
 export function scene(n: number, elements: ElementSpec[]): Scene {
   const s: Scene = { underlays: [], overlays: [], lines: [], arrows: [], cages: [] };
@@ -271,6 +291,9 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
       case "slow":
         s.underlays.push(disk(a, 0.54, color));
         s.lines.push({ color, thickness, wayPoints: path });
+        break;
+      case "lockout":
+        for (const wayPoints of lockoutPaths(path)) s.lines.push({ color, thickness, wayPoints });
         break;
       case "arrow":
       case "double":

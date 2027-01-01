@@ -311,6 +311,12 @@ In a puzzle with digits and a layout or route, open **Linked clues** and choose 
 
 Use one check per line. Each input needs the same number of readings, with enough positions for the requested count. The visual preview uses the first such check in the editor. The solver checks them all.
 
+## Lockout lines
+
+Choose **Lines and arrows → Lockout line** and set the minimum difference between the diamonds. Drag from one diamond to the other, or tap cells in order and press **Apply**. You can change the difference mid-drawing. Each placed line keeps its own setting. **Whispers** has the same control for neighboring digits.
+
+With 3 and 7 in the diamonds, every interior digit on a 9×9 must be 1, 2, 8 or 9. Interior digits may repeat if other rules allow. Use **Select** to change a placed line. SudokuPad receives the diamonds and rule text. Pencilshire checks the rule and can compare placements before you commit.
+
 ## Segment dots
 
 Choose **All constraints → Lines and arrows → Segment sum line**. Draw the line, then tap gaps in the numbered path or the coordinate strip. Each dot lies between two cells. **Use region borders** starts you with a dot at every region change. You can move or remove those dots independently of the regions. Choose **Apply line** when ready. Use **Select** to edit a placed line.
@@ -430,7 +436,13 @@ Choose **Draw line**. Drag through an earlier cell or back to the bulb to close 
 
 When the line doubles back, use the numbered strip to place a dot on a particular pass. SudokuPad gets the waypoints, dot artwork and explicit reading order in the rules. A shared gap can look like a single dot in the drawing. The exported rule text distinguishes the passes.
 
-### Segment dots
+### Lockout lines
+
+Choose **Lines and arrows → Lockout line** and set the minimum difference between the diamonds. Drag from one diamond to the other, or tap cells in order and press **Apply**. You can change the difference mid-drawing. Each placed line keeps its own setting. **Whispers** has the same control for neighboring digits.
+
+With 3 and 7 in the diamonds, every interior digit on a 9×9 must be 1, 2, 8 or 9. Interior digits may repeat if other rules allow. Use **Select** to change a placed line. SudokuPad receives the diamonds and rule text. Pencilshire checks the rule and can compare placements before you commit.
+
+## Segment dots
 
 **Segment dots** controls how the machine sees a break.
 

@@ -53,6 +53,7 @@ export function parameterSlots(rule: ElementSpec) {
       "difference",
       "ratio",
       "whispers",
+      "lockout",
       "sandwich",
       "sky",
       "fullRank",
