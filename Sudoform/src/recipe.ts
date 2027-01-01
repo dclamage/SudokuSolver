@@ -83,6 +83,7 @@ export const comparisons = {
 };
 export const shapes = {
   line: "Line",
+  loop: "Loop",
   cage: "Cage",
   outside: "Outside row or column",
   little: "Outside diagonal",
@@ -134,6 +135,9 @@ export const isStamp = (r?: Recipe): r is PairRecipe & { scope: "edge" } =>
   r?.type === "pair" && r.scope === "edge";
 export const outsideRecipe = (r?: Recipe) =>
   r?.type === "groups" && (r.shape === "outside" || r.shape === "little");
+export function isSumLine(r?: Recipe): r is GroupRecipe & { split: "infer"; calc: "sum"; compare: "target" } {
+  return r?.type === "groups" && r.split === "infer" && r.calc === "sum" && r.compare === "target";
+}
 export const needsDots = (r?: Recipe) => r?.type === "groups" && r.split === "dots";
 export const needsValue = (r: Recipe) =>
   r.type === "groups"
@@ -289,7 +293,9 @@ export function describeRecipe(e: ElementSpec) {
     return "Each cage contains distinct digits summing to its clue. Each digit d points to the same position in box d. The referenced values also sum to the clue and may repeat.";
   if (r.type === "index")
     return `For each digit d read ${lookups[r.lookup].toLowerCase()}. ${indexedTests[r.test]}${r.test === "sum" ? " = " + e.value : ""}.${r.sourceSum ? " Source sum = " + e.value + "." : ""}${r.distinct ? " Source digits cannot repeat." : ""}`;
-  if (r.split === "infer" && r.calc === "sum" && r.compare === "target")
+  if (isSumLine(r) && r.shape === "loop")
+    return `Split each loop into one or more consecutive segments, each summing to ${e.value}. A segment can cross the join. Use every cell once.${r.distinct ? " No digit repeats along the loop." : ""}`;
+  if (isSumLine(r))
     return `Split each path into one or more non-overlapping groups of consecutive cells, each summing to ${e.value}. Use every cell once.${r.distinct ? " No digit repeats along the path." : ""}`;
   const split =
     r.split === "infer"
@@ -378,6 +384,11 @@ export function validateRecipe(e: ElementSpec, n: number) {
         int(r.span, 1, n * n),
     );
     check(len >= (r.shape === "cage" ? 1 : 2), "Choose cells for this rule.");
+    if (r.shape === "loop") {
+      check(isSumLine(r), "Choose a partition with a fixed sum for a loop.");
+      check(len >= 3, "Choose at least three cells for a loop.");
+      check(e.value! > 0, "Choose a positive segment sum.");
+    }
     if (r.shape === "ray")
       check(
         arrowRay(n, e.cells[0], e.cells[1]).join() === e.cells.join(),

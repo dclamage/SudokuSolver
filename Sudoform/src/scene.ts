@@ -28,6 +28,7 @@ import {
   rc,
   ruleFor,
   nameOf,
+  loopPath,
   symbol,
 } from "./model.js";
 
@@ -106,7 +107,7 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
           s.lines.push({
             color: e.color ?? tools.group[2],
             thickness: stroke(e),
-            wayPoints: e.cells.map((i) => center(i, n)),
+            wayPoints: (loopPath(e) ? [...e.cells, e.cells[0]] : e.cells).map((i) => center(i, n)),
           });
         continue;
       }
@@ -217,6 +218,7 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
           break;
         }
         if (path.length > 1) {
+          if (r.type === "groups" && r.shape === "loop" && cells[0] !== cells.at(-1)) path.push(path[0]);
           if (r.type === "groups" && (r.shape === "arrow" || r.shape === "ray"))
             s.arrows.push({ wayPoints: path, color, thickness: e.width ?? 3, headLength: 0.23 });
           else s.lines.push({ wayPoints: path, color, thickness });

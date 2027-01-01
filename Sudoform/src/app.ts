@@ -88,6 +88,7 @@ import { preset, examples, type Example } from "./recipe-presets.js";
 import {
   arrowRay,
   isStamp,
+  isSumLine,
   isGlobal,
   needsDots,
   needsValue,
@@ -456,6 +457,10 @@ function renderStatus() {
       `aria-label="True candidates" aria-pressed="${showCandidates}"`,
     );
 }
+function sumPath() {
+  const r = template?.recipe;
+  return tool === "recipe" && isSumLine(r) && (r.shape === "line" || r.shape === "loop") ? r : undefined;
+}
 function gapControl() {
   if (tool !== "lockout" && tool !== "whispers") return "";
   const gap = template?.value ?? defaultGap(tool, p.n);
@@ -548,6 +553,7 @@ function toolbar() {
     )}</select></label>${button("tool:given", "Done")}`;
   else if (isKind(tool)) {
     const gap = gapControl();
+    const sum = sumPath();
     hint =
       (tool === "dot" || tool === "xv"
         ? `<div class="flex marker-switch">${markerKeys
@@ -559,6 +565,8 @@ function toolbar() {
           ? `<b class="machine-title">State machine</b>` + ib("undo-visit", "Undo last visit (Backspace)", "undo")
           : `<b>${tool === "recipe" || tool === "group" ? esc(template?.label || titleFor(tool)) : titleFor(tool)}</b>`) +
       gap +
+      (sum ? button("toggle-loop", "Loop", "", sum.shape === "loop" ? "picked" : "btn",
+        `aria-pressed="${sum.shape === "loop"}" title="Connect the last cell to the first"`) : "") +
       ([
         "dot",
         "xv",
@@ -586,7 +594,7 @@ function toolbar() {
       ].includes(tool)
         ? button(
             "style",
-            gap || tool === "dot" || tool === "xv" ? "Style" : tool === "machine" ? "Edit & test" : "Style & rule",
+            sum ? "Edit" : gap || tool === "dot" || tool === "xv" ? "Style" : tool === "machine" ? "Edit & test" : "Style & rule",
             "",
             "link",
           )
@@ -697,7 +705,10 @@ function renderBoard() {
   }
   if (panel === "placements" && scanAnchor === undefined) {
     const starts = p.givens.map(() => 0);
-    for (const placement of fullScan.placements) starts[placement.cells[0]]++;
+    for (const placement of fullScan.placements) {
+      if (fullScan.closed) for (const i of placement.cells) starts[i]++;
+      else starts[placement.cells[0]]++;
+    }
     v.starts = starts;
   }
   if (panel === "count") {
@@ -1583,6 +1594,7 @@ function selectTool(k: string) {
   if (k === "shading") return editElement({ kind: k, cells: [] });
   if (k === "ambiguous") return editElement(ambiguousLine(selected.length > 1 ? selected : []));
   if (k === "group") return editElement({ kind: k, cells: [] });
+  if (k === "ten") return changeTool("recipe", preset("ten", p.n));
   if (k === "recipe") {
     const query = (input("catalog-search")?.value || input("find")?.value || "").toLowerCase().trim();
     const key = (Object.keys(examples) as Example[]).find(
@@ -1712,6 +1724,20 @@ function finish(cells = selected) {
     }
   }
   const e = { ...template, kind: tool, cells: [...cells] };
+  const sum = sumPath();
+  if (sum) {
+    if (cells.length >= 4 && cells[0] === cells.at(-1)) {
+      e.cells.pop();
+      e.recipe = { ...sum, shape: "loop" };
+    } else if (sum.shape === "loop" && cells.length < 3) {
+      notify("Choose at least three cells for a loop.");
+      return;
+    }
+    if (e.cells.length > 64) {
+      notify("Use up to 64 cells on a sum line.");
+      return;
+    }
+  }
   if (e.kind === "recipe" && e.recipe) {
     if (isStamp(e.recipe)) {
       stamp(e, cells);
@@ -1967,6 +1993,10 @@ function pick(cells: number[], edge?: number[]) {
       return;
     }
   }
+  if (cells.length === 1 && selected.length >= 3 && selected[0] === i && sumPath()) {
+    finish([...selected, i]);
+    return;
+  }
   if (isKind(tool)) {
     if (cells.length > 1 || singles.includes(tool) || tool === "quad") {
       selected = cells;
@@ -2129,7 +2159,7 @@ function filterScan(anchor?: number) {
   scan =
     anchor === undefined
       ? fullScan
-      : { ...fullScan, placements: fullScan.placements.filter((x) => x.cells[0] === anchor) };
+      : { ...fullScan, placements: fullScan.placements.filter((x) => fullScan.closed ? x.cells.includes(anchor) : x.cells[0] === anchor) };
   preview = scan.placements.length ? previewPlacement(scan.placements[0]) : undefined;
 }
 function cellCount(i: number, d: number) {
@@ -2614,6 +2644,14 @@ function act(action: string) {
       selected = selected.slice(0, -1);
       renderBoard();
       break;
+    case "toggle-loop": {
+      const r = sumPath();
+      if (!template || !r) break;
+      template = { ...template, recipe: { ...r, shape: r.shape === "loop" ? "line" : "loop" } };
+      toolbar();
+      renderBoard();
+      break;
+    }
     case "style":
       if (isKind(tool)) {
         const e = template ?? { kind: tool, cells: [] };
@@ -3309,7 +3347,10 @@ svg.addEventListener("pointermove", (e) => {
   if (pressedEdge && (i < 0 || !pressedEdge.includes(i))) pressedEdge = hoverEdge = undefined;
   if (i < 0 || drag.at(-1) === i) return;
   const revisit = drawingMachine();
-  if (drag.at(-2) === i) drag.pop();
+  const sum = sumPath();
+  if (sum && drag.length >= 4 && drag.at(-1) === drag[0]) drag.pop();
+  if (sum && drag.length >= 3 && drag[0] === i) drag.push(i);
+  else if (drag.at(-2) === i) drag.pop();
   else if (revisit || !drag.includes(i)) {
     const extend = (cell: number) => {
       if (revisit && drag.at(-2) === cell) drag.pop();

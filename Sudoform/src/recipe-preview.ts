@@ -174,11 +174,15 @@ export function recipePreview(p: Puzzle, e: ElementSpec, t: Preview) {
     if (r.split === "window" && r.span > ds.length) throw Error("Enter at least " + r.span + " digits.");
     const trial = { ...e, cuts: r.split === "dots" ? cuts : undefined };
     const res = testGroups(p, trial, ds);
+    const sequence = cells.slice(res.start) + cells.slice(0, res.start);
+    const note = res.start
+      ? `Starting at position ${res.start + 1} and wrapping back to the first digit.`
+      : "A valid split is shown when one exists. Breaks stay hidden on the puzzle.";
     return (
       input +
-      `<div class="rb-result"><b>${marked(cells, res.cuts ?? [])}</b> ${display(res.ok)}</div>
+      `<div class="rb-result"><b>${marked(sequence, res.cuts ?? [])}</b> ${display(res.ok)}</div>
  ${res.totals.length ? `<div class="rb-totals">${res.totals.map((v) => (Number.isSafeInteger(v) ? v : "overflow")).join(" → ")}</div>` : ""}
- <small>${r.split === "infer" ? "A valid split is shown when one exists. Breaks stay hidden on the puzzle." : r.split === "dots" ? "Use | to mark a break." : r.split === "regions" ? (e.cells.length === ds.length ? "Using the placed path’s regions." : "Example uses cells in reading order.") : "Tests only this rule, before other grid constraints."}</small>`
+ <small>${r.split === "infer" ? note : r.split === "dots" ? "Use | to mark a break." : r.split === "regions" ? (e.cells.length === ds.length ? "Using the placed path’s regions." : "Example uses cells in reading order.") : "Tests only this rule, before other grid constraints."}</small>`
     );
   } catch (err) {
     return input + `<small class="danger">${esc((err as Error).message)}</small>`;

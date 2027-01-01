@@ -315,6 +315,14 @@ In a puzzle with digits and a layout or route, open **Linked clues** and choose 
 
 Use one check per line. Each input needs the same number of readings, with enough positions for the requested count. The visual preview uses the first such check in the editor. The solver checks them all.
 
+## Ten Lines and loops
+
+Choose **Lines and arrows → Ten Lines**. Drag a path or tap cells in order and press **Apply**. Each segment must sum to 10. Return to the first cell to close one loop, or switch on **Loop** to close every path automatically. A loop visits at least three cells. Use **Edit** to change the segment sum or test an example.
+
+Try `6284`. The open line fails because 6 + 2 is short and adding 8 overshoots. Close the loop and the rule builder shows `28|46`, starting at position 2. Each cell counts once, including the first. SudokuPad gets the closed outline and rule text. The solution breaks stay hidden.
+
+With **Loop** on, choose **Analyze → Find placements**. The survey tests rectangles, diamonds and outlines with one corner cut diagonally for odd lengths. Select a cell to see loops through it. To try copies of a different shape, draw it first and select the placed clue in the survey. The original stays in place.
+
 ## Lockout lines
 
 Choose **Lines and arrows → Lockout line** and set the minimum difference between the diamonds. Drag from one diamond to the other, or tap cells in order and press **Apply**. You can change the difference mid-drawing. Each placed line keeps its own setting. **Whispers** has the same control for neighboring digits.
@@ -440,13 +448,7 @@ Choose **Draw line**. Drag through an earlier cell or back to the bulb to close 
 
 When the line doubles back, use the numbered strip to place a dot on a particular pass. SudokuPad gets the waypoints, dot artwork and explicit reading order in the rules. A shared gap can look like a single dot in the drawing. The exported rule text distinguishes the passes.
 
-### Lockout lines
-
-Choose **Lines and arrows → Lockout line** and set the minimum difference between the diamonds. Drag from one diamond to the other, or tap cells in order and press **Apply**. You can change the difference mid-drawing. Each placed line keeps its own setting. **Whispers** has the same control for neighboring digits.
-
-With 3 and 7 in the diamonds, every interior digit on a 9×9 must be 1, 2, 8 or 9. Interior digits may repeat if other rules allow. Use **Select** to change a placed line. SudokuPad receives the diamonds and rule text. Pencilshire checks the rule and can compare placements before you commit.
-
-## Segment dots
+### Segment dots in a state machine
 
 **Segment dots** controls how the machine sees a break.
 

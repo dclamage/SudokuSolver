@@ -21,6 +21,7 @@ import {
   describeRecipe,
   isStamp,
   isGlobal,
+  isSumLine,
   needsDots,
   needsValue,
   outsideRecipe,
@@ -117,14 +118,17 @@ function settings(e: ElementSpec, n: number, existing: boolean) {
       return pairFields(e, r, n, existing);
     case "groups": {
       const own = ["renban", "nabner"].includes(r.calc);
+      const draw = isSumLine(r) ? shapes : Object.fromEntries(Object.entries(shapes).filter(([k]) => k !== "loop"));
       return (
-        two(choices("shape", "Draw as", shapes, r.shape), choices("split", "Group by", splits, r.split)) +
+        two(choices("shape", "Draw as", draw, r.shape), choices("split", "Group by", splits, r.split)) +
         (r.split === "window" ? field("span", "Cells per window", r.span, n * n, 1) : "") +
         choices("calc", "Calculate", calculations, r.calc) +
         (!own && r.split !== "whole" && r.calc !== "product"
           ? choices("compare", "Require", comparisons, r.compare)
           : "") +
-        (r.split === "infer"
+        (r.shape === "loop"
+          ? "<small>A segment may cross the join. Test a sequence below to see where the breaks could go.</small>"
+          : r.split === "infer"
           ? "<small>Cover the line once with contiguous nonempty groups. Adjacent comparisons need at least two groups.</small>"
           : "") +
         check("distinct", "No repeats across the whole selection", r.distinct)
@@ -214,7 +218,7 @@ export function recipeEditor(
             : "Draw rule";
     const line =
       (r.type === "pair" && r.scope === "line") ||
-      (r.type === "groups" && r.shape === "line") ||
+      (r.type === "groups" && (r.shape === "line" || r.shape === "loop")) ||
       (r.type === "index" && r.lookup === "path");
     root.innerHTML =
       heading("Rule builder", "dismiss").replace(
@@ -256,7 +260,9 @@ export function recipeEditor(
     if (existing || isGlobal(r) || isStamp(r)) validate({ ...p, undecided: undefined, elements: [e] });
     else {
       const len =
-        r.type === "groups" && r.shape === "ray"
+        r.type === "groups" && r.shape === "loop"
+          ? 3
+          : r.type === "groups" && r.shape === "ray"
           ? n
           : r.type === "groups" && r.split === "window"
             ? Math.max(2, r.span + (r.compare === "target" ? 0 : 1))
@@ -311,6 +317,7 @@ export function recipeEditor(
           if (k === "shape") r.split = "whole";
           else r.shape = "line";
         }
+        if (r.shape === "loop" && !isSumLine(r)) r.shape = "line";
         if (k === "split") t.sample = r.split === "dots" ? "12|4" : t.sample.replaceAll("|", "");
       }
       if (r.type === "index" && r.test === "self" && r.lookup !== "path") {

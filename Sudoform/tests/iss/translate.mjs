@@ -12,6 +12,7 @@ import { connectedValues } from "../../dist/connected.js";
 import { namedDigits } from "../../dist/named-digits.js";
 import { sharedDigits } from "../../dist/shared-digits.js";
 import { distinct } from "../../dist/rules.js";
+import { sumLine } from "../../dist/sum-line.js";
 import { lunchbox } from "../../dist/lunchbox.js";
 import { shadeArea } from "../../dist/shading.js";
 import { boardEdges, boardHouses, boardProblem } from "./board.mjs";
@@ -411,8 +412,9 @@ function adapt(parsed, api, search) {
       if (!machine.transitions.length) return false;
       return named(cells, machine, cuts.length ? cuts : undefined);
     }
-    if (t.cells?.includes("LOOP")) gap(type + " loop");
-    const cells = t.cells?.map(index) ?? [];
+    const loop = t.cells?.includes("LOOP");
+    if (loop && (type !== "SumLine" || t.cells.at(-1) !== "LOOP")) gap(type + " loop");
+    const cells = (loop ? t.cells.slice(0, -1) : t.cells)?.map(index) ?? [];
     if ((type === "Arrow" || type === "DoubleArrow") && (offset || new Set(cells).size !== cells.length)) {
       const weights = cells.map((_, i) =>
         !i || (type === "DoubleArrow" && i === cells.length - 1) ? -1 : 1,
@@ -849,9 +851,19 @@ function adapt(parsed, api, search) {
             ),
           );
         return;
-      case "SumLine":
-        p.elements.push({ ...preset("ten", n), cells, value: +t.sum });
+      case "SumLine": {
+        if (new Set(cells).size !== cells.length || cells.length < (loop ? 3 : 2)) gap("Sum line path");
+        if (!Number.isSafeInteger(+t.sum) || t.sum < 1) gap("Sum line total");
+        if (board) {
+          if (conditional) gap("Conditional board sum line");
+          additional.push(sumLine(cells, +t.sum, !!loop, offset === -1));
+          return;
+        }
+        const e = preset("ten", n);
+        if (loop) e.recipe.shape = "loop";
+        p.elements.push({ ...e, cells, value: +t.sum });
         return;
+      }
       case "DutchFlatmates":
         if (n !== 9) gap("Flatmates size");
         p.elements.push(preset("flat", n));

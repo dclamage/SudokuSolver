@@ -305,6 +305,10 @@ export function leaves(elements: ElementSpec[]): ElementSpec[] {
 export function groupCells(children: ElementSpec[]) {
   return [...new Set(children.flatMap((e) => (e.marks ? e.marks.flat() : e.cells)))];
 }
+export function loopPath(e: ElementSpec): boolean {
+  if (e.group?.shared) return e.group.children.length > 0 && e.group.children.every(loopPath);
+  return e.recipe?.type === "groups" && e.recipe.shape === "loop";
+}
 export function canSharePath(e: ElementSpec): boolean {
   if (e.group) return e.group.children.every(canSharePath);
   return (

@@ -58,6 +58,7 @@ export const selectKind = (list: Kind[], chosen?: Kind) =>
   list.map((k) => `<option value="${k}" ${k === chosen ? "selected" : ""}>${tools[k][0]}</option>`).join("");
 export const defaults: Record<string, [string, string]> = {
   intentions: ["Intentions", ""],
+  ten: ["Ten Lines", ""],
   library: ["Rule library", ""],
   ambiguous: ["Ambiguous line", ""],
   review: ["Review clues", ""],
@@ -226,7 +227,8 @@ export function catalog(p: Puzzle, query: string) {
     items
       .map((k) => {
         if (isKind(k) && globals.includes(k)) return toggleRule(p, k);
-        const help = isMarker(k) ? markers[k].hint : isKind(k) ? tools[k][1] : "";
+        const help = k === "ten" ? "Draw a path or loop in segments summing to 10." :
+          isMarker(k) ? markers[k].hint : isKind(k) ? tools[k][1] : "";
         return button(
           "tool:" + k,
           `<span>${titleFor(k)}<small>${help}</small></span>`,
@@ -609,7 +611,7 @@ export function analysisPanel(
       selected as Kind,
     )}${selected === "@draft" && template ? `<option value="@draft" selected>${esc(nameOf(template))} · current tool</option>` : ""}${p.elements.map((e, i) => (movable(e) || isLineDefinition(e.kind) || (e.recipe && !isGlobal(e.recipe)) ? `<option value="@${i}" ${selected === "@" + i ? "selected" : ""}>${esc(nameOf(e))}</option>` : "")).join("")}</select></label>
     <div id="scan-fields" class="stack">${scanFields(selected.startsWith("@") ? "custom" : (selected as Kind), p.n, selected.startsWith("@") && selected !== "@draft" ? p.elements[Number(selected.slice(1))] : template)}</div>
-    <label class="flex"><input type="checkbox" id="anchor">Start at selected cell only</label>
+    <label class="flex"><input type="checkbox" id="anchor">Use selected cell as anchor</label>
     ${p.intentions?.length ? '<label class="flex"><input type="checkbox" id="scan-protect" checked>Keep all intentions possible together</label>' : ""}
     <label>Trial cap for large solution sets<input type="number" min="1" max="10000" required id="trial-cap" value="100"></label>
     ${button("scan", "Find placements", "search", "primary")}
@@ -629,6 +631,9 @@ export function scanFields(k: Kind, n: number, template?: ElementSpec) {
     return `<p class="help">Move the whole clue. Its first cell is the anchor. Keep the original on the board.</p>
     <label class="flex"><input id="scan-rotate" type="checkbox" checked>Include rotations</label>
     <label class="flex"><input id="scan-mirror" type="checkbox">Include reflections</label>`;
+  if (template?.recipe?.type === "groups" && template.recipe.shape === "loop")
+    return `<label>Cells on loop<select id="length">${options(range(4 * (n - 1) - 2).map((i) => i + 3), 4)}</select></label>
+      <p class="help">Try rectangles and diamonds. For odd lengths, cut one corner diagonally. An anchor can be anywhere on the loop.</p>`;
   const segmented =
     needsDots(template?.recipe) || k === "segmentSum" || (k === "custom" && template?.machine?.boundary);
   const cuts = template?.cuts ?? (k === "segmentSum" ? [2] : []);
@@ -694,10 +699,10 @@ export function impactResults(r: Impact, n: number, current: number, page: numbe
       : "";
   return (
     heading("Placements", "analyze") +
-    `<div class="spread"><small>${anchor === undefined ? `${r.placements.length} valid of ${r.tested} tested` : `${r.placements.length} starting at ${rc(anchor, n)}`}</small>${summary}</div>
+    `<div class="spread"><small>${anchor === undefined ? `${r.placements.length} valid of ${r.tested} tested` : `${r.placements.length} ${r.closed ? "through" : "starting at"} ${rc(anchor, n)}`}</small>${summary}</div>
     <p class="help">${countLabel(r.base, r.capped)} starting solution${r.base === 1 && !r.capped ? "" : "s"}. Ranked by solutions left. ${r.capped ? "Capped counts are lower bounds." : ""}</p>
     ${r.protected ? `<p class="help">All intentions remain possible together. Excluded ${r.incompatible} otherwise valid across the grid.</p>` : ""}
-    ${anchor === undefined ? '<p class="help">Purple numbers count valid starts. Select a cell to filter.</p>' : button("all-starts", "Clear " + rc(anchor, n) + " filter", "", "link")}
+    ${anchor === undefined ? `<p class="help">Purple numbers count ${r.closed ? "valid loops through each cell" : "valid starts"}. Select a cell to filter.</p>` : button("all-starts", "Clear " + rc(anchor, n) + " filter", "", "link")}
     ${r.placements.length ? button("use-placement", "Apply selected placement", "plus", "primary full") : ""}
     ${pages}${r.placements
       .slice(start, end)

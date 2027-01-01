@@ -24,6 +24,8 @@ import {
   negativeValues,
 } from "./model.js";
 
+import { isSumLine } from "./recipe.js";
+import { sumLineHouse } from "./sum-line.js";
 import { compileRecipe } from "./recipe-rules.js";
 import { regionCuts, splitAt } from "./segments.js";
 import { machineRules, type CompiledMachine } from "./machine.js";
@@ -683,9 +685,22 @@ function oneUpRules(p: Puzzle): Rule[] {
 }
 
 export function compile(p: Puzzle): Rule[] {
-  return [
+  const units = groups(p);
+  const rules = [
     ...(p.oneUp ? oneUpRules(p) : []),
-    ...groups(p).map((g) => (p.chaos ? matching(g) : distinct(g, p.n))),
+    ...units.map((g) => (p.chaos ? matching(g) : distinct(g, p.n))),
     ...p.elements.flatMap((e) => compileElement(p, e, true, machinePrefix(p, e))),
   ];
+  // Only unconditional paths may restrict the rest of a house.
+  if (p.n <= 9) {
+    for (const e of p.elements) {
+      if (!isSumLine(e.recipe)) continue;
+      const c = e.cells;
+      // If two segments cannot fit, the line already has a fixed total.
+      if (c.length < Math.max(3, 2 * Math.ceil(e.value! / p.n)) || c.length > p.n) continue;
+      const house = units.find((unit) => unit.length === p.n && c.every((i) => unit.includes(i)));
+      if (house) rules.push({ ...sumLineHouse(p.n, c, house, e.value!), source: e });
+    }
+  }
+  return rules;
 }

@@ -9,6 +9,7 @@ import {
   kinds,
   tools,
 } from "./model.js";
+import { isSumLine } from "./recipe.js";
 
 // Palette presets share the document format, solver and export with the full editors.
 export const markers = {
@@ -78,6 +79,7 @@ export const categories: [string, string[]][] = [
       "palindrome",
       "regionSum",
       "segmentSum",
+      "ten",
       "between",
       "lockout",
       "lunchbox",
@@ -108,6 +110,7 @@ const synonyms: Record<string, string> = {
   segmentSum: "dotted segmented region sum line arbitrary equal sums",
   whispers: "german whispers",
   lunchbox: "lunch box sandwich line sum ordered cage",
+  ten: "ten lines ten loop sum line sum loop 10 lines",
   lockout: "lock out diamonds minimum difference outside",
   unique: "different values",
   light: "fog lights",
@@ -138,6 +141,7 @@ export function matchingTools(
     "select",
     "erase",
     ...markerKeys,
+    "ten",
     ...kinds.filter((k) => k !== "dot" && k !== "xv"),
     "cosmetics",
     "fog",
@@ -174,6 +178,10 @@ export function toolHint(tool: Tool, template?: ElementSpec) {
     const r = template.recipe;
     if (r.type === "pair" && r.scope === "edge")
       return "Tap a border to place or remove a mark. Edit the rule to update all marks.";
+    if (isSumLine(r) && (r.shape === "line" || r.shape === "loop"))
+      return r.shape === "loop"
+        ? `Each segment sums to ${template.value}. The loop closes automatically. Use at least three cells.`
+        : `Each segment sums to ${template.value}. Return to the first cell to close a loop, or stop to leave it open.`;
     if (r.type === "groups" && r.shape === "ray")
       return "Flick from the first cell toward the edge. The whole ray includes that first cell.";
     if (r.type === "groups" && (r.shape === "outside" || r.shape === "little"))

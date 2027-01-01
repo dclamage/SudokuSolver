@@ -11,6 +11,7 @@ import {
   ray,
   singles,
   leaves,
+  loopPath,
   validate,
   onPath,
 } from "./model.js";
@@ -42,6 +43,7 @@ export interface Impact {
   base: number;
   capped: boolean;
   tested: number;
+  closed?: boolean;
   protected?: boolean;
   incompatible?: number;
   placements: Placement[];
@@ -146,11 +148,61 @@ export function movable(e: ElementSpec) {
     )
   );
 }
-export const isRigid = (e: ElementSpec) => !!(e.linked || (e.group && !e.group.shared));
+export const isRigid = (e: ElementSpec) =>
+  !!(e.linked || (e.group && !e.group.shared) || (e.cells.length && loopPath(e)));
 export function movedClue(e: ElementSpec, n: number, trial: Location) {
   if (e.group?.shared) return onPath(e, trial.cells);
   if (e.group) return stampAt(e, n, trial.cells[0], trial.turns, trial.mirror);
   return { ...e, cells: trial.cells };
+}
+
+// Try simple closed outlines. An odd length cuts one corner with a
+// diagonal. An anchor can be anywhere on a cycle, not just at the top.
+export function* loopPlacements(n: number, length: number, anchor?: number): Generator<Location> {
+  if (!Number.isInteger(length) || length < 3 || length > 4 * (n - 1))
+    throw Error(`Choose 3–${4 * (n - 1)} cells for a loop.`);
+  function* place(path: number[]): Generator<Location> {
+    if (anchor === undefined) yield { cells: path };
+    else {
+      const start = path.indexOf(anchor);
+      if (start >= 0) yield { cells: path.slice(start).concat(path.slice(0, start)) };
+    }
+  }
+  const half = Math.ceil(length / 2);
+  for (let h = 1; h < n && h < half; h++) {
+    const w = half - h;
+    for (let y = 0; y + h < n; y++)
+      for (let x = 0; x + w < n; x++) {
+        const a = y * n + x;
+        const path: number[] = [];
+        for (let i = 0; i < w; i++) path.push(a + i);
+        for (let i = 0; i < h; i++) path.push(a + w + i * n);
+        for (let i = w; i > 0; i--) path.push(a + h * n + i);
+        for (let i = h; i > 0; i--) path.push(a + i * n);
+        if (length % 2)
+          for (const corner of [0, w, half, half + w])
+            yield* place(path.filter((_, i) => i !== corner));
+        else yield* place(path);
+      }
+  }
+  if (length % 4) return;
+  const radius = length / 4;
+  for (let y = radius; y < n - radius; y++)
+    for (let x = radius; x < n - radius; x++) {
+      let i = (y - radius) * n + x;
+      const path: number[] = [];
+      for (const step of [n + 1, n - 1, -n - 1, 1 - n])
+        for (let j = 0; j < radius; j++, i += step) path.push(i);
+      yield* place(path);
+    }
+}
+
+// A loop has neither a preferred starting cell nor a preferred direction.
+function cycleKey(path: number[]) {
+  const len = path.length;
+  const start = path.indexOf(Math.min(...path));
+  const step = path[(start + 1) % len] < path[(start + len - 1) % len] ? 1 : len - 1;
+  return path.map((_, j) => path[(start + j * step) % len]).join();
 }
 
 // Keep input order for directional formulas. Reflections of collinear
@@ -161,7 +213,8 @@ function* copies(
   anchor: number | undefined,
   options: ScanOptions,
 ): Generator<Location> {
-  const seen = new Set([e.cells.join()]);
+  const keyFor = loopPath(e) ? cycleKey : (cells: number[]) => cells.join();
+  const seen = new Set([keyFor(e.cells)]);
   for (const i of anchor === undefined ? range(n * n) : [anchor]) {
     for (const mirror of options.mirror ? [false, true] : [false]) {
       for (let turns = 0; turns < (options.rotate ? 4 : 1); turns++) {
@@ -171,7 +224,7 @@ function* copies(
         } catch {
           continue;
         }
-        const key = cells.join();
+        const key = keyFor(cells);
         if (!seen.has(key)) {
           seen.add(key);
           yield { cells, turns, mirror };
@@ -224,10 +277,12 @@ export function impact(
   const rigid = isRigid(template);
   const paths: Iterable<Location> = rigid
     ? copies(p.n, template, anchor, options)
-    : (shape === "ray"
-        ? placements(p.n, "recipe", 2, false, anchor).map(([a, b]) => arrowRay(p.n, a, b))
-        : placements(p.n, k, length, bend, anchor)
-      ).map((cells) => ({ cells }));
+    : shape === "loop"
+      ? loopPlacements(p.n, length, anchor)
+      : (shape === "ray"
+          ? placements(p.n, "recipe", 2, false, anchor).map(([a, b]) => arrowRay(p.n, a, b))
+          : placements(p.n, k, length, bend, anchor)
+        ).map((cells) => ({ cells }));
   const index = stamp ? p.elements.findIndex((e) => isStamp(e.recipe) && e.label === template.label) : -1;
   const placementsFound: Placement[] = [];
   // A newly marked edge or extremum can remove an existing restriction,
@@ -369,6 +424,7 @@ export function impact(
     base: count,
     capped,
     tested,
+    ...(!rigid && shape === "loop" ? { closed: true } : {}),
     ...(protect ? { protected: true, incompatible } : {}),
     placements: placementsFound.sort((a, b) => a.count - b.count || +a.capped - +b.capped),
   };

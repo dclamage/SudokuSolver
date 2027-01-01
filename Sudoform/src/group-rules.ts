@@ -1,5 +1,6 @@
 import { type Puzzle, type ElementSpec, range } from "./model.js";
-import { type GroupRecipe } from "./recipe.js";
+import { sumLine } from "./sum-line.js";
+import { type GroupRecipe, isSumLine } from "./recipe.js";
 import { type Rule, type Board, bit, low, digit, size, distinct, binary, equation, compileElement } from "./rules.js";
 import { compareTotals } from "./sum-support.js";
 import { splitAt, regionCuts } from "./segments.js";
@@ -206,6 +207,10 @@ export function groupRules(
   const c = e.cells,
     v = e.value ?? 0;
   const rules: Rule[] = r.distinct ? [distinct(c, p.n)] : [];
+  if (isSumLine(r)) {
+    if (c.length === 2 && v > p.n) return [...rules, binary(p.n, (a, b) => a + b === v)(c[0], c[1])];
+    return [...rules, sumLine(c, v, r.shape === "loop")];
+  }
   if (r.split === "infer") return [...rules, accumulated(c, r, v)];
   const runs =
     r.split === "window"
@@ -239,6 +244,20 @@ export function testGroups(p: Puzzle, e: ElementSpec, ds: number[]) {
   const test = { ...e, cells };
   if (r.split === "window" && (!Number.isInteger(r.span) || r.span < 1 || r.span > ds.length))
     throw Error("Choose a valid window size.");
+  // A loop may start in the middle of a segment. Show a real boundary
+  // first and identify where the rotated example starts in the input.
+  let start = 0;
+  if (r.shape === "loop") {
+    if (ds.length < 3) throw Error("Test at least three digits on a loop.");
+    for (let i = 0; i < ds.length; i++) {
+      const order = ds.slice(i).concat(ds.slice(0, i));
+      if (partition(order, r, e.value!)) {
+        start = i;
+        ds = order;
+        break;
+      }
+    }
+  }
   const cuts =
     r.split === "infer"
       ? partition(ds, r, e.value ?? 0)
@@ -256,5 +275,5 @@ export function testGroups(p: Puzzle, e: ElementSpec, ds: number[]) {
     cuts && r.calc !== "nabner" && r.calc !== "renban"
       ? runs.map((run) => run.reduce((a, b) => advance(r, a, b), 0))
       : [];
-  return { ok, cuts, totals };
+  return { ok, cuts, totals, start };
 }

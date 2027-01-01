@@ -1235,6 +1235,7 @@ a.primary {
   font-size: 1em;
 }
 @media (max-width: 360px) {
+  #below.can-place .context-actions:has([data-do="toggle-loop"]) b,
   #below.can-place .context-actions:has(#line-gap) b {
     display: none;
   }

@@ -14,7 +14,7 @@ import {
   outside,
 } from "./model.js";
 import { outerClue, shownCells } from "./fog.js";
-import { outsideRecipe } from "./recipe.js";
+import { outsideRecipe, isSumLine } from "./recipe.js";
 import { bit, digits, digit, size, type Board, type Rule, compile, runRules } from "./rules.js";
 import { wallRuns } from "./one-up.js";
 
@@ -478,6 +478,27 @@ function variants(p: Puzzle, s: Position, moves: Move[], all: Rule[], requiredDi
         const runs = rules[0].runs ?? splitAt(e.cells, e.cuts ?? []);
         const sums = runs.map((run) => run.map((i) => rc(i, p.n)).join(" + "));
         reason += ` ${sums.join(" = ")}. ${show(remove[0][0])}.`;
+      } else if (isSumLine(e.recipe)) {
+        const [i] = remove[0];
+        if (!e.cells.includes(i)) {
+          const rest = focus.filter((j) => !e.cells.includes(j)).map((j) => rc(j, p.n));
+          const count = e.cells.length;
+          const min = count * (count + 1) / 2;
+          const target = e.value!;
+          const width = Math.ceil(target / p.n);
+          const limit = Math.floor(count / width);
+          const total = p.n * (p.n + 1) / 2;
+          reason += ` The ${count} digits lie in one house. They are distinct, so they total at least ${min}.`;
+          if (Math.ceil(min / target) === limit) {
+            const sum = limit * target;
+            reason += ` Each ${target} needs at least ${width} ${width === 1 ? "cell" : "cells"}, so at most ${limit} segments fit. The line totals ${sum}, leaving ${total} − ${sum} = ${total - sum} for ${rest.join(" + ")}.`;
+          } else {
+            reason += ` The line totals a multiple of ${target}. The remaining digits in ${rest.join(", ")} bring the house total to ${total}.`;
+          }
+        } else if (e.recipe.shape === "loop") {
+          reason += " Reading around the loop must return to the same partial sum at the join.";
+        }
+        reason += ` ${show(i)}.`;
       } else if (e.kind === "lunchbox") {
         reason += e.value === 0
           ? " A zero sum leaves no digit between the extremes, so they must be neighbors."

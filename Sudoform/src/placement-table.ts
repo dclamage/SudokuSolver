@@ -1,4 +1,5 @@
 import { type ElementSpec, type Kind, type Puzzle, range } from "./model.js";
+import { isSumLine } from "./recipe.js";
 import { bit, compileElement, digit, low, size } from "./rules.js";
 
 // Only the ordered values on the footprint matter for these clues. Rules
@@ -36,7 +37,7 @@ const local = new Set<Kind>([
 // once, without the houses at the temporary location.
 export function placementTable(p: Puzzle, template: ElementSpec, length: number, free: number) {
   const n = p.n;
-  if (!local.has(template.kind) || n > 9 || length < 1 || length > 4) return;
+  if ((!local.has(template.kind) && !isSumLine(template.recipe)) || n > 9 || length < 1 || length > 4) return;
   const cells = range(length);
   const rules = compileElement(p, { ...template, cells });
   const board = new Uint16Array(n * n);
