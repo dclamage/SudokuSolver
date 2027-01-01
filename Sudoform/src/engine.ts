@@ -80,7 +80,7 @@ export class Engine {
   private readonly digitSize: number = 0;
   private readonly named: boolean = false;
   private readonly explicitBoard: boolean = false;
-  private readonly choice?: { puzzle: Puzzle; index: number; alternatives: Rule[][] };
+  private readonly choice?: { puzzle: Puzzle; index: number } & NonNullable<Rule["alternatives"]>;
   private maxVisits = Infinity;
   readonly rules: Rule[];
   private readonly schedule: Rule[];
@@ -211,7 +211,13 @@ export class Engine {
     ) {
       this.digitSize = input.n;
       const index = this.rules.findIndex((r) => r.alternatives);
-      if (index >= 0) this.choice = { puzzle: input, index, alternatives: this.rules[index].alternatives! };
+      if (index >= 0) {
+        const option = this.rules[index].alternatives!;
+        // With several independent ORs, checking one layout still pays
+        // for every other choice on every trial.
+        if (!option.layouts || this.rules.findLastIndex((r) => r.alternatives) === index)
+          this.choice = { puzzle: input, index, ...option };
+      }
     }
     this.watchers = Array.from({ length }, () => []);
     rules.forEach((r, j) => {
@@ -561,12 +567,46 @@ export class Engine {
     };
   }
 
+  // Many complete layouts can hide a contradiction inside a wide OR.
+  // Bound the work per layout and union its possible digits. An inconclusive probe
+  // keeps every propagated possibility. Even a complete branch contributes
+  // only masks, since the same answer can satisfy multiple alternatives.
+  private prepareRoot(b: Board) {
+    if (!this.propagate(b)) return false;
+    if (!this.choice?.layouts || this.maxVisits !== Infinity) return true;
+    const { puzzle, index, branches } = this.choice;
+    const union = new Uint16Array(this.root.length);
+    const original = b.subarray(0, union.length);
+    if (original.every((mask) => size[mask] === 1)) return true;
+    let budget = 8192;
+    for (const branch of branches) {
+      if (budget <= 0) return true;
+      const rules = this.rules.slice();
+      rules.splice(index, 1, ...branch);
+      const probe = new Engine(puzzle, rules);
+      probe.root.set(original);
+      if (!probe.propagate(probe.root)) continue;
+      const result = probe.boundedSearch(2, 2, Math.min(2048, budget));
+      budget -= probe.visits;
+      this.visits += probe.visits;
+      if (!result || result.capped) {
+        for (let i = 0; i < union.length; i++) union[i] |= probe.root[i];
+      } else {
+        for (const answer of result.samples)
+          for (let i = 0; i < union.length; i++) union[i] |= bit(answer[i]);
+      }
+      if (union.every((mask, i) => mask === b[i])) return true;
+    }
+    for (let i = 0; i < union.length; i++) if (!(b[i] &= union[i])) return false;
+    return this.propagate(b);
+  }
+
   search(limit = 2, sampleLimit = 1, start = this.root): Search {
     const b = this.expand(start),
       samples: number[][] = [];
     this.visits = 0;
     this.digits?.reset();
-    const live = this.propagate(b);
+    const live = this.prepareRoot(b);
     if (live && this.named && this.projection && limit) {
       const result = this.sparseProjection(b, limit, sampleLimit);
       if (result) return result;
@@ -603,7 +643,7 @@ export class Engine {
     this.visits = 0;
     this.digits?.reset();
     let count = 0;
-    if (this.propagate(b)) {
+    if (this.prepareRoot(b)) {
       this.walk(b, 0, limit + 1, (solution) => {
         if (++count > limit) return;
         for (let i = 0; i < values.length; i++) values[i] = digit(solution[i]);
@@ -823,10 +863,10 @@ export class Engine {
   // ordinary search first. Only a proof of zero in every alternative
   // settles the board. Never add branch counts or publish partial answers.
   private rejectAlternatives() {
-    const { puzzle, index, alternatives } = this.choice!;
+    const { puzzle, index, branches } = this.choice!;
     const quick = this.boundedSearch(0, 0, 16);
     if (quick) return !quick.capped;
-    for (const branch of alternatives) {
+    for (const branch of branches) {
       const rules = this.rules.slice();
       rules.splice(index, 1, ...branch);
       const probe = new Engine(puzzle, rules);
@@ -847,7 +887,7 @@ export class Engine {
     const b = this.expand(this.root),
       result = new Uint16Array(this.answerLength);
     const frequency = new Uint32Array(this.answerLength * 16);
-    if (this.propagate(b) && !(this.choice && this.rejectAlternatives())) {
+    if (this.prepareRoot(b) && !(this.choice && !this.choice.layouts && this.rejectAlternatives())) {
       if (this.fullSymmetry && !firstCell && this.answerLength) {
         const count = this.symmetricCount(b, cap, observers?.checked);
         if (count) {

@@ -204,7 +204,12 @@ export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>,
       new Set(cells).size === cells.length
     )
       return { rules: [equalTotals(p, [cells], child.value!, true)], cells };
-    const rules = compileElement(p, child, withHouses);
+    // Preserve the source of each requirement inside a layout. An
+    // isolated branch can then use the ordinary cage and line optimizers.
+    const rules =
+      group.join === "any" && child.group?.join === "all"
+        ? choiceRules(p, child.group, withHouses)
+        : compileElement(p, child, withHouses);
     return { rules, cells: [...new Set(rules.flatMap((r) => r.cells))] };
   });
   if (group.join === "all") {
@@ -268,16 +273,19 @@ export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>,
     if (flat) return [flat];
     const options = branches.map((b) => b.rules);
     const rule = anyBranch(cells, options, scratch);
-    // Splitting a small choice usually duplicates work. Reserve the
-    // contradiction check for wide conjunctions with nested alternatives.
+    // In a single wide choice, independent checks can eliminate whole
+    // layouts. For small nested choices keep only the contradiction probe.
     if (
       cells.length >= 2 * p.n &&
       options.length >= 3 &&
-      options.length <= 6 &&
-      group.children.every((e) => e.group?.join === "all") &&
-      group.children.some((e) => e.group!.children.some((c) => c.group?.join === "any"))
-    )
-      rule.alternatives = options;
+      options.length <= 64 &&
+      group.children.every((e) => e.group?.join === "all")
+    ) {
+      const layouts = options.length >= 8;
+      const nested =
+        options.length <= 6 && group.children.some((e) => e.group!.children.some((c) => c.group?.join === "any"));
+      if (layouts || nested) rule.alternatives = { branches: options, layouts };
+    }
     return [rule];
   }
   if (

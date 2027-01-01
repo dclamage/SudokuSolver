@@ -258,3 +258,58 @@ test("Two disjoint rows project area totals onto the two uncovered cells", () =>
     assert.equal(b[7], 1 << (4 - d));
   }
 });
+
+test("layout probes preserve overlapping answers, capped frequencies and a changed start", () => {
+  const p = blank(4);
+  const layouts = range(8).map((i) =>
+    ruleGroup("all", [
+      { kind: "unique", cells: range(4) },
+      { kind: "unique", cells: range(4).map((i) => i + 4) },
+      { kind: "values", cells: [i % 3], numbers: [1] },
+      { kind: "odd", cells: [6] },
+    ]),
+  );
+  p.elements = [ruleGroup("any", layouts)];
+  const e = new Engine(validate(p));
+  assert(e.rules.some((r) => r.alternatives?.layouts));
+  const saved = e.root.slice();
+  const valid = possible.filter((g) => g[3] !== 1 && g[6] % 2);
+  assert(valid.length > 2 && valid.length < possible.length);
+  const short = e.search(2);
+  assert(short.capped);
+  const visited = [];
+  assert.deepEqual(
+    e.visitAnswers(300, (a) => visited.push(a.join(""))),
+    {
+      count: valid.length,
+      capped: false,
+    },
+  );
+  assert.deepEqual(visited.sort(), valid.map((a) => a.join("")).sort());
+  const tc = e.trueCandidates(19);
+  for (let i = 0; i < 16; i++)
+    for (let d = 1; d <= 4; d++)
+      assert.equal(tc.frequency[i * 16 + d - 1], Math.min(19, valid.filter((a) => a[i] === d).length));
+  const start = saved.slice();
+  start[0] = 1;
+  const expected = valid.filter((g) => g[0] === 1);
+  assert.deepEqual(e.search(300, 300, start).samples.map(String).sort(), expected.map(String).sort());
+  assert.deepEqual(e.root, saved);
+  assert.equal(e.boundedSearch(300, 300, 0), undefined);
+  assert.equal(e.search(300).count, valid.length);
+});
+
+test("contradiction checks do not carry a rejected layout across edits", () => {
+  const options = range(8).map((i) => ({ kind: "palindrome", cells: [i * 9, i * 9 + 1] }));
+  const p = largeChoice(options);
+  const e = new Engine(p);
+  assert(e.rules.some((r) => r.alternatives?.layouts));
+  assert.equal(e.search().count, 0);
+  assert(e.trueCandidates(8).masks.every((m) => !m));
+  const q = largeChoice([...options.slice(0, 7), { kind: "values", cells: [0], numbers: [1] }]);
+  const live = new Engine(q);
+  live.root[0] = 2;
+  assert.equal(live.search().count, 0);
+  live.root[0] = 1;
+  assert(live.search(1).capped);
+});

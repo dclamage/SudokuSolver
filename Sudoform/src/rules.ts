@@ -50,7 +50,7 @@ export interface Rule {
   signed?: { weights: number[]; target: number };
   connection?: { mask: number; target?: number; separateLayer?: boolean };
   // Compiled alternatives of an inclusive OR. The branches can overlap.
-  alternatives?: Rule[][];
+  alternatives?: { branches: Rule[][]; layouts: boolean };
   runs?: number[][];
   comparison?: { left: number[]; right: number[]; difference: number; absolute: boolean };
   // A useful binary choice for exploring conditional rules, never a placement.

@@ -1,5 +1,19 @@
 # Variant search performance
 
+## Alternative layouts · January 1, 2027
+
+An OR of entire layouts may contain constraints that become effective only when that branch stands alone. For a single large OR of 8–64 conjunctions, isolate one branch at a time alongside the unconditional rules. Limit a probe to 2,048 search visits and share a budget of 8,192 across branches. A completed branch with at most two answers contributes their masks. A capped or unfinished probe retains all of its propagated candidates. Exhausting the budget before visiting every branch leaves the original masks intact. The ordinary search still checks the original OR, so overlapping layouts cannot inflate solution counts or True Candidates. An explicitly bounded caller skips the extra probes.
+
+A screen of pinned ISS encodings found 33 applicable puzzles before editing and 19 after alternating removals. The union had 34 completed references, all matched. The previous build (`2cac275`) and this one also agreed on every paired trial that finished. Runs alternated solver order on each case, with True Candidates capped at 8.
+
+| Workload | Budget per trial | Before | After |
+| --- | ---: | ---: | ---: |
+| Full puzzle, up to a second solution | 3.6 s | 31/33 | 33/33 |
+| Known incorrect given | 3.6 s | 27/27 | 27/27 |
+| Alternating removals | 2.8 s | 15/19 | 16/19 |
+
+In this run, `KI9BQYOeF6E` fell from above the limit to 109 ms, and its wrong given from 2,050 to 43 ms. `qLD1s_OHRkE` fell from above the limit to 272 ms and its wrong given from 1,806 to 150 ms. The edited `88Sl-ws7ifg` finished in 237 ms. Removals on `8e8NrFkUqT8`, `qvfBBhhCLxo` and `zmEdcakSlUs` exceeded the deadline on both builds. Probing a single OR when several large ones coexist raised full-puzzle time on the last case from 1.55 to 2.53 s. Skipping that case restored it to 1.59 s.
+
 ## Matching values in any order · January 1, 2027
 
 For each pair of equally long inputs, cancel visits to the same cell one at a time. Up to 16 remaining positions per side, match compatible positions and discard edges that cannot belong to a complete pairing. Use row, column and region exclusions only when the board enforces those houses on the two digit inputs. A single possible pairing reduces to equalities. Longer inputs use forced and possible occurrence counts, including on binary layers. Both paths allocate their scratch space once.
