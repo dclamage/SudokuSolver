@@ -1757,11 +1757,11 @@ function finish(cells = selected) {
     } else addElement(e);
     return;
   }
-  if (e.kind === "lunchbox" && cells.length > p.n) {
-    notify(`Use at most ${p.n} cells. Every digit on a Lunchbox must be different.`);
+  if ((e.kind === "lunchbox" || e.kind === "rellik") && cells.length > p.n) {
+    notify(`Use at most ${p.n} cells. This rule requires distinct digits.`);
     return;
   }
-  if (e.library && ["killer", "sum", "lunchbox", "values", "multi", "difference", "ratio", "quad"].includes(e.kind))
+  if (e.library && ["killer", "rellik", "sum", "lunchbox", "values", "multi", "difference", "ratio", "quad"].includes(e.kind))
     return addElement(e);
   if (e.kind === "whispers" || e.kind === "lockout") e.value ??= defaultGap(e.kind, p.n);
   if (e.kind === "clone") e.label = cloneLabel();
@@ -1772,7 +1772,7 @@ function finish(cells = selected) {
     return;
   }
   if (
-    ["killer", "sum", "lunchbox", "ratio", "difference", "multi", "values", "quad", "segmentSum"].includes(tool) ||
+    ["killer", "rellik", "sum", "lunchbox", "ratio", "difference", "multi", "values", "quad", "segmentSum"].includes(tool) ||
     (tool === "machine" && e.machine?.boundary) ||
     outside.includes(tool)
   )
@@ -1986,7 +1986,7 @@ function pick(cells: number[], edge?: number[]) {
       return;
     }
   }
-  if ((tool === "killer" || tool === "sum") && cells.length === 1 && !selected.length) {
+  if ((tool === "killer" || tool === "rellik" || tool === "sum") && cells.length === 1 && !selected.length) {
     const index = p.elements.findLastIndex((e) => e.kind === tool && e.cells.includes(i));
     if (index >= 0) {
       editElement(p.elements[index], index);

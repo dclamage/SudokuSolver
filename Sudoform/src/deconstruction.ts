@@ -1,3 +1,4 @@
+import { subsetSums } from "./rellik.js";
 import type { CustomGrid, GridClue, GridGeometry } from "./custom-grid.js";
 import { blank, range } from "./model.js";
 import { type Board, type Rule, bit, digit, low, size, distinct, compileElement } from "./rules.js";
@@ -272,11 +273,14 @@ export function optionalClue(e: GridClue, cells: number[], n: number): Rule[] {
           cells[0],
         ),
       ];
+    case "rellik":
     case "killer":
     case "renban": {
       const valid = new Uint8Array(1 << n);
+      const table = k === "rellik" && subsetSums(n);
       for (let s = 0; s <= full; s++) {
-        if (k === "renban") {
+        if (table) valid[s] = +!table.has(s, e.value!);
+        else if (k === "renban") {
           const shifted = s ? s / low(s) : 0;
           valid[s] = +!(shifted & (shifted + 1));
         } else {

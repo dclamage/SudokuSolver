@@ -241,3 +241,9 @@ test("outside rays, indexing and shared houses read the physical dimensions", ()
   );
   assert.deepEqual(answers(region), ["123", "213"]);
 });
+
+test("a zero-based Rellik cage forbids subsets of displayed digits", () => {
+  const board = (sum) => shape(3, 1, 4, [{ type: "RellikCage", cells: [0, 1, 2], sum }], "Raw", -1);
+  assert.deepEqual(answers(board(0)), ["123", "132", "213", "231", "312", "321"]);
+  assert.deepEqual(answers(board(5)), answers(board(8)).filter((v) => !v.includes("2") || !v.includes("3")));
+});

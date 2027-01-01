@@ -1,3 +1,4 @@
+import { largestSubset, rellikPermutations, subsetSums } from "./rellik.js";
 import { lunchboxPermutations } from "./lunchbox.js";
 import { distinct } from "./rules.js";
 import { Engine } from "./engine.js";
@@ -79,6 +80,8 @@ function bounds(p: Puzzle, e: ElementSpec) {
     h = enabled(p);
   const unique = e.cells[1] - e.cells[0] === n || e.cells[0] - e.cells[1] === n ? h.columns : h.rows;
   switch (e.kind) {
+    case "rellik":
+      return [1, largestSubset(n, e.cells.length)];
     case "hiddenSky":
       return [1, unique ? n - 1 : n];
     case "sky":
@@ -131,7 +134,7 @@ export function outsideValues(
   }
   const skyline = illustrate && (e.kind === "hiddenSky" || e.kind === "sky");
   const views: number[][] = [];
-  const unique = e.kind === "lunchbox" || e.kind === "killer";
+  const unique = e.kind === "lunchbox" || e.kind === "killer" || e.kind === "rellik";
   if (unique && e.cells.length > p.n) return { complete: true, rows: [] };
   // The distinctness part of the proposed clue holds for every value.
   // Impose it once, including on an arbitrary path crossing several houses.
@@ -148,10 +151,11 @@ export function outsideValues(
   }
   const result = base.boundedSearch(512, 512, 4096);
   const free = base.permutableDigits;
-  if (result?.capped && free === (1 << q.n) - 1 && e.kind === "lunchbox") {
+  if (result?.capped && free === (1 << q.n) - 1 && (e.kind === "lunchbox" || e.kind === "rellik")) {
     // A full house makes every relabeling a distinct answer.
     const rows: ValueRow[] = [];
-    lunchboxPermutations(q.n, e.cells.length).forEach((count, value) => {
+    const permutations = e.kind === "rellik" ? rellikPermutations : lunchboxPermutations;
+    permutations(q.n, e.cells.length).forEach((count, value) => {
       if (count) rows.push({ value, count: Math.min(512, count), exact: false });
     });
     return { complete: true, rows };
@@ -180,7 +184,15 @@ export function outsideValues(
   }
   const counts = new Uint32Array(hi + 1),
     settled = new Uint8Array(hi + 1);
+  const subsets = e.kind === "rellik" ? subsetSums(p.n) : undefined;
   for (const answer of result?.samples ?? []) {
+    // One assignment supports every target absent from its subset sums.
+    if (subsets) {
+      let mask = 0;
+      for (const i of e.cells) mask |= 1 << (answer[i] - 1);
+      for (let v = lo; v <= hi; v++) if (!subsets.has(mask, v)) counts[v]++;
+      continue;
+    }
     const v = evaluate(e, q.n, answer);
     if (v !== undefined) {
       if (skyline && !views[v]) views[v] = e.cells.map((i) => answer[i]);

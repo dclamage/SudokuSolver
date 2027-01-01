@@ -280,13 +280,14 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
         break;
       case "multi":
       case "unique":
+      case "rellik":
       case "killer":
       case "sum":
         s.cages.push({
           cells: cells.map((i) => coord(i, n)),
           unique: k !== "sum",
-          value: k === "multi" ? e.numbers?.join("/") : v?.toString(),
-          sum: v,
+          value: k === "multi" ? e.numbers?.join("/") : k === "rellik" ? "≠" + (v ?? "") : v?.toString(),
+          sum: k === "rellik" ? undefined : v,
           borderColor: color,
         });
         break;

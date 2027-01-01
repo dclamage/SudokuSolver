@@ -62,6 +62,7 @@ function clueArt(p: CustomGrid, g: GridGeometry, e: GridClue) {
         e.kind === "ratio" ? "#191829" : "#ffffff",
         "#191829",
       );
+    case "rellik":
     case "killer":
     case "sum":
     case "room":
@@ -83,7 +84,7 @@ function clueArt(p: CustomGrid, g: GridGeometry, e: GridClue) {
           ? ""
           : label(
               [x - (p.hex ? 0.1 : 0.2), y - 0.29],
-              (e.kind === "quota" ? "=" : e.kind === "variety" ? "#" : "") + String(e.value),
+              (e.kind === "rellik" ? "≠" : e.kind === "quota" ? "=" : e.kind === "variety" ? "#" : "") + String(e.value),
               ink,
               0.23,
               true,
@@ -158,7 +159,7 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
   const cells = v.showHoles ? g.all : g.active;
   const sums = new Set(
     p.clues
-      .filter((e) => ["killer", "sum", "quota", "variety"].includes(e.kind))
+      .filter((e) => ["killer", "rellik", "sum", "quota", "variety"].includes(e.kind))
       .map((e) => Math.min(...e.cells)),
   );
   for (const id of cells) {

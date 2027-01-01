@@ -36,6 +36,7 @@ import type { Search } from "./engine.js";
 const simple: Kind[] = [
   "sum",
   "killer",
+  "rellik",
   "values",
   "thermo",
   "arrow",
@@ -68,7 +69,7 @@ const action = (id: string, title: string, css = "btn") =>
   `<button type="button" class="${css}" data-action="${id}">${title}</button>`;
 function fresh(kind: Kind, n: number, cells: number[] = []): ElementSpec {
   const e: ElementSpec = { kind, cells };
-  if (kind === "killer" || kind === "sum") e.value = n + 1;
+  if (kind === "killer" || kind === "rellik" || kind === "sum") e.value = n + 1;
   if (kind === "lunchbox") e.value = 0;
   if (kind === "whispers" || kind === "lockout") e.value = defaultGap(kind, n);
   if (kind === "values") e.numbers = [1];

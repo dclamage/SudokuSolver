@@ -13,6 +13,7 @@ import { namedDigits } from "../../dist/named-digits.js";
 import { sharedDigits } from "../../dist/shared-digits.js";
 import { distinct } from "../../dist/rules.js";
 import { hiddenSky } from "../../dist/outside-house.js";
+import { rellik } from "../../dist/rellik.js";
 import { sumLine } from "../../dist/sum-line.js";
 import { lunchbox } from "../../dist/lunchbox.js";
 import { shadeArea } from "../../dist/shading.js";
@@ -22,32 +23,6 @@ import { Unsupported } from "./weighted.mjs";
 export { Unsupported };
 function gap(reason) {
   throw new Unsupported(reason);
-}
-// A state records the reachable subset totals strictly below the forbidden
-// sum. The separate all-different rule handles repeated cage digits.
-function rellik(n, target) {
-  const masks = [1],
-    ids = new Map([[1, 0]]),
-    transitions = [];
-  const limit = 1 << target;
-  for (const [from, mask] of masks.entries()) {
-    const edges = new Map();
-    for (let d = 1; d <= n; d++) {
-      const next = mask | (mask << d);
-      if (next & limit) continue;
-      const key = next & (limit - 1);
-      if (!ids.has(key)) {
-        if (masks.length >= maxMachineStates) gap("Rellik state limit");
-        ids.set(key, masks.length);
-        masks.push(key);
-      }
-      const to = ids.get(key);
-      edges.set(to, (edges.get(to) ?? "") + symbol(d));
-    }
-    for (const [to, on] of edges) transitions.push({ from, to, on });
-  }
-  const states = masks.map((m, i) => ({ name: String(m), start: !i, accept: true }));
-  return { states, transitions, examples: [], wide: states.length > 128 || transitions.length > 2048 };
 }
 export function pairTable(key, n, codec) {
   const bytes = codec.decodeTo6BitArray(key);
@@ -511,9 +486,17 @@ function adapt(parsed, api, search) {
         add(t.sum ? "killer" : "unique", cells, t.sum - offset * cells.length);
         return;
       case "RellikCage": {
-        if (t.sum < 1 || t.sum > 16) gap("Rellik target");
-        if (cells.length > 1) add("unique", cells);
-        return named(cells, rellik(n, t.sum), undefined);
+        const sum = +t.sum;
+        if (!cells.length || !Number.isSafeInteger(sum) || sum < 0) gap("Rellik target");
+        if (cells.length > n) return false;
+        if (offset) {
+          if (conditional) gap("Conditional zero-based Rellik");
+          additional.push(distinct(cells, n), rellik(cells, n, sum, 0));
+        } else if (sum === 0 || sum > (n * (n + 1)) / 2) {
+          if (cells.length === 1) return true;
+          add("unique", cells);
+        } else add("rellik", cells, sum);
+        return;
       }
       case "Sum":
         if (!cells.length && !t.coeffs?.length && Number.isSafeInteger(t.sum)) return t.sum === 0;

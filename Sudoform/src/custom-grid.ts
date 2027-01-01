@@ -1,3 +1,4 @@
+import { rellik } from "./rellik.js";
 import { lunchbox } from "./lunchbox.js";
 import { emptyLoops, loopGeometry, loopProblem, publicLoops, type Loops, type Layer } from "./grid-loops.js";
 import { coordKey, rowOf, colOf, lattice, runGeometry, type Segment } from "./grid-geometry.js";
@@ -25,6 +26,7 @@ export type Preset = keyof typeof presets;
 export const strokes = {
   thermo: "Thermometer",
   arrow: "Arrow",
+  rellik: "Rellik cage",
   killer: "Killer cage",
   renban: "Renban",
   whispers: "Whispers",
@@ -308,7 +310,8 @@ export function checkClue(p: CustomGrid, g: GridGeometry, e: GridClue) {
       throw Error("Choose a possible number of different digits. Equal counts must divide the group size.");
     return;
   }
-  if (cells.length < 2) throw Error("Select at least two cells.");
+  if (kind === "rellik" && !cells.length) throw Error("Select cells for the cage.");
+  if (kind !== "rellik" && cells.length < 2) throw Error("Select at least two cells.");
   if (
     (kind === "dot" || kind === "ratio") &&
     (cells.length !== 2 || !g.neighbors(cells[0]).includes(cells[1]))
@@ -316,10 +319,14 @@ export function checkClue(p: CustomGrid, g: GridGeometry, e: GridClue) {
     throw Error("Choose two neighbors for a dot.");
   if (
     !p.deconstruction &&
-    ["unique", "renban", "thermo", "killer", "lunchbox"].includes(kind) &&
+    ["unique", "renban", "thermo", "killer", "rellik", "lunchbox"].includes(kind) &&
     cells.length > g.symbols
   )
     throw Error("This clue is longer than the digit range.");
+  if (kind === "rellik") {
+    if (!integer(e.value!, g.firstDigit, 4096)) throw Error("Choose a forbidden sum in range.");
+    return;
+  }
   if (kind === "lunchbox") {
     if (g.packing) throw Error("A Lunchbox needs a digit in every cell.");
     if (!integer(e.value!, 0, g.symbols ** 2)) throw Error("Choose a nonnegative sum.");
@@ -482,8 +489,10 @@ export function gridRule(e: GridClue, g: GridGeometry, n: number) {
       },
       distinct(cells, zero ? n : cells.length),
     ];
+  if (g.packing) return optionalClue(e, cells, n);
   // With zero, each slot contributes one more than its displayed
   // digit. An arrow subtracts the bulb, canceling one shaft offset.
+  if (e.kind === "rellik") return [distinct(cells, n), rellik(cells, n, e.value!, g.firstDigit)];
   if (e.kind === "lunchbox")
     return [distinct(cells, n), lunchbox(cells, n, e.value!, zero ? 0 : 1)];
   if (zero && e.kind === "arrow") return [equation(cells.slice(1), [cells[0]], cells.length - 2)];
@@ -495,7 +504,6 @@ export function gridRule(e: GridClue, g: GridGeometry, n: number) {
     value: e.kind === "ratio" ? 2 : e.kind === "dot" ? 1 : e.value,
   };
   if (zero && (e.kind === "sum" || e.kind === "killer")) data.value = e.value! + cells.length;
-  if (g.packing) return optionalClue(e, data.cells, n);
   // These are geometry-independent relations on explicit cells. House
   // inference from square indices must remain off for runs crossing boards.
   return compileElement(blank(n), data, false);

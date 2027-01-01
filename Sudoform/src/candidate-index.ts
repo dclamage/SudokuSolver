@@ -10,6 +10,7 @@ const independent = new Set([
   "thermo",
   "arrow",
   "killer",
+  "rellik",
   "sum",
   "little",
   "renban",

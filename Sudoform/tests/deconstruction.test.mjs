@@ -108,6 +108,7 @@ test("Empty cells are skipped by line and cage rules without creating extra solu
   const p = newGrid("deconstruction", 4),
     path = [0, 1, 2, 7, 12];
   for (const [kind, value, valid] of [
+    ["rellik", 5, (row) => new Set(row).size === row.length && !row.some((d) => row.includes(5 - d))],
     ["killer", 6, (row) => new Set(row).size === row.length && row.reduce((s, x) => s + x, 0) === 6],
     ["sum", 8, (row) => row.reduce((s, x) => s + x, 0) === 8],
     ["unique", undefined, (row) => new Set(row).size === row.length],

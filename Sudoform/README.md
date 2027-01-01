@@ -59,6 +59,8 @@ Select a height or count to see one possible skyline in reading order. Teal bars
 
 Draw a **Killer cage**, **Sum cage** or **Lunchbox** to see the same choices on the grid. Killer and Lunchbox require different digits. A Sum cage allows repeats where the other rules permit them.
 
+For a **Rellik cage**, choose the sum to forbid. A cage marked **≠17** can never contain 8 and 9 together or a triple like 2, 6 and 9. Digits cannot repeat. Check the counts below the choices to see how many solutions each clue would leave. One solution can satisfy several different clues. Editing a clue removes its old restriction before checking replacements. SudokuPad receives the ≠ label, the no-repeat flag and the written rule. It does not check forbidden sums.
+
 For **Lines and arrows → Lunchbox**, start at the cell that should carry the clue. The digits strictly between the smallest and largest digits in path order add to that clue. On 6 → 2 → 5 → 8 → 4 the clue is 5. The 6 and 4 are outside the summed section. A clue of 0 makes the smallest and largest digits neighbors. Lunchboxes can be used in rule groups and on custom grids with or without zero. They require a filled path and are unavailable on deconstruction grids.
 
 The small number under each choice counts solutions left. Green marks a proven unique answer. On a small solution set one pass counts all the choices. On open puzzles **≥** marks a lower bound. A bigger lower bound need not mean a less restrictive clue. **Found so far** leaves unlisted values open. When replacing a clue the worker first removes that instance. **Keep all intentions** previews only answers meeting every private goal. It changes neither the public rules nor what gets exported.

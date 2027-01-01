@@ -1,3 +1,4 @@
+import { rellik } from "./rellik.js";
 import { renban } from "./renban.js";
 import { undecidedEdges } from "./undecided.js";
 import { xSumHouse, skyHouse, hiddenSky } from "./outside-house.js";
@@ -490,6 +491,10 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, pr
     }
     case "unique":
       all(c);
+      break;
+    case "rellik":
+      all(c);
+      add(rellik(c, n, e.value!));
       break;
     case "killer":
     case "sum":

@@ -89,7 +89,7 @@ export const categories: [string, string[]][] = [
       "nabner",
     ],
   ],
-  ["Cages and regions", ["killer", "sum", "multi", "unique", "clone"]],
+  ["Cages and regions", ["killer", "rellik", "sum", "multi", "unique", "clone"]],
   ["Cell markers", ["values", "even", "odd", "min", "max", "rowIndex", "colIndex", "boxIndex"]],
   ["Outside clues", ["sandwich", "xsum", "little", "sky", "hiddenSky", "fullRank"]],
   ["Global constraints", globals],
@@ -109,6 +109,7 @@ const synonyms: Record<string, string> = {
   regionSum: "rsl",
   segmentSum: "dotted segmented region sum line arbitrary equal sums",
   whispers: "german whispers",
+  rellik: "rellik anti killer banned sum forbidden subset not equal",
   lunchbox: "lunch box sandwich line sum ordered cage",
   hiddenSky: "hidden skyscrapers first hidden height first blocked building invisible outside clue",
   ten: "ten lines ten loop sum line sum loop 10 lines",
@@ -204,6 +205,8 @@ export function toolHint(tool: Tool, template?: ElementSpec) {
   if (tool === "reveal") return "Start with the trigger, then tap the cells it reveals.";
   if (tool === "lunchbox")
     return "Draw from the clue cell or tap cells in order and apply. Choose a sum, including 0 for adjacent extremes.";
+  if (tool === "rellik")
+    return "Drag a cage, then choose the sum to forbid. Tap an existing cage to edit.";
   if (tool === "killer" || tool === "sum")
     return "Drag a cage, then choose a sum or type it and press Enter. Tap an existing cage to edit.";
   if (tool === "machine")

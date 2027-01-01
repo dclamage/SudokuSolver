@@ -1,4 +1,5 @@
 import { symbol, type ElementSpec, type Puzzle } from "./model.js";
+import { largestSubset } from "./rellik.js";
 import type { OutsideValues, ValueRow } from "./outside-values.js";
 import { Tasks } from "./session.js";
 
@@ -26,7 +27,7 @@ export function outsideValueEditor(host: HTMLElement, p: Puzzle, e: ElementSpec,
   const task = new Tasks();
   const input = host.closest("form")!.querySelector<HTMLInputElement>("#value")!;
   host.innerHTML = `<div class="spread wrap"><strong>Possible values</strong>${p.intentions?.length ? '<label class="ov-intent"><input type="checkbox">Keep all intentions</label>' : ""}</div>
- <p class="help">${index < 0 ? "" : "Without the old clue. "}Below each clue, see how many solutions remain. ≥ means at least.</p>
+ <p class="help">${index < 0 ? "" : "Without the old clue. "}${e.kind === "rellik" ? "Each choice forbids a subset sum. A solution may work for several choices." : "Below each clue, see how many solutions remain."} ≥ means at least.</p>
  <div class="ov-options" role="group" aria-label="Possible clue values"></div>
  <div class="ov-skyline"></div>
  <p class="help ov-message" role="status"></p>`;
@@ -48,12 +49,19 @@ export function outsideValueEditor(host: HTMLElement, p: Puzzle, e: ElementSpec,
     const row = result?.rows.find((r) => !input.value || r.value === value);
     view.innerHTML = row?.view ? skyline(row, e.kind === "hiddenSky") : "";
     if (!result) return;
+    if (e.kind === "rellik" && value > largestSubset(p.n, e.cells.length)) {
+      status.classList.remove("conflict");
+      status.textContent = "Above the largest possible sum. Only the no-repeat rule applies.";
+      return;
+    }
     const impossible = result.complete && (!buttons.length || (Number.isInteger(value) && !found));
     status.classList.toggle("conflict", impossible);
     status.textContent = impossible
       ? buttons.length
         ? "This value leaves no solutions."
-        : "No clue value leaves a solution."
+        : e.kind === "rellik"
+          ? `No forbidden sum from 1 to ${largestSubset(p.n, e.cells.length)} leaves a solution.`
+          : "No clue value leaves a solution."
       : task.pending
         ? "Checking more values…"
         : result.complete

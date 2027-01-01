@@ -168,3 +168,16 @@ test("recognizing a lookup machine requires proof for every input, including mis
   bad.machine.transitions.pop();
   assert.equal(indexedMachines(4, [])(bad), undefined);
 });
+
+test("a Rellik cage can span the grid and two outside digits", () => {
+  const p = done();
+  p.elements = [{ kind: "rellik", cells: [0, 16, 17], value: 6 }];
+  const q = namedDigits(p, [group("outside", 2)]);
+  // With 1, the pair 2,4 makes 6 and the pair 2,3 makes 1+2+3.
+  const answers = new Engine(q).search(10, 10);
+  assert.deepEqual(answers.samples.map((s) => s.slice(16)).sort(), [
+    [3, 4],
+    [4, 3],
+  ]);
+  assert.equal(new Engine(q, undefined, ["grid"]).search(10).count, 1);
+});

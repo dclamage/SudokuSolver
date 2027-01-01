@@ -30,6 +30,11 @@ export const tools = {
   values: ["Allowed digits", "Each marked cell contains one of the listed digits.", "#5841b4"],
   thermo: ["Thermometer", "Digits strictly increase from the bulb.", "#b8b8c0", "T"],
   arrow: ["Arrow", "The circle is the sum of the digits on the arrow.", "#909099", "A"],
+  rellik: [
+    "Rellik cage",
+    "Digits in a ≠ cage are distinct. No nonempty subset may add to its clue, including one digit or the whole cage.",
+    "#292931",
+  ],
   killer: ["Killer cage", "Digits in each cage are distinct and add to the clue.", "#292931", "K"],
   renban: ["Renban", "Each line contains a set of consecutive digits in any order.", "#e397ed", "R"],
   whispers: ["Whispers", "Neighbors differ by at least the specified amount.", "#74d47c", "W"],
@@ -213,8 +218,8 @@ export const singles: Kind[] = [
   "text",
 ];
 export const hasValueChoices = (k: Kind) =>
-  outside.includes(k) || k === "killer" || k === "sum" || k === "lunchbox";
-export const cages: Kind[] = ["killer", "unique", "sum", "multi"];
+  outside.includes(k) || k === "killer" || k === "rellik" || k === "sum" || k === "lunchbox";
+export const cages: Kind[] = ["killer", "rellik", "unique", "sum", "multi"];
 export const defaultGap = (k: "lockout" | "whispers", n: number) =>
   k === "lockout" ? Math.min(4, n - 1) : Math.ceil(n / 2);
 export const minCells = (k: Kind) =>
@@ -646,6 +651,7 @@ function checkDocument(p: Puzzle, extra: number): Puzzle {
         (e.value !== undefined && !integer(e.value, 0, n * n * n)) ||
         (e.width !== undefined && !(typeof e.width === "number" && e.width >= 1 && e.width <= 48)) ||
         (e.label !== undefined && typeof e.label !== "string") ||
+        (k === "rellik" && (!integer(e.value!, 1, n * n * n) || len > n)) ||
         (k === "lunchbox" && (!integer(e.value!, 0, n * n) || len > n)) ||
         (["sum", "killer"].includes(k) && !integer(e.value!, 1, n * n * n)) ||
         (outside.includes(k) &&

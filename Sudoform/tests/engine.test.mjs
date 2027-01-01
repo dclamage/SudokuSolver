@@ -165,6 +165,7 @@ const cases = [
   ["thermo", path, ([a, b, c]) => a < b && b < c],
   ["slow", path, ([a, b, c]) => a <= b && b <= c],
   ["arrow", path, ([a, b, c]) => a === b + c],
+  ["rellik", path, (d) => separate(d) && sum(d) !== 7 && !d.some((a) => d.includes(7 - a)), 7],
   ["killer", path, (d) => sum(d) === 7 && separate(d), 7],
   ["renban", path, consecutive],
   ["whispers", path, ([a, b, c]) => Math.abs(a - b) >= 2 && Math.abs(b - c) >= 2, 2],

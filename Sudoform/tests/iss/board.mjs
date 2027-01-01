@@ -14,6 +14,7 @@ const local = new Set([
   "linked",
   "sum",
   "killer",
+  "rellik",
   "arrow",
   "double",
   "between",

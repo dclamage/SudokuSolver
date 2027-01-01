@@ -459,7 +459,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     button("apply").textContent = editingArea >= 0 ? "Save" : "Apply";
     button("apply").disabled = connected
       ? !connectedDigits.length
-      : path.length < (["room", "quota", "variety"].includes(kind) ? 1 : 2);
+      : path.length < (["room", "quota", "variety", "rellik"].includes(kind) ? 1 : 2);
     button("cancel").disabled = !path.length && !preview;
     button("undo").disabled = active() ? !attempts.length : !workspace.canUndo;
     button("redo").hidden = active();
@@ -467,8 +467,9 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     for (const k of ["setup", "limit", "files", "placed", "views", "goal"]) get(k).hidden = active();
     get("edit-digits").hidden = active() || !!g.packing || !!p.runs || !!p.loops;
     if (get("edit-digits").hidden) showAlphabet(false);
+    input("value").max = kind === "rellik" ? "4096" : "512";
     input("value").min =
-      kind === "lunchbox" || (p.firstDigit === 0 && (kind === "killer" || kind === "sum")) ? "0" : "1";
+      kind === "lunchbox" || (p.firstDigit === 0 && (kind === "killer" || kind === "rellik" || kind === "sum")) ? "0" : "1";
     get("play").hidden = !active();
     get("clue").hidden = mode !== "clue";
     get("trial").hidden = mode !== "clue" || connected;
@@ -484,12 +485,14 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
         "Choose digits to form one connected area. Tap or drag to restrict the rule. Clear uses the whole grid.";
     }
     get("pad").hidden = mode === "clue" || mode === "hole";
-    const group = connected || ["quota", "variety", "room", "unique", "killer", "sum"].includes(kind);
+    const group = connected || ["quota", "variety", "room", "unique", "killer", "rellik", "sum"].includes(kind);
     get("group").hidden = mode !== "clue" || !group || p.hex;
     if (mode === "clue" && group && !connected) {
       const label =
         kind === "quota"
           ? "Use this many digits equally often."
+          : kind === "rellik"
+            ? "No repeats. No nonempty subset of digits may total the clue."
           : kind === "variety"
             ? "Use this many different digits."
             : kind === "room"
@@ -503,9 +506,9 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
         .filter(Boolean)
         .join(" ");
     }
-    get("parameter").hidden = !["killer", "sum", "lunchbox", "whispers", "lockout", "quota", "variety"].includes(kind);
+    get("parameter").hidden = !["killer", "rellik", "sum", "lunchbox", "whispers", "lockout", "quota", "variety"].includes(kind);
     get("parameter").querySelector("span")!.textContent =
-      kind === "lockout" ? "Min. endpoint gap" : kind === "whispers" ? "Difference" : kind === "quota" || kind === "variety" ? "Types" : "Sum";
+      kind === "rellik" ? "Avoid" : kind === "lockout" ? "Min. endpoint gap" : kind === "whispers" ? "Difference" : kind === "quota" || kind === "variety" ? "Types" : "Sum";
     input("length").disabled = kind === "dot" || kind === "ratio";
     button("next").disabled = (result?.examples.length ?? 0) < 2;
     button("example").disabled = !result?.count;
@@ -948,7 +951,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       });
   }
   const parameter = () =>
-    ["killer", "sum", "lunchbox", "whispers", "lockout", "quota", "variety"].includes(kind)
+    ["killer", "rellik", "sum", "lunchbox", "whispers", "lockout", "quota", "variety"].includes(kind)
       ? input("value").valueAsNumber
       : undefined;
   function place(e: GridClue = { kind, cells: path, value: parameter() }) {
@@ -1224,7 +1227,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
           break;
         }
       }
-    } else if (k === "enter" && mode === "clue" && path.length > 1) {
+    } else if (k === "enter" && mode === "clue" && (path.length > 1 || (kind === "rellik" && path.length))) {
       e.preventDefault();
       guard(() => place());
     } else if (k === " " && e.target === svg) {
@@ -1367,7 +1370,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     else if (kind === "lunchbox") input("value").value = "0";
     else if (kind === "lockout") input("value").value = String(defaultGap(kind, g.symbols));
     else if (kind === "whispers") input("value").value = String(Math.min(5, g.symbols - 1));
-    else if (kind === "killer" || kind === "sum") input("value").value = "10";
+    else if (kind === "killer" || kind === "rellik" || kind === "sum") input("value").value = "10";
     if (kind === "dot" || kind === "ratio") input("length").value = "2";
     preview = undefined;
     path = [];

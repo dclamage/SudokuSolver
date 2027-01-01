@@ -16,6 +16,7 @@ import {
 import { outerClue, shownCells } from "./fog.js";
 import { outsideRecipe, isSumLine } from "./recipe.js";
 import { bit, digits, digit, size, type Board, type Rule, compile, runRules } from "./rules.js";
+import { subsetSums } from "./rellik.js";
 import { wallRuns } from "./one-up.js";
 
 import { squareName, perimeter } from "./exterior.js";
@@ -507,6 +508,24 @@ function variants(p: Puzzle, s: Position, moves: Move[], all: Rule[], requiredDi
           reason += " Reading around the loop must return to the same partial sum at the join.";
         }
         reason += ` ${show(i)}.`;
+      } else if (e.kind === "rellik") {
+        const fixed = focus.reduce((m, i) => m | (size[s.masks[i]] === 1 ? s.masks[i] : 0), 0);
+        const table = subsetSums(p.n);
+        const target = e.value!;
+        let example = "";
+        for (const [i, mask] of remove) {
+          const d = digits(mask & ~fixed).find((d) => table.has(fixed | bit(d), target));
+          if (!d) continue;
+          let witness = fixed | bit(d);
+          for (const x of digits(fixed)) {
+            if (table.has(witness ^ bit(x), target)) witness ^= bit(x);
+          }
+          example = d === target
+            ? ` Even a single ${d} would break the rule.`
+            : ` ${rc(i, p.n)} cannot be ${d} because ${digits(witness).join(" + ")} = ${target}.`;
+          break;
+        }
+        reason += example + ` ${show(remove[0][0])}.`;
       } else if (e.kind === "lunchbox") {
         reason += e.value === 0
           ? " A zero sum leaves no digit between the extremes, so they must be neighbors."

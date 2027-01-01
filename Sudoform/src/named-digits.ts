@@ -13,6 +13,7 @@ const sequences = new Set([
   "linked",
   "sum",
   "killer",
+  "rellik",
   "arrow",
   "double",
   "segmentSum",

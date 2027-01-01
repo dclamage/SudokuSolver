@@ -50,6 +50,7 @@ export function parameterSlots(rule: ElementSpec) {
     ([
       "sum",
       "killer",
+      "rellik",
       "difference",
       "ratio",
       "whispers",

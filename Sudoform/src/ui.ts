@@ -336,6 +336,8 @@ export function parameterFields(e: ElementSpec, n: number) {
     return `<label>Rank (1–${4 * n})<input required id="value" type="number" min="1" max="${4 * n}" value="${e.value ?? ""}"></label>`;
   if (outside.includes(k))
     return `<label>Clue<input required id="value" type="number" min="${k === "sandwich" ? 0 : 1}" max="${n * n}" value="${e.value ?? ""}"></label>`;
+  if (k === "rellik")
+    return `<label>Forbidden sum<input required id="value" type="number" min="1" max="${n * n * n}" value="${e.value ?? ""}"></label>`;
   if (k === "lunchbox")
     return `<label>Sum between extremes<input required id="value" type="number" min="0" max="${n * n}" value="${e.value ?? ""}"></label>`;
   if (k === "whispers" || k === "lockout")
@@ -393,6 +395,7 @@ export function editor(e: ElementSpec, n: number, index: number) {
         "max",
         "sum",
         "killer",
+        "rellik",
         "unique",
       ].includes(k);
   const table = e.table ?? range(n).map(() => 0);
@@ -657,7 +660,7 @@ export function scanFields(k: Kind, n: number, template?: ElementSpec) {
               ? 0
               : k === "sky" || k === "hiddenSky"
                 ? 2
-                : k === "sum" || k === "killer" || outside.includes(k)
+                : k === "sum" || k === "killer" || k === "rellik" || outside.includes(k)
                   ? n
                   : undefined),
         numbers: template?.numbers,
