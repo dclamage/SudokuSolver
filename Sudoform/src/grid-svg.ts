@@ -1,7 +1,6 @@
 import { center, vertex, midpoint, pairKey } from "./grid-geometry.js";
 import type { Link } from "./grid-loops.js";
-import { type CustomGrid, type GridClue, type GridGeometry, gridName } from "./custom-grid.js";
-import { symbol } from "./model.js";
+import { type CustomGrid, type GridClue, type GridGeometry, gridName, gridSymbol } from "./custom-grid.js";
 import { digits, bit } from "./rules.js";
 import { type GridResult } from "./grid-analysis.js";
 
@@ -203,7 +202,7 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
     if (value)
       marks += label(
         [x, y + (sums.has(id) ? 0.062 : 0)],
-        empty ? "×" : symbol(value),
+        empty ? "×" : gridSymbol(p, value),
         empty ? "#88859a" : given && given <= g.symbols ? "#151527" : v.entries?.[id] ? "#1855ae" : "#593bc5",
         sums.has(id) ? 0.54 : 0.64,
         p.clues.length > 0,
@@ -220,7 +219,7 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
           w = y + top / 2 + b * ((Math.floor((d - 1) / count) + 0.5) / height - 0.5);
         marks += label(
           [u, w],
-          g.packing && d === p.n + 1 ? "×" : symbol(d),
+          g.packing && d === p.n + 1 ? "×" : gridSymbol(p, d),
           d === v.inspect ? "#123dbb" : "#34314e",
           Math.min(a / count, b / height) * 0.88,
           true,
@@ -240,7 +239,7 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
             : g.packing && want === bit(p.n + 1) - 1
               ? "✓"
               : digits(want).length === 1
-                ? symbol(digits(want)[0])
+                ? gridSymbol(p, digits(want)[0])
                 : "•",
           "#fff",
           0.211,

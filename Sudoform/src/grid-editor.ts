@@ -9,6 +9,8 @@ import {
   rowOf,
   colOf,
   gridName,
+  gridSymbol,
+  includeZero,
   newGrid,
   usesFrame,
   presets,
@@ -22,7 +24,7 @@ import {
 import { gridBox, gridSVG } from "./grid-svg.js";
 import { GridWorkspace } from "./grid-workspace.js";
 import type { GridResult, GridRequest } from "./grid-analysis.js";
-import { range, symbol } from "./model.js";
+import { range } from "./model.js";
 import { bit, digits } from "./rules.js";
 import { Tasks } from "./session.js";
 import { escapeHtml as esc } from "./icons.js";
@@ -61,6 +63,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     tasks = new Tasks();
   let p = workspace.puzzle,
     g = checkGrid(p);
+  const symbol = (d: number) => gridSymbol(p, d);
   let timer = 0,
     selected = g.active[0],
     mode: Mode = defaultMode(p),
@@ -143,7 +146,14 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
  </div>
  </section><section class="lab-controls">
  <div class="spread"><strong id="cg-title"></strong><small id="cg-saved"></small></div>
- <div id="cg-info"></div>
+ <div id="cg-info">
+ <div class="spread"><span id="cg-summary"></span><button class="link" id="cg-edit-digits" aria-expanded="false" aria-controls="cg-alphabet">Edit digits</button></div>
+ <div id="cg-alphabet" hidden>
+ <div class="lab-line"><label>Highest digit<select id="cg-symbols"></select></label>
+ <label class="flex"><input id="cg-zero" type="checkbox">Include zero</label></div>
+ <small>Existing digits keep their values. Backspace or Delete clears a cell.</small>
+ </div>
+ </div>
  <div id="cg-loop-rules" class="stack"><label class="flex"><input type="checkbox" id="cg-separate">Loops cannot cross</label>
  <small>Draw one closed loop through purple centers and another along teal borders. Each loop may skip points. Numbers count the four borders around a square. Matching letters allow a jump between centers.</small></div>
  <div id="cg-setup" class="stack">
@@ -157,7 +167,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
  <label>Title<input id="cg-name" maxlength="100"></label>
  <div class="lab-actions" id="cg-houses">${["rows", "columns", "regions"].map((k) => `<label class="flex"><input type="checkbox" id="cg-${k}"><span></span></label>`).join("")}</div>
  <div id="cg-range" class="stack">
- <div class="lab-line"><label>Highest digit<select id="cg-symbols"></select></label><label>Equal counts per board<select id="cg-quota"></select></label></div>
+ <label>Equal counts per board<select id="cg-quota"></select></label>
  <small id="cg-quotanote"></small>
  <label class="flex"><input type="checkbox" id="cg-king">Anti-king</label>
  <label class="flex"><input type="checkbox" id="cg-paired">Different digits at corresponding cells on each board</label>
@@ -224,11 +234,12 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     get("title").textContent = p.title;
     get("saved").textContent = workspace.status;
     const shared = g.active.filter((i) => g.sets.get(i)!.length > 1).length;
-    get("info").textContent = p.frame
-      ? `${p.frame.width}×${p.frame.height} · ${g.active.length} cells · ${p.loops ? "Paired loops" : p.runs ? "One Up · " + p.runs.walls.length + (p.runs.walls.length === 1 ? " wall" : " walls") : "1–" + symbol(g.symbols)}`
+    const alphabet = symbol(1) + "–" + symbol(g.symbols);
+    get("summary").textContent = p.frame
+      ? `${p.frame.width}×${p.frame.height} · ${g.active.length} cells · ${p.loops ? "Paired loops" : p.runs ? "One Up · " + p.runs.walls.length + (p.runs.walls.length === 1 ? " wall" : " walls") : alphabet}`
       : g.packing
         ? `${g.width}×${g.height} · place ${p.n} boxes of ${g.packing.height}×${g.packing.width} · 1–${p.n}`
-        : `${p.hex ? "Hexagon" : p.boards.length === 1 ? "Square" : p.boards.length + " boards"} · ${g.active.length} cells${shared ? " · " + shared + " shared" : ""} · 1–${symbol(g.symbols)}`;
+        : `${p.hex ? "Hexagon" : p.boards.length === 1 ? "Square" : p.boards.length + " boards"} · ${g.active.length} cells${shared ? " · " + shared + " shared" : ""} · ${alphabet}`;
     for (const k of ["rows", "columns", "regions"] as const) input(k).checked = p[k];
     const axis = p.hex ? ["Horizontal", "↘ lines", "↙ lines"] : ["Rows", "Columns", "Boxes"];
     ["rows", "columns", "regions"].forEach((k, i) => (input(k).nextElementSibling!.textContent = axis[i]));
@@ -240,10 +251,15 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     input("king").parentElement!.hidden = p.hex;
     input("paired").checked = !!p.paired;
     input("paired").parentElement!.hidden = p.hex || p.boards.length < 2;
-    get("symbols").innerHTML = options(
-      range(15).map((i) => i + 2),
-      g.symbols,
-    );
+    input("zero").checked = p.firstDigit === 0;
+    get("symbols").innerHTML = range(15)
+      .map((i) => {
+        const count = i + 2,
+          high = count - Number(p.firstDigit === 0);
+        const label = high > 9 ? symbol(count) + " (" + high + ")" : String(high);
+        return `<option value="${count}" ${count === g.symbols ? "selected" : ""}>${label}</option>`;
+      })
+      .join("");
     const amounts = p.boards.map((_, k) => g.active.filter((id) => g.sets.get(id)!.includes(k)).length);
     get("quota").innerHTML =
       '<option value="0">Off</option>' +
@@ -307,7 +323,7 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
         p.clues
           .map(
             (e, k) =>
-              `<div class="spread"><button class="link" data-focus-clue="${k}">${strokes[e.kind]}${e.values ? " " + e.values.map(symbol).join(", ") : ""}${e.value ? (e.values ? " · size " : " ") + e.value : ""} · ${e.cells.length ? gridName(e.cells[0]) : "Whole grid"}</button><button class="link" data-remove-clue="${k}">Remove</button></div>`,
+              `<div class="spread"><button class="link" data-focus-clue="${k}">${strokes[e.kind]}${e.values ? " " + e.values.map(symbol).join(", ") : ""}${e.value !== undefined ? (e.values ? " · size " : " ") + e.value : ""} · ${e.cells.length ? gridName(e.cells[0]) : "Whole grid"}</button><button class="link" data-remove-clue="${k}">Remove</button></div>`,
           )
           .join("")
       : "";
@@ -419,6 +435,9 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     button("redo").hidden = active();
     button("redo").disabled = !workspace.canRedo;
     for (const k of ["setup", "limit", "files", "placed", "views", "goal"]) get(k).hidden = active();
+    get("edit-digits").hidden = active() || !!g.packing || !!p.runs || !!p.loops;
+    if (get("edit-digits").hidden) showAlphabet(false);
+    input("value").min = p.firstDigit === 0 && (kind === "killer" || kind === "sum") ? "0" : "1";
     get("play").hidden = !active();
     get("clue").hidden = mode !== "clue";
     get("trial").hidden = mode !== "clue" || connected;
@@ -789,7 +808,12 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     );
   }
   function edited(reset = false) {
+    const changedRange = p.firstDigit !== workspace.puzzle.firstDigit;
     p = workspace.puzzle;
+    if (changedRange) {
+      const offset = p.firstDigit === 0 ? 1 : -1;
+      connectedDigits = connectedDigits.map((d) => d + offset).filter((d) => d > 0);
+    }
     editingArea = -1;
     g = checkGrid(p);
     path = [];
@@ -1176,7 +1200,8 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
     } else if (/^[0-9a-g]$/.test(k) || k === "delete" || k === "backspace") {
       e.preventDefault();
       e.stopPropagation();
-      guard(() => enter(k.length === 1 ? parseInt(k, 17) : mode === "number" ? -1 : 0));
+      const slot = parseInt(k, 17) + Number(p.firstDigit === 0);
+      guard(() => enter(k.length === 1 ? slot : mode === "number" ? -1 : 0));
     }
   };
   host.onclick = (e) => {
@@ -1273,18 +1298,31 @@ export function customGridEditor(host: HTMLElement, preset?: Preset, size?: numb
       if (a.addClue) place(result!.trials[+a.addClue].clue);
     });
   };
-  for (const id of ["symbols", "quota", "king", "paired"])
+  function showAlphabet(open: boolean) {
+    get("alphabet").hidden = !open;
+    get("edit-digits").setAttribute("aria-expanded", String(open));
+    get("edit-digits").textContent = open ? "Done" : "Edit digits";
+  }
+  on("edit-digits", () => {
+    const open = !!get("alphabet").hidden;
+    showAlphabet(open);
+    if (open) get("info").scrollIntoView({ block: "nearest" });
+  });
+  for (const id of ["zero", "symbols", "quota", "king", "paired"])
     input(id).onchange = () =>
       guard(() => {
         try {
           edit((q) => {
+            if (id === "zero") includeZero(q, input(id).checked);
             if (id === "symbols") q.symbols = Number(input(id).value);
             if (id === "quota") q.boardTypes = Number(input(id).value) || undefined;
             if (id === "king") q.antiKing = input(id).checked;
             if (id === "paired") q.paired = input(id).checked;
           });
-        } finally {
+        } catch (error) {
           lists();
+          draw();
+          throw error;
         }
       });
   input("kind").onchange = () => {

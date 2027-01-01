@@ -6,7 +6,7 @@ import { multiplicity } from "./multiplicity.js";
 import { connectedValues } from "./connected.js";
 import { boxProblem, optionalClue, packing, type Deconstruction } from "./deconstruction.js";
 import { blank, range, type ElementSpec } from "./model.js";
-import { binary, bit, compileElement, distinct, type Rule } from "./rules.js";
+import { binary, bit, compileElement, digits, distinct, equation, type Rule } from "./rules.js";
 import { Engine } from "./engine.js";
 
 export const presets = {
@@ -45,7 +45,10 @@ export interface GridClue {
   values?: number[];
 }
 export interface CustomGrid {
-  format: "sudoform-grid-1";
+  format: "sudoform-grid-1" | "pencilshire-grid-2";
+  // Version two includes zero. Givens and value lists store one-based
+  // slots. Clue totals and differences use the displayed numbers.
+  firstDigit?: 0;
   title: string;
   n: number;
   hex: boolean;
@@ -65,6 +68,44 @@ export interface CustomGrid {
   givens: Record<number, number>;
   intentions: Record<number, number>;
   clues: GridClue[];
+}
+
+// Solver slots stay one-based. Slot zero remains the editor's clear
+// command and an empty mask still means no possible digit.
+export function gridSymbol(p: Pick<CustomGrid, "firstDigit">, slot: number) {
+  return slot ? (slot - Number(p.firstDigit === 0)).toString(17).toUpperCase() : "";
+}
+
+export function includeZero(p: CustomGrid, on: boolean) {
+  if (on === (p.firstDigit === 0)) return;
+  if (p.deconstruction || p.loops || p.runs) throw Error("This layout has its own value rules.");
+  const delta = on ? 1 : -1;
+  const symbols = Math.max(2, Math.min(16, (p.symbols ?? p.n) + delta));
+  const shift = (d: number) => {
+    if (d + delta < 1 || d + delta > symbols)
+      throw Error(`Remove ${on ? "G (16)" : "0"} from givens, intentions and connected values first.`);
+    return d + delta;
+  };
+  const givens = Object.fromEntries(Object.entries(p.givens).map(([i, d]) => [i, shift(d)]));
+  const intentions = Object.fromEntries(
+    Object.entries(p.intentions).map(([i, mask]) => {
+      return [i, digits(mask).reduce((m, d) => m | bit(shift(d)), 0)];
+    }),
+  );
+  const clues = p.clues.map((e) => (e.values ? { ...e, values: e.values.map(shift) } : e));
+  // Validate the whole change before replacing any givens. Shrinking
+  // the range can also invalidate totals, lengths or a board quota.
+  const next: CustomGrid = {
+    ...p,
+    format: on ? "pencilshire-grid-2" : "sudoform-grid-1",
+    firstDigit: on ? 0 : undefined,
+    symbols,
+    givens,
+    intentions,
+    clues,
+  };
+  checkGrid(next);
+  Object.assign(p, next);
 }
 
 export function box(n: number) {
@@ -191,6 +232,7 @@ export function gridGeometry(p: CustomGrid) {
     runs,
     loops: p.loops ? loopGeometry(mesh!, p.loops) : undefined,
     symbols: p.symbols ?? p.n,
+    firstDigit: p.firstDigit ?? 1,
     sets,
     walls,
     all,
@@ -242,7 +284,8 @@ export function checkClue(p: CustomGrid, g: GridGeometry, e: GridClue) {
     if (g.packing) throw Error("This group needs cells with mandatory digits.");
     if (!cells.length) throw Error("Select cells for the group.");
     if (kind === "room") {
-      if (cells.length > g.symbols) throw Error("Use a smaller room or increase the digit range.");
+      if (cells.length > g.symbols - Number(g.firstDigit === 0))
+        throw Error("Use a smaller room or increase the highest digit.");
     } else if (
       !integer(e.value!, 1, Math.min(g.symbols, cells.length)) ||
       (kind === "quota" && cells.length % e.value! !== 0)
@@ -262,8 +305,11 @@ export function checkClue(p: CustomGrid, g: GridGeometry, e: GridClue) {
     cells.length > g.symbols
   )
     throw Error("This clue is longer than the digit range.");
-  if ((kind === "killer" || kind === "sum") && !integer(e.value!, 1, g.symbols * cells.length))
-    throw Error("Enter a positive sum within the digit range.");
+  if (kind === "killer" || kind === "sum") {
+    if (!integer(e.value!, g.firstDigit, (g.symbols + g.firstDigit - 1) * cells.length))
+      throw Error("Enter a sum within the digit range.");
+    return;
+  }
   if (kind === "whispers" && !integer(e.value!, 1, g.symbols - 1))
     throw Error("Choose a positive difference smaller than the grid order.");
   if (e.value !== undefined && !integer(e.value, 1, 512)) throw Error("Invalid clue parameter.");
@@ -271,7 +317,9 @@ export function checkClue(p: CustomGrid, g: GridGeometry, e: GridClue) {
 export function checkGrid(p: CustomGrid) {
   if (
     !p ||
-    p.format !== "sudoform-grid-1" ||
+    (p.firstDigit === undefined
+      ? p.format !== "sudoform-grid-1"
+      : p.firstDigit !== 0 || p.format !== "pencilshire-grid-2" || p.runs || p.loops || p.deconstruction) ||
     typeof p.title !== "string" ||
     p.title.length > 100 ||
     !integer(p.n, 3, 16) ||
@@ -396,22 +444,29 @@ export function gridRule(e: GridClue, g: GridGeometry, n: number) {
   const cells = e.cells.map((i) => g.index.get(i)!);
   if (e.kind === "quota" || e.kind === "variety")
     return [multiplicity(cells, n, e.value!, e.kind === "quota")];
+  const zero = g.firstDigit === 0;
   if (e.kind === "room")
     return [
       {
         cells,
         filter(b: Uint16Array) {
-          for (const i of cells) if (!(b[i] &= (1 << cells.length) - 1)) return false;
+          for (const i of cells) if (!(b[i] &= ((1 << cells.length) - 1) << Number(zero))) return false;
           return true;
         },
       },
-      distinct(cells, cells.length),
+      distinct(cells, zero ? n : cells.length),
     ];
+  // With zero, each slot contributes one more than its displayed
+  // digit. An arrow subtracts the bulb, canceling one shaft offset.
+  if (zero && e.kind === "arrow") return [equation(cells.slice(1), [cells[0]], cells.length - 2)];
+  if (zero && e.kind === "ratio")
+    return [binary(n, (a, b) => a - 1 === 2 * (b - 1) || b - 1 === 2 * (a - 1))(cells[0], cells[1])];
   const data: ElementSpec = {
     kind: e.kind === "ratio" ? "dot" : e.kind,
     cells,
     value: e.kind === "ratio" ? 2 : e.kind === "dot" ? 1 : e.value,
   };
+  if (zero && (e.kind === "sum" || e.kind === "killer")) data.value = e.value! + cells.length;
   if (g.packing) return optionalClue(e, data.cells, n);
   // These are geometry-independent relations on explicit cells. House
   // inference from square indices must remain off for runs crossing boards.
@@ -495,6 +550,7 @@ export function publicGrid(p: CustomGrid): CustomGrid {
   const { format, title, n, hex, boards, holes, rows, columns, regions, givens } = p;
   return {
     format,
+    ...(p.firstDigit === 0 ? { firstDigit: 0 as const } : {}),
     title,
     n,
     hex,
