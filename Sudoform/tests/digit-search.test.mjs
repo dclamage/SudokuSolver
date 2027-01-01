@@ -2,7 +2,7 @@ import { markedCounts } from "../dist/marked-counts.js";
 import { orderedPairs } from "../dist/ordered-pairs.js";
 import { selectedDigits } from "../dist/selected-digits.js";
 import { signedSum } from "../dist/signed-sum.js";
-import { classTables, prepareClasses, preparePairClasses } from "../dist/class-table.js";
+import { choiceQuotas, classTables, prepareClasses, preparePairClasses } from "../dist/class-table.js";
 import { neighborCounts } from "../dist/neighbor-counts.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -1314,4 +1314,48 @@ test("shared digit counters require exactly one marked occurrence per listed dig
     const pair = [rules[0], { ...rules[1], source }];
     assert.equal(markedCounts(n, pair), pair);
   }
+});
+
+test("a global choice of digit groups splits only the surviving values and counts each house exactly", () => {
+  const p = blank(4);
+  const mask = bit(1) | bit(4);
+  const inside = (d) => Boolean(mask & bit(d));
+  const branch = (same) =>
+    ruleGroup(
+      "all",
+      range(4).map((i) => ({
+        kind: "custom",
+        cells: [i, i + 8],
+        table: range(4).map((d) => (inside(d + 1) === same ? mask : 15 ^ mask)),
+      })),
+    );
+  const relation = ruleGroup("any", [branch(true), branch(false)]);
+  p.elements = [relation];
+  p.givens[0] = 1;
+  const engine = new Engine(p);
+  const board = engine.root.slice();
+  const r = engine.schedule.find((r) => r.pivots?.length);
+  assert.deepEqual(r.pivots, [{ cell: 8, mask }]);
+  check(p, (a) => a[0] === 1 && new Set(range(4).map((i) => inside(a[i]) === inside(a[i + 8]))).size === 1);
+  const digits = new DigitSearch(4, 16, engine.schedule);
+  board[8] = bit(1) | bit(2);
+  assert.equal(digits.pick(board), 8);
+  assert.equal(digits.split, bit(1));
+  board[8] = bit(4);
+  assert.notEqual(digits.pick(board), 8);
+  const domains = Uint16Array.from([15, 15, 15, 15, 1, 1, 1, 1]);
+  const original = { cells: range(4), house: true, distinct: true };
+  const group = ruleGroup("any", [branch(true), branch(false)]);
+  for (const e of group.group.children)
+    for (const c of e.group.children) c.cells = c.cells.map((i) => (i < 4 ? i + 4 : i - 8));
+  const filters = [original, { source: group }];
+  const extra = choiceQuotas(domains, filters).at(-1);
+  const partial = Uint16Array.from([mask, mask, 15, 15]);
+  assert.ok(extra.filter(partial));
+  assert.deepEqual([...partial], [mask, mask, 6, 6]);
+  assert.equal(extra.filter(Uint16Array.from([mask, mask, mask, 15])), false);
+  domains[0] |= bit(5);
+  assert.equal(choiceQuotas(domains, filters), filters);
+  domains.fill(15);
+  assert.equal(choiceQuotas(domains, filters), filters);
 });

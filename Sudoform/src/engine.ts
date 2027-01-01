@@ -1,3 +1,4 @@
+import { choiceQuotas } from "./class-table.js";
 import { markedCounts } from "./marked-counts.js";
 import { connectedLayers } from "./connected-layers.js";
 import { selectedDigits } from "./selected-digits.js";
@@ -228,6 +229,7 @@ export class Engine {
     rules = shortTotals(rules);
     rules = choiceCounts("domains" in input ? input.symbols : input.n, rules);
     if (this.explicitBoard) rules = selectedSums(signedPartitions(rules), this.root);
+    rules = choiceQuotas(this.root, rules);
     this.schedule = rules;
     const length = this.root.length + (this.sums?.length ?? 0);
     if (

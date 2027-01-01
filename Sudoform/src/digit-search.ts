@@ -274,8 +274,9 @@ export class DigitSearch {
     if (this.pivots) {
       for (let j = 0; j < this.pivots.length; j++) {
         const { cell, mask } = this.pivots[j];
-        if (b[cell] !== mask && (b[cell] & mask)) {
-          this.split = mask;
+        const part = b[cell] & mask;
+        if (part && b[cell] !== part) {
+          this.split = part;
           return cell;
         }
       }

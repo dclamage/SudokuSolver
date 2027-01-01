@@ -1,6 +1,6 @@
 import { deterministic } from "./deterministic.js";
 import type { ElementSpec } from "./model.js";
-import { digit, low, size, type Rule } from "./rules.js";
+import { digit, low, size, type Board, type Rule } from "./rules.js";
 
 type DFA = NonNullable<ReturnType<typeof deterministic>>;
 interface Partition {
@@ -216,4 +216,58 @@ export function preparePairClasses(n: number, rules: Rule[]) {
   const cells = [...new Set(edges.flatMap((r) => r.cells))].sort((a, b) => a - b);
   const plan = { compact, expand, k, cells, active: false };
   return { plan, quotas: houses.map((h) => quota(h.cells, groups, plan)) };
+}
+
+// A global choice can assign opposite meanings to the same set of
+// symbols. In one branch, for example, loop turns require odd digits,
+// and in the other, even digits. Find a cell that separates the two
+// branches. Splitting its domain once settles the choice everywhere.
+export function choiceQuotas(domains: Board, rules: Rule[]) {
+  for (const { source } of rules) {
+    const g = source?.group;
+    if (g?.join !== "any" || g.children.length !== 2) continue;
+    const [a, b] = g.children.map((c) => c.group);
+    if (a?.join !== "all" || b?.join !== "all" || a.children.length !== b.children.length) continue;
+    const pairs = a.children;
+    if (
+      pairs.length < 4 ||
+      !pairs.every((p, k) => {
+        const other = b.children[k];
+        return (
+          p.kind === "custom" &&
+          other.kind === "custom" &&
+          p.cells.length === 2 &&
+          other.cells.length === 2 &&
+          p.cells[0] === other.cells[0] &&
+          p.cells[1] === other.cells[1]
+        );
+      })
+    )
+      continue;
+    for (let k = 0; k < pairs.length; k++) {
+      const [shape, cell] = pairs[k].cells;
+      let left = 0,
+        right = 0;
+      for (let m = domains[shape]; m; m &= m - 1) {
+        const row = digit(low(m)) - 1;
+        left |= pairs[k].table![row];
+        right |= b.children[k].table![row];
+      }
+      if (!left || !right || left & right) continue;
+      // The alphabet of a house may be narrower than the overall
+      // symbol range, particularly with auxiliary shape variables.
+      const quotas: Rule[] = [];
+      for (const r of rules) {
+        if (!r.house || !r.distinct) continue;
+        const alphabet = r.cells.reduce((m, i) => m | domains[i], 0);
+        const group = alphabet & left;
+        if (size[alphabet] === r.cells.length && group && group !== alphabet)
+          quotas.push(quota(r.cells, [group]));
+      }
+      if (!quotas.length) continue;
+      quotas[0].pivots = [{ cell, mask: left }];
+      return rules.concat(quotas);
+    }
+  }
+  return rules;
 }
