@@ -14,38 +14,11 @@ export function signedHouses(p: Puzzle, rule: Rule): Rule[] {
     p.elements.filter((e) => e.kind === "unique" && e.cells.length === n).map((e) => e.cells),
   );
   if (!houses.length) return [rule];
-  const counts = new Map(rule.cells.map((i, k) => [i, weights[k]]));
-  let value = target,
-    changed = false;
-  // Cancel the densest intersection first. Each step strictly reduces
-  // the sum of absolute coefficients, including newly introduced cells.
-  for (let pass = 0; pass < n; pass++) {
-    let best = 0,
-      unit: number[] | undefined,
-      factor = 0;
-    for (const house of houses) {
-      let pos = 0,
-        neg = 0,
-        min = Infinity;
-      for (const i of house) {
-        const w = counts.get(i) ?? 0;
-        if (w > 0) pos++;
-        if (w < 0) neg++;
-        if (w) min = Math.min(min, Math.abs(w));
-      }
-      const gain = 2 * Math.max(pos, neg) - n;
-      if (gain > best) {
-        best = gain;
-        unit = house;
-        factor = pos > neg ? min : -min;
-      }
-    }
-    if (!unit) break;
-    changed = true;
-    for (const i of unit) counts.set(i, (counts.get(i) ?? 0) - factor);
-    value -= (factor * n * (n + 1)) / 2;
-  }
-  const out = changed ? signedSum([...counts.keys()], [...counts.values()], value) : rule;
+  const out = cancelHouses(
+    rule,
+    houses.map((cells) => ({ cells, total: (n * (n + 1)) / 2 })),
+    n,
+  );
   if (n > 9 || rule.cells.length <= n) return [out];
   const shaft: number[] = [],
     extra: number[] = [],
@@ -71,4 +44,47 @@ export function signedHouses(p: Puzzle, rule: Rule): Rule[] {
       other,
     ),
   ];
+}
+
+// Explicit boards can have a different symbol set in each complete unit.
+export function cancelHouses(
+  rule: Rule,
+  houses: { cells: number[]; total: number }[],
+  passes: number,
+  minimum = 1,
+) {
+  if (!rule.signed) return rule;
+  const { weights, target } = rule.signed;
+  const counts = new Map(rule.cells.map((i, k) => [i, weights[k]]));
+  let value = target,
+    changed = false;
+  // Cancel the densest intersection first. Each step strictly reduces
+  // the sum of absolute coefficients, including newly introduced cells.
+  for (let pass = 0; pass < passes; pass++) {
+    let best = minimum - 1,
+      unit: { cells: number[]; total: number } | undefined,
+      factor = 0;
+    for (const house of houses) {
+      let pos = 0,
+        neg = 0,
+        min = Infinity;
+      for (const i of house.cells) {
+        const w = counts.get(i) ?? 0;
+        if (w > 0) pos++;
+        if (w < 0) neg++;
+        if (w) min = Math.min(min, Math.abs(w));
+      }
+      const gain = 2 * Math.max(pos, neg) - house.cells.length;
+      if (gain > best) {
+        best = gain;
+        unit = house;
+        factor = pos > neg ? min : -min;
+      }
+    }
+    if (!unit) break;
+    changed = true;
+    for (const i of unit.cells) counts.set(i, (counts.get(i) ?? 0) - factor);
+    value -= factor * unit.total;
+  }
+  return changed ? signedSum([...counts.keys()], [...counts.values()], value) : rule;
 }

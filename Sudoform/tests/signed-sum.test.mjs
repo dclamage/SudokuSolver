@@ -50,6 +50,40 @@ test("signed partitions count a shared digit once and preserve independent high-
   assert.equal(signedPartitions([...houses, weighted]).at(-1), weighted);
 });
 
+test("an outside selector sees the complement of an explicit house with nonconsecutive symbols", () => {
+  const branch = (cells, value, numbers) => ruleGroup("all", [
+    { kind: "values", cells: [5], numbers },
+    { kind: "sum", cells, value },
+  ]);
+  const digits = [2, 4, 9, 11, 16];
+  const mask = digits.reduce((m, d) => m | bit(d), 0);
+  const domains = new Uint16Array([mask, mask, mask, mask, mask, 7]);
+  const p = blank(16);
+  const sum = (branches, length) => new Engine({
+    domains,
+    symbols: 16,
+    uniformDigits: true,
+    filters: [distinct(range(length), 16), ...compileElement(p, ruleGroup("any", branches))],
+  });
+  const options = [branch(range(4), 26, [1, 2]), branch(range(4), 38, [2, 3])];
+  const engine = sum(options, 5);
+  const b = domains.slice();
+  assert(engine.propagate(b));
+  assert.equal(b[4], bit(16) | bit(4));
+  const r = engine.search(200, 200);
+  assert.equal(r.count, 96);
+  for (const v of r.samples) assert(v[4] === 16 ? v[5] <= 2 : v[4] === 4 && v[5] >= 2);
+  b[4] = bit(4);
+  assert(engine.propagate(b, 4));
+  assert.equal(b[5], 6);
+  const tc = engine.trueCandidates(100);
+  assert.deepEqual(tc.frequency.slice(5 * 16, 5 * 16 + 3), [24, 48, 24]);
+  assert.equal(sum(options, 4).search(1000).count, 480);
+  // An inconsistent repeated term rules out only its own alternative.
+  const moving = [branch([0, 0], 5, [1]), branch([1], 2, [2]), branch([2], 4, [3])];
+  assert.equal(sum(moving, 5).search(200).count, 48);
+});
+
 const positions = [0, 2, 3, 0];
 test("signed bounds preserve every witness across all masks, comparisons, repeats and constants", () => {
   const vectors = range(27).map((i) => [(i % 3) + 1, 0, (Math.floor(i / 3) % 3) + 1, Math.floor(i / 9) + 1]);

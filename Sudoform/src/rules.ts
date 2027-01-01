@@ -70,6 +70,8 @@ export interface Rule {
   watchCells?: number[];
   // Cyclic boundary of a two-color layer with no crossing on its outer face.
   shadeBoundary?: number[];
+  // A branch can select which subset of cells contributes to a total.
+  variableSum?: boolean;
   // Optional dynamic tie breaker for standalone two-color fields.
   shadingWeight?: Float64Array;
   prefer?: (board: Board, covered?: Board) => [number, number] | undefined;
