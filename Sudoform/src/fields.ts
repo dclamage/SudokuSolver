@@ -1,5 +1,5 @@
 import { tapaBase, tapaLabel, tapaValues } from "./tapa.js";
-import type { Puzzle } from "./model.js";
+import { blank, type Puzzle } from "./model.js";
 
 interface Layer {
   // 0 unknown, 1 occupied, 2 unoccupied. A snake endpoint is 3.
@@ -54,6 +54,16 @@ export function newField(n: number, kind: Genre, digits = false): Field {
   if (kind === "snake") return { kind, clues, digits, sizes: n === 4 ? [1, 2, 4] : all.slice(0, n - 1) };
   if (kind === "stars") return { kind, clues, digits, count: n >= 9 ? 2 : 1, regions: true, allowed: all };
   return { kind, clues, digits, connected: 3, noSquare: 3, allowed: all };
+}
+// A layout-only draft always creates a separate document. Attaching one
+// to a digit grid preserves the existing constraints and region geometry.
+export function standalone(kind: Genre, n: number): Puzzle {
+  const q = blank(n);
+  q.title = fieldTitles[kind];
+  q.houses = { rows: false, columns: false, regions: false };
+  if (kind !== "stars") q.regions.fill(0);
+  q.field = newField(n, kind);
+  return q;
 }
 export function validateField(p: Puzzle, f: Field) {
   const { n } = p;

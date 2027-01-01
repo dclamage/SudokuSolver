@@ -1,7 +1,8 @@
 import { tapaEditor } from "./tapa-editor.js";
 import { litsControls, roomTools } from "./lits-controls.js";
-import { blank, type Puzzle, range, rc, symbol, validate } from "./model.js";
+import { type Puzzle, range, rc, symbol, validate } from "./model.js";
 import {
+  standalone,
   fieldDescription,
   fieldName,
   fieldSymbol,
@@ -17,16 +18,7 @@ import { Tasks } from "./session.js";
 import type { Survey } from "./layout-analysis.js";
 import type { Search } from "./engine.js";
 
-// A layout-only draft always creates a separate document. Attaching one
-// to a digit grid preserves the existing constraints and region geometry.
-export function standalone(kind: Genre, n: number): Puzzle {
-  const q = blank(n);
-  q.title = fieldTitles[kind];
-  q.houses = { rows: false, columns: false, regions: false };
-  if (kind !== "stars") q.regions.fill(0);
-  q.field = newField(n, kind);
-  return q;
-}
+export { standalone } from "./fields.js";
 type Draft = Puzzle & { field: Field };
 export function fieldEditor(
   host: HTMLElement,

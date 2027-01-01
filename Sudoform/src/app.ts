@@ -44,6 +44,7 @@ import { sumEditor } from "./sum-editor.js";
 import { plainSum } from "./sum-clue.js";
 import { connectionEditor } from "./connection-editor.js";
 import { plainConnection } from "./connection-clue.js";
+import { penpaEditor } from "./penpa-editor.js";
 import { linkedEditor } from "./linked-editor.js";
 import { libraryEditor } from "./library-editor.js";
 import { reviewEditor } from "./review-editor.js";
@@ -2070,6 +2071,12 @@ function exampleDialog() {
   modal.querySelector<HTMLButtonElement>(".setting-example")?.focus({ preventScroll: true });
 }
 
+function importPenpa() {
+  closeEditor?.();
+  dialog('<div id="penpa-editor"></div>');
+  closeEditor = penpaEditor(get("penpa-editor"), create);
+}
+
 function documentDialog() {
   dialog(
     heading("Puzzle menu", "dismiss") +
@@ -2081,6 +2088,7 @@ function documentDialog() {
     ${button("metadata", "Save details", "", "primary")}
     <div class="pair">${button("tool:grid", "New grid", "plus")}${button("open", "Open file")}</div>
     <div class="pair">${button("copy", "Duplicate")}${button("examples", "Examples")}</div>
+    ${button("penpa", "Import from Penpa+")}
     <hr><h3>Local puzzles</h3><div>${workspace
       .recent()
       .map((doc) =>
@@ -2354,6 +2362,9 @@ function act(action: string) {
     }
     case "copy":
       create({ ...structuredClone(p), title: p.title + " copy" });
+      break;
+    case "penpa":
+      importPenpa();
       break;
     case "open":
       input("import").click();
@@ -3613,6 +3624,10 @@ document.addEventListener("keydown", (e) => {
 });
 function openLayout() {
   const kind = location.hash.slice(1);
+  if (kind === "penpa" && !modal.open && !play) {
+    window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
+    return importPenpa();
+  }
   if (kind === "full-rank" && !modal.open && !play && !pure() && !p.fill) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     selectTool("fullRank");

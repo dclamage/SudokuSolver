@@ -663,6 +663,19 @@ dialog {
   max-height: 88dvh;
   color: inherit;
 }
+#penpa-editor .stack {gap:.75em;overflow-wrap:anywhere}
+#pp-link {width:100%;min-height:3.5rem;font-size:1rem;resize:vertical}
+#pp-message:empty,#pp-result:empty,#pp-omitted:empty {display:none}
+.pp-summary {display:grid;gap:.7rem}
+#pp-title {display:block}
+#pp-grid svg {display:block;margin:auto;width:min(100%,36dvh);pointer-events:none}
+.pp-details {display:grid;gap:.45rem;font-size:.94em}
+#pp-result {margin-top:.7rem;font-weight:650}
+.pp-actions {display:flex;align-items:center;justify-content:space-between;gap:.3rem;flex-wrap:wrap;margin-top:1rem}
+.pp-actions button {min-height:2.75rem;white-space:normal}
+@media (max-width:420px) {
+  .pp-actions button {width:100%}
+}
 dialog::backdrop {
   background: #19142c4d;
 }
