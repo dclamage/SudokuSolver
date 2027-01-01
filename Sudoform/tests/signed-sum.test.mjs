@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { blank, range, ruleGroup, validate } from "../dist/model.js";
 import { Engine } from "../dist/engine.js";
 import { signedSum } from "../dist/signed-sum.js";
-import { signedPartitions } from "../dist/house-sums.js";
+import { distinctSubtotals, signedPartitions } from "../dist/house-sums.js";
 import { bit, compileElement, distinct } from "../dist/rules.js";
 import { linkedClue } from "../dist/link-presets.js";
 import { linkProgram, testLinked } from "../dist/linked.js";
@@ -354,4 +354,46 @@ test("quick editor retains signed weights and leaves modified artwork and wordin
   edited.linked.inputs[0].color = "#123456";
   assert(!plainSum(p, edited));
   assert.throws(() => sumClue(p, { ...d, target: 0.5 }));
+});
+
+test("distinct variable totals preserve every placement and frequency, including high symbols", () => {
+  const house = distinct([0, 1, 2], 16);
+  for (const high of [9, 16])
+    for (const weights of [
+      [1, 1, 1, -1],
+      [1, 1, 1, -1, -16],
+      [1, 1, 1, -3, -5],
+    ]) {
+      const ds = [
+        [1, 3, high],
+        [1, 4, high],
+        [2, 3, high],
+        [1, 5, 16],
+        [1, 2, 4],
+      ].slice(0, weights.length);
+      const domains = Uint16Array.from(ds, (values) => values.reduce((m, d) => m | bit(d), 0));
+      const rows = range(3 ** weights.length)
+        .map((code) => ds.map((values, i) => values[Math.floor(code / 3 ** i) % 3]))
+        .filter((v) => new Set(v.slice(0, 3)).size === 3);
+      for (const target of [-29, -16, -6, 0, 3, 11]) {
+        const equation = signedSum(range(weights.length), weights, target);
+        const rules = distinctSubtotals([house, equation]);
+        assert.notEqual(rules[1], equation);
+        const expected = rows.filter((v) => v.reduce((s, d, i) => s + d * weights[i], 0) === target);
+        const engine = new Engine({ filters: rules, domains, symbols: 16, uniformDigits: true });
+        assert.deepEqual(engine.search(500, 500).samples.map(String).sort(), expected.map(String).sort());
+        const tc = engine.trueCandidates(2);
+        for (const i of range(weights.length))
+          for (const d of ds[i])
+            assert.equal(
+              tc.frequency[16 * i + d - 1],
+              Math.min(2, expected.filter((v) => v[i] === d).length),
+            );
+      }
+    }
+  const sum = signedSum(range(4), [1, 1, 1, -1], 0);
+  assert.equal(distinctSubtotals([distinct([0, 1, 3], 16), sum])[1], sum);
+  const b = Uint16Array.from([7, 7, 7, 65535]);
+  assert(distinctSubtotals([house, sum])[1].filter(b));
+  assert.equal(b[3], bit(6));
 });

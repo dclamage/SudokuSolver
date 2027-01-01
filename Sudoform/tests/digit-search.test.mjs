@@ -1093,3 +1093,56 @@ test("Pattern choices retain extra constraints and leave other alternatives poss
   check(p, (a) => (a.slice(0, 4).join("") === "1234" && a[5] === 4) || a[1] === 3);
   assert.ok(classic.some((a) => a.slice(0, 4).join("") === "1234" && a[5] !== 4));
 });
+
+test("exact piece sizes restrict labels only when every option fills the piece", () => {
+  const p = blank(11);
+  const cells = range(36);
+  const label = bit(11),
+    other = bit(3);
+  const counter = (extra = false) =>
+    machine(
+      cells,
+      extra ? 35 : 3,
+      (s) => s === 2 || (extra && s === 34),
+      (s, v) => s + (v === 11),
+      p.n,
+    );
+  const option = (a, b) =>
+    ruleGroup(
+      "all",
+      [a, b].map((i) => ({ kind: "values", cells: [i], numbers: [11] })),
+    );
+  const choice = ruleGroup("any", [option(0, 1), option(1, 2), option(2, 3)]);
+  const domains = new Uint16Array(36).fill(other | label);
+  const problem = (...es) =>
+    new Engine({
+      domains,
+      filters: es.flatMap((e) => compileElement(p, e)),
+      symbols: p.n,
+      uniformDigits: true,
+    });
+  const engine = problem(counter(), choice);
+  const b = domains.slice();
+  assert(engine.propagate(b));
+  assert.deepEqual(Array.from(b.slice(4)), Array(32).fill(other));
+  b[0] = label;
+  assert(engine.propagate(b));
+  assert.deepEqual(Array.from(b.slice(0, 4)), [label, label, other, other]);
+  assert.equal(engine.search(9).count, 3);
+  const tc = engine.trueCandidates(3);
+  for (let j = 0; j < 36; j++) assert.equal(tc.frequency[16 * j + 10], [1, 2, 2, 1][j] ?? 0);
+  assert(domains.every((m) => m === (other | label)));
+
+  // A repeated test still fixes only one label. Counts 2 and 34 must
+  // also stay separate even though JS shifts would alias them.
+  for (const [e, filled] of [
+    [problem(counter(), ruleGroup("any", [option(0, 0), option(1, 2)])), [0, 35]],
+    [problem(counter(true), choice), range(34)],
+    [problem(choice), [0, 1, 35]],
+    [problem(counter()), [30, 31]],
+  ]) {
+    const full = new Uint16Array(36).fill(other);
+    for (const i of filled) full[i] = label;
+    assert(e.propagate(full));
+  }
+});

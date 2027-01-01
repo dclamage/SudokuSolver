@@ -1,4 +1,5 @@
 import { indexTest } from "./index-machine.js";
+import { distinctSubtotals } from "./house-sums.js";
 import { houseBundle } from "./house-bundles.js";
 import { segmentCounts } from "./segment-counts.js";
 import { combineMultisets } from "./multiset.js";
@@ -213,9 +214,11 @@ export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>,
     return { rules, cells: [...new Set(rules.flatMap((r) => r.cells))] };
   });
   if (group.join === "all") {
-    const rules = combineMultisets(
-      p.n,
-      branches.flatMap((b) => b.rules),
+    const rules = distinctSubtotals(
+      combineMultisets(
+        p.n,
+        branches.flatMap((b) => b.rules),
+      ),
     );
     // A selector can reject the branch before the expensive clue runs.
     // Check it again if that clue narrows the controlling digit.

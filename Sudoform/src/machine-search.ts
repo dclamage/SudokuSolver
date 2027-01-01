@@ -161,7 +161,7 @@ export function combineCounts(n: number, rules: Rule[], units: Rule[]) {
 
 // Recognize machines whose state can change on just one digit. Trace
 // that digit through the actual automaton to get every accepted count.
-export function repetition(e: ElementSpec, n: number, limit = e.cells.length) {
+function singleDigitCounter(e: ElementSpec, n: number) {
   const a = deterministic(e, n);
   if (!a || a.start < 0) return;
   let active = 0;
@@ -170,6 +170,13 @@ export function repetition(e: ElementSpec, n: number, limit = e.cells.length) {
     if (size[active] > 1) return;
   }
   if (!active) return;
+  return { a, d: active };
+}
+
+export function repetition(e: ElementSpec, n: number, limit = e.cells.length) {
+  const counter = singleDigitCounter(e, n);
+  if (!counter) return;
+  const { a, d: active } = counter;
   let mask = Number(a.accept[a.start]),
     state = a.start;
   for (let j = 1; j <= limit; j++) {
@@ -177,6 +184,96 @@ export function repetition(e: ElementSpec, n: number, limit = e.cells.length) {
     if (a.accept[state]) mask |= 1 << j;
   }
   return { d: active, mask };
+}
+
+// A piece occupies exactly k slots. If every alternative places its
+// label on k different slots, those are all its possible footprints.
+// Keep the original choice for its other tests (e.g. a moving sum).
+export function placementCounts(n: number, rules: Rule[]) {
+  const choices = rules.flatMap(({ source: e }) =>
+    e?.kind === "group" &&
+    e.group?.join === "any" &&
+    e.group.children.length &&
+    e.group.children.every((c) => c.kind === "group" && c.group?.join === "all")
+      ? [e.group.children]
+      : [],
+  );
+  if (!choices.length) return rules;
+  const exclusions: Rule[] = [];
+  const result = rules.map((r): Rule => {
+    const e = r.source;
+    if (r.segment || e?.kind !== "machine" || e.cells.length < 2) return r;
+    const counter = singleDigitCounter(e, n);
+    if (!counter) return r;
+    const { a, d } = counter;
+    // A long path may accept counts more than 32 apart.
+    let count = -1,
+      state = a.start;
+    for (let k = 0; k <= e.cells.length; k++) {
+      if (a.accept[state]) {
+        if (count >= 0) return r;
+        count = k;
+      }
+      state = a.next[state * n + digit(d) - 1];
+    }
+    if (count < 1 || count > 30) return r;
+    const slots = new Set(e.cells);
+    for (const branches of choices) {
+      const shapes = branches.map(
+        (c) =>
+          new Set(
+            c.group!.children.flatMap((q) =>
+              q.kind === "values" && q.numbers?.length === 1 && q.numbers[0] === digit(d)
+                ? q.cells.filter((i) => slots.has(i))
+                : [],
+            ),
+          ),
+      );
+      if (shapes.some((shape) => shape.size !== count)) continue;
+      const cells = [...new Set(shapes.flatMap((shape) => [...shape]))];
+      if (cells.length > 30) continue;
+      const masks = shapes.map((shape) => cells.reduce((m, i, k) => (shape.has(i) ? m | (1 << k) : m), 0));
+      const outside = e.cells.filter((i) => !cells.includes(i));
+      if (outside.length)
+        exclusions.push({
+          cells: outside,
+          decisionCells: [],
+          watchCells: [],
+          filter(b) {
+            for (let k = 0; k < outside.length; k++) if (!(b[outside[k]] &= ~d)) return false;
+            return true;
+          },
+        });
+      return {
+        cells,
+        filter(b) {
+          let must = 0,
+            may = 0;
+          for (let k = 0; k < cells.length; k++) {
+            const m = b[cells[k]];
+            if (m & d) may |= 1 << k;
+            if (m === d) must |= 1 << k;
+          }
+          let any = 0,
+            all = -1;
+          for (let k = 0; k < masks.length; k++) {
+            const shape = masks[k];
+            if (shape & ~may || must & ~shape) continue;
+            any |= shape;
+            all &= shape;
+          }
+          if (!any) return false;
+          for (let k = 0; k < cells.length; k++) {
+            if (all & (1 << k)) b[cells[k]] = d;
+            else if (!(any & (1 << k))) b[cells[k]] &= ~d;
+          }
+          return true;
+        },
+      };
+    }
+    return r;
+  });
+  return exclusions.concat(result);
 }
 
 // If k different digits are each required on the same k positions,

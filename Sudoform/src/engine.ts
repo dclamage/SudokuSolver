@@ -5,7 +5,7 @@ import { hasSight } from "./sight-lines.js";
 import { PatternPool } from "./pattern-pool.js";
 import { answerProjection, puzzleGroups, type VariableGroup, type AnswerSelection } from "./answer-groups.js";
 import { sharedShortTotals, shortTotals } from "./sum-support.js";
-import { complementCounts, combineCounts, countHouses } from "./machine-search.js";
+import { complementCounts, combineCounts, countHouses, placementCounts } from "./machine-search.js";
 import { DigitSearch } from "./digit-search.js";
 import { digitCover } from "./digit-cover.js";
 import { CandidateTargets } from "./candidate-targets.js";
@@ -131,6 +131,7 @@ export class Engine {
         if (input.symbols > 9 && rules.some((r) => r.source?.kind === "machine")) {
           rules = combineCounts(input.symbols, rules, rules.filter((r) => r.distinct));
           rules = countHouses(input.symbols, rules);
+          rules = placementCounts(input.symbols, rules);
         }
       }
       if (input.digitGrid && input.digitGrid <= 9) {

@@ -17,6 +17,85 @@ function prepareSubsets() {
     }
   }
 }
+
+// Each entry contains the union of all k-subsets of the available
+// digits with this total. Build the 460 KiB table only for variable
+// totals on distinct digits, and share it across all the alternatives.
+let subtotalTable: Uint16Array | undefined;
+function subtotalMasks() {
+  if (subtotalTable) return subtotalTable;
+  prepareSubsets();
+  const table = new Uint16Array(10 * 512 * 46);
+  for (let pool = 1; pool < 512; pool++)
+    for (let m = pool; m; m = (m - 1) & pool) table[(size[m] * 512 + pool) * 46 + sums[m]] |= m;
+  return (subtotalTable = table);
+}
+
+// The distinct rule and the equation must hold in the SAME branch.
+// A total can be encoded by one digit or two weighted digits, with
+// an offset. This is a necessary test, leaving placement to search.
+export function distinctSubtotals(rules: Rule[]) {
+  if (!rules.some((r) => r.signed) || !rules.some((r) => r.distinct)) return rules;
+  return rules.map((r): Rule => {
+    if (!r.signed) return r;
+    const { target, weights } = r.signed;
+    const terms = r.cells.filter((_, j) => weights[j] === 1);
+    const refs = weights.flatMap((w, j) => (w < 0 ? [j] : []));
+    if (
+      terms.length < 2 ||
+      terms.length > 9 ||
+      refs.length < 1 ||
+      refs.length > 2 ||
+      terms.length + refs.length !== weights.length ||
+      !rules.some((u) => u.distinct && terms.every((i) => u.cells.includes(i)))
+    )
+      return r;
+    const table = subtotalMasks();
+    const x = r.cells[refs[0]],
+      dx = -weights[refs[0]];
+    const y = refs.length === 2 ? r.cells[refs[1]] : -1,
+      dy = y < 0 ? 0 : -weights[refs[1]];
+    return {
+      ...r,
+      filter(b) {
+        let pool = 0,
+          fixed = 0;
+        for (let k = 0; k < terms.length; k++) {
+          const m = b[terms[k]];
+          if (m > 511) return r.filter(b);
+          pool |= m;
+          if (size[m] === 1) {
+            if (fixed & m) return false;
+            fixed |= m;
+          }
+        }
+        const need = terms.length - size[fixed];
+        const base = (need * 512 + (pool & ~fixed)) * 46;
+        let xs = 0,
+          ys = 0,
+          keep = fixed;
+        for (let j = y < 0 ? 1 : b[y]; j; j &= j - 1) {
+          const rest = target + dy * digit(low(j)) - sums[fixed];
+          for (let i = b[x]; i; i &= i - 1) {
+            const total = rest + dx * digit(low(i));
+            if (total < 0 || total > 45) continue;
+            const support = need ? table[base + total] : total === 0 ? fixed : 0;
+            if (!support) continue;
+            xs |= low(i);
+            ys |= low(j);
+            keep |= support;
+          }
+        }
+        if (!xs) return false;
+        b[x] = xs;
+        if (y >= 0) b[y] = ys;
+        for (let k = 0; k < terms.length; k++) if (!(b[terms[k]] &= keep)) return false;
+        return r.filter(b);
+      },
+    };
+  });
+}
+
 function partition(cells: number[], houses: Pick<Rule, "cells">[], n: number, compact: boolean) {
   const inside = new Set(cells);
   if (inside.size !== cells.length) return;
