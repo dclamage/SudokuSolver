@@ -105,6 +105,9 @@ try {
         if (edit) {
           row.group = result.group;
           row.marks = result.marks;
+          row.gridGroup = result.gridGroup;
+          row.gridMarks = result.gridMarks;
+          row.slots = result.slots;
           if (result.given) row.given = result.given;
         }
         solution = result.solution;

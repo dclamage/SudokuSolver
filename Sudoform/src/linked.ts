@@ -2,6 +2,7 @@ import type { Puzzle, ElementSpec } from "./model.js";
 import { signedSum } from "./signed-sum.js";
 import { connectedValues, rectangularNeighbors } from "./connected.js";
 import { sequenceCheck } from "./sequence-rules.js";
+import { selectedHouse } from "./selected-house.js";
 import { linkExpression, reserved, type LinkContext } from "./link-expressions.js";
 import { afterExterior, hasDigits, routeOffset, stepVariables } from "./route.js";
 import { type Board, type Rule, bit, digit, low, size } from "./rules.js";
@@ -142,6 +143,19 @@ export function connectionCheck(line: string) {
     target: match[3] ? Number(match[3]) : undefined,
   };
 }
+export function digitSelection(line: string) {
+  const match =
+    /^everyDigit\s*\(\s*([A-Z])\s*,\s*([A-Z])\s*,\s*(\d+(?:\s*,\s*\d+)*)\s*\)(?:\s*==\s*(\d+))?$/.exec(
+      line.trim(),
+    );
+  if (!match) return;
+  return {
+    digits: match[1].charCodeAt(0) - 65,
+    labels: match[2].charCodeAt(0) - 65,
+    tags: match[3].split(",").map(Number),
+    copies: Number(match[4] ?? "1"),
+  };
+}
 function parse(p: Puzzle, e: ElementSpec) {
   const bound = bindings(p, e);
   const { names, assignments } = parameters(e.linked!.unknowns);
@@ -153,6 +167,32 @@ function parse(p: Puzzle, e: ElementSpec) {
   const flags = e.linked!.inputs.map((a) => a.read !== "digit");
   const clauses = lines.map((line, k) => {
     try {
+      if (/^everyDigit\s*\(/.test(line)) {
+        const spec = digitSelection(line);
+        if (!spec) throw Error("Use everyDigit(B,A,1) on its own line.");
+        const { digits, labels, tags, copies } = spec;
+        if (e.linked!.inputs[digits]?.read !== "digit")
+          throw Error("Use a digit input for " + letter(digits) + ".");
+        const other = e.linked!.inputs[labels];
+        if (!other) throw Error("Draw input " + letter(labels) + " first.");
+        const x = bound.inputs[digits],
+          y = bound.inputs[labels];
+        if (x.length !== y.length) throw Error("Choose the same number of readings in both inputs.");
+        if (!Number.isInteger(copies) || copies < 1 || copies > Math.floor(256 / p.n))
+          throw Error("Choose a positive count that fits on the grid.");
+        if (x.length < p.n * copies)
+          throw Error("Choose at least " + p.n * copies + " positions for this count.");
+        const max = other.read === "digit" ? p.n : 2;
+        if (new Set(tags).size !== tags.length || tags.some((d) => d < 1 || d > max))
+          throw Error("Choose distinct values from 1 to " + max + " for " + letter(labels) + ".");
+        return selectedHouse(
+          p.n,
+          y.map((i) => bound.cells[i]),
+          x.map((i) => bound.cells[i]),
+          tags.reduce((mask, d) => mask | bit(d), 0),
+          copies,
+        );
+      }
       if (/^connected\s*\(/.test(line)) {
         const spec = connectionCheck(line);
         if (!spec) throw Error("Use connected(A,1,3) on its own line. Append == 5 for exactly five cells.");

@@ -8,6 +8,7 @@ import { blank, type Puzzle, range } from "./model.js";
 import { newOneUp } from "./one-up.js";
 import { sample } from "./sample.js";
 import { tapaBase } from "./tapa.js";
+import { linkExample } from "./link-presets.js";
 
 interface SettingExample {
   name: string;
@@ -19,6 +20,7 @@ interface SettingExample {
     | "tapa"
     | "star-regions"
     | "answers"
+    | "star-digits"
     | "connected"
     | "return-line"
     | "balance";
@@ -96,6 +98,20 @@ export const settingExamples: SettingExample[] = [
       const p = standalone("stars", 5);
       p.title = "Move a border";
       p.regions = [..."0000101111033332223322433"].map(Number);
+      return p;
+    },
+  },
+  {
+    name: "One of each digit on stars",
+    prompt: "Twelve grids fit the givens. Count with the star rule, then load the solution to test its two inputs.",
+    tool: "star-digits",
+    make() {
+      const p = blank(4);
+      p.title = "Digits on stars";
+      p.givens.splice(0, 3, 1, 2, 3);
+      p.field = newField(4, "stars", true);
+      p.field.clues[1] = 1;
+      p.elements.push(linkExample("occupiedSet", p).rule);
       return p;
     },
   },

@@ -99,18 +99,21 @@ let trial;
 function candidates(engine, cap) {
   const { p, parsed, given } = trial;
   const n = p.digitGrid ?? p.n;
+  const slots = p.domains?.length ?? n * n;
   const start = performance.now();
   let counts, ms;
   if (engine === "ISS") {
     const solver = SudokuBuilder.build(parsed);
     const result = solver.solveAllPossibilities(cap);
     ms = performance.now() - start;
-    counts = Array.from(result.slice(0, n ** 3));
+    if (result.length !== slots * n) throw Error("Missing ISS candidate counts");
+    counts = Array.from(result);
   } else {
     const result = new Engine(p).trueCandidates(cap);
     ms = performance.now() - start;
     counts = [];
-    for (let i = 0; i < n * n; i++)
+    if (result.masks.length !== slots) throw Error("Missing candidate masks");
+    for (let i = 0; i < slots; i++)
       for (let d = 0; d < n; d++) {
         const count = result.frequency[i * 16 + d];
         if (!!count !== !!(result.masks[i] & (1 << d))) throw Error("Mask and count differ");
@@ -118,8 +121,10 @@ function candidates(engine, cap) {
       }
   }
   const marks = counts.filter(Boolean).length;
-  const group = !marks ? "none" : marks > n * n ? "multiple" : "unique";
-  return { ms, solution: key(counts), group, marks, given };
+  const group = !marks ? "none" : marks > slots ? "multiple" : "unique";
+  const gridMarks = counts.slice(0, n ** 3).filter(Boolean).length;
+  const gridGroup = !gridMarks ? "none" : gridMarks > n * n ? "multiple" : "unique";
+  return { ms, solution: key(counts), group, marks, given, gridGroup, gridMarks, slots };
 }
 function measure(engine) {
   const start = performance.now();

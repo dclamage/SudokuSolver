@@ -1,4 +1,4 @@
-import type { ElementSpec, Puzzle } from "./model.js";
+import { range, symbol, type ElementSpec, type Puzzle } from "./model.js";
 import { bindInputs, type LinkInput } from "./linked.js";
 
 export const linkNames = {
@@ -17,6 +17,8 @@ export const linkNames = {
   shade: "Shared shade",
   occupied: "One occupied cell",
   layers: "Layout and digits",
+  occupiedSet: "Every digit on occupied cells",
+  visitSet: "Every digit on visited cells",
   visits: "Visited digits",
   steps: "Steps and digits",
   custom: "Start blank",
@@ -49,7 +51,11 @@ export function linkedClue(
   bindInputs(e, paths);
   return e;
 }
-export function linkExample(key: LinkExample, p: Puzzle): { rule: ElementSpec; sample: string[] } {
+export function linkExample(
+  key: LinkExample,
+  p: Puzzle,
+  selected: number[] = [],
+): { rule: ElementSpec; sample: string[] } {
   const n = p.n,
     name = linkNames[key];
   const row = (i: number, k = 3) => Array.from({ length: k }, (_, j) => n * i + j);
@@ -184,6 +190,42 @@ export function linkExample(key: LinkExample, p: Puzzle): { rule: ElementSpec; s
         [],
         [p.field ? "field" : "visit"],
       );
+    case "occupiedSet":
+    case "visitSet": {
+      const route = key === "visitSet";
+      const layer = route
+        ? "visited"
+        : p.field?.kind === "stars"
+          ? "star"
+          : p.field?.kind === "snake"
+            ? "snake"
+            : "shaded";
+      // A covering route visits every cell. An orthogonal loop also
+      // visits an even number of cells on an otherwise open square.
+      const area = selected.length
+        ? selected
+        : route && p.route?.cover === "all"
+          ? range(n).map((i) => i * (n + 1))
+          : route && p.route?.kind === "loop" && n % 2
+            ? range(2 * n)
+            : range(n * n);
+      const local = area.length < n * n;
+      const copies = local || route || p.field?.kind !== "stars" ? 1 : p.field.count;
+      const amount = copies === 1 ? "once" : copies === 2 ? "twice" : copies + " times";
+      return example(
+        [
+          "1".repeat(Math.min(n * copies, area.length)) + "2".repeat(Math.max(0, area.length - n * copies)),
+          area.map((_, i) => symbol((i % n) + 1)).join(""),
+        ],
+        `The ${layer} cells${local ? " in the outlined area" : ""} contain every digit from 1 to ${symbol(n)} exactly ${amount}.`,
+        [area, area],
+        "everyDigit(B,A,1)" + (copies > 1 ? " == " + copies : ""),
+        "",
+        ["none", local ? "cage" : "none"],
+        [],
+        [route ? "visit" : "field", "digit"],
+      );
+    }
     case "layers":
       return example(
         ["121", "132"],

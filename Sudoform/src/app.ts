@@ -2286,7 +2286,7 @@ function act(action: string) {
       if (example.tool === "compare-markers") compareMarkers([0, 1]);
       else if (example.tool === "connected") openQuickRule("connect", 0);
       else if (example.tool === "balance") openQuickRule("signed", 0);
-      else if (example.tool === "return-line") editElement(p.elements[0], 0);
+      else if (example.tool === "return-line" || example.tool === "star-digits") editElement(p.elements[0], 0);
       else if (example.tool === "answers") {
         act("count-group:digits");
         drawer("right");
@@ -3520,7 +3520,7 @@ function openLayout() {
     editDrafts();
     return;
   }
-  if (["answers", "connected", "balance", "return-line"].includes(kind) && !modal.open && !play) {
+  if (["answers", "connected", "balance", "return-line", "star-digits"].includes(kind) && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     const index = settingExamples.findIndex((e) => e.tool === kind);
     const example = settingExamples[index];

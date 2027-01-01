@@ -3968,6 +3968,21 @@ dialog:has(#custom-grid) { width:min(96vw,1140px); }
 #lk-actions button {padding:.35rem;font-size:.88rem}
 #lk-result,#lk-format {display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 #lk-result:not(:empty) {margin:.5rem 0}
+#lk-grid button.lk-member {background:#c0efd2;box-shadow:inset 0 0 0 2px #218154}
+#lk-grid button.lk-member span {color:#0c4829;font-weight:750}
+#lk-grid button.lk-member small {color:#276543}
+#lk-grid.lk-highlight small {display:none}
+#lk-grid.lk-highlight button.lk-member::after {
+  content:"";
+  position:absolute;
+  top:9%;
+  right:9%;
+  width:14%;
+  height:14%;
+  border-radius:50%;
+  background:#146a42;
+}
+#lk-selection {text-align:left;line-height:1.35;background:#e1f6eb;color:#16472a;padding:.6rem;border-radius:8px;width:100%;margin:.3rem 0}
 #lk-checks,#lk-unknowns,#lk-sample,#lk-snippets button {font-family:ui-monospace,monospace;line-height:1.35}
 #lk-snippets button {font-size:.82rem;text-align:left;background:var(--lavender)}
 #lk-help p {margin:.4rem 0}

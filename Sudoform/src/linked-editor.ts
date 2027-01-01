@@ -12,6 +12,7 @@ import {
   readings,
   resolveInputs,
   bindInputs,
+  digitSelection,
   linkProgram,
   type testLinked,
 } from "./linked.js";
@@ -34,6 +35,8 @@ export function linkedEditor(
   const examples = (Object.keys(linkNames) as LinkExample[]).filter((k) => {
     if (k === "custom") return true;
     if (k === "occupied") return !!(p.field || p.route);
+    if (k === "occupiedSet") return digits && !!p.field;
+    if (k === "visitSet") return digits && !!p.route;
     if (!digits || (k === "layers" && !p.field) || ((k === "visits" || k === "steps") && !p.route))
       return false;
     if (k === "chameleon" && p.chaos) return false;
@@ -56,6 +59,7 @@ export function linkedEditor(
          <button id="lk-remove" class="link">Remove</button>
         </div>
         <small id="lk-hint"></small>
+        <label class="flex" id="lk-paired"><input type="checkbox" id="lk-together">Draw A and B together</label>
         <label class="flex" ${digits ? "" : "hidden"}><input type="checkbox" id="lk-preview">Show sample digits on grid</label>
         <div class="lab-line"><label>Read<select id="lk-read">
         ${(Object.keys(readings) as LinkInput["read"][])
@@ -79,13 +83,15 @@ export function linkedEditor(
         <p class="help">In all(A,…), any(A,…), count(A,…) or sum(A,…), d is the value and i is its position from 1. row, col and fixed box also start at 1. n is the size. For layers, 1 means present and 2 absent. Steps read consecutive edges.</p>
         <p class="help">Use sum(A) - 2 * sum(B) == 5 for a signed sum or number(A) == sum(B) for a pill arrow. Shared cells contribute in each group. Use count(B,d==1) to count present cells or edges.</p>
         <p class="help">Use countDistinct(A) == B to count different values in A, or at(A,B) == C to read position B on A and match C. Positions start at 1.</p>
+        <p class="help">Use everyDigit(B,A,1) to put 1 through ${symbol(n)} exactly once in B where A is 1. Pair inputs in the same order. Use everyDigit(B,A,2) for absent cells or everyDigit(B,A,1) == 2 for two of each digit.</p>
         <p class="help">Use connected(A,1,3) on its own line to join all 1s and 3s in A into one nonempty area. Add == 5 for exactly five cells. Use digits, layout or visits. Only shared sides inside A connect cells.</p>
         <p class="help">Use ==, !=, &lt;, &gt;, &lt;=, &gt;=, +, − (type -), *, / (integer), %, &amp;&amp;, ||, ! and test ? yes : no. Also abs, min, max, different, hits (count true tests) and inversions(A,9) to ignore 9.</p>
         <p class="help">pair(A,key) uses 1 for consecutive, 2 for double, 3 for sum 5 and 4 for sum 10. Write up to eight unknowns like key = 1..4 on separate lines. One assignment must satisfy every check. Limit 4,096 combinations.</p></details>
         <div class="preview-box">
           <div class="spread"><b>Try inputs</b><button id="lk-answer" class="link" hidden>Load solution</button><button id="lk-blank" class="link">Use blanks</button></div>
           <label id="lk-format" for="lk-sample"></label>
-          <input id="lk-sample" aria-label="Sample values" spellcheck="false" autocapitalize="characters" maxlength="6750">
+          <textarea rows="1" id="lk-sample" aria-label="Sample values" spellcheck="false" autocapitalize="characters" maxlength="6750"></textarea>
+          <button id="lk-selection" hidden></button>
           <small id="lk-result" role="status"></small>
           <small>Tests only this clue. Separate inputs with spaces. Use . for blanks.</small>
         </div>
@@ -108,11 +114,12 @@ export function linkedEditor(
     paths: number[][],
     active = 0,
     erasing = false;
-  type Snapshot = { e: ElementSpec; active: number; sample: string; preset: string };
+  type Snapshot = { e: ElementSpec; active: number; sample: string; preset: string; together: boolean };
   const history: Snapshot[] = [];
   let preset = "";
+  let together = false;
   const push = () => {
-    history.push({ e: structuredClone(e), active, sample: input("sample").value, preset });
+    history.push({ e: structuredClone(e), active, sample: input("sample").value, preset, together });
     if (history.length > 100) history.shift();
     btn("back").disabled = false;
   };
@@ -140,7 +147,7 @@ export function linkedEditor(
       e = structuredClone(initial);
       input("sample").value = "";
     } else {
-      const { rule, sample } = linkExample(key as LinkExample, p);
+      const { rule, sample } = linkExample(key as LinkExample, p, selected.length > 1 ? selected : []);
       e = rule;
       if (key === "custom") {
         e.label = "";
@@ -150,6 +157,8 @@ export function linkedEditor(
       input("sample").value = sample.join(" ");
     }
     active = 0;
+    const [a, b] = e.linked!.inputs;
+    together = !!b && a.read !== b.read && a.indices.join() === b.indices.join();
     populate();
   }
   function populate() {
@@ -170,6 +179,8 @@ export function linkedEditor(
   }
   function draw() {
     const a = current();
+    get("paired").hidden = active > 1 || paths.length < 2;
+    input("together").checked = together;
     input("shape").value = a.shape;
     input("read").value = a.read;
     input("color").value = a.color;
@@ -183,8 +194,9 @@ export function linkedEditor(
         .join("") + (paths.length < 26 ? '<button data-lk="add" class="link">+ Input</button>' : "");
     get("remove").hidden = paths.length <= 1 || active !== paths.length - 1;
     for (const id of ["row", "col", "clear", "reverse"]) btn(id).disabled = !paths[active].length;
-    get("hint").textContent =
-      `Tap or drag in order for ${letter(active)}. Tap again to erase. Row and Column use the first cell.`;
+    get("hint").textContent = together && active < 2
+      ? "Edit either input to change both paths. Tap a selected cell to erase it."
+      : `Tap or drag in order for ${letter(active)}. Tap again to erase. Row and Column use the first cell.`;
     const format = paths
       .map(
         (g, i) => letter(i) + " · " + Math.max(0, g.length - (e.linked!.inputs[i].read === "step" ? 1 : 0)),
@@ -210,6 +222,7 @@ export function linkedEditor(
       `sum(${id}) == 10`,
       ...(paths.length > 1 ? ["sum(A) - sum(B) == 0", "number(A) == sum(B)"] : []),
       `unique(${id})`,
+      ...(e.linked!.inputs[1]?.read === "digit" ? ["everyDigit(B,A,1)"] : []),
       ...(a.read === "step" ? [] : [`connected(${id},1)`]),
       `count(${id}, d == 1) == 2`,
       `all(${id}, i == 1 || d > at(${id},i-1))`,
@@ -232,6 +245,27 @@ export function linkedEditor(
   }
   const draft = () => ({ ...p, elements: [...p.elements.filter((_, i) => i !== index), e] });
   function update() {
+    if (paths.length < 2) together = false;
+    if (together && active < 2) {
+      paths[1 - active] = paths[active].slice();
+      const [a, b] = e.linked!.inputs;
+      if (b.read === "digit" && (a.read === "field" || a.read === "visit") && paths[0].length) {
+        // Follow a resized preset while preserving hand-edited checks,
+        // sample text, descriptions and visuals. Clearing starts a new area.
+        const kind = a.read === "field" ? "occupiedSet" : "visitSet";
+        const oldPath = resolveInputs(e)[0];
+        if (oldPath.length !== paths[0].length) {
+          const before = linkExample(kind, p, oldPath);
+          const after = linkExample(kind, p, paths[0]);
+          if (e.linked!.checks === before.rule.linked!.checks && e.description === before.rule.description) {
+            e.description = input("description").value = after.rule.description!;
+            e.linked!.checks = input("checks").value = after.rule.linked!.checks;
+            if (b.shape === before.rule.linked!.inputs[1].shape) b.shape = after.rule.linked!.inputs[1].shape;
+            if (input("sample").value === before.sample.join(" ")) input("sample").value = after.sample.join(" ");
+          }
+        }
+      }
+    }
     bindInputs(e, paths);
     draw();
     changed();
@@ -259,10 +293,25 @@ export function linkedEditor(
     }
   }
   function showValues() {
-    const words = input("sample")
-      .value.trim()
+    const sample = get("sample") as HTMLTextAreaElement;
+    sample.rows = Math.min(4, Math.max(1, Math.ceil(sample.value.length / 26)));
+    const words = sample.value.trim()
       .toUpperCase()
       .split(/[\s|,]+/);
+    const spec = e.linked!.checks.split(/[;\n]/).map(digitSelection).find((s) => !!s);
+    const chosen = new Set<number>();
+    const values: string[] = [];
+    const button = get("selection");
+    if (spec && paths[spec.digits] && words[spec.labels] && words[spec.digits]) {
+      paths[spec.digits].forEach((cell, i) => {
+        if (!spec.tags.includes(parseInt(words[spec.labels][i], 17))) return;
+        chosen.add(cell);
+        values.push(words[spec.digits][i] || ".");
+      });
+      button.textContent = `Show ${values.length} of ${spec.copies * n} on grid · ${values.join(" ")}`;
+    }
+    button.hidden = !values.length;
+    get("grid").classList.toggle("lk-highlight", !!values.length && input("preview").checked);
     const example = new Map<number, string>();
     if (input("preview").checked)
       paths.forEach((cells, k) => {
@@ -276,9 +325,15 @@ export function linkedEditor(
       const text = b.querySelector("span")!;
       text.textContent = input("preview").checked ? (example.get(i) ?? "") : symbol(p.givens[i]);
       text.classList.toggle("lab-ok", example.has(i));
+      b.classList.toggle("lk-member", example.has(i) && chosen.has(i));
     });
   }
   input("preview").onchange = showValues;
+  get("selection").onclick = () => {
+    input("preview").checked = true;
+    showValues();
+    get("grid").scrollIntoView({ block: "center" });
+  };
   function test() {
     showValues();
     clearTimeout(timer);
@@ -340,7 +395,7 @@ export function linkedEditor(
   get("back").onclick = () => {
     const old = history.pop();
     if (!old) return;
-    ({ e, active, preset } = old);
+    ({ e, active, preset, together } = old);
     input("sample").value = old.sample;
     btn("back").disabled = !history.length;
     populate();
@@ -368,6 +423,11 @@ export function linkedEditor(
   get("clear").onclick = () => {
     push();
     paths[active] = [];
+    update();
+  };
+  input("together").onchange = () => {
+    push();
+    together = input("together").checked;
     update();
   };
   get("all").onclick = () => {
@@ -433,6 +493,7 @@ export function linkedEditor(
             .inputs.map((group) => group.map((i) => symbol(answer[i])).join(""))
             .join(" ");
           if (r.samples.length > 1) get("answer").textContent = "Next solution";
+          if (e.linked!.checks.split(/[;\n]/).some(digitSelection)) input("preview").checked = true;
           test();
         };
         get("count").textContent = "Count puzzle";

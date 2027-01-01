@@ -1,5 +1,13 @@
 # Variant search performance
 
+## Digit sets on selected cells · January 1, 2027
+
+The first 1,000 search visits on `Aap1w4kiKfY` took 27.56 s with `a251aa1` and 102 ms with [selected houses](src/selected-house.ts). This is a bounded probe. Neither run finished at that budget. Three complete runs on the new code took 1.18, 1.15 and 1.15 s for 10,132 visits each. The original ISS solver took 4.92 s in one run. Both exhausted the search and agreed on all 162 positions. Pencilshire's True Candidates took 345 ms at cap 1 and 334 ms at cap 8. This single encoding is a diagnostic. Other audits were running on the same Apple M6 under Node 24.22.2.
+
+For reproduction, parse the pinned source and call `translateForSearch` before timing. Build the solver before timing either side. Compare `engine.boundedSearch(1,1,1000)`, then `engine.search(1,1)` with ISS `nthSolution(0)` followed by `nthSolution(1)`. Use a fresh engine for each call to `trueCandidates`, including construction in that time.
+
+Four 1,535-state machines read alternating snake labels and digits. The compiler checks the transitions after every possible pair for every mask of previously selected digits. Only a proven full set gets the specialized filter. Match required positions first, then fill the remaining places with optional positions. A change to one matched digit is valid if an alternating cycle can preserve every count. Unselected positions share a single spare category. The filter reuses its matching and support arrays. The [tests](tests/selected-house.test.mjs) compare 11,200 partial inputs with direct enumeration, including two occurrences per digit, and check that a corrupted transition falls back to normal machine handling.
+
 ## Marker budgets · January 1, 2027
 
 Run `node tests/bench-marker-budget.mjs` after building. Both Kropki negatives are enabled with every edge open. Each completed grid gives an interval of possible marker counts. A prefix search counts distinct layouts across those grids. When the public count is incomplete, the joint search adds one variable per open edge and a shared quota. A verified example can establish a lower bound. Only exhaustive enumeration or propagation over every possibility can prove a choice forced.

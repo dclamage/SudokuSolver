@@ -296,6 +296,18 @@ On custom digit grids, choose **Draw → Connected values**, choose the digits a
 
 Use the rule library for a reusable stamp or combine a placed clue with other branches. SudokuPad gets the public description and artwork. Pencilshire retains the executable checks, ordered inputs and hidden-variable ranges.
 
+### Digits on stars, shading or paths
+
+Open `#star-digits` for a 4×4 Star Battle Sudoku. The givens and star leave twelve grids. Choose **Count puzzle** and then **Load solution**. Look for 2, 1, 3 and 4 in the four highlighted cells. The test checks the input values by themselves. Counting also enforces the Sudoku and Star Battle rules.
+
+In a puzzle with digits and a layout or route, open **Linked clues** and choose **Every digit on occupied cells** or **Every digit on visited cells**. The first input reads the layout or visits. The second reads the corresponding digits. The preset starts with your multicell selection if you made one. **Draw A and B together** keeps both paths in the same order as you paint, erase or reverse. Turn it off to use two different paths. Tapping the selection summary previews the corresponding digit cells on the grid.
+
+- `everyDigit(B,A,1)` requires exactly one of each digit in B across the positions where A is 1.
+- `everyDigit(B,A,1) == 2` requires two of each. On a whole Star Battle grid the preset uses the puzzle's star count.
+- `everyDigit(B,A,2)` uses absent positions. A can also read digits. For instance `everyDigit(B,A,1,3)` selects the positions where A is 1 or 3. All other positions in B remain unrestricted by this check.
+
+Use one check per line. Each input needs the same number of readings, with enough positions for the requested count. The visual preview uses the first such check in the editor. The solver checks them all.
+
 ## Segment dots
 
 Choose **All constraints → Lines and arrows → Segment sum line**. Draw the line, then tap gaps in the numbered path or the coordinate strip. Each dot lies between two cells. **Use region borders** starts you with a dot at every region change. You can move or remove those dots independently of the regions. Choose **Apply line** when ready. Use **Select** to edit a placed line.

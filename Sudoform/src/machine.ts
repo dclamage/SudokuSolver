@@ -1,4 +1,5 @@
 import { sparseLine } from "./sparse-line.js";
+import { selectedMachine } from "./selected-house.js";
 import { machineLayers } from "./machine-layers.js";
 import type { Formula } from "./formula.js";
 import type { Rule } from "./rules.js";
@@ -283,6 +284,10 @@ function bind(a: CompiledMachine, cells: number[], stream = cells, distinct = 0,
     return { cells, filter: () => accepted };
   }
   const wide = a.count > 128 || a.on.length > 2048;
+  if (wide && stream.length === cells.length && !distinct) {
+    const selected = selectedMachine(a, n, stream);
+    if (selected) return selected;
+  }
   const layers = wide ? machineLayers(a, stream) : undefined;
   if (layers === null) return { cells, filter: () => false };
   if (layers && shared === undefined && stream.filter((i) => i >= 0).length === cells.length)
