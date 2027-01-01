@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { blank, range, ruleGroup, validate } from "../dist/model.js";
 import { Engine } from "../dist/engine.js";
 import { signedSum } from "../dist/signed-sum.js";
-import { bit, compileElement } from "../dist/rules.js";
+import { signedPartitions } from "../dist/house-sums.js";
+import { bit, compileElement, distinct } from "../dist/rules.js";
 import { linkedClue } from "../dist/link-presets.js";
 import { linkProgram, testLinked } from "../dist/linked.js";
 import { settingExamples } from "../dist/setting-examples.js";
@@ -22,6 +23,33 @@ const comparisons = {
   ">=": (x, y) => x >= y,
   "<=": (x, y) => x <= y,
 };
+test("signed partitions count a shared digit once and preserve independent high-bit terms", () => {
+  const houses = [[0, 1, 2], [1, 2, 3], [3, 4]].map((cells) => distinct(cells, 16));
+  const options = [[1, 2, 3], [1, 2, 3], [1, 2, 3], [2, 9, 16], [1, 9, 16], [1, 2, 16]];
+  const domains = Uint16Array.from(options, (ds) => ds.reduce((m, d) => m | bit(d), 0));
+  const vectors = range(3 ** 6)
+    .map((code) => options.map((ds, i) => ds[Math.floor(code / 3 ** i) % 3]))
+    .filter((v) => houses.every(({ cells }) => new Set(cells.map((i) => v[i])).size === cells.length));
+  for (const weights of [[1, 1, 1, -1, -1, -1], [-1, -1, -1, -1, 1, 1]]) {
+    for (const target of [-28, -11, 0, 3, 9, 18]) {
+      const sum = signedSum(range(6), weights, target);
+      const filters = [...houses, sum];
+      const engine = new Engine({ filters, symbols: 16, uniformDigits: true, domains });
+      const expected = vectors.filter((v) => v.reduce((total, d, i) => total + d * weights[i], 0) === target);
+      assert.deepEqual(engine.search(1000, 1000).samples.map(String).sort(), expected.map(String).sort());
+      const tc = engine.trueCandidates(3);
+      for (const i of range(6))
+        for (const d of options[i])
+          assert.equal(tc.frequency[i * 16 + d - 1], Math.min(3, expected.filter((v) => v[i] === d).length));
+    }
+  }
+  const impossible = signedSum(range(4), [1, 1, 1, -1], -13);
+  assert.ok(impossible.filter(domains.slice()));
+  assert.equal(signedPartitions([...houses, impossible]).at(-1).filter(domains.slice()), false);
+  const weighted = signedSum(range(4), [1, 1, 1, -2], 1);
+  assert.equal(signedPartitions([...houses, weighted]).at(-1), weighted);
+});
+
 const positions = [0, 2, 3, 0];
 test("signed bounds preserve every witness across all masks, comparisons, repeats and constants", () => {
   const vectors = range(27).map((i) => [(i % 3) + 1, 0, (Math.floor(i / 3) % 3) + 1, Math.floor(i / 9) + 1]);

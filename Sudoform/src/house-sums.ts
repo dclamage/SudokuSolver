@@ -178,3 +178,85 @@ export function houseComplement(n: number, cells: number[], houses: Rule[], limi
   const rest = [...covered].filter((i) => !inside.has(i));
   return { count, rest };
 }
+
+// A signed sum can span several alphabets with only some terms subject
+// to distinctness. Partition equal coefficients by their largest shared
+// exclusions, leaving unrelated variables as independent terms.
+export function signedPartitions(rules: Rule[]) {
+  if (!rules.some((r) => r.signed && r.cells.length >= 4)) return rules;
+  const units = rules.filter((r) => r.distinct);
+  return rules.map((rule): Rule => {
+    const { signed, cells } = rule;
+    if (
+      !signed ||
+      cells.length < 4 ||
+      cells.length !== signed.weights.length ||
+      signed.weights.some((w) => Math.abs(w) !== 1)
+    )
+      return rule;
+    const parts: { group: number[]; sign: number; fixed: number; min: number; max: number }[] = [];
+    for (const sign of [1, -1]) {
+      const available = new Set(cells.filter((_, j) => signed.weights[j] === sign));
+      const choices = units.map((u) => u.cells.filter((i) => available.has(i)));
+      for (const choice of choices.sort((a, b) => b.length - a.length)) {
+        if (choice.length < 2) break;
+        const group = choice.filter((i) => available.delete(i));
+        if (group.length) parts.push({ group, sign, fixed: 0, min: 0, max: 0 });
+      }
+      for (const i of available) parts.push({ group: [i], sign, fixed: 0, min: 0, max: 0 });
+    }
+    if (parts.length === cells.length) return rule;
+    const { target } = signed;
+    return {
+      ...rule,
+      filter(b) {
+        if (!rule.filter(b)) return false;
+        let lower = 0,
+          upper = 0;
+        for (let t = 0; t < parts.length; t++) {
+          const p = parts[t];
+          let pool = 0,
+            fixed = 0,
+            sum = 0;
+          for (let j = 0; j < p.group.length; j++) {
+            const m = b[p.group[j]];
+            pool |= m;
+            if (size[m] === 1) {
+              if (fixed & m) return false;
+              fixed |= m;
+              sum += digit(m);
+            }
+          }
+          p.fixed = fixed;
+          lower += p.sign * sum;
+          upper += p.sign * sum;
+          let count = p.group.length - size[fixed];
+          let a = pool & ~fixed,
+            z = a;
+          if (size[a] < count) return false;
+          p.min = p.max = 0;
+          while (count--) {
+            const first = low(a),
+              last = 1 << (digit(z) - 1);
+            a ^= first;
+            z ^= last;
+            p.min |= first;
+            p.max |= last;
+            lower += p.sign === 1 ? digit(first) : -digit(last);
+            upper += p.sign === 1 ? digit(last) : -digit(first);
+          }
+        }
+        if (target < lower || target > upper) return false;
+        for (let t = 0; t < parts.length; t++) {
+          const p = parts[t];
+          if (!p.min) continue;
+          const lo = target - lower,
+            hi = upper - target;
+          const mask = p.fixed | allowed(16, p.min, p.max, p.sign === 1 ? lo : hi, p.sign === 1 ? hi : lo);
+          for (let j = 0; j < p.group.length; j++) if (!(b[p.group[j]] &= mask)) return false;
+        }
+        return true;
+      },
+    };
+  });
+}

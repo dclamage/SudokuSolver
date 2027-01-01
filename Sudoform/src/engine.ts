@@ -1,3 +1,4 @@
+import { signedPartitions } from "./house-sums.js";
 import { choiceCounts } from "./choice-counts.js";
 import { hasSight } from "./sight-lines.js";
 import { PatternPool } from "./pattern-pool.js";
@@ -214,6 +215,7 @@ export class Engine {
     }
     rules = shortTotals(rules);
     rules = choiceCounts("domains" in input ? input.symbols : input.n, rules);
+    if (this.explicitBoard) rules = signedPartitions(rules);
     this.schedule = rules;
     const length = this.root.length + (this.sums?.length ?? 0);
     if (
