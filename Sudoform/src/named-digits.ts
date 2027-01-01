@@ -1,5 +1,6 @@
 import { groupedProblem, type VariableGroup } from "./answer-groups.js";
 import { checkDigitBindings, initialMask, leaves, type Puzzle } from "./model.js";
+import { cageSchedule } from "./cage-support.js";
 import { compile, type Rule } from "./rules.js";
 
 // These rules consume an ordered sequence of values. Positions beyond the
@@ -61,7 +62,7 @@ export function namedDigits(p: Puzzle, groups: readonly VariableGroup[], additio
         domains: new Uint16Array(g.length).fill(full),
       })),
     ],
-    () => compile(p).concat(additional),
+    () => cageSchedule(p, compile(p).concat(additional), cells + extra),
   );
   return { ...problem, digitGrid: n, symbols: n };
 }

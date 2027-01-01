@@ -1,3 +1,4 @@
+import { indexTest } from "./index-machine.js";
 import { houseBundle } from "./house-bundles.js";
 import { segmentCounts } from "./segment-counts.js";
 import { combineMultisets } from "./multiset.js";
@@ -82,6 +83,9 @@ export function anyBranch(cells: number[], branches: Rule[][], scratch: Board): 
   return {
     cells,
     pivots: branches.flatMap((branch) => branch.flatMap((rule) => rule.pivots ?? [])),
+    decisionCells: branches.some((branch) => branch.some((r) => r.decisionCells))
+      ? [...new Set(branches.flatMap((branch) => branch.flatMap((r) => r.decisionCells ?? r.cells)))]
+      : undefined,
     filter(b) {
       let count = -1;
       next: for (let j = 0; j < branches.length; j++) {
@@ -185,6 +189,10 @@ export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>,
     withHouses && p.n <= 9 && group.join === "all" && group.children.some((e) => e.kind === "values");
   const branches = group.children.map((child) => {
     const cells = child.cells;
+    if (withHouses && group.join === "all" && child.kind === "machine") {
+      const guard = indexTest(p.n, child);
+      if (guard) return { rules: [guard], cells, guard };
+    }
     if (
       selected &&
       child.kind === "sum" &&
@@ -199,7 +207,16 @@ export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>,
     const rules = compileElement(p, child, withHouses);
     return { rules, cells: [...new Set(rules.flatMap((r) => r.cells))] };
   });
-  if (group.join === "all") return combineMultisets(p.n, branches.flatMap((b) => b.rules));
+  if (group.join === "all") {
+    const rules = combineMultisets(
+      p.n,
+      branches.flatMap((b) => b.rules),
+    );
+    // A selector can reject the branch before the expensive clue runs.
+    // Check it again if that clue narrows the controlling digit.
+    const guard = branches.find((b) => b.guard)?.guard;
+    return guard && rules[0] !== guard ? [guard, ...rules] : rules;
+  }
   const cells = [...new Set(branches.flatMap((b) => b.cells))];
   const scratch = new Uint16Array(Math.max(p.n * p.n, ...cells.map((i) => i + 1)));
   const allowed = Array.from({ length: branches.length + 1 }, (_, i) =>

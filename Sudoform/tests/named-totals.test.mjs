@@ -183,3 +183,40 @@ test("one remaining region-sum line can be reused after its counterpart is remov
         assert.equal(tc.frequency[i * 16 + d - 1], Math.min(8, expected.filter((r) => r[i] === d).length));
   }
 });
+
+test("a dense grid sum uses its two missing cells even with named digits", () => {
+  const p = blank(4);
+  const cells = Array.from({ length: 14 }, (_, i) => i + 1);
+  p.elements = [
+    { kind: "sum", cells, value: 35 },
+    { kind: "sum", cells: [16, 17, 0], value: 6 },
+  ];
+  const q = namedDigits(p, [group]);
+  assert(q.filters.some((r) => r.cells.length === 2 && r.cells.includes(0) && r.cells.includes(15)));
+  const expected = digits
+    .flatMap((row) => keys.map((k) => [...row, ...k]))
+    .filter((row) => sum(row, cells) === 35 && row[0] + row[16] + row[17] === 6);
+  assert(expected.length);
+  verify(q, expected);
+});
+
+test("alternative killer totals can lock digits in grid or named positions", () => {
+  const p = blank(4);
+  const cells = [0, 16, 17];
+  p.elements = [
+    { kind: "unique", cells: [0, 1, 16, 17] },
+    {
+      kind: "group",
+      cells,
+      group: { join: "any", children: [6, 8].map((value) => ({ kind: "killer", cells, value })) },
+    },
+  ];
+  const q = namedDigits(p, [group]);
+  const expected = digits
+    .flatMap((row) => keys.map((k) => [...row, ...k]))
+    .filter(
+      (row) => new Set([row[0], row[1], row[16], row[17]]).size === 4 && [6, 8].includes(sum(row, cells)),
+    );
+  assert(expected.length);
+  verify(q, expected);
+});

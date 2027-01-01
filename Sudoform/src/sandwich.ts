@@ -4,7 +4,11 @@ import { digit, low, size, type Board, type Rule } from "./rules.js";
 // complementary sets. Try each split, never each permutation of a split.
 // For a fixed split, the used digits determine the next position in each
 // group. Memoize successful suffixes independently on the two sides.
-export function sandwich(cells: number[], options: { bread: number; target: number }[]): Rule {
+export function sandwich(
+  cells: number[],
+  options: { bread: number; target: number }[],
+  search = false,
+): Rule {
   const n = cells.length;
   const sets: { bread: number; inside: number; outside: number }[] = [];
   for (const { bread, target } of options) {
@@ -45,12 +49,29 @@ export function sandwich(cells: number[], options: { bread: number; target: numb
           gap = size[inside] + 1,
           small = low(bread),
           big = bread ^ small;
-        for (let l = 0, r = gap; r < n; l++, r++) {
+        starts: for (let l = 0, r = gap; r < n; l++, r++) {
           const a = b[cells[l]],
             z = b[cells[r]],
             forward = a & small && z & big,
             reverse = z & small && a & big;
           if (!forward && !reverse) continue;
+          // During grid search the full house enforces uniqueness. Check
+          // that each digit has a home in its set, deferring permutations.
+          if (search) {
+            let seen = bread;
+            for (let i = 0; i < n; i++) {
+              if (i === l || i === r) continue;
+              const m = b[cells[i]] & (i > l && i < r ? inside : outside);
+              if (!m) continue starts;
+              seen |= m;
+            }
+            if (seen !== (1 << n) - 1) continue;
+            supported[l] |= (forward ? small : 0) | (reverse ? big : 0);
+            supported[r] |= (reverse ? small : 0) | (forward ? big : 0);
+            for (let i = 0; i < n; i++)
+              if (i !== l && i !== r) supported[i] |= i > l && i < r ? inside : outside;
+            continue;
+          }
           // Disjoint sets cannot share a nonempty key. Both matches
           // can safely use the same epoch, even on a failed trial.
           if (++epoch === 0x7fffffff) {

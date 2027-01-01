@@ -129,7 +129,7 @@ function sumAlternatives(p: Puzzle, rule: Rule, houses: Rule[]): Rule {
 
 // A cage's mandatory digits can be locked even when the cage crosses a
 // house boundary. Every possible position must see the eliminated cell.
-export function cageSchedule(p: Puzzle, rules: Rule[]) {
+export function cageSchedule(p: Puzzle, rules: Rule[], positionCount = p.n * p.n) {
   const n = p.n;
   if (n > 9 || p.chaos) return rules;
   if (rules.some((r) => r.source?.kind === "sum" || r.source?.kind === "little")) {
@@ -157,7 +157,7 @@ export function cageSchedule(p: Puzzle, rules: Rule[]) {
     const group = r.source.group;
     if (group?.join !== "any" || !group.children.length || r.cells.length < 3) continue;
     const cells = new Set(r.cells);
-    if (cells.size !== r.cells.length || r.cells.some((i) => i >= n * n)) continue;
+    if (cells.size !== r.cells.length || r.cells.some((i) => i >= positionCount)) continue;
     if (
       group.children.every(
         (e) =>
@@ -204,7 +204,7 @@ export function cageSchedule(p: Puzzle, rules: Rule[]) {
   // Small cages already have exact positional support at low cost.
   if (!choices.size && !cages.some((r) => r.cells.length >= 5))
     return extra.length ? rules.concat(extra) : rules;
-  const peers = Array.from({ length: n * n }, () => new Set<number>());
+  const peers = Array.from({ length: positionCount }, () => new Set<number>());
   for (const r of rules) {
     if (r.cells.some((i) => i >= peers.length)) continue;
     if (r.distinct) {
@@ -231,7 +231,7 @@ export function cageSchedule(p: Puzzle, rules: Rule[]) {
     for (let m = 1; m <= full; m++)
       if (size[m] === cells.length && (targets ? targets.has(sums[m]) : sums[m] === clue!.value))
         masks.push(m);
-    const seen = new Uint16Array(n * n);
+    const seen = new Uint16Array(positionCount);
     for (let j = 0; j < cells.length; j++) for (const i of peers[cells[j]]) seen[i] |= 1 << j;
     const outside: number[] = [];
     for (let i = 0; i < seen.length; i++) if (size[seen[i]] >= 2 && !cells.includes(i)) outside.push(i);

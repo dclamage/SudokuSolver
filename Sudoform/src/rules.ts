@@ -1,5 +1,6 @@
 import { renban } from "./renban.js";
 import { undecidedEdges } from "./undecided.js";
+import { xSumHouse, skyHouse } from "./outside-house.js";
 import { sandwich } from "./sandwich.js";
 import { signedHouses } from "./signed-houses.js";
 import { fullRank, noRankTies } from "./full-rank.js";
@@ -50,6 +51,9 @@ export interface Rule {
   comparison?: { left: number[]; right: number[]; difference: number; absolute: boolean };
   // A useful binary choice for exploring conditional rules, never a placement.
   pivots?: { cell: number; mask: number }[];
+  // Count direct inputs for branch ordering. A lookup still watches
+  // all possible targets even though each assignment reads just one.
+  decisionCells?: number[];
   prefer?: (board: Board) => [number, number] | undefined;
   regionProbe?: import("./region-plan.js").RegionProbe;
   regionCheck?: import("./region-plan.js").RegionPlan;
@@ -198,10 +202,14 @@ export function equation(positive: number[], negative: number[], total: number, 
 // Prefix dynamic programming for outside clues. Prefixes with the same
 // used digits, running statistic and first digit have identical futures.
 // Cache their feasibility and record every digit on a successful path.
-export function lineClue(e: ElementSpec, unique: boolean): Rule {
+export function lineClue(e: ElementSpec, unique: boolean, search = false): Rule {
   const { cells, kind, value: target } = e;
-  if (unique && kind === "sandwich" && cells.length <= 9)
-    return sandwich(cells, [{ bread: bit(cells.length) | 1, target: target! }]);
+  if (unique && cells.length <= 9) {
+    if (kind === "sandwich")
+      return sandwich(cells, [{ bread: bit(cells.length) | 1, target: target! }], search);
+    if (search && kind === "xsum") return xSumHouse(cells, target!);
+    if (search && kind === "sky") return skyHouse(cells, target!);
+  }
   const n = cells.length,
     both = bit(n) | 1;
   const support = new Uint16Array(n);
@@ -317,7 +325,13 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, pr
     case "sandwich":
     case "sky":
     case "xsum":
-      add(lineClue(e, Math.abs(c[1] - c[0]) === 1 ? enabled(p).rows : enabled(p).columns));
+      add(
+        lineClue(
+          e,
+          Math.abs(c[1] - c[0]) === 1 ? enabled(p).rows : enabled(p).columns,
+          withHouses && c.length === n && new Set(c).size === n && sharedHouse(p, c),
+        ),
+      );
       break;
     case "little":
       add(c.length > 3 ? equalTotals(p, [c], e.value!, false, withHouses) : equation(c, [], e.value!));

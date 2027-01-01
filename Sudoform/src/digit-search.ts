@@ -93,7 +93,7 @@ export class DigitSearch {
     this.weights = new Uint32Array(length).fill(1);
     for (const rule of rules) {
       if (rule.house) this.houses.push(rule.cells);
-      else for (const i of rule.cells) this.weights[i]++;
+      else for (const i of rule.decisionCells ?? rule.cells) this.weights[i]++;
     }
     this.initial = this.weights.slice();
   }

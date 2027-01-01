@@ -1,5 +1,23 @@
 # Variant search performance
 
+## Clues selected by digits · January 1, 2027
+
+Two more alternating clue removals that previously exceeded ten seconds now finish within a second at cap eight. The reference and Pencilshire agree on all counts. These are medians of three fresh searches after one warm-up, using the pinned data, 10,000 ms per trial and `tests/iss/benchmark.mjs`. The timer starts with the native inputs prepared. For named groups, translation already compiles the clue rules.
+
+| Puzzle | Candidates | Pencilshire | ISS |
+| --- | ---: | ---: | ---: |
+| `cL-6F9Fy8eI` | 651 across 89 positions | 19 ms | 50 ms |
+| `rmTibORL4EM` | 90 across 90 positions | 200 ms | 453 ms |
+
+The first puzzle sums 79 grid cells to 400. The missing pair must sum to five. Named groups now use the same house complements and alternate cage totals as the grid, including peer sets that reach named positions.
+
+The second puzzle uses the leading digit to index a shared list of clue types. A deterministic machine can be replaced by a lookup only after checking all paths, including missing transitions. Every target still wakes the rule, but the lookup adds weight only to the controlling digit. Giving every target full weight cost 33,083 visits in a development run. Weighting direct inputs took 1,967.
+
+For a complete house through size nine, search checks that a digit set can fill its positions and that every digit has a home. The house itself enforces distinctness. Skyscrapers track reachable heights by visibility count. Standalone tests retain the full permutation check. Tests exercise every permutation at sizes four through six and shuffled rows through nine, including partial masks.
+
+A separate single-pass comparison used the 214 supported references tagged XSum, Skyscraper or Sandwich, alternating which build went first. Both builds already had the cage change. On the 212 paired cap-eight removals the median fell from 1.84 to 0.74 ms and p90 from 24.05 to 7.71 ms. One more finished only with the new filters and `kpdSd4tyXao` exceeded 1,800 ms on both. On unedited puzzles 210 finished in both and four hit the cutoff on both. Every paired result agreed. Shared-machine timing varies and excludes translation.
+
+
 ## Reusing cage and line totals · January 1, 2027
 
 The complete assignment for `Qi5jq17wajg` now takes 84 search visits. The earlier named-digit solver had yet to finish at 600 seconds. Thirty-six digit variables encode differences between cage totals. [The sum network](src/sum-network.ts) bounds neighboring totals before allocating a 16-bit domain for each of 25 distinct runs. It retains the original comparison if the interval is too wide. The derived totals stay out of answers and candidate counts.
