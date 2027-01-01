@@ -145,7 +145,7 @@ function totals(a: DFA, n: number, bread: number) {
   if (visit(a.start, 0, 0)) return flags;
 }
 
-function combineCounts(n: number, rules: Rule[], units: Rule[]) {
+export function combineCounts(n: number, rules: Rule[], units: Rule[]) {
   for (const group of countingGroups(n, rules)) {
     rules = rules.filter((r) => !group.includes(r));
     rules.push(

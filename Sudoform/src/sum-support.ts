@@ -1,4 +1,4 @@
-import { type Rule, type Board, low, digit } from "./rules.js";
+import { type Rule, type Board, low, digit, twoTermSum } from "./rules.js";
 import { type Puzzle, enabled } from "./model.js";
 
 // Distinct groups track reachable digit sets, not permutations. Runs
@@ -268,4 +268,84 @@ export function searchSum(rule: Rule): Rule {
       return true;
     },
   };
+}
+
+// A one-cell segment bounds every other segment by the symbol limit.
+// For three positive terms, scan the first two digits in increasing order.
+// One shift checks the entire last cell and the total at the same time.
+function threeTermSum(total: number, terms: number[], sees: (i: number, j: number) => boolean): Rule {
+  const [x, y, z] = terms;
+  const xy = sees(x, y),
+    xz = sees(x, z),
+    yz = sees(y, z);
+  return {
+    cells: [x, y, z, total],
+    filter(b) {
+      let aa = 0,
+        bb = 0,
+        cc = 0,
+        tt = 0;
+      const last = digit(b[total]);
+      for (let a = b[x]; a; a &= a - 1) {
+        const first = low(a);
+        const d = digit(first);
+        for (let m = b[y] & (xy ? ~first : 65535); m; m &= m - 1) {
+          const second = low(m),
+            step = d + digit(second);
+          if (step >= last) break;
+          const possible = (b[total] >>> step) & b[z] & ~((xz ? first : 0) | (yz ? second : 0));
+          if (possible) {
+            aa |= first;
+            bb |= second;
+            cc |= possible;
+            tt |= possible << step;
+          }
+        }
+      }
+      if (!tt) return false;
+      b[x] = aa;
+      b[y] = bb;
+      b[z] = cc;
+      b[total] = tt;
+      return true;
+    },
+  };
+}
+
+// Apply after shared sum rewrites. Only unconditional peer relationships
+// can remove a repeated digit from these ordered sums.
+export function shortTotals(rules: Rule[]) {
+  if (!rules.some((r) => r.runs?.length === 2 || r.source?.kind === "arrow")) return rules;
+  const groups = rules.filter((r) => r.distinct);
+  const sees = (a: number, b: number) => groups.some((g) => g.cells.includes(a) && g.cells.includes(b));
+  return rules.map((r) => {
+    let total: number | undefined, terms: number[] | undefined;
+    if (r.runs?.length === 2) {
+      const [left, right] = r.runs;
+      if (left.length === 1) {
+        total = left[0];
+        terms = right;
+      } else if (right.length === 1) {
+        total = right[0];
+        terms = left;
+      }
+    } else if (r.source?.kind === "arrow" && r.source.cells.length <= 4 && r.source.cells.length === r.cells.length) {
+      total = r.source.cells[0];
+      terms = r.source.cells.slice(1);
+    }
+    if (
+      total === undefined ||
+      !terms ||
+      terms.length < 2 ||
+      terms.length > 3 ||
+      new Set(terms).size !== terms.length ||
+      terms.includes(total)
+    )
+      return r;
+    const sum =
+      terms.length === 2
+        ? twoTermSum(total, terms[0], terms[1], sees(terms[0], terms[1]))
+        : threeTermSum(total, terms, sees);
+    return { ...r, filter: sum.filter };
+  });
 }

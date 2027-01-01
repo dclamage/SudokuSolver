@@ -2,7 +2,8 @@ import { choiceCounts } from "./choice-counts.js";
 import { hasSight } from "./sight-lines.js";
 import { PatternPool } from "./pattern-pool.js";
 import { answerProjection, puzzleGroups, type VariableGroup, type AnswerSelection } from "./answer-groups.js";
-import { complementCounts } from "./machine-search.js";
+import { shortTotals } from "./sum-support.js";
+import { complementCounts, combineCounts } from "./machine-search.js";
 import { DigitSearch } from "./digit-search.js";
 import { digitCover } from "./digit-cover.js";
 import { CandidateTargets } from "./candidate-targets.js";
@@ -125,6 +126,8 @@ export class Engine {
         this.digitSize = input.symbols;
         this.explicitBoard = true;
         rules = explicitHouses(this.root, rules);
+        if (input.symbols > 9 && rules.some(r=>r.source?.kind==="machine"))
+          rules = combineCounts(input.symbols, rules, rules.filter(r=>r.distinct));
       }
       if (input.digitGrid && input.digitGrid <= 9) {
         this.digitSize = input.digitGrid;
@@ -209,6 +212,7 @@ export class Engine {
         rules = network.schedule;
       }
     }
+    rules = shortTotals(rules);
     rules = choiceCounts("domains" in input ? input.symbols : input.n, rules);
     this.schedule = rules;
     const length = this.root.length + (this.sums?.length ?? 0);
