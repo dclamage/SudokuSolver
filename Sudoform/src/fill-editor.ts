@@ -1,3 +1,4 @@
+import { sizeKeys, sizeBox, bindSize } from "./size-entry.js";
 import { blank, range, rc, validate, type Puzzle } from "./model.js";
 import { edgesOf, setRegionEdge, type Edge, type Relation } from "./chaos.js";
 import { clueOverlay, regionOverlay } from "./board.js";
@@ -14,7 +15,7 @@ function countText(t?: Tally) {
   return t ? String(t.count) + (t.capped ? "+" : "") : "?";
 }
 
-export function newFill(n: number, max = 9) {
+export function newFill(n: number, max = n * n) {
   const p = blank(n);
   p.houses = { rows: false, columns: false, regions: false };
   p.regions.fill(0);
@@ -72,6 +73,7 @@ export function fillEditor(
       <div class="spread"><b id="fi-reference"></b><button id="fi-undo" class="link">Undo stroke</button><button id="fi-clear" class="link">Clear edges</button></div>
       <small id="fi-hint"></small>
       <div id="fi-pen" class="dark-digits"></div>
+      ${sizeBox("fi-large", "Use size")}
       <div class="preview-box">
         <div class="spread"><b id="fi-status" role="status"></b><button class="link" id="fi-stop">Stop</button></div>
         <div class="lab-actions"><button id="fi-map">Regions</button><button id="fi-impact">Impact</button><button id="fi-compare">Compare</button><button id="fi-sample">Example</button><button id="fi-next">Next</button></div>
@@ -90,8 +92,8 @@ export function fillEditor(
               )}</select></label>`
             : ""
         }
-        <label>Largest region<select id="fi-max">${options(
-          range(16).map((i) => i + 1),
+        <label>Largest region<select id="fi-max"><option value="${n * n}">No limit (${n * n})</option>${options(
+          range(n * n - 1).map((i) => i + 1),
           draft.fill!.max,
         )}</select></label>
       </div>
@@ -167,8 +169,14 @@ export function fillEditor(
       const options = get("options");
       options.hidden = !comparing;
       get("pen").hidden = comparing;
+      get("large").hidden = comparing || f.max <= 16;
+      const inputSize = get("large").querySelector("input")!;
+      inputSize.max = String(f.max);
+      inputSize.placeholder = "Size 1–" + f.max;
       if (comparing)
         options.innerHTML = (survey?.options ?? [])
+          .slice()
+          .sort((a, b) => (f.max > 16 ? Number(a.total?.count === 0) - Number(b.total?.count === 0) : 0))
           .map((o) => {
             const { size, total } = o;
             const active = size === draft.givens[anchor];
@@ -179,8 +187,7 @@ export function fillEditor(
       const edits = impact ? new Map(survey?.options.map((o) => [o.cell, o])) : undefined;
       for (const k of ["map", "sample", "impact", "compare"])
         btn(k).setAttribute("aria-pressed", String(mode === k));
-      get("pen").innerHTML = range(f.max + 1)
-        .map((i) => (i === f.max ? 0 : i + 1))
+      get("pen").innerHTML = [...sizeKeys(draft, [pen]), 0]
         .map(
           (d) =>
             `<button data-fi-pen="${d}" aria-pressed="${d === pen && tool === "numbers"}">${d || "×"}</button>`,
@@ -362,7 +369,11 @@ export function fillEditor(
     get("pen").onclick = (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>("[data-fi-pen]");
       if (!b) return;
-      pen = Number(b.dataset.fiPen);
+      chooseSize(Number(b.dataset.fiPen));
+    };
+    bindSize(get("large") as HTMLFormElement, draft.fill!.max, chooseSize);
+    function chooseSize(value: number) {
+      pen = value;
       tool = "numbers";
       clearPending();
       if (mode === "impact") run();
@@ -373,17 +384,26 @@ export function fillEditor(
         if (mode === "sample") mode = "map";
         draw();
       }
-    };
-    if (fresh) input("size").onchange = () => open(newFill(+input("size").value, draft.fill!.max), true);
+    }
+    if (fresh)
+      input("size").onchange = () => {
+        const next = +input("size").value;
+        open(
+          newFill(next, draft.fill!.max === n * n ? next * next : Math.min(next * next, draft.fill!.max)),
+          true,
+        );
+      };
     input("max").onchange = () => {
       snapshot();
       draft.fill!.max = +input("max").value;
-      pen = Math.min(draft.fill!.max, pen);
-      if (draft.givens.some((d) => d > draft.fill!.max)) {
+      try {
+        validate(draft);
+      } catch {
         draft = history.pop()!;
         draw();
-        return message("Clear larger clues first.", false, true);
+        return message("Clear larger clues, notes or intentions first.", false, true);
       }
+      pen = Math.min(draft.fill!.max, pen);
       run();
     };
     input("cap").oninput = input("prove").onchange = () => run();

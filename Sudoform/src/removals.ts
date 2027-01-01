@@ -19,7 +19,7 @@ export function removals(p: Puzzle) {
   });
   if (!p.centerHints)
     p.givenMarks?.center.forEach((mask, i) => {
-      if (mask) add("center", i, "Center marks");
+      if (mask || p.givenMarks?.largeSizes?.center[i].length) add("center", i, "Center marks");
     });
   p.elements.forEach((e, i) => {
     if (!physical(e.kind)) return;
@@ -52,6 +52,7 @@ export function without(p: Puzzle, r: Removal) {
       break;
     case "center":
       q.givenMarks!.center[index] = 0;
+      if (q.givenMarks?.largeSizes) q.givenMarks.largeSizes.center[index] = [];
       break;
     case "element":
       q.elements.splice(index, 1);

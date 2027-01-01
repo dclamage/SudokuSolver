@@ -1,3 +1,4 @@
+import { sizeBox, bindSize, sizeKeys } from "./size-entry.js";
 import { sharesParameters } from "./link-parameters.js";
 import { editedElements } from "./undecided.js";
 import { squareName, variable } from "./exterior.js";
@@ -37,7 +38,8 @@ export function intentionEditor(
   const button = (id: string) => get(id) as HTMLButtonElement;
   const pure = !hasDigits(p);
   const symbol = (d: number) => valueText(p, d);
-  const targets = range(valueCount(p)).map((i) => i + 1);
+  const targets = range(Math.min(valueCount(p), 16)).map((i) => i + 1);
+  let largeSizes = new Set<number>();
   let cells = new Set(selected),
     mask = pure ? 1 : 0,
     layer: Intention["layer"] = pure ? (p.field ? "layout" : "route") : "digits";
@@ -71,9 +73,10 @@ export function intentionEditor(
       <label id="intent-move" hidden>Move a public clue to Intentions<select id="intent-public"></select></label>
       <div class="lab-actions" id="intent-relation" hidden><button id="intent-change">Invert goal</button><button id="intent-restore">Make public</button><button id="intent-back">New area</button></div>
       <div id="intent-form">
-      ${layers.length > 1 ? `<div class="brushes">${layers.map((k) => `<button class="btn" id="want-${k}">${k === "layout" ? fieldTitles[p.field!.kind] : k === "region" ? "Regions" : k === "route" ? "Visits" : k === "steps" ? "Steps" : "Digits"}</button>`).join("")}</div>` : ""}
+      ${layers.length > 1 ? `<div class="brushes">${layers.map((k) => `<button class="btn" id="want-${k}">${k === "layout" ? fieldTitles[p.field!.kind] : k === "region" ? "Regions" : k === "route" ? "Visits" : k === "steps" ? "Steps" : p.fill ? "Sizes" : "Digits"}</button>`).join("")}</div>` : ""}
       <button class="btn" id="intent-anchor" hidden></button>
       <b id="intent-want"></b><div id="intent-values" class="dark-digits"></div>
+      ${sizeBox("intent-size", "Toggle size")}
       <div class="lab-line"><label>Matches in this area<select id="intent-mode">${Object.entries(modes)
         .map(([key, label]) => `<option value="${key}">${label}</option>`)
         .join("")}</select></label>
@@ -100,6 +103,18 @@ export function intentionEditor(
     paint();
   });
   get("intent-grid").insertAdjacentHTML("beforeend", clueOverlay(p));
+  function choose(d: number) {
+    dirty = true;
+    if (d > 16) {
+      if (largeSizes.has(d)) largeSizes.delete(d);
+      else largeSizes.add(d);
+    } else {
+      const v = 1 << (d - 1);
+      mask = layer === "digits" ? mask ^ v : v;
+    }
+    paint();
+  }
+  bindSize(get("intent-size") as HTMLFormElement, valueCount(p), choose);
   function target(): Intention {
     if (layer === "constraint") return list[editing];
     const how = mode.value as Intention["mode"];
@@ -107,6 +122,7 @@ export function intentionEditor(
       ...(layer === "region" ? { anchor } : {}),
       cells: Array.from(cells),
       mask,
+      ...(layer === "digits" && largeSizes.size ? { largeSizes: [...largeSizes] } : {}),
       layer,
       mode: how,
       count: numeric(how) ? qty.valueAsNumber : 0,
@@ -147,6 +163,7 @@ export function intentionEditor(
       t.layer === "digits"
         ? targets
             .filter((d) => t.mask & (1 << (d - 1)))
+            .concat(t.largeSizes ?? [])
             .map(symbol)
             .join(", ")
         : t.layer === "region"
@@ -211,26 +228,31 @@ export function intentionEditor(
             ? "Route through the selected cells"
             : layer === "layout"
               ? "Desired state"
-              : "Match any selected digit";
+              : p.fill
+                ? "Match any selected size"
+                : "Match any selected digit";
     button("intent-solution").disabled = !check?.possible.length;
     button("intent-clues").setAttribute("aria-pressed", String(!answer));
     button("intent-solution").setAttribute("aria-pressed", String(!!answer && answer === check?.possible));
     if (layers.length > 1)
       for (const key of layers) button("want-" + key).setAttribute("aria-pressed", String(layer === key));
-    const values = layer === "digits" ? targets : [1, 2];
+    const wide = layer === "digits" && valueCount(p) > 16;
+    const values =
+      layer === "digits"
+        ? wide
+          ? sizeKeys(p, [...targets.filter((d) => mask & (1 << (d - 1))), ...largeSizes])
+          : targets
+        : [1, 2];
+    get("intent-size").hidden = !wide;
+    get("intent-values").classList.toggle("fi-sizes", wide);
     get("intent-values").innerHTML = values
       .map(
         (d) =>
-          `<button data-ival="${d}" aria-pressed="${!!(mask & (1 << (d - 1)))}">${stateLabel(layer, d)}</button>`,
+          `<button data-ival="${d}" aria-pressed="${d > 16 ? largeSizes.has(d) : !!(mask & (1 << (d - 1)))}">${stateLabel(layer, d)}</button>`,
       )
       .join("");
     for (const b of host.querySelectorAll<HTMLButtonElement>("[data-ival]"))
-      b.onclick = () => {
-        const v = 1 << (Number(b.dataset.ival) - 1);
-        dirty = true;
-        mask = layer === "digits" ? mask ^ v : v;
-        paint();
-      };
+      b.onclick = () => choose(Number(b.dataset.ival));
     const outer = get("intent-exterior");
     outer.hidden = layer !== "digits" || !p.exterior;
     if (!outer.hidden) {
@@ -279,7 +301,9 @@ export function intentionEditor(
     cells.clear();
     editing = -1;
     answer = undefined;
-    get("intent-note").textContent = "Drag to add or remove cells. Choose the digits or state you want.";
+    get("intent-note").textContent = p.fill
+      ? "Drag to choose cells, then select sizes or a region."
+      : "Drag to add or remove cells. Choose the digits or state you want.";
     paint();
     renderList();
   }
@@ -360,6 +384,7 @@ export function intentionEditor(
     const t = list[editing];
     cells = new Set(t.cells);
     mask = t.mask;
+    largeSizes = new Set(t.largeSizes);
     layer = t.layer;
     anchor = t.anchor ?? anchor;
     choosing = false;
@@ -431,6 +456,7 @@ export function intentionEditor(
         layer = k;
         dirty = true;
         mask = k === "digits" ? 0 : 1;
+        largeSizes.clear();
         paint();
       };
   button("intent-anchor").onclick = () => {

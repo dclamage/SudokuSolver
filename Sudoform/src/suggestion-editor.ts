@@ -55,9 +55,10 @@ export function goalOptions(p: Puzzle) {
     const values = t.constraint
       ? (t.mask === 2 ? "Violate " : "") + nameOf(t.constraint)
       : t.layer === "digits"
-        ? range(valueCount(p))
+        ? range(Math.min(16, valueCount(p)))
             .filter((d) => t.mask & (1 << d))
             .map((d) => valueText(p, d + 1))
+            .concat((t.largeSizes ?? []).map(String))
             .join(", ")
         : t.layer === "layout"
           ? fieldName(p.field!, t.mask)

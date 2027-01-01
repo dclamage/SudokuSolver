@@ -278,10 +278,11 @@ For a small example, start a 4×4 and tap the borders between r3c1 and r3c2, the
 
 ### Fillomino
 
-Choose **Fillomino** from the puzzle layouts or open `#fill`. Set the board size and largest allowed region independently. Sizes range from 1 to 16. A size can appear in several disconnected regions. Each connected group of equal numbers must have exactly that many cells.
+Choose **Fillomino** from the puzzle layouts or open `#fill`. Each orthogonally connected group of equal numbers must contain exactly that many cells. A size can appear in several disconnected regions. New grids allow sizes up to the full area, from 16 on a 4×4 to 256 on a 16×16. Choose **Largest region** to impose a smaller limit.
 
-- Paint size clues or place joins and borders. **Impact** counts solutions for each possible placement of the selected number. **Regions** checks which cells share the reference region and which edges must join or separate. Counts are capped. Select the proof option to resolve unconfirmed relationships independently.
-- On the main grid, **True candidates** checks the possible sizes, and **Intentions** supports size sets or region relationships. In Playtest, fill in the sizes and optionally mark joins or borders. Entering all sizes determines the regions.
+- Paint size clues, joins and borders. **Regions** checks which cells share the reference region and which edges must join or separate. Enable proofs to settle relationships left open by the count cap.
+- **Impact** shows the number of solutions after a tap, including swaps and erasures. **Compare** tests every size for one cell. Tap a result to apply it. A plus sign means the count exceeded the cap. A question mark marks an unfinished check. A star means the edit preserves at least one answer satisfying all private intentions together.
+- On the main grid, use **10+** or press `+` for larger sizes. **True candidates** shows possible sizes. Select a cell and open **Solver** for the full list. **Intentions** supports sets of sizes and region relationships. In Playtest you can also draw joins and borders. Entering all sizes determines the regions.
 - Fillomino is standalone. The TypeScript solver verifies size and boundary rules. For sizes above 9 use SVG or an editable file. SudokuPad can display small clues and rules but cannot validate Fillomino.
 
 ### Repeated edits

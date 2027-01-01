@@ -76,7 +76,8 @@ import { simpleLoop } from "./simple-loop.js";
 import { oneUpEditor } from "./one-up-editor.js";
 import { newOneUp } from "./one-up.js";
 import { fillEditor, newFill } from "./fill-editor.js";
-import { valueCount, valueText } from "./values.js";
+import { bindSize, sizeBox, sizeKeys } from "./size-entry.js";
+import { valueCount, valueText, wideFill } from "./values.js";
 import { edgeNotes } from "./edge-notes.js";
 import { emptyChaos, boundariesComplete, withBoundaries, type Boundaries } from "./chaos.js";
 import { growEditor } from "./grow-editor.js";
@@ -156,7 +157,7 @@ import type { alternatives } from "./layout-analysis.js";
 import type { Engine, Search } from "./engine.js";
 import { type Impact, type Placement, movedClue } from "./impact.js";
 import type { CandidateUpdate, Job } from "./worker.js";
-import { enterValue, initialNotes, type Ink } from "./marks.js";
+import { clearMarks, hasNotes, enterValue, initialNotes, type Ink } from "./marks.js";
 import { bit, digits } from "./rules.js";
 
 const get = (id: string) => document.getElementById(id)!;
@@ -482,16 +483,20 @@ function toolbar() {
   renderStatus();
   const drawing = !play && tool !== "given" && !fogPreview;
   get("below").classList.toggle("drawing", drawing);
-  const symbols = valueCount(p);
+  const wide = wideFill(p);
+  const keys = wide ? sizeKeys(p, [lastSize], 10) : range(valueCount(p)).map((i) => i + 1);
+  const symbols = keys.length + Number(wide);
   get("keypad").classList.toggle("many", symbols > 10);
   get("keypad").style.setProperty(
     "--keys",
     String(symbols > 10 ? Math.ceil((symbols + 1) / 2) : symbols + 1),
   );
   get("keypad").innerHTML =
-    range(symbols)
-      .map((i) => button("digit:" + (i + 1), valueText(p, i + 1), "", ""))
-      .join("") + ib("zero", "Delete digit", "delete");
+    keys.map((d) => button("digit:" + d, valueText(p, d), "", "")).join("") +
+    (wide
+      ? button("fill-number", "10+", "", "", 'aria-label="Enter region size" title="Enter a size (+)"')
+      : "") +
+    ib("zero", "Delete digit", "delete");
   if (p.route && pure() && !p.field && (play || tool === "given")) {
     get("below").classList.add("drawing");
     get("keypad").innerHTML =
@@ -520,7 +525,7 @@ function toolbar() {
     const mode = (id: Ink, label: string, glyph: string) =>
       button("ink:" + id, label, glyph, ink === id ? "primary" : "btn", `aria-pressed="${ink === id}"`);
     hint =
-      `<div class="ink-bar">${mode("digit", "Digit", "given")}${mode("corner", "Corner", "corner")}${mode("center", "Center", "center")}${
+      `<div class="ink-bar">${mode("digit", p.fill ? "Size" : "Digit", "given")}${mode("corner", "Corner", "corner")}${mode("center", "Center", "center")}${
         play
           ? button("play-check", "Check") +
             (p.route
@@ -701,6 +706,8 @@ function renderBoard() {
   if (showCandidates && candidateData && !fogPreview) {
     v.mask = candidateData.masks;
     v.pending = candidateData.pending;
+    v.fillSizes = candidateData.fillSizes;
+    v.fillPending = candidateData.fillPending;
     if (panel === "frequency" || colorCounts) {
       v.frequency = candidateData.frequency;
       v.counting = candidateData.counting;
@@ -852,6 +859,9 @@ function renderRight(reset = false) {
           simpleLoop(p) ? "Loop edges" : "Forced cells",
           answerPicker(groups, countGroups, play ? "" : groupStatus, !play),
         ) +
+        (wideFill(p) && showCandidates && !colorCounts
+          ? '<div id="cell-counts" class="precise"></div>'
+          : "") +
         (play ? "" : '<button class="link" data-do="count-selection" hidden>Count selected cells</button>') +
         (play
           ? ""
@@ -943,7 +953,7 @@ function renderRight(reset = false) {
       right.innerHTML =
         heading("Frequencies", "analyze") +
         `<p class="help">${details}</p><h3>${at(i)}</h3>` +
-        digits(candidateData!.masks[variable(p, i)])
+        candidateSizes(variable(p, i))
           .map(
             (d) =>
               `<div class="stat">${pure() ? (p.field ? fieldName(p.field, d) : d === 1 ? "Visit" : "Skip") : valueText(p, d)}<span>${cellCount(variable(p, i), d)}</span></div>`,
@@ -1816,7 +1826,32 @@ function finish(cells = selected) {
   else addElement(e);
 }
 
+let lastSize = 0;
+function enterSize() {
+  if (!p.fill || !selected.length) return notify("Choose a cell first.");
+  const common = new Set([...sizeKeys(p, [lastSize]), ...p.givens]);
+  const possible = candidateData?.fillSizes?.[selected[0]];
+  const choices = (
+    possible?.length && possible.length <= 24 ? possible.slice() : [...common].filter((d) => d >= 10)
+  ).sort((a, b) => a - b);
+  dialog(
+    heading("Region size · " + at(selected[0]), "dismiss") +
+      sizeBox("size-entry", "Enter") +
+      (choices.length
+        ? `<p class="help">${possible?.length && possible.length <= 24 ? "Possible sizes" : "Common sizes"}</p><div class="size-shortcuts">${choices.map((d) => `<button class="btn" data-size="${d}">${d}</button>`).join("")}</div>`
+        : ""),
+  );
+  function place(d: number) {
+    modal.close();
+    enter(d);
+  }
+  const field = bindSize(get("size-entry") as HTMLFormElement, p.fill.max, place);
+  for (const b of modal.querySelectorAll<HTMLButtonElement>("[data-size]"))
+    b.onclick = () => place(Number(b.dataset.size));
+  field.focus();
+}
 function enter(d: number, mode: Ink = ink) {
+  if (p.fill && d > 9 && d <= p.fill.max) lastSize = d;
   if (fogPreview) return;
   if (selected.some((i) => i >= p.n * p.n) && !play) {
     if (mode === "digit" && selected.length === 1 && panel === "home") {
@@ -1982,10 +2017,8 @@ function pick(cells: number[], edge?: number[]) {
       !cells.some(
         (j) =>
           p.givens[j] ||
-          p.notes?.center[j] ||
-          p.notes?.corner[j] ||
-          p.givenMarks?.center[j] ||
-          p.givenMarks?.corner[j] ||
+          hasNotes(p.notes, j) ||
+          hasNotes(p.givenMarks, j) ||
           p.elements.some((e) => e.cells.includes(j) && !hidden.has(toolKey(e.kind, e))),
       )
     )
@@ -1994,9 +2027,8 @@ function pick(cells: number[], edge?: number[]) {
       const removed = new Set<number>();
       for (const j of cells) {
         if (q.givens[j]) q.givens[j] = 0;
-        else if (q.notes?.center[j] || q.notes?.corner[j]) q.notes!.center[j] = q.notes!.corner[j] = 0;
-        else if (q.givenMarks?.center[j] || q.givenMarks?.corner[j])
-          q.givenMarks!.center[j] = q.givenMarks!.corner[j] = 0;
+        else if (hasNotes(q.notes, j)) clearMarks(q.notes!, j);
+        else if (hasNotes(q.givenMarks, j)) clearMarks(q.givenMarks!, j);
         else
           removed.add(
             q.elements.findLastIndex((e) => e.cells.includes(j) && !hidden.has(toolKey(e.kind, e))),
@@ -2212,10 +2244,15 @@ function filterScan(anchor?: number) {
       : { ...fullScan, placements: fullScan.placements.filter((x) => fullScan.closed ? x.cells.includes(anchor) : x.cells[0] === anchor) };
   preview = scan.placements.length ? previewPlacement(scan.placements[0]) : undefined;
 }
+function candidateSizes(i: number) {
+  const data = candidateData!;
+  return data.fillSizes?.[i] ?? digits(data.masks[i]);
+}
 function cellCount(i: number, d: number) {
   const data = candidateData!;
   if ((data.pending?.[i] ?? 0) & bit(d)) return "…";
-  const count = data.frequency[i * 16 + d - 1];
+  const count = data.frequency[i * Math.max(16, valueCount(p)) + d - 1];
+  if (data.fillPending?.[i]) return count + "+";
   const counting = (data.counting?.[i] ?? 0) & bit(d);
   return count === candidateCap || counting ? count + "+" : String(count);
 }
@@ -2224,14 +2261,32 @@ function renderCounts() {
   if (shortcut) shortcut.hidden = selected.length < 2;
   const pending = showCandidates && candidateData?.pending;
   svg.setAttribute("aria-busy", String(showCandidates && tasks.pending));
-  const key = pending ? (pending.some(Boolean) ? "Gray = pending" : "Counting…") : "";
+  const key = candidateData?.fillPending
+    ? "Checking sizes…"
+    : pending
+      ? pending.some(Boolean)
+        ? "Gray = pending"
+        : "Counting…"
+      : "";
   for (const label of document.querySelectorAll<HTMLElement>(".pending-key")) {
     if (label.textContent !== key) label.textContent = key;
     label.hidden = !key;
   }
   const el = get("cell-counts"),
     i = selected[0];
-  if (!el || !candidateData || !colorCounts) return;
+  if (!el || !candidateData || (!colorCounts && !wideFill(p))) return;
+  if (wideFill(p)) {
+    const remaining = candidateData.fillPending?.[i] ?? 0;
+    el.innerHTML =
+      i === undefined
+        ? "<small>Select a cell for possible sizes.</small>"
+        : `<small>${at(i)} · Possible sizes${remaining ? " · " + remaining + " pending" : ""}</small><div class="fi-counts">${
+            candidateSizes(i)
+              .map((d) => `<span><b>${d}</b> ${colorCounts ? cellCount(i, d) : ""}</span>`)
+              .join("") || (remaining ? "Checking…" : "No solution")
+          }</div>`;
+    return;
+  }
   el.innerHTML =
     i === undefined
       ? "<small>Select a cell for counts.</small>"
@@ -2290,7 +2345,7 @@ function candidates(cap = 1) {
       if (freq) {
         panel = "frequency";
         details = `${countNote(groups, countGroups)} Counts per ${pure() ? "layout state" : "digit"} in the selected cell, capped at ${cap}. Green means exactly one.`;
-      } else if ((play || !live) && !data.masks.some(Boolean)) {
+      } else if ((play || !live) && !data.masks.some(Boolean) && !data.fillSizes?.some((row) => row.length)) {
         notify("No solution.");
       }
     },
@@ -2725,6 +2780,9 @@ function act(action: string) {
             : e,
         );
       }
+      break;
+    case "fill-number":
+      enterSize();
       break;
     case "digit":
     case "zero":
@@ -3506,6 +3564,11 @@ document.addEventListener("keydown", (e) => {
     !["escape", "backspace", "delete", "0", "1", "2", "3", "g"].includes(key)
   )
     return;
+  if (wideFill(p) && writing && !e.altKey && !mod && (key === "+" || key === "=")) {
+    e.preventDefault();
+    enterSize();
+    return;
+  }
   if (writing && !e.altKey) {
     const numeric = e.code.match(/^(?:Numpad|Digit)([0-9])$/)?.[1] ?? (/^[0-9]$/.test(key) ? key : undefined);
     if ((mod || e.shiftKey) && (numeric !== undefined || key === "delete" || key === "backspace")) {

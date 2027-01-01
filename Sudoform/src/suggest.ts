@@ -6,7 +6,10 @@ import { regionOffset } from "./region-plan.js";
 import { Engine } from "./engine.js";
 import { bit } from "./rules.js";
 import { placements } from "./impact.js";
-import { intendedAnswer, intentionRule } from "./intentions.js";
+import type { Intention } from "./intention-model.js";
+import { FillSearch } from "./fill-search.js";
+import { fillLabels } from "./fillomino.js";
+import { intendedAnswer, intentionRule, fillTest, fillMatches } from "./intentions.js";
 import { propose, type Family, type Proposal } from "./proposals.js";
 
 export interface Request {
@@ -143,19 +146,34 @@ function proposals(p: Puzzle, req: Request, answer: number[]) {
   return { trials, skipped };
 }
 
+function violations(p: Puzzle, t: Intention, samples: number[][]) {
+  if (p.fill) {
+    const no = fillTest(t, true);
+    return samples.filter((a) => fillMatches(no, a, fillLabels(p.n, a)));
+  }
+  const no = intentionRule(p, t, true);
+  return samples.filter((a) => no.filter(Uint16Array.from(a, bit)));
+}
+
 export function suggest(p: Puzzle, req: Request, progress?: (r: Suggestions) => void): Suggestions {
-  const base = new Engine(p);
-  const answer = intendedAnswer(p, base);
+  const base = p.fill ? new FillSearch(p) : new Engine(p);
+  const answer = intendedAnswer(p, base instanceof Engine ? base : undefined);
   if (!answer.length) throw Error("There is no answer satisfying the public clues and every intention.");
   const target = p.intentions?.[req.target];
   const cap = Math.max(2, Math.min(req.cap, 5000));
   const { samples, capped, count } = base.search(cap, cap);
-  const no = target && intentionRule(p, target, true);
-  const wrong = no
-    ? samples.filter((a) => no.filter(Uint16Array.from(a, bit)))
+  function counterexample(q: Puzzle, e: Engine | FillSearch, budget: number) {
+    const probe =
+      e instanceof Engine
+        ? new Engine(q, [...e.rules, intentionRule(q, target!, true)])
+        : new FillSearch(q, [fillTest(target!, true)]);
+    return probe.boundedSearch(0, 1, budget);
+  }
+  const wrong = target
+    ? violations(p, target, samples)
     : samples.filter((a) => a.some((v, i) => v !== answer[i]));
-  if (capped && no && !wrong.length) {
-    const counter = new Engine(p, [...base.rules, no]).firstAnswer();
+  if (capped && target && !wrong.length) {
+    const counter = counterexample(p, base, Infinity)!.solution;
     if (counter.length) wrong.push(counter);
   }
   const result: Suggestions = {
@@ -202,17 +220,13 @@ export function suggest(p: Puzzle, req: Request, progress?: (r: Suggestions) => 
     };
     if (capped) {
       const q = propose(p, clue);
-      const engine = new Engine(q);
+      const engine = q.fill ? new FillSearch(q) : new Engine(q);
       const size = engine.boundedSearch(cap, 2, 5000);
       row.count = size?.count;
       row.capped = !!size?.capped;
       if (!row.example.length) {
         if (target) {
-          const counter = new Engine(q, [...engine.rules, intentionRule(q, target, true)]).boundedSearch(
-            0,
-            1,
-            10000,
-          );
+          const counter = counterexample(q, engine, 10000);
           row.example = counter?.solution ?? [];
           row.status = !counter ? "unresolved" : row.example.length ? "open" : "forced";
         } else {

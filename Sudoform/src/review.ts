@@ -4,7 +4,8 @@ import { Engine } from "./engine.js";
 import { afterExterior, routeOffset, stepVariables } from "./route.js";
 import { normalizeRegions } from "./region-plan.js";
 import { regionRule } from "./region-analysis.js";
-import { intentionRule } from "./intentions.js";
+import { FillSearch, type FillTest } from "./fill-search.js";
+import { intentionRule, fillTest } from "./intentions.js";
 import { clueGoal } from "./intention-model.js";
 import { type Rule, bit } from "./rules.js";
 import { removals, without, type Removal } from "./removals.js";
@@ -76,6 +77,25 @@ function violation(p: Puzzle, r: Removal): Rule | undefined {
   }
 }
 
+// Public Fillomino clues only narrow the solution space. Search the
+// relaxed puzzle for an answer that violates the removed clue or goal.
+function fillViolation(p: Puzzle, item: Removal): FillTest {
+  const { kind, index, cells } = item;
+  if (kind === "joins" || kind === "borders")
+    return { anchor: cells[0], cells: [cells[1]], lo: 1, hi: 1, negate: kind === "joins" };
+  if (kind === "given") return { cells: [index], sizes: [p.givens[index]], lo: 0, hi: 0 };
+  if (kind === "center")
+    return fillTest({
+      cells: [index],
+      mask: p.givenMarks!.center[index],
+      largeSizes: p.givenMarks!.largeSizes?.center[index],
+      mode: "none",
+      count: 0,
+      layer: "digits",
+    });
+  throw Error("Choose a Fillomino size or region clue.");
+}
+
 export function review(
   p: Puzzle,
   target = -1,
@@ -83,13 +103,15 @@ export function review(
   progress?: (a: Audit) => void,
   budget = 25000,
 ): Audit {
-  const base = new Engine(p);
-  const answer = base.firstAnswer();
+  const base = p.fill ? new FillSearch(p) : new Engine(p);
+  const answer = base instanceof Engine ? base.firstAnswer() : base.search(0, 1).solution;
   if (!answer.length)
     throw Error("The public puzzle has no answer. Resolve the contradiction before removing clues.");
   const goal = p.intentions?.[target];
-  const counter = (q: Puzzle, e: Engine) =>
-    new Engine(q, [...e.rules, intentionRule(q, goal!, true)]).boundedSearch(0, 1, budget);
+  const counter = (q: Puzzle, e: Engine | FillSearch) =>
+    e instanceof Engine
+      ? new Engine(q, [...e.rules, intentionRule(q, goal!, true)]).boundedSearch(0, 1, budget)
+      : new FillSearch(q, [fillTest(goal!, true)]).boundedSearch(0, 1, budget);
   if (goal) {
     const test = counter(p, base);
     if (!test) throw Error("Could not finish proving the original intention.");
@@ -97,38 +119,47 @@ export function review(
   }
   const items = removals(p).filter((r) => !area.length || r.cells.some((i) => area.includes(i)));
   const result: Audit = { answer, rows: [], total: items.length };
-  const enumerate = (e: Engine) => e.boundedSearch(512, 512, budget);
+  const enumerate = (e: Engine | FillSearch) => e.boundedSearch(512, 512, budget);
   let original: ReturnType<typeof enumerate>;
   let last = performance.now();
   for (const item of items) {
     const row: AuditRow = { item, verdict: "unresolved", witness: [] };
-    const q = without(p, item),
-      e = new Engine(q);
-    const no = violation(p, item);
-    if (goal) {
-      // A changed all-given or neighboring extremum can remove answers.
-      // In particular, an impossible puzzle cannot force a goal.
-      const valid = no ? true : e.boundedSearch(0, 1, budget);
-      if (valid === true || valid?.solution.length) {
-        const c = counter(q, e);
+    const q = without(p, item);
+    if (p.fill) {
+      const no = goal ? fillTest(goal, true) : fillViolation(p, item);
+      const test = new FillSearch(q, [no]).boundedSearch(0, 1, budget);
+      if (test) {
+        row.witness = test.solution;
+        row.verdict = row.witness.length ? "needed" : "same";
+      }
+    } else {
+      const e = new Engine(q);
+      const no = violation(p, item);
+      if (goal) {
+        // A changed all-given or neighboring extremum can remove answers.
+        // In particular, an impossible puzzle cannot force a goal.
+        const valid = no ? true : e.boundedSearch(0, 1, budget);
+        if (valid === true || valid?.solution.length) {
+          const c = counter(q, e);
+          if (c) {
+            row.witness = c.solution;
+            row.verdict = row.witness.length ? "needed" : "same";
+          }
+        } else if (valid) row.verdict = "changed";
+      } else if (no) {
+        const c = new Engine(q, [...e.rules, no]).boundedSearch(0, 1, budget);
         if (c) {
           row.witness = c.solution;
           row.verdict = row.witness.length ? "needed" : "same";
         }
-      } else if (valid) row.verdict = "changed";
-    } else if (no) {
-      const c = new Engine(q, [...e.rules, no]).boundedSearch(0, 1, budget);
-      if (c) {
-        row.witness = c.solution;
-        row.verdict = row.witness.length ? "needed" : "same";
-      }
-    } else {
-      original ??= enumerate(base);
-      const trial = enumerate(e);
-      if (original && trial && !original.capped && !trial.capped) {
-        const keys = new Set(original.samples.map((a) => key(p, a)));
-        row.witness = trial.samples.find((a) => !keys.has(key(q, a))) ?? [];
-        row.verdict = row.witness.length ? "needed" : keys.size !== trial.count ? "changed" : "same";
+      } else {
+        original ??= enumerate(base);
+        const trial = enumerate(e);
+        if (original && trial && !original.capped && !trial.capped) {
+          const keys = new Set(original.samples.map((a) => key(p, a)));
+          row.witness = trial.samples.find((a) => !keys.has(key(q, a))) ?? [];
+          row.verdict = row.witness.length ? "needed" : keys.size !== trial.count ? "changed" : "same";
+        }
       }
     }
     result.rows.push(row);

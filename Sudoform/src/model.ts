@@ -4,7 +4,7 @@ import { parameterGroups, sharesParameters } from "./link-parameters.js";
 import { brokenRule, checkLinked, letter, readings, sameValueRule, valueCheck, type Linked } from "./linked.js";
 import { hasDigits, validateRoute, type Route } from "./route.js";
 import type { Fillomino } from "./fillomino.js";
-import { valueCount } from "./values.js";
+import { valueCount, markLimit, validLargeSizes, wideFill } from "./values.js";
 import { validateBoundaries, validateChaos, type Chaos } from "./chaos.js";
 import { validIntentions, type Intention } from "./intention-model.js";
 import { type Field, validateField } from "./fields.js";
@@ -270,6 +270,8 @@ export interface Technique {
   depth: number;
 }
 export interface Marks {
+  // Fillomino sizes beyond the two 16-bit pencilmark masks.
+  largeSizes?: { center: number[][]; corner: number[][] };
   center: number[];
   corner: number[];
 }
@@ -503,7 +505,8 @@ export function blank(n = 9, boxHeight?: number): Puzzle {
 // A given center list is a domain restriction, even when a playtest
 // value has been entered over it. Corner lists are positional hints.
 export function initialMask(p: Puzzle, i: number) {
-  const full = (1 << valueCount(p)) - 1;
+  if (wideFill(p)) throw Error("Use Fillomino size candidates for this puzzle.");
+  const full = markLimit(p);
   return (
     (p.givens[i] ? 1 << (p.givens[i] - 1) : full) & (p.centerHints ? full : p.givenMarks?.center[i] || full)
   );
@@ -599,7 +602,8 @@ function checkDocument(p: Puzzle, extra: number, expanded = extra > 0): Puzzle {
     validateBoundaries(n, { joins: [], borders: p.oneUp.walls });
   }
   if (p.fill !== undefined) {
-    if (!p.fill || !integer(p.fill.max, 1, 16)) throw Error("Choose a maximum Fillomino size from 1 to 16.");
+    if (!p.fill || !integer(p.fill.max, 1, n * n))
+      throw Error(`Choose a maximum Fillomino size from 1 to ${n * n}.`);
     if (
       p.field ||
       p.chaos ||
@@ -631,8 +635,15 @@ function checkDocument(p: Puzzle, extra: number, expanded = extra > 0): Puzzle {
     if (
       marks !== undefined &&
       (!marks ||
-        !array(marks.center, n * n, 0, (1 << valueCount(p)) - 1) ||
-        !array(marks.corner, n * n, 0, (1 << valueCount(p)) - 1))
+        !array(marks.center, n * n, 0, markLimit(p)) ||
+        !array(marks.corner, n * n, 0, markLimit(p)) ||
+        (marks.largeSizes !== undefined &&
+          (!marks.largeSizes ||
+            !p.fill ||
+            ![marks.largeSizes.center, marks.largeSizes.corner].every(
+              (rows) =>
+                Array.isArray(rows) && rows.length === n * n && rows.every((row) => validLargeSizes(row, p)),
+            ))))
     )
       throw Error("Invalid pencilmarks.");
   function checkShading(s: Shading) {

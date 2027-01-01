@@ -1,4 +1,4 @@
-import { valueCount } from "./values.js";
+import { markLimit, validLargeSizes } from "./values.js";
 import { hasDigits, stepVariables } from "./route.js";
 import type { Puzzle, ElementSpec } from "./model.js";
 export interface Intention {
@@ -7,6 +7,7 @@ export interface Intention {
   constraint?: ElementSpec;
   anchor?: number;
   mask: number;
+  largeSizes?: number[];
   mode: "every" | "some" | "none" | "exactly" | "least" | "most";
   count: number;
 }
@@ -37,7 +38,9 @@ export function validIntentions(p: Puzzle, list: Intention[]) {
           (i < p.n * p.n || (t.layer === "digits" && p.exterior?.cells.some((c) => c.id === i))),
       ) &&
       Number.isInteger(t.mask) &&
-      t.mask > 0 &&
+      t.mask >= 0 &&
+      (t.largeSizes === undefined || (t.layer === "digits" && validLargeSizes(t.largeSizes, p))) &&
+      (t.mask > 0 || !!t.largeSizes?.length) &&
       (t.layer === "constraint"
         ? hasDigits(p) &&
           !p.fill &&
@@ -62,7 +65,7 @@ export function validIntentions(p: Puzzle, list: Intention[]) {
                 t.mask <= 2
               : t.layer === "layout"
                 ? !!p.field && t.mask <= 2
-                : t.layer === "digits" && hasDigits(p) && t.mask < 1 << valueCount(p)) &&
+                : t.layer === "digits" && hasDigits(p) && t.mask <= markLimit(p)) &&
       ["every", "some", "none", "exactly", "least", "most"].includes(t.mode) &&
       Number.isInteger(t.count) &&
       t.count >= 0 &&

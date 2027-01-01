@@ -138,10 +138,13 @@ export class FillSearch {
     this.queue = new Uint16Array(m);
     this.seen = new Uint32Array(m);
     for (let i = 0; i < givens.length; i++) {
-      const mask = !p.centerHints && p.givenMarks?.center[i];
-      if (mask)
-        for (let d = 1; d <= this.maximum; d++)
-          if ((d > 16 || !(mask & (1 << (d - 1)))) && !this.exclude(group[i], d)) this.graph.valid = false;
+      const mask = p.givenMarks?.center[i] ?? 0;
+      const large = p.givenMarks?.largeSizes?.center[i];
+      if (!p.centerHints && (mask || large?.length))
+        for (let d = 1; d <= this.maximum; d++) {
+          const allowed = d > 16 ? large?.includes(d) : mask & (1 << (d - 1));
+          if (!allowed && !this.exclude(group[i], d)) this.graph.valid = false;
+        }
       if (givens[i] && !this.assign(group[i], givens[i])) this.graph.valid = false;
     }
   }

@@ -67,6 +67,7 @@ function symmetries(p: Puzzle, selected?: Uint32Array) {
   const groups = new Uint8Array(total);
   if (selected) for (const i of selected) groups[i] = 1;
   const masks = p.givenMarks?.center;
+  if (p.givenMarks?.largeSizes) return [];
   const maps: number[][] = [];
   for (let k = 1; k <= 7; k++) {
     const map = range(total).map((i) => {

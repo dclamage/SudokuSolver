@@ -3810,11 +3810,18 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
   #route-editor .lab-foot button { padding-inline: .4em; }
 }
 
-#fi-pen:not([hidden]) {
+#intent-values.fi-sizes, #fi-pen:not([hidden]) {
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(2.45rem,1fr));
 }
 #fi-grid strong {font-weight:550}
+.size-entry:not([hidden]) {display:flex; gap:.5rem}
+.size-entry input {min-width:0; flex:1; width:8rem; font-size:1rem}
+.size-entry button {flex:none}
+.size-shortcuts {display:grid; grid-template-columns:repeat(auto-fit,minmax(3.2rem,1fr)); gap:.4rem}
+.size-shortcuts .btn {padding:.35rem .1rem}
+#keypad [data-do="fill-number"] {font-size:1rem; color:var(--accent)}
+#cell-counts .fi-counts {max-height:12rem; overflow:auto; grid-template-columns:repeat(auto-fit,minmax(4.5rem,1fr))}
 #fi-grid .fi-old {
   position:absolute;
   left:4%;
@@ -3846,7 +3853,7 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
   font-size:.9rem;
 }
 #fi-grid .fi-goal {font-size:calc(24cqw / var(--n))}
-#fi-pen button {padding:0;min-height:38px}
+#intent-values.fi-sizes button, #fi-pen button {padding:0;min-height:38px}
 #fill-editor .lab-actions button, #fill-editor .brushes button {
   flex:1;
   min-width:0;

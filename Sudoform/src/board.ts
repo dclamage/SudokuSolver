@@ -144,6 +144,8 @@ export interface View {
   selected: number[];
   hidden: Set<string>;
   mask?: number[];
+  fillSizes?: number[][];
+  fillPending?: number[];
   pending?: number[];
   counting?: number[];
   frequency?: number[];
@@ -316,12 +318,53 @@ export function board(p: Puzzle, v: View) {
         x + 0.5 + shift,
         y + 0.5 + shift,
         valueText(p, d),
-        p.fill && d > 9 ? 0.55 : corner || ring ? 0.58 : 0.705,
+        p.fill && d > 9 ? (d > 99 ? 0.41 : 0.55) : corner || ring ? 0.58 : 0.705,
         given ? "#08080e" : v.blue ? "#1258ce" : "#5736cb",
         given ? 600 : 500,
         !!p.route && !!(v.routeNotes || v.solution || p.route.links.length),
       );
-    else if (v.mask?.[i]) {
+    else if (v.fillSizes) {
+      const sizes = v.fillSizes[i],
+        count = sizes.length,
+        checking = !!v.fillPending?.[i];
+      if (checking || count > 9) {
+        const consecutive = count > 0 && sizes[count - 1] - sizes[0] + 1 === count;
+        const line = checking
+          ? count
+            ? count + "+"
+            : "…"
+          : consecutive
+            ? sizes[0] + "–" + sizes[count - 1]
+            : count + " sizes";
+        contents += label(
+          x + 0.5,
+          y + 0.5,
+          line,
+          Math.min(0.38, 1.45 / line.length),
+          checking ? "#77758c" : "#544892",
+        );
+      } else {
+        const cols = Math.ceil(Math.sqrt(count)),
+          rows = Math.ceil(count / cols);
+        for (let k = 0; k < count; k++) {
+          const d = sizes[k],
+            freq = v.frequency?.[i * p.fill!.max + d - 1];
+          const color =
+            freq === 1
+              ? "#086739"
+              : freq
+                ? `hsl(218 80% ${53 - (29 * Math.log(freq / 2)) / Math.log(Math.max(3, v.cap ?? 8) / 2)}%)`
+                : "#363554";
+          contents += label(
+            x + ((k % cols) + 0.5) / cols,
+            y + (Math.floor(k / cols) + 0.5) / rows,
+            String(d),
+            (d > 99 ? 0.41 : d > 9 ? 0.55 : 0.68) / cols,
+            color,
+          );
+        }
+      }
+    } else if (v.mask?.[i]) {
       const cols = Math.ceil(Math.sqrt(valueCount(p))),
         rows = Math.ceil(valueCount(p) / cols);
       const offset =
@@ -360,11 +403,14 @@ export function board(p: Puzzle, v: View) {
       }
     }
     if (!d && !v.mask && !v.regions && !v.starts && (!covered || v.play)) {
-      const marks = (k: keyof Marks) => {
+      const marks = (k: "center" | "corner") => {
         const authored = p.givenMarks?.[k][i] ?? 0;
         const given = covered || (!v.play && v.hidden.has("givenMarks")) ? 0 : authored;
         const working = (v.notes?.[k][i] ?? 0) & (covered ? ~authored : -1);
+        const largeGiven = p.givenMarks?.largeSizes?.[k][i];
         const values = digits(v.play ? working : given | working);
+        if (!v.play && !v.hidden.has("givenMarks") && largeGiven) values.push(...largeGiven);
+        for (const d of v.notes?.largeSizes?.[k][i] ?? []) if (!values.includes(d)) values.push(d);
         if (!values.length) return "";
         const cage = s.cages.some((c) => c.value && Math.min(...c.cells.map(([r, c]) => r * n + c)) === i);
         const mark = (d: number, dx: number, dy: number, font: number) =>
@@ -372,9 +418,9 @@ export function board(p: Puzzle, v: View) {
             x + dx,
             y + dy,
             valueText(p, d),
-            p.fill && d > 9 ? font * 0.7 : font,
-            given & bit(d) ? "#161522" : "#165cb6",
-            given & bit(d) ? 700 : 500,
+            p.fill && d > 9 ? font * (d > 99 ? 0.48 : 0.7) : font,
+            (d > 16 ? largeGiven?.includes(d) : given & bit(d)) ? "#161522" : "#165cb6",
+            (d > 16 ? largeGiven?.includes(d) : given & bit(d)) ? 700 : 500,
           );
         if (k === "center") {
           const rows = values.length > (v.compact ? 9 : 5) ? 2 : 1;

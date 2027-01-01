@@ -139,7 +139,8 @@ export function fillTest(t: Intention, negate = false): FillTest {
   return {
     sizes: range(16)
       .map((i) => i + 1)
-      .filter((d) => t.mask & bit(d)),
+      .filter((d) => t.mask & bit(d))
+      .concat(t.largeSizes ?? []),
     cells,
     lo,
     hi,
