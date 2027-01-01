@@ -4,7 +4,7 @@ import { choiceCounts } from "./choice-counts.js";
 import { hasSight } from "./sight-lines.js";
 import { PatternPool } from "./pattern-pool.js";
 import { answerProjection, puzzleGroups, type VariableGroup, type AnswerSelection } from "./answer-groups.js";
-import { shortTotals } from "./sum-support.js";
+import { sharedShortTotals, shortTotals } from "./sum-support.js";
 import { complementCounts, combineCounts, countHouses } from "./machine-search.js";
 import { DigitSearch } from "./digit-search.js";
 import { digitCover } from "./digit-cover.js";
@@ -137,6 +137,7 @@ export class Engine {
         this.digitSize = input.digitGrid;
         this.named = true;
         rules = complementCounts(input.digitGrid, rules);
+        rules = sharedShortTotals(rules);
         const network = sumNetwork({ n: input.digitGrid }, rules, this.root.length);
         if (network) {
           this.sums = network.slots;
@@ -210,6 +211,7 @@ export class Engine {
       this.fullSymmetry = !this.projection && size[this.interchangeable] === p.n;
       rules = cageSchedule(p, rules);
       if (p.n <= 9 && !p.chaos) rules = complementCounts(p.n, rules);
+      rules = sharedShortTotals(rules);
       const network = sumNetwork(p, rules, this.root.length);
       if (network) {
         this.sums = network.slots;

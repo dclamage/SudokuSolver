@@ -40,6 +40,29 @@ test("shared totals retain exactly the supported values with and without repeats
   }
 });
 
+test("connected sum lines can share a cell total through a reversed intermediate run", () => {
+  const p = blank(4);
+  const all = new Engine(p).search(300, 300).samples;
+  p.elements = [
+    { kind: "segmentSum", cells: [3, 2, 6], cuts: [1] },
+    { kind: "segmentSum", cells: [6, 2, 4, 0], cuts: [2] },
+    { kind: "segmentSum", cells: [0, 4, 5], cuts: [2] },
+    { kind: "segmentSum", cells: [5, 1, 6, 9], cuts: [1] },
+  ];
+  const expected = all.filter((v) =>
+    v[3] === v[2] + v[6] && v[3] === v[4] + v[0] && v[3] === v[5] && v[3] === v[1] + v[6] + v[9],
+  );
+  assert.ok(expected.length);
+  const e = new Engine(validate(p));
+  assert.equal(e.sums, undefined);
+  assert.deepEqual(e.search(300, 300).samples.map(String).sort(), expected.map(String).sort());
+  const tc = e.trueCandidates(8);
+  for (let i = 0; i < 16; i++)
+    for (let d = 1; d <= 4; d++)
+      assert.equal(tc.frequency[i * 16 + d - 1], Math.min(8, expected.filter((v) => v[i] === d).length));
+});
+
+
 test("overlapping region and manual sum lines preserve public partitions and candidate counts", () => {
   const p = blank(4),
     all = new Engine(p).search(300, 300).samples;

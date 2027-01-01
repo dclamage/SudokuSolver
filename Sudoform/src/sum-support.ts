@@ -1,4 +1,4 @@
-import { type Rule, type Board, low, digit, twoTermSum } from "./rules.js";
+import { type Rule, type Board, low, digit, twoTermSum, equation } from "./rules.js";
 import { type Puzzle, enabled } from "./model.js";
 
 // Distinct groups track reachable digit sets, not permutations. Runs
@@ -348,4 +348,66 @@ export function shortTotals(rules: Rule[]) {
         : threeTermSum(total, terms, sees);
     return { ...r, filter: sum.filter };
   });
+}
+
+// A segment shared by two lines equates all their subtotals, even if
+// the cells are traversed in reverse. Use a singleton segment as the
+// total when possible. This avoids both auxiliary sum slots and repeated
+// propagation through the same run on every connected line.
+export function sharedShortTotals(rules: Rule[]) {
+  if (!rules.some((r) => r.source?.kind === "segmentSum" && r.runs?.some((g) => g.length === 1)))
+    return rules;
+  const adjacent = new Map<string, Rule[]>();
+  const keys = new Map<Rule, string[]>();
+  for (const r of rules) {
+    const runs = r.runs;
+    if (
+      r.source?.kind !== "segmentSum" ||
+      !runs ||
+      !runs.every((g) => g.length && g.length <= 3 && new Set(g).size === g.length)
+    )
+      continue;
+    const ids = runs.map((g) =>
+      g
+        .slice()
+        .sort((a, b) => a - b)
+        .join(),
+    );
+    keys.set(r, ids);
+    for (const id of ids) {
+      if (!adjacent.has(id)) adjacent.set(id, []);
+      adjacent.get(id)!.push(r);
+    }
+  }
+  const units = rules.filter((r) => r.distinct);
+  const sees = (i: number, j: number) => units.some((u) => u.cells.includes(i) && u.cells.includes(j));
+  const seen = new Set<Rule>(),
+    replaced = new Set<Rule>();
+  const links: Rule[] = [];
+  for (const first of keys.keys()) {
+    if (seen.has(first)) continue;
+    const component = new Set([first]);
+    const runs = new Map<string, number[]>();
+    for (const r of component) {
+      seen.add(r);
+      keys.get(r)!.forEach((id, j) => {
+        if (runs.has(id)) return;
+        runs.set(id, r.runs![j]);
+        for (const other of adjacent.get(id)!) component.add(other);
+      });
+    }
+    if (component.size < 2) continue;
+    const parts = [...runs.values()];
+    const anchor = parts.find((g) => g.length === 1);
+    if (!anchor || parts.some((g) => g.length > 1 && g.includes(anchor[0]))) continue;
+    for (const r of component) replaced.add(r);
+    const total = anchor[0];
+    for (const g of parts) {
+      if (g === anchor) continue;
+      if (g.length === 1) links.push(equation(g, anchor, 0));
+      else if (g.length === 2) links.push(twoTermSum(total, g[0], g[1], sees(g[0], g[1])));
+      else links.push(threeTermSum(total, g, sees));
+    }
+  }
+  return replaced.size ? rules.filter((r) => !replaced.has(r)).concat(links) : rules;
 }
