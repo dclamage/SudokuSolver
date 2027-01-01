@@ -1,3 +1,4 @@
+import { blankCircle, circleBase } from "./kurotto.js";
 import { tapaBase, tapaLabel, allTapaValues, tapaWildcards } from "./tapa.js";
 import { blank, type Puzzle } from "./model.js";
 
@@ -12,6 +13,7 @@ export type Field = Layer &
     | { kind: "lits"; areas: number[]; allowed: number[] }
     | { kind: "snake"; sizes: number[] }
     | { kind: "stars"; count: number; regions: boolean; allowed: number[] }
+    | { kind: "kurotto"; allowed: number[] }
     | { kind: "nurikabe"; allowed: number[] }
     | { kind: "tapa"; allowed: number[] }
     | { kind: "yin"; connected: number; noSquare: number; allowed: number[] }
@@ -20,6 +22,7 @@ export const fieldTitles = {
   lits: "LITS",
   snake: "Snake Egg",
   stars: "Star Battle",
+  kurotto: "Kurotto",
   nurikabe: "Nurikabe",
   tapa: "Tapa",
   yin: "Yin-Yang",
@@ -29,16 +32,20 @@ export const fieldNames = {
   lits: ["Unknown", "Dark", "Light"],
   snake: ["Unknown", "Snake", "Egg", "End"],
   stars: ["Unknown", "Star", "No star"],
+  kurotto: ["Unknown", "Dark", "Light"],
   nurikabe: ["Unknown", "Sea", "Land"],
   tapa: ["Unknown", "Dark", "Light"],
   yin: ["Unknown", "Dark", "Light"],
 };
 export function fieldName(f: Field, v: number) {
+  if (f.kind === "kurotto" && v >= blankCircle)
+    return v === blankCircle ? "Blank circle" : "Circle " + (v - circleBase);
   if (f.kind === "tapa" && v >= tapaBase) return "Tapa " + tapaLabel(v);
   return v > 3 ? "Size " + (v - 3) : fieldNames[f.kind][v];
 }
 export function fieldSymbol(f: Field, v: number) {
   if (!v) return "";
+  if (f.kind === "kurotto" && v >= blankCircle) return v === blankCircle ? "" : String(v - circleBase);
   if (f.kind === "tapa" && v >= tapaBase) return tapaLabel(v);
   if (f.kind === "stars") return v === 1 ? "★" : "×";
   if (f.kind === "yin") return v === 1 ? "●" : "○";
@@ -58,6 +65,7 @@ export function defaultAreas(n: number) {
 export function newField(n: number, kind: Genre, digits = false): Field {
   const clues = Array(n * n).fill(0);
   const all = Array.from({ length: n }, (_, i) => i + 1);
+  if (kind === "kurotto") return { kind, clues, digits, allowed: all };
   if (kind === "nurikabe") return { kind, clues, digits, allowed: all };
   if (kind === "tapa") return { kind, clues, digits, allowed: all };
   if (kind === "lits") return { kind, clues, digits, allowed: all, areas: defaultAreas(n) };
@@ -89,6 +97,7 @@ export function validateField(p: Puzzle, f: Field) {
       (v) =>
         within(v, 0, f.kind === "snake" ? n + 3 : 2) ||
         (f.kind === "tapa" && allTapaValues.includes(v)) ||
+        (f.kind === "kurotto" && within(v, blankCircle, n * n - 1 + circleBase)) ||
         (f.kind === "nurikabe" && within(v, 4, n * n + 3)),
     )
   )
@@ -110,7 +119,7 @@ export function validateField(p: Puzzle, f: Field) {
     f.areas.every((i) => within(i, 0, n * n - 1))
   )
     return;
-  if (f.kind === "tapa" || f.kind === "nurikabe") return;
+  if (f.kind === "tapa" || f.kind === "nurikabe" || f.kind === "kurotto") return;
   if (f.kind === "stars" && typeof f.regions === "boolean" && within(f.count, 1, Math.ceil(n / 2))) return;
   if (f.kind === "yin" && within(f.connected, 0, 3) && within(f.noSquare, 0, 3)) return;
   throw Error("Invalid layout rules.");
@@ -137,6 +146,11 @@ export function fieldDescription(f: Field, n: number) {
       : "";
   if (f.kind === "stars")
     return `Place ${f.count} star${f.count === 1 ? "" : "s"} per row and column${f.regions ? " and in each outlined region" : ""}. Stars cannot touch, even diagonally. A cross excludes a star. ${link}`.trim();
+  if (f.kind === "kurotto")
+    return (
+      "Keep circles light. Each number counts all cells in the orthogonally connected dark groups touching its circle on a side. Count each group once. Blank circles have no count. Filled dots mark dark cells and hollow dots mark light cells. " +
+      link
+    ).trim();
   if (f.kind === "nurikabe")
     return (
       "Shade one orthogonally connected sea with no solid 2×2. Each island of unshaded cells contains exactly one number giving its size. Islands may touch diagonally. Filled dots mark sea and hollow dots mark land. " +

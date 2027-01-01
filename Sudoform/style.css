@@ -3277,6 +3277,30 @@ dialog:has(.lab) {
   color: #4c2ebb;
   border-color: var(--accent);
 }
+#field-grid .ring b {
+  display: grid;
+  place-items: center;
+  width: 78%;
+  aspect-ratio: 1;
+  border: max(1px,.067em) solid currentColor;
+  border-radius: 50%;
+  background: white;
+  line-height: 1;
+  font-size: calc(38cqw / var(--n));
+}
+#field-grid .ring:is(.hybrid,.survey) b {
+  width: 38%;
+  font-size: calc(20cqw / var(--n));
+}
+#field-grid .ring.survey span {
+  top: 66%;
+}
+#field-grid .ring.long-count b {
+  font-size: calc(30cqw / var(--n));
+}
+#field-grid .ring.long-count:is(.hybrid,.survey) b {
+  font-size: calc(15cqw / var(--n));
+}
 #field-grid .on {
   background: #c6eae3;
 }

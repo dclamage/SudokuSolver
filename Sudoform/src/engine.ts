@@ -237,7 +237,7 @@ export class Engine {
     });
     if (
       !("domains" in input) &&
-      input.field?.kind === "tapa" &&
+      (input.field?.kind === "tapa" || input.field?.kind === "kurotto") &&
       !input.field.digits &&
       !input.route &&
       !input.exterior &&

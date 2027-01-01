@@ -22,7 +22,21 @@ function example(kind = "tapa", o = {}) {
     edges = {},
     surface = {},
     hide = {};
-  if (kind === "nurikabe") {
+  if (kind === "kurotto") {
+    if (o.large) {
+      symbols[at(0)] = [1, "circle_L", 2];
+      numbers[at(0)] = ["15", 1, "10"];
+    } else {
+      if (!o.style) symbols[at(5)] = [1, "circle_L", 2];
+      numbers[at(5)] = ["3", o.style ? 6 : 1, "1"];
+      numbers[at(10)] = ["0", 6, "1"];
+      numbers[at(3)] = ["", 6, "1"];
+      if (!o.style) {
+        symbols[at(10)] = [1, "circle_L", 2];
+        symbols[at(7)] = [1, "circle_L", 2];
+      }
+    }
+  } else if (kind === "nurikabe") {
     numbers[at(0)] = [o.large ? "15" : "3", 1, "1"];
     if (!o.large) numbers[at(2)] = ["3", 1, "1"];
   } else if (kind === "yajilin") {
@@ -95,6 +109,10 @@ function example(kind = "tapa", o = {}) {
     return url + "&a=" + zip(JSON.stringify([sizes, borders]));
   }
   const a = [[], [], [], [], [], []];
+  if (kind === "kurotto") {
+    a[0] = (o.large ? ids.slice(1) : [at(0), at(1), at(4)]).map(String);
+    return url + "&a=" + zip(JSON.stringify(o.answer ?? a));
+  }
   if (kind === "nurikabe") {
     a[0] = (o.large ? [15] : [1, 3, 5, 7, 9, 11, 12, 13, 14, 15]).map((i) => String(at(i)));
     return url + "&a=" + zip(JSON.stringify(o.answer ?? a));
@@ -578,4 +596,41 @@ test("Nurikabe rejects shaded clues, mis-sized islands, extra drawing layers and
     const other = await penpaData(example(kind, { omit: true }));
     assert.throws(() => penpaNurikabe(other));
   }
+});
+
+import { hasKurottoCircles, penpaKurotto } from "../dist/penpa-islands.js";
+test("Kurotto reads explicit circles, number styles, blank circles, zero and multi-digit counts", async () => {
+  for (const o of [{}, { left: 1, query: true, large: true }, { style: true }]) {
+    const d = await penpaData(example("kurotto", o));
+    assert.ok(hasKurottoCircles(d));
+    const { p, checked } = penpaKurotto(d);
+    assert.ok(checked);
+    assert.deepEqual(p, penpaKurotto({ ...d, answer: undefined }).p);
+    assert.deepEqual(p.field.clues.filter(Boolean), o.large ? [20] : o.style ? [4, 8, 5] : [4, 8, 4, 5]);
+  }
+  for (const kind of ["masyu", "nurikabe", "yajilin", "slitherlink", "stars", "tapa", "fill", "lits"]) {
+    const d = await penpaData(example(kind, { omit: true }));
+    assert.equal(hasKurottoCircles(d), false);
+    assert.throws(() => penpaKurotto(d));
+  }
+});
+test("Kurotto must check each count and reject unknown decoration and corrupted keys", async () => {
+  const d = await penpaData(example("kurotto"));
+  const mark = d.origin + d.stride + 1;
+  for (const change of [
+    (q) => delete q.symbol[mark],
+    (q) => (q.number[mark][0] = "2"),
+    (q) => (q.symbol[mark][0] = 3),
+    (q) => (q.number[mark][0] = "-1"),
+    (q) => (q.number[mark][0] = "16"),
+    (q) => (q.number[mark][0] = "01"),
+    (q) => (q.symbol["0"] = [1, "circle_L", 2]),
+    (q) => (q.surface[d.origin] = 1),
+  ]) {
+    const q = structuredClone(d.q);
+    change(q);
+    assert.throws(() => penpaKurotto({ ...d, q }));
+  }
+  d.answer[0].push(String(mark));
+  assert.throws(() => penpaKurotto(d));
 });

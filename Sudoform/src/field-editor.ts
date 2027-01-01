@@ -1,3 +1,4 @@
+import { blankCircle, circleBase } from "./kurotto.js";
 import { tapaEditor } from "./tapa-editor.js";
 import { litsControls, roomTools } from "./lits-controls.js";
 import { type Puzzle, range, rc, symbol, validate } from "./model.js";
@@ -66,14 +67,18 @@ export function fieldEditor(
       draft.field.regions = false;
     drafts.set(key, draft);
     history.length = 0;
-    brush = kind === "nurikabe" ? 4 : 1;
+    brush = kind === "kurotto" ? circleBase + 1 : kind === "nurikabe" ? 4 : 1;
     render();
   }
   function render() {
     const { n, field: f } = draft;
     const digits = range(n).map((i) => i + 1);
     const create = !editing && !f.digits;
-    const islands = f.kind === "nurikabe";
+    const rings = f.kind === "kurotto",
+      numbered = f.kind === "nurikabe" || rings;
+    const sizeBase = rings ? circleBase : 3;
+    const first = rings ? 0 : 1;
+    const lastQuick = sizeBase + first + 4;
     const tags = (v: number) =>
       `<button class="btn" data-paint="${v}" aria-pressed="${brush === v}">${v ? fieldName(f, v) : "Erase"}</button>`;
     const modes = (id: string, label: string, selected: number) =>
@@ -94,19 +99,19 @@ export function fieldEditor(
       `<div class="lab-body">
       <section class="lab-board">
       ${
-        islands
-          ? `<div class="island-sizes" role="group" aria-label="Island size">
+        numbered
+          ? `<div class="island-sizes" role="group" aria-label="${rings ? "Circle count" : "Island size"}">
         ${range(5)
           .map(
             (k) =>
-              `<button class="btn" data-paint="${k + 4}" aria-label="Island of ${k + 1}">${k + 1}</button>`,
+              `<button class="btn" data-paint="${sizeBase + first + k}" aria-label="${rings ? "Circle" : "Island of"} ${k + first}">${k + first}</button>`,
           )
           .join("")}
-        <input type="number" inputmode="numeric" min="1" max="${n * n}" id="island-size" aria-label="Other island size" placeholder="6+">
+        <input type="number" inputmode="numeric" min="${first}" max="${n * n - Number(rings)}" id="island-size" aria-label="${rings ? "Other circle count" : "Other island size"}" placeholder="${first + 5}+">
       </div>`
           : ""
       }
-      <div class="brushes field-brushes">${tags(1)}${tags(2)}${kind === "snake" ? tags(3) + '<button class="btn" id="size-tool">Size</button>' : ""}${tags(0)}</div>
+      <div class="brushes field-brushes">${rings ? `<button class="btn" data-paint="${blankCircle}" aria-pressed="false" aria-label="Blank circle">○ Blank</button>` : ""}${tags(1)}${tags(2)}${kind === "snake" ? tags(3) + '<button class="btn" id="size-tool">Size</button>' : ""}${tags(0)}</div>
       <div class="paint-grid" id="field-grid"></div>
       <div class="spread"><small id="field-total"></small><button class="link" id="field-undo">Undo stroke</button><button class="link" id="field-clear">Clear</button></div>
       </section>
@@ -130,7 +135,7 @@ export function fieldEditor(
         <div class="lab-actions"><button id="field-clues">Clues</button><button id="field-forced">Forced</button><button id="field-example">Example</button><button id="field-impact">Impact</button></div>
         <div id="impact-tools" hidden><label>Count cap <input type="number" id="impact-cap" min="1" max="10000" value="${n < 8 ? 100 : 5}"></label><span id="impact-key"></span></div>
         <small id="field-note"></small>
-        ${islands ? '<button class="link" id="island-finish" hidden>Finish check</button>' : ""}
+        ${numbered ? '<button class="link" id="island-finish" hidden>Finish check</button>' : ""}
       </div>
       <small id="field-description"></small>
       </section></div>
@@ -153,8 +158,8 @@ export function fieldEditor(
       draft,
       (i, start) => {
         if (roomEditor?.touch(i, start)) return;
-        if (islands && !start && mode === "impact") return;
-        if (islands && !inputSize.reportValidity()) return;
+        if (numbered && !start && mode === "impact") return;
+        if (numbered && !inputSize.reportValidity()) return;
         if (start) {
           saveStroke();
           stroke = f.clues[i] === brush ? 0 : brush;
@@ -195,22 +200,22 @@ export function fieldEditor(
       button("field-undo").disabled = !history.length;
       button("field-clear").disabled = !f.clues.some(Boolean);
       get("impact-tools").hidden = mode !== "impact";
-      button("field-impact").disabled = islands ? !result : !result?.count || !brush;
-      if (islands) {
+      button("field-impact").disabled = numbered ? !result : !result?.count || !brush;
+      if (numbered) {
         const pending = survey?.edits?.some(
           (t, i) =>
             (t.after || f.clues[i]) &&
             (t.count === undefined || (t.count && draft.intentions?.length && t.intended === undefined)),
         );
         get("island-finish").hidden = mode !== "impact" || !pending;
-        inputSize.setAttribute("data-selected", String(brush > 8));
-        if (brush <= 8 && document.activeElement !== inputSize) inputSize.value = "";
+        inputSize.setAttribute("data-selected", String(brush > lastQuick));
+        if (brush <= lastQuick && document.activeElement !== inputSize) inputSize.value = "";
       }
       button("field-example").disabled = !result?.count;
       button("field-forced").disabled = !result?.count;
       const clueCount = f.clues.filter(Boolean).length;
       get("field-total").textContent = clueCount + (clueCount === 1 ? " clue" : " clues");
-      if (islands) {
+      if (f.kind === "nurikabe") {
         const sizes = f.clues.filter((v) => v > 3);
         const area = sizes.reduce((a, v) => a + v - 3, 0);
         get("field-total").textContent = area
@@ -245,6 +250,8 @@ export function fieldEditor(
         b.className =
           (v === 1 || v === 3 ? "on" : v ? "off" : "") +
           (f.clues[i] ? " clue" : "") +
+          (rings && v >= blankCircle ? " ring" : "") +
+          (rings && v >= circleBase + 100 ? " long-count" : "") +
           (f.digits ? " hybrid" : "");
         b.innerHTML = (v ? `<b>${fieldSymbol(f, v)}</b>` : "") + (digit ? `<strong>${digit}</strong>` : "");
         b.title = "";
@@ -323,14 +330,14 @@ export function fieldEditor(
         message(
           result.count
             ? `${countLabel(result.count, result.capped)} ${f.digits ? "joint answer" : "layout"}${result.count === 1 ? "" : "s"}`
-            : islands && !f.clues.some((v) => v > 3)
+            : f.kind === "nurikabe" && !f.clues.some((v) => v > 3)
               ? "Place the first island"
-              : islands
+              : numbered
                 ? mode === "impact"
                   ? "No layout before editing"
                   : "No layout yet · try Impact"
                 : "No solution",
-          result.count || (islands && !f.clues.some((v) => v > 3)) ? "lab-ok" : "danger",
+          result.count || (f.kind === "nurikabe" && !f.clues.some((v) => v > 3)) ? "lab-ok" : "danger",
         );
     }
     function check() {
@@ -369,7 +376,7 @@ export function fieldEditor(
             (r) => {
               result = r;
               describe();
-              if (mode === "impact" && (islands || r.count)) inspect();
+              if (mode === "impact" && (numbered || r.count)) inspect();
               else {
                 mode = "clues";
                 paint();
@@ -382,7 +389,7 @@ export function fieldEditor(
     }
     function inspect(prove = false) {
       roomEditor?.close();
-      if (!result || (!islands && !brush) || !capInput.reportValidity()) return;
+      if (!result || (!numbered && !brush) || !capInput.reportValidity()) return;
       mode = "impact";
       survey = undefined;
       paint();
@@ -403,17 +410,17 @@ export function fieldEditor(
       );
     }
     button("field-impact").onclick = capInput.onchange = () => inspect();
-    if (islands) {
+    if (numbered) {
       button("island-finish").onclick = () => inspect(true);
       inputSize.oninput = () => {
         if (!inputSize.value || !inputSize.validity.valid) return;
-        brush = 3 + inputSize.valueAsNumber;
+        brush = sizeBase + inputSize.valueAsNumber;
         changeBrush();
       };
       inputSize.onfocus = () => inputSize.select();
       inputSize.onblur = () => {
         if (!inputSize.value || !inputSize.validity.valid)
-          inputSize.value = brush > 8 ? String(brush - 3) : "";
+          inputSize.value = brush > lastQuick ? String(brush - sizeBase) : "";
       };
       const grid = get("field-grid");
       gridKeys(grid, tiles, n, () => false);
@@ -423,15 +430,15 @@ export function fieldEditor(
         const value =
           ev.key === "Backspace" || ev.key === "Delete"
             ? 0
-            : /^[1-9]$/.test(ev.key)
-              ? 3 + Number(ev.key)
+            : (rings ? /^[0-9]$/ : /^[1-9]$/).test(ev.key)
+              ? sizeBase + Number(ev.key)
               : -1;
         if (value < 0) return;
         ev.preventDefault();
         ev.stopPropagation();
         if (value) {
           brush = value;
-          inputSize.value = value > 8 ? ev.key : "";
+          inputSize.value = value > lastQuick ? ev.key : "";
         }
         if (f.clues[i] !== value) {
           saveStroke();
@@ -441,7 +448,7 @@ export function fieldEditor(
       });
     }
     function changeBrush() {
-      if (mode === "impact" && (islands || brush) && result) inspect();
+      if (mode === "impact" && (numbered || brush) && result) inspect();
       else {
         if (mode === "impact" && !brush) {
           if (result) {
@@ -456,7 +463,7 @@ export function fieldEditor(
     for (const b of host.querySelectorAll<HTMLButtonElement>("[data-paint]"))
       b.onclick = () => {
         roomEditor?.close();
-        if (islands) inputSize.value = "";
+        if (numbered) inputSize.value = "";
         brush = +b.dataset.paint!;
         changeBrush();
       };
@@ -586,7 +593,8 @@ export function fieldEditor(
     button("field-save").onclick = () => save(draft, create);
     check();
   }
-  let lastOrder = kind === "nurikabe" ? 8 : kind === "lits" ? 6 : kind === "snake" ? 5 : 4;
+  let lastOrder =
+    kind === "kurotto" || kind === "nurikabe" ? 8 : kind === "lits" ? 6 : kind === "snake" ? 5 : 4;
   open(String(lastOrder));
   return () => {
     roomEditor?.close();

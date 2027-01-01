@@ -79,17 +79,17 @@ function adjacent(i: number, n: number) {
 export function survey(p: Puzzle, brush: number, cap: number, prove = false): Survey {
   const f = p.field,
     n = p.n;
-  if (f?.kind === "nurikabe") {
+  if (f?.kind === "nurikabe" || f?.kind === "kurotto") {
     if (
       !Number.isInteger(brush) ||
       brush < 0 ||
       brush === 3 ||
-      brush > n * n + 3 ||
+      brush > n * n + (f.kind === "kurotto" ? 4 : 3) ||
       !Number.isInteger(cap) ||
       cap < 1 ||
       cap > 10000
     )
-      throw Error("Choose a valid island size or shading mark and a cap from 1 to 10,000.");
+      throw Error("Choose a valid layout clue and a cap from 1 to 10,000.");
     // Adding a numbered island changes the total area of land. None of
     // the existing layouts survive. Rebuild the trial from its own clues,
     // including swaps, deletions and recovery from zero solutions.
