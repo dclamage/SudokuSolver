@@ -421,6 +421,14 @@ To test forced and optional steps, start at orders 6, 8, 9 and 10, blocking the 
 
 For an independent check use `node tests/simple-loop-exhaustive.mjs` after building. Direct enumeration of small cycles checked 2,437,752 block toggles and 6,128,440 cell or step states.
 
+### Masyu and Slitherlink
+
+Run `node tests/loop-bench.mjs` after building. The benchmark grows an outline, derives pearl or number clues and tests the drawing, a version with fewer clues and a changed clue. The count test stops at two solutions or 3,000 visits per board. The separate candidate pass alternates caps 1 and 8 and checks that the known outline survives when all the clues agree with it.
+
+On Node 24.22.2, the 108 count cases went from 72,474 visits and 20 budget stops at 8d22c18 to 1,916 visits with every case finished. Elapsed time fell from 687 to 98 ms in that run. The 12×12 Slitherlink candidate batch took 296 ms. These are local measurements with other work running. They include setup and exclude worker startup and drawing.
+
+The loop engine checks whether the partial paths can still meet. For single planar loops, an edge separates an inside face from an outside face. Blank edges preserve the side. The solver propagates those relationships through counts and white pearls, keeping cutouts in the geometry. These temporary relationships never change the answer count. Probes reuse complete edge assignments through cap 128.
+
 ### Star Battle region edits
 
 The worker can reuse a single index of star placements across a series of changes to clues, shapes and intentions. It counts occupancy for 32 layouts in parallel. It supports standalone orders up to 10, the minimum feasible width of four times the quota, and three stars on order 13. Narrower grids fail immediately. Larger searches, hybrids and linked clues use the general solver.

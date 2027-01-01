@@ -65,7 +65,7 @@ export interface Rule {
   decisionCells?: number[];
   // Restrict requeuing to inputs when the other slots only receive eliminations.
   watchCells?: number[];
-  prefer?: (board: Board) => [number, number] | undefined;
+  prefer?: (board: Board, covered?: Board) => [number, number] | undefined;
   regionProbe?: import("./region-plan.js").RegionProbe;
   regionCheck?: import("./region-plan.js").RegionPlan;
   cells: number[];

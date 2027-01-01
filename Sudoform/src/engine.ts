@@ -41,6 +41,9 @@ export interface DomainProblem {
   domains: Board;
   filters: Rule[];
   prefer?: Rule["prefer"];
+  // Opt in only when each complete vector is a distinct answer, with
+  // no unprojected helpers. Then probes can share capped witnesses.
+  shareCandidates?: boolean;
   symbols: number;
   // All positions use the same digit alphabet, starting with a square
   // grid. Extra named inputs have no implicit houses of their own.
@@ -98,6 +101,7 @@ export class Engine {
   private readonly previous: Board;
   private readonly stack: Board[] = [];
   private readonly shadingPriority?: Uint32Array;
+  private readonly shareCandidates?: boolean;
   private readonly scanStars?: boolean;
   private readonly pickRoute?: (b: Board) => number;
   private readonly prefer?: Rule["prefer"];
@@ -108,6 +112,7 @@ export class Engine {
       this.answerLength = input.domains.length;
       this.root = input.domains.slice();
       this.prefer = input.prefer;
+      this.shareCandidates = input.shareCandidates;
       this.rules = rules = rules ?? input.filters;
       if (input.groups) this.projection = answerProjection(input.groups, selected, this.root.length, false);
       else if (selected) throw Error("This problem has no named groups.");
@@ -499,7 +504,7 @@ export class Engine {
       }
       return found;
     }
-    const choice = this.prefer?.(b);
+    const choice = this.prefer?.(b, covered);
     if (!depth) this.prepareDigits(b);
     const digits = this.digits;
     const i = digits
@@ -915,11 +920,15 @@ export class Engine {
       // most digits on an open board. Keep the single-probe method for
       // high caps, interchangeable labels, and puzzles with hidden layouts.
       const ordinary =
-        !this.projection && !!this.digitSize && !this.interchangeable && !firstCell && cap <= 128;
+        !this.projection &&
+        (!!this.digitSize || !!this.shareCandidates) &&
+        !this.interchangeable &&
+        !firstCell &&
+        cap <= 128;
       // Dense same-digit requirements can be solved one digit at a time.
       // Build the placement lists once for this request's propagated root.
       const cover =
-        ordinary && !this.sums && !this.explicitBoard
+        ordinary && this.digitSize && !this.sums && !this.explicitBoard
           ? digitCover(this.digitSize, b, this.schedule, this)
           : undefined;
       const preview = observers?.preview;
@@ -1015,7 +1024,7 @@ export class Engine {
         // Keep the shared search within the distinct solution pool. A
         // seeded nonconsecutive board starts targeting rare values early.
         // The auxiliary totals in b are never candidate targets.
-        if (share) targets = new CandidateTargets(b.subarray(0, this.answerLength), saturated);
+        if (share && this.digitSize) targets = new CandidateTargets(b.subarray(0, this.answerLength), saturated);
         const quota = targets ? 768 : seed ? 256 : ordinary || cap > 1 ? 128 : 16;
         const budget = Math.max(this.plan ? 8 : quota, cap);
         const found = cover

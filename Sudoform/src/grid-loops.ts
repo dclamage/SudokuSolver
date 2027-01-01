@@ -1,4 +1,5 @@
 import { type Segment, type Lattice, checkSegment, pairKey } from "./grid-geometry.js";
+import { loopParity } from "./loop-parity.js";
 import { pearlRule, type Pearl } from "./pearls.js";
 import { groupedProblem } from "./answer-groups.js";
 import type { Board, Rule } from "./rules.js";
@@ -210,25 +211,40 @@ function cycle(edges: Segment[], start: number, filters: Rule[]) {
   }
   for (const at of incident) filters.push(degree(at));
   const parent = new Uint16Array(nodes.size);
+  const active = new Uint8Array(nodes.size);
   function find(x: number) {
     while (x !== parent[x]) x = parent[x] = parent[parent[x]];
     return x;
   }
-  // Close exactly one component. Reuse the same forest on every call.
-  filters.push({
+  // Enqueue the global checks first on a change. The stack then runs
+  // cheap degree and clue rules before scanning the entire graph.
+  // Close exactly one component. Reuse the forest on every call.
+  filters.unshift({
     cells,
     filter(board: Board) {
       for (let j = 0; j < parent.length; j++) parent[j] = j;
+      active.fill(0);
+      let components = 0;
       let closed = -1,
         possible = false;
       for (let i = 0; i < edges.length; i++) {
         const state = board[start + i];
         if (state & 1) possible = true;
         if (state !== 1) continue;
+        if (!active[a[i]]) {
+          active[a[i]] = 1;
+          components++;
+        }
+        if (!active[b[i]]) {
+          active[b[i]] = 1;
+          components++;
+        }
         const u = find(a[i]),
           v = find(b[i]);
-        if (u !== v) parent[u] = v;
-        else if (closed !== -1) return false;
+        if (u !== v) {
+          parent[u] = v;
+          components--;
+        } else if (closed !== -1) return false;
         else closed = u;
       }
       if (closed >= 0) {
@@ -238,11 +254,97 @@ function cycle(edges: Segment[], start: number, filters: Rule[]) {
             if (find(a[i]) !== root) return false;
           } else board[start + i] = 2;
         }
+      } else if (components > 1) {
+        // Closing any one strand would exclude the other lines. Then
+        // include undecided edges to test whether the strands can meet.
+        for (let i = 0; i < edges.length; i++)
+          if (board[start + i] === 3 && active[a[i]] && active[b[i]] && find(a[i]) === find(b[i]))
+            board[start + i] = 2;
+        let base = -1;
+        for (let i = 0; i < edges.length; i++) {
+          if (board[start + i] === 1) base = a[i];
+          if (board[start + i] !== 3) continue;
+          const u = find(a[i]),
+            v = find(b[i]);
+          if (u !== v) parent[u] = v;
+        }
+        const root = find(base);
+        for (let i = 0; i < edges.length; i++)
+          if (board[start + i] !== 2 && find(a[i]) !== root) {
+            if (board[start + i] === 1) return false;
+            board[start + i] = 2;
+          }
       }
       return possible;
     },
   });
   return (board: Board) => restrictBlocks(board, start, incident, a, b);
+}
+
+// Following constrained endpoints works well for Masyu. On border
+// counts, scan the grid for the first answers. A targeted probe then
+// focuses on junctions near segments still lacking enough witnesses.
+function loopPicker(p: Loops, g: LoopGeometry) {
+  const borders = p.only === "borders",
+    edges = g[p.only!];
+  const choice: [number, number] = [-1, 1];
+  const at = new Map<number, number[]>();
+  const base = new Uint8Array(edges.length);
+  for (let j = 0; j < edges.length; j++)
+    for (const i of edges[j]) {
+      if (!at.has(i)) at.set(i, []);
+      at.get(i)!.push(j);
+      if (p.pearls?.[i]) base[j]++;
+    }
+  const groups = [...at.values()],
+    vertices = groups.length;
+  for (const id of Object.keys(p.numbers)) {
+    const ring = g.rings.get(+id)!;
+    groups.push(ring);
+    for (const i of ring) base[i]++;
+  }
+  const scores = new Uint16Array(edges.length),
+    empty = !base.some(Boolean);
+  return (b: Board, covered?: Board) => {
+    if ((borders && !covered) || empty) {
+      const i = b.indexOf(3);
+      if (i < 0) return;
+      choice[0] = i;
+      choice[1] = covered?.[i] === 2 ? 1 : 2;
+      return choice;
+    }
+    scores.set(base);
+    for (let j = 0; j < groups.length; j++) {
+      const slots = groups[j];
+      let open = 0,
+        used = 0,
+        missing = 0;
+      for (let k = 0; k < slots.length; k++) {
+        const i = slots[k],
+          state = b[i];
+        if (state === 3) open++;
+        else {
+          used += Number(state === 1);
+          if (covered && !(state & covered[i])) missing++;
+        }
+      }
+      if (!open) continue;
+      // A missing witness outranks any junction degree or pearl.
+      const score = borders ? (j >= vertices ? 2 : 1) * (4 - open) + 60 * missing : (used ? 6 : 0) + 4 - open;
+      for (let k = 0; k < slots.length; k++) scores[slots[k]] += score;
+    }
+    let best = -1,
+      high = -1;
+    for (let i = 0; i < edges.length; i++)
+      if (b[i] === 3 && scores[i] > high) {
+        high = scores[i];
+        best = i;
+      }
+    if (best < 0) return;
+    choice[0] = best;
+    choice[1] = borders ? (covered?.[best] === 2 ? 1 : 2) : covered?.[best] === 1 ? 2 : 1;
+    return choice;
+  };
 }
 
 export function loopProblem(p: Loops, g: LoopGeometry, honor = false) {
@@ -275,9 +377,14 @@ export function loopProblem(p: Loops, g: LoopGeometry, honor = false) {
             },
           });
         });
+      if (p.only) filters.unshift(loopParity(p, g));
       return filters;
     },
   );
+  if (p.only) {
+    problem.prefer = loopPicker(p, g);
+    problem.shareCandidates = true;
+  }
   for (const m of p.marks) problem.domains[g.slot(m)] &= m.value;
   if (honor) for (const m of p.intentions) problem.domains[g.slot(m)] &= m.value;
   for (const [id, n] of Object.entries(p.numbers)) {

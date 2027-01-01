@@ -343,3 +343,46 @@ test("single-loop documents isolate clues and public copies exclude intentions",
   q.loops.marks = [{ layer: "cells", edge: [0, 1], value: 1 }];
   assert.throws(() => checkGrid(q));
 });
+
+test("multiple adjacent counts and pearls agree with independent cycles after cuts and private marks", () => {
+  const sky = framedGrid("masyu", 4, 4);
+  sky.loops.pearls = { 0: "black", 2: "white", 64: "white", 195: "black" };
+  const paths = cycles(checkGrid(sky).loops.cells);
+  compareSingle(sky, paths);
+  sky.loops.intentions.push({ layer: "cells", edge: [0, 1], value: 2 });
+  compareSingle(sky, paths);
+  const p = framedGrid("slitherlink", 3, 3);
+  for (const holes of [[], [65], [0, 130]]) {
+    p.holes = holes;
+    p.loops.numbers = {};
+    const g = checkGrid(p);
+    const graph = g.loops,
+      all = cycles(graph.borders);
+    for (let j = 0; j < all.length; j += 7) {
+      const answer = all[j];
+      for (const i of g.active) {
+        if ((i + j) % 3 === 0) delete p.loops.numbers[i];
+        else p.loops.numbers[i] = graph.rings.get(i).filter((k) => answer[k] === 1).length;
+      }
+      compareSingle(p, all);
+      p.loops.numbers[1] = (answer[0] + j) % 4;
+      compareSingle(p, all);
+    }
+  }
+});
+
+test("distinct loop witnesses count once at each cap, including beyond the shared pool cutoff", () => {
+  const p = framedGrid("slitherlink", 4, 4);
+  const g = checkGrid(p),
+    all = cycles(g.loops.borders);
+  assert.ok(all.length > 1024);
+  const engine = gridEngine(p, g);
+  for (const cap of [1, 8, 128, 129]) {
+    const result = engine.trueCandidates(cap);
+    for (let i = 0; i < engine.root.length; i++)
+      for (const v of [1, 2]) {
+        const expected = all.filter((a) => a[i] === v).length;
+        assert.equal(result.frequency[16 * i + v - 1], Math.min(cap, expected));
+      }
+  }
+});
