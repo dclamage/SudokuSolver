@@ -169,7 +169,10 @@ export class Engine {
       if (this.plan)
         rules = [...rules.filter((r) => !r.regionCheck), { ...this.plan.rule(), regionCheck: this.plan }];
       this.rules = rules;
-      if (p.fill) this.prefer = rules.find((r) => r.prefer)?.prefer;
+      if (f?.kind === "nurikabe" && !digits && !p.route && !p.exterior && !p.chaos && !p.fill) {
+        this.shareCandidates = true;
+        this.prefer = rules.find((r) => r.prefer)?.prefer;
+      } else if (p.fill) this.prefer = rules.find((r) => r.prefer)?.prefer;
       if (this.plan) this.probe = rules.find((r) => r.regionProbe)?.regionProbe;
       // Permuting any two unused symbols preserves a puzzle of only equality
       // and inequality constraints. One witness then proves every unused symbol.

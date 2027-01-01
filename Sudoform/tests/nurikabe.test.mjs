@@ -99,6 +99,24 @@ test("Nurikabe growth, sea cuts and size bounds preserve complete shadings and c
   }
 });
 
+test("Large island candidate probes count distinct layouts across both land and sea", () => {
+  const p = standalone("nurikabe", 5);
+  p.field.clues[0] = 16;
+  const e = new Engine(p);
+  const { samples, capped } = e.search(300, 300);
+  assert.equal(capped, false);
+  assert.equal(samples.length, 208);
+  for (const cap of [1, 10, 128]) {
+    const { masks, frequency } = e.trueCandidates(cap);
+    for (let i = 0; i < 25; i++) {
+      const sea = samples.filter((s) => s[i] === 1).length;
+      assert.equal(frequency[i * 16], Math.min(sea, cap));
+      assert.equal(frequency[i * 16 + 1], Math.min(samples.length - sea, cap));
+      assert.equal(masks[i], !sea ? 2 : sea === samples.length ? 1 : 3);
+    }
+  }
+});
+
 test("Nurikabe exact dark submissions, joint Sudoku restrictions and data limits", () => {
   const base = standalone("nurikabe", 4);
   base.field.clues[0] = 18;

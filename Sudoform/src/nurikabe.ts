@@ -16,14 +16,47 @@ export function nurikabeRule(n: number, clues: number[], offset = 0): Rule {
     sizes = new Uint16Array(length + 1),
     targets = new Uint16Array(length + 1);
   const exit = new Int16Array(length + 1),
+    exits = new Uint16Array(length + 1),
+    reserved = new Uint16Array(length),
     adjacent = new Uint16Array(4);
   const members = new Uint16Array(length),
     begin = new Uint16Array(length + 1);
   const queue = new Uint16Array(length),
     distance = new Uint16Array(length);
   const reached = new Uint16Array(length);
+  const choice: [number, number] = [0, 0];
   return {
     cells,
+    // Branch at the narrowest island frontier. Prefer a cell touching
+    // more fixed neighbors, then try growing land before closing the exit.
+    prefer(b, covered) {
+      let best = -1,
+        high = -1;
+      for (let i = 0; i < length; i++) {
+        if (b[offset + i] !== 3) continue;
+        const list = around[i];
+        let rank = 0,
+          score = 0;
+        for (let k = 0; k < list.length; k++) {
+          const j = list[k],
+            id = group[j];
+          if (b[offset + j] === 1) score += 5;
+          else if (id) {
+            score += 4;
+            rank = Math.max(rank, 12 - exits[id]);
+          }
+        }
+        score += rank * 24;
+        if (score > high) {
+          high = score;
+          best = offset + i;
+        }
+      }
+      if (best < 0) return;
+      choice[0] = best;
+      choice[1] = covered?.[best] === 2 ? 1 : 2;
+      return choice;
+    },
     filter(b) {
       if (!seeds.length || total >= length) return false;
       let missing = total,
@@ -41,6 +74,7 @@ export function nurikabeRule(n: number, clues: number[], offset = 0): Rule {
       // Label confirmed components once. The contiguous slices of members
       // are also the starting frontiers for the capacity checks below.
       group.fill(0);
+      reserved.fill(0);
       let count = 0,
         end = 0;
       for (let i = 0; i < length; i++) {
@@ -69,6 +103,7 @@ export function nurikabeRule(n: number, clues: number[], offset = 0): Rule {
         targets[id] = target;
         if (target ? sizes[id] > target : sizes[id] >= largest) return false;
         exit[id] = -1;
+        exits[id] = 0;
       }
 
       // A new square would merge all touching pieces, even if it meets
@@ -99,6 +134,10 @@ export function nurikabeRule(n: number, clues: number[], offset = 0): Rule {
         else
           for (let k = 0; k < used; k++) {
             const id = adjacent[k];
+            // A light cell here would join this numbered island. No
+            // other seed can use it, even as an intermediate step.
+            if (targets[id]) reserved[i] = id;
+            exits[id]++;
             exit[id] = exit[id] === -1 ? i : -2;
           }
       }
@@ -129,7 +168,13 @@ export function nurikabeRule(n: number, clues: number[], offset = 0): Rule {
           const list = around[i];
           for (let j = 0; j < list.length; j++) {
             const t = list[j];
-            if (reached[t] === id || b[offset + t] === 1 || targets[group[t]]) continue;
+            if (
+              reached[t] === id ||
+              b[offset + t] === 1 ||
+              targets[group[t]] ||
+              (reserved[t] && reserved[t] !== id)
+            )
+              continue;
             queue[tail++] = t;
             reached[t] = id;
             distance[t] = distance[i] + 1;
