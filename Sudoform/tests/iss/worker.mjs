@@ -25,7 +25,17 @@ function slotsFor(parsed, solution) {
 }
 const alphabet = (p) => p.symbols ?? p.n;
 const gridLength = (p) => p.gridLength ?? alphabet(p) ** 2;
-const api = { NFASerializer, regexToNFA, Base64Codec };
+// Compare the actual CC label slots, not just partitions up to renaming.
+// The pinned optimizer selects anchors from clue priorities. Read those
+// coordinates at setup, before search, without taking any solver masks.
+function chaosAnchors(parsed) {
+  const handlers = SudokuBuilder.build(parsed)._internalSolver._handlerSet;
+  return handlers
+    .getAll()
+    .find((h) => h._canonicalAnchorCells)
+    ?._canonicalAnchorCells.slice();
+}
+const api = { NFASerializer, regexToNFA, Base64Codec, chaosAnchors };
 // A contradiction trial needs the original solution only to choose an
 // incorrect given. Reuse that answer across untimed setup for this ID.
 let original;

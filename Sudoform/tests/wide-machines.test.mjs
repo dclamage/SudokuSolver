@@ -191,3 +191,24 @@ test("step inspection follows viable transitions and keeps rejected prefixes for
     [["0"], ["1"], ["13"], ["0"]],
   );
 });
+
+test("manual-size layered tables preserve all supported words on both sides of 32 states", () => {
+  for (const modulus of [31, 33, 83, 127]) {
+    const spec = generateMachine({ ...formula, next: "(s*10+d)%" + modulus }, 4, "symbol");
+    assert.equal(spec.states.length, modulus);
+    const rule = machineRule(spec, 4, [0, 1, 2, 3], [2]);
+    const legal = [];
+    for (let word = 0; word < 256; word++) {
+      const [a, b, c, d] = range(4).map((i) => 1 + ((word >> (2 * i)) & 3));
+      if (((10000 * a + 1000 * b + 10 * c + d) % modulus) % 3 === 1) legal.push([a, b, c, d].map(bit));
+    }
+    for (let k = 0; k < 400; k++) {
+      const input = Uint16Array.from(range(4), (i) => 1 + ((k * (11 + i) + i * k * k + i) % 15));
+      const expected = new Uint16Array(4);
+      for (const word of legal)
+        if (word.every((v, i) => input[i] & v)) word.forEach((v, i) => (expected[i] |= v));
+      assert.equal(rule.filter(input), !!expected[0]);
+      if (expected[0]) assert.deepEqual(input, expected);
+    }
+  }
+});

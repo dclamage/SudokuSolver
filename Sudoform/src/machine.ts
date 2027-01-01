@@ -288,7 +288,11 @@ function bind(a: CompiledMachine, cells: number[], stream = cells, distinct = 0,
     const selected = selectedMachine(a, n, stream);
     if (selected) return selected;
   }
-  const layers = wide ? machineLayers(a, stream) : undefined;
+  // Beyond one packed word, scanning all transitions on every change
+  // quickly dominates search. Layer ordinary paths too, but retain the
+  // distinct-prefix pruning and shared-cell tracking on short machines.
+  const layerPath = wide || (a.count > 32 && !distinct && shared === undefined);
+  const layers = layerPath ? machineLayers(a, stream) : undefined;
   if (layers === null) return { cells, filter: () => false };
   if (layers && shared === undefined && stream.filter((i) => i >= 0).length === cells.length)
     return sparseLine(layers, cells, stream);

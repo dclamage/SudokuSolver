@@ -11,6 +11,8 @@ import { sameValueRule } from "../../dist/linked.js";
 import { linkedClue } from "../../dist/link-presets.js";
 import { connectedValues } from "../../dist/connected.js";
 import { namedDigits } from "../../dist/named-digits.js";
+import { regionCount, regionArrow } from "../../dist/region-measure.js";
+import { chaosLabels } from "../../dist/chaos-labels.js";
 import { doppelganger, zeroOmissions } from "../../dist/doppelganger.js";
 import { sharedDigits } from "../../dist/shared-digits.js";
 import { distinct, whisperTriangle } from "../../dist/rules.js";
@@ -78,7 +80,10 @@ function adapt(parsed, api, search) {
     offset = geo.valueOffset ?? 0,
     gridLength = width * height;
   const size = parsed.constraints.find((c) => c.type === "RegionSize")?.size;
+  const chaos = parsed.constraints.some((c) => c.type === "ChaosConstruction");
+  if (chaos && !search) gap("ChaosConstruction");
   const board =
+    chaos ||
     geo.gridType !== "Sudoku" ||
     width !== n ||
     height !== n ||
@@ -101,11 +106,11 @@ function adapt(parsed, api, search) {
   const p = blank(n);
   const has = (name) => parsed.constraints.some((c) => c.type === name);
   if (!search && has("YinYang")) gap("YinYang");
-  if (has("ChaosConstruction")) gap("ChaosConstruction");
+
   const groups = [],
     additional = [];
   let length = gridLength;
-  if (has("Var") || has("YinYang") || has("Doppelganger")) {
+  if (chaos || has("Var") || has("YinYang") || has("Doppelganger")) {
     if (!search || !geo.addVarCellsForConstraints) gap("Auxiliary variables");
     geo.addVarCellsForConstraints(parsed.constraints);
     for (const { prefix, cells } of geo.varCellGroups()) {
@@ -130,6 +135,22 @@ function adapt(parsed, api, search) {
   const jigsaw = parsed.constraints.filter((c) => c.type === "Jigsaw").map((c) => c.cells.map(index));
   const regions = boxes.length ? boxes : jigsaw;
   const houses = board ? boardHouses(geo, boxes, jigsaw) : [];
+  const area = size ?? Math.max(width, height);
+  const labels = chaos ? Array.from(geo.varCellsForGroup("CC") ?? []) : [];
+  if (chaos) {
+    if (geo.gridType !== "Sudoku" || labels.length !== gridLength || !api?.chaosAnchors)
+      gap("Chaos region geometry");
+    const anchors = api.chaosAnchors(parsed);
+    if (!anchors?.length) gap("Chaos region numbering");
+    // Only unconditional, top-level inequalities can act as walls.
+    const exclusions = parsed.constraints
+      .filter((t) => t.type === "AllDifferent")
+      .map((t) => t.cells.map((id) => labels.indexOf(index(id))).filter((i) => i >= 0))
+      .filter((group) => group.length > 1);
+    additional.push(...chaosLabels(width, n, area, labels, anchors, exclusions));
+    const mask = (1 << (gridLength / area)) - 1;
+    for (const i of labels) domains[i] &= mask;
+  }
   if (has("Doppelganger")) {
     if (!board || geo.gridType !== "Sudoku" || width !== height || width !== n-1 || offset !== -1)
       gap("Doppelganger geometry");
@@ -381,6 +402,30 @@ function adapt(parsed, api, search) {
     }
     if (Object.hasOwn(global, type)) {
       add(global[type]);
+      return;
+    }
+    if (type === "ChaosCount" || type === "ChaosArrow") {
+      if (conditional || !chaos) gap("Conditional region measure");
+      const control = index(t.cells[0]);
+      const arms =
+        type === "ChaosCount"
+          ? [t.expandedRegionCells(geo).map(index)]
+          : t.expandedArms(geo).map((arm) => arm.map(index));
+      const path = [arms[0][0], ...arms.flatMap((arm) => arm.slice(1))];
+      if (path.some((i) => !labels.includes(i)) || new Set(path).size !== path.length) gap("Region path");
+      const neighbors = geo.cellGraph().cellEdges(labels.indexOf(path[0]));
+      const starts = type === "ChaosCount" ? path : arms.map((arm) => arm[1]);
+      const enclosed = Array.from(neighbors).every((i) => starts.includes(labels[i]));
+      const shift = +t.offset + offset;
+      additional.push(
+        type === "ChaosCount"
+          ? regionCount(control, path, area, shift, enclosed)
+          : regionArrow(control, arms, area, shift, enclosed),
+      );
+      return;
+    }
+    if (type === "ChaosConstruction") {
+      if (conditional || !chaos) gap("Conditional Chaos Construction");
       return;
     }
     if (type === "Doppelganger") {
