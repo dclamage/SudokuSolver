@@ -1,6 +1,6 @@
 import { squareName, validateExterior, type Exterior } from "./exterior.js";
 import { validateDrafts, type Undecided } from "./undecided.js";
-import { checkLinked, type Linked } from "./linked.js";
+import { checkLinked, letter, readings, sameValueRule, valueCheck, type Linked } from "./linked.js";
 import { hasDigits, validateRoute, type Route } from "./route.js";
 import type { Fillomino } from "./fillomino.js";
 import { valueCount } from "./values.js";
@@ -410,6 +410,23 @@ export function ruleFor(e: ElementSpec, p: Puzzle): string {
   if (e.kind === "sandwich" && (!enabled(p).rows || !enabled(p).columns))
     return `The clued line contains exactly one 1 and one ${p.n}. Digits between them sum to the clue.`;
   if (e.kind === "values") return `Each marked cell contains one of ${e.numbers!.map(symbol).join(", ")}.`;
+  if (e.linked && e.description === sameValueRule && e.linked.checks === valueCheck(e.linked.inputs.length)) {
+    // Describe the current binding, even after a stamp moves or a source
+    // clue is deleted. A hidden input must still be identifiable in play.
+    const groups = e.linked.inputs.map(({ indices, read }, k) => {
+      const path = indices.map((j) => e.cells[j]);
+      const other = p.elements.find((clue) =>
+        clue.kind !== "linked" && clue.cells.length === path.length &&
+        clue.cells.every((id, j) => id === path[j]),
+      );
+      const positions = path.map((i) => squareName(p.n, i));
+      const where = other
+        ? nameOf(other) + " at " + positions[0]
+        : positions.join(", ");
+      return letter(k) + " · " + (read === "digit" ? "" : readings[read] + " · ") + where;
+    });
+    return sameValueRule + "\n" + groups.join("\n");
+  }
   if (e.linked)
     return e.description?.trim() || [e.linked.unknowns, e.linked.checks].filter(Boolean).join("\n");
   if (e.kind === "recipe") return e.description?.trim() || describeRecipe(e);

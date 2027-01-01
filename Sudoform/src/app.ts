@@ -1527,6 +1527,13 @@ function selectTool(k: string) {
   if (p.fill && !["intentions", "grid", "given", "cosmetics", "select", "erase", ...cosmetics].includes(k))
     return;
   if (k === "connect" || k === "signed") return openQuickRule(k);
+  if (k === "same") {
+    dialog('<div id="linked-editor" class="lab"></div>');
+    closeEditor = linkedEditor(
+      get("linked-editor"), p, { kind: "linked", cells: [] }, -1, selected, (next) => addElement(next), "same",
+    );
+    return;
+  }
   if (k === "linked") return editElement({ kind: k, cells: [] });
   if (k === "route") {
     dialog('<div class="lab" id="route-editor"></div>');
@@ -3612,6 +3619,7 @@ function openLayout() {
       kind === "review" ||
       kind === "ambiguous" ||
       kind === "fog" ||
+      kind === "same" ||
       kind === "signed" ||
       kind === "connect" ||
       kind === "linked" ||

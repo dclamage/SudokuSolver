@@ -59,6 +59,7 @@ export const selectKind = (list: Kind[], chosen?: Kind) =>
 export const defaults: Record<string, [string, string]> = {
   intentions: ["Intentions", ""],
   ten: ["Ten Lines", ""],
+  same: ["Same values", ""],
   library: ["Rule library", ""],
   ambiguous: ["Ambiguous line", ""],
   review: ["Review clues", ""],
@@ -227,7 +228,8 @@ export function catalog(p: Puzzle, query: string) {
     items
       .map((k) => {
         if (isKind(k) && globals.includes(k)) return toggleRule(p, k);
-        const help = k === "ten" ? "Draw a path or loop in segments summing to 10." :
+        const help = k === "same" ? "Match digits and repeats in any order. Draw groups or use existing clues." :
+          k === "ten" ? "Draw a path or loop in segments summing to 10." :
           isMarker(k) ? markers[k].hint : isKind(k) ? tools[k][1] : "";
         return button(
           "tool:" + k,

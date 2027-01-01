@@ -301,6 +301,10 @@ On custom digit grids, choose **Draw → Connected values**, choose the digits a
 
 ## Linked clues
 
+**Same values** (`#same`) compares two or more groups in any order, counting repeats. For example, `121` matches `211` and fails against `122`. In **All constraints → Cages and regions**, draw A and B or choose **Use cells from** twice to compare two existing lines, such as a palindrome and a zipper. The editor copies the cells and leaves the original artwork alone. Moving the source clue later does not move the copy. You can choose a different **Draw** style for each input.
+
+**+ Input** extends the default check to `sameValues(A,B,C)` and beyond. Each input must have the same number of readings. Shared cells count in each group. Use **Try inputs** for a separate check of the rule, or **Count puzzle** to include the rest of the board. You can also use this check with layouts or visits. On two equally sized areas where 1 means shaded and 2 means unshaded, matching the values requires the same number of shaded cells.
+
 **Indexed value** uses a digit B as a position in line A, starting at 1. For `3142 2 1`, the second digit of 3142 is 1, so `at(A,B) == C` passes. **Count different values** checks `countDistinct(A) == B`. A cage reading 1231 has three different digits. Both examples let you change the drawing, test partial inputs and combine the calculation with other checks.
 
 **Linked clues** (`#linked`) lets several markings share one test. Start with **Candy Dots**. A and B are red. Both must use the same interpretation even if one of them is a 1–2 pair. Change the sample from `12 23 24 14 37` to `12 23 24 14 38` and the sixth check fails. Restore the 7 and the four possible meanings each have one color. Use **Count puzzle** and **Load solution** to test a real assignment.

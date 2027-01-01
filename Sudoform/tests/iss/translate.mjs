@@ -7,6 +7,7 @@ import { compileMachine, testMachine, maxMachineStates, maxMachineArcs } from ".
 import { preset } from "../../dist/recipe-presets.js";
 import { connectionClue } from "../../dist/connection-clue.js";
 import { generateMachine } from "../../dist/formula.js";
+import { sameValueRule } from "../../dist/linked.js";
 import { linkedClue } from "../../dist/link-presets.js";
 import { connectedValues } from "../../dist/connected.js";
 import { namedDigits } from "../../dist/named-digits.js";
@@ -811,25 +812,22 @@ function adapt(parsed, api, search) {
               else right.splice(match, 1);
             }
             const len = left.length;
-            if (len !== right.length || len > 9) gap("Multiset size");
+            if (len !== right.length || len > 256) gap("Multiset size");
             if (!len) continue;
             if (len === 1) {
               add("palindrome", [index(left[0]), index(right[0])]);
               continue;
             }
-            // Track the frequency difference for each digit, offset by len.
-            for (let d = 1; d <= n; d++)
-              named(
-                [...left, ...right].map(index),
-                generateMachine(
-                  {
-                    start: String(len),
-                    next: `s/20==${2 * len}?-1:s+20+(d!=${d}?0:s/20<${len}?1:-1)`,
-                    accept: `s==${41 * len}`,
-                  },
-                  n,
-                ),
-              );
+            p.elements.push(
+              linkedClue(
+                "Same values",
+                sameValueRule,
+                [left.map(index), right.map(index)],
+                "sameValues(A,B)",
+                "",
+                ["none", "none"],
+              ),
+            );
           }
         }
         if (start === p.elements.length) return true;

@@ -1,5 +1,13 @@
 # Variant search performance
 
+## Matching values in any order · January 1, 2027
+
+For each pair of equally long inputs, cancel visits to the same cell one at a time. Up to 16 remaining positions per side, match compatible positions and discard edges that cannot belong to a complete pairing. Use row, column and region exclusions only when the board enforces those houses on the two digit inputs. A single possible pairing reduces to equalities. Longer inputs use forced and possible occurrence counts, including on binary layers. Both paths allocate their scratch space once.
+
+Of 32 pinned encodings with a SameValues comparison of length at least two, 31 had completed references and all 31 matched at 45 seconds per trial. On `AbM6qwJqfUk`, the 15-position comparison took 30 ms (median of three, without house exclusions) against 20 ms in ISS. In paired trials on `KI9BQYOeF6E`, applying house exclusions took 19.3 s versus 48.2 s without them. `d4OxH2XyzrE` still took about 19 s both ways. ISS was faster on both, about 2.5 s and 1 s respectively.
+
+On the same 31 comparable cases, alternating clue removals with a True Candidates cap of 8 finished 29 times within 2.3 s on both builds. The wrong-given test finished 26 of 27 applicable trials within 2.1 s at cap 1 on each build. Four cases lacked a suitable edit. Completed candidate counts agreed. Median removal time was 13 ms on both, so the speed gain is specific to some pairings.
+
 ## Fixed-size connected regions · January 1, 2027
 
 To connect required cells in an area of size K, only K minus the number already claimed can be added. Traverse required cells at zero cost and count each new cell once on the way out. Discard unreachable positions. When the required cells are split, repeat from a farthest required cell before looking for bridges. Both passes share the existing work arrays. In digit search, rerun connectivity when a position becomes required or excluded.

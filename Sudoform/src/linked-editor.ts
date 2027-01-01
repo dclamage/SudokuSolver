@@ -1,12 +1,13 @@
 import { clueOverlay } from "./board.js";
 import type { Search } from "./engine.js";
-import { type ElementSpec, type Puzzle, range, symbol, validate } from "./model.js";
+import { type ElementSpec, type Puzzle, nameOf, range, rc, symbol, validate } from "./model.js";
 import { hasDigits } from "./route.js";
 import { Tasks } from "./session.js";
 import { paintGrid } from "./paint-grid.js";
 import { heading, button } from "./ui.js";
 import {
   type LinkInput,
+  valueCheck,
   letter,
   appearances,
   readings,
@@ -25,6 +26,7 @@ export function linkedEditor(
   index: number,
   selected: number[],
   save: (e: ElementSpec) => void,
+  start?: "same",
 ) {
   const n = p.n;
   const digits = hasDigits(p);
@@ -33,7 +35,7 @@ export function linkedEditor(
   const input = (id: string) => get(id) as HTMLInputElement;
   const btn = (id: string) => get(id) as HTMLButtonElement;
   const examples = (Object.keys(linkNames) as LinkExample[]).filter((k) => {
-    if (k === "custom") return true;
+    if (k === "custom" || k === "same") return true;
     if (k === "occupied") return !!(p.field || p.route);
     if (k === "occupiedSet") return digits && !!p.field;
     if (k === "visitSet") return digits && !!p.route;
@@ -43,7 +45,7 @@ export function linkedEditor(
     return linkExample(k, p).sample.every((s) => [...s].every((x) => Number(x) <= n));
   });
   host.innerHTML =
-    heading("Linked clues", "dismiss") +
+    heading(start ? "Same values" : "Linked clues", "dismiss") +
     `
     <div class="lab-body">
       <section class="lab-board">
@@ -52,6 +54,9 @@ export function linkedEditor(
         ${examples.map((k) => `<option value="${k}">${linkNames[k]}</option>`).join("")}
         </select></label><button class="link" id="lk-back" disabled>Undo</button></div>
         <div class="lab-actions" id="lk-inputs"></div>
+        <label id="lk-reuse" hidden><span>Use cells from</span>
+          <select id="lk-source"><option value="">Choose a clue…</option></select>
+        </label>
         <div id="lk-grid" class="paint-grid"></div>
         <div class="lab-actions" id="lk-actions">
          <button id="lk-row">Row</button><button id="lk-col">Column</button>
@@ -74,7 +79,7 @@ export function linkedEditor(
       </section>
       <section class="lab-controls">
         <label>Rule name<input id="lk-name" maxlength="80" placeholder="Name this clue"></label>
-        <label>Rules for solvers<textarea id="lk-description" maxlength="2000" rows="2" placeholder="Explain what the markings mean"></textarea></label>
+        <label>Rules for solvers<textarea id="lk-description" maxlength="2000" rows="3" placeholder="Explain what the markings mean"></textarea></label>
         <label>Shared unknowns · optional<textarea id="lk-unknowns" rows="1" maxlength="500" spellcheck="false" autocapitalize="off" placeholder="target = 1..9"></textarea></label>
         <label>Checks · one per line<textarea id="lk-checks" rows="3" maxlength="4096" spellcheck="false" autocapitalize="off" placeholder="sum(A) == target"></textarea></label>
         <details id="lk-help"><summary>Insert a check or look up syntax</summary>
@@ -82,6 +87,7 @@ export function linkedEditor(
         <p class="help">A or A1 reads the first value. A2 reads the second. at(A,i) gives 0 outside the input. Use len(A), sum(A), unique(A) or number(A) for a decimal number.</p>
         <p class="help">In all(A,…), any(A,…), count(A,…) or sum(A,…), d is the value and i is its position from 1. row, col and fixed box also start at 1. n is the size. For layers, 1 means present and 2 absent. Steps read consecutive edges.</p>
         <p class="help">Use sum(A) - 2 * sum(B) == 5 for a signed sum or number(A) == sum(B) for a pill arrow. Shared cells contribute in each group. Use count(B,d==1) to count present cells or edges.</p>
+        <p class="help">sameValues(A,B) matches the values in any order, including repeats. Use sameValues(A,B,C) to match three groups.</p>
         <p class="help">Use countDistinct(A) == B to count different values in A, or at(A,B) == C to read position B on A and match C. Positions start at 1.</p>
         <p class="help">Use everyDigit(B,A,1) to put 1 through ${symbol(n)} exactly once in B where A is 1. Pair inputs in the same order. Use everyDigit(B,A,2) for absent cells or everyDigit(B,A,1) == 2 for two of each digit.</p>
         <p class="help">Use connected(A,1,3) on its own line to join all 1s and 3s in A into one nonempty area. Add == 5 for exactly five cells. Use digits, layout or visits. Only shared sides inside A connect cells.</p>
@@ -102,6 +108,18 @@ export function linkedEditor(
     ${index >= 0 ? button("remove:" + index, "Delete", "", "link") : ""}
     <button id="lk-save" class="primary">${index < 0 ? "Add clue" : "Save"}</button></div>`;
 
+  const source = get("source") as HTMLSelectElement;
+  const sources = new Map<string, string>();
+  for (let i = p.elements.length - 1; i >= 0; i--) {
+    const clue = p.elements[i];
+    if (i === index || !clue.cells.length || clue.cells.length > 256 || clue.cells.some((id) => id >= n * n))
+      continue;
+    const title = nameOf(clue) + " · " + rc(clue.cells[0], n) + " · " + clue.cells.length;
+    if (sources.has(clue.cells.join())) continue;
+    sources.set(clue.cells.join(), String(i));
+    source.add(new Option(title, String(i)));
+  }
+  get("reuse").hidden = source.length < 2;
   const tester = new Tasks(),
     count = new Tasks();
   let timer = 0;
@@ -141,7 +159,7 @@ export function linkedEditor(
       )
       .join(" ");
   }
-  function showExample(key: string) {
+  function showExample(key: string, fresh = false) {
     preset = key;
     if (key === "original") {
       e = structuredClone(initial);
@@ -154,9 +172,16 @@ export function linkedEditor(
         e.linked!.inputs[0].read = layer;
         bindInputs(e, [selected.length > 1 ? [...selected] : []]);
       }
-      input("sample").value = sample.join(" ");
+      if (key === "same" && !digits) {
+        for (const a of e.linked!.inputs) a.read = layer;
+        sample.splice(0, 2, "112", "211");
+      }
+      if (key === "same" && fresh) {
+        bindInputs(e, [selected.slice(), []]);
+        input("sample").value = "";
+      } else input("sample").value = sample.join(" ");
     }
-    active = 0;
+    active = fresh && selected.length ? 1 : 0;
     const [a, b] = e.linked!.inputs;
     together = !!b && a.read !== b.read && a.indices.join() === b.indices.join();
     populate();
@@ -179,8 +204,11 @@ export function linkedEditor(
   }
   function draw() {
     const a = current();
-    get("paired").hidden = active > 1 || paths.length < 2;
+    get("paired").hidden = active > 1 || paths.length < 2 ||
+      (compareAll() && e.linked!.inputs[0].read === e.linked!.inputs[1].read && !together);
     input("together").checked = together;
+    source.value = sources.get(paths[active].join()) ?? "";
+    source.options[0].text = "Choose a clue for " + letter(active) + "…";
     input("shape").value = a.shape;
     input("read").value = a.read;
     input("color").value = a.color;
@@ -192,9 +220,12 @@ export function linkedEditor(
             `<button style="--tone:${e.linked!.inputs[i].color}" data-lk="${i}" aria-pressed="${i === active}">${letter(i)} <small>${path.length}</small></button>`,
         )
         .join("") + (paths.length < 26 ? '<button data-lk="add" class="link">+ Input</button>' : "");
-    get("remove").hidden = paths.length <= 1 || active !== paths.length - 1;
+    get("remove").hidden = paths.length <= (compareAll() ? 2 : 1) || active !== paths.length - 1;
     for (const id of ["row", "col", "clear", "reverse"]) btn(id).disabled = !paths[active].length;
-    get("hint").textContent = together && active < 2
+    const matchLength = paths[active === 0 ? 1 : 0]?.length;
+    get("hint").textContent = compareAll() && e.linked!.inputs.every((item) => item.read !== "step")
+      ? `Match every value, including repeats. Draw ${letter(active)}${matchLength ? " with " + matchLength + (matchLength === 1 ? " cell" : " cells") : ""}${source.length > 1 ? " or copy cells from a clue" : ""}.`
+      : together && active < 2
       ? "Edit either input to change both paths. Tap a selected cell to erase it."
       : `Tap or drag in order for ${letter(active)}. Tap again to erase. Row and Column use the first cell.`;
     const format = paths
@@ -220,7 +251,7 @@ export function linkedEditor(
     const id = letter(active);
     const snippets = [
       `sum(${id}) == 10`,
-      ...(paths.length > 1 ? ["sum(A) - sum(B) == 0", "number(A) == sum(B)"] : []),
+      ...(paths.length > 1 ? [valueCheck(paths.length), "sum(A) - sum(B) == 0", "number(A) == sum(B)"] : []),
       `unique(${id})`,
       ...(e.linked!.inputs[1]?.read === "digit" ? ["everyDigit(B,A,1)"] : []),
       ...(a.read === "step" ? [] : [`connected(${id},1)`]),
@@ -284,7 +315,9 @@ export function linkedEditor(
       if (empty >= 0) throw Error("Draw input " + letter(empty) + " on the grid.");
       if (!e.label?.trim()) throw Error("Name this clue.");
       validate(draft());
-      status.textContent = "Ready to test on the puzzle";
+      const copies = compareAll() && paths.every((path, i) =>
+        e.linked!.inputs[i].read === "digit" && path.toSorted().join() === paths[0].toSorted().join());
+      status.textContent = copies ? "All groups use the same cells and always match." : "Ready to test on the puzzle";
       btn("count").disabled = btn("save").disabled = false;
       test();
     } catch (err) {
@@ -334,6 +367,25 @@ export function linkedEditor(
     showValues();
     get("grid").scrollIntoView({ block: "center" });
   };
+  function mismatch(sample: string) {
+    const words = sample.toUpperCase().split(/[\s|,]+/).filter(Boolean);
+    const counts = words.map((word) => {
+      const row = new Map<string, number>();
+      for (const d of word) row.set(d, (row.get(d) ?? 0) + 1);
+      return row;
+    });
+    for (const [i, row] of counts.entries()) {
+      for (const [d, amount] of row) {
+        if (d === ".") continue;
+        const j = counts.findIndex((other) => (other.get(d) ?? 0) + (other.get(".") ?? 0) < amount);
+        if (j < 0) continue;
+        const other = counts[j];
+        const max = (other.get(d) ?? 0) + (other.get(".") ?? 0);
+        return ` · ${d} appears ${amount}× in ${letter(i)} and at most ${max}× in ${letter(j)}.`;
+      }
+    }
+    return "";
+  }
   function test() {
     showValues();
     clearTimeout(timer);
@@ -354,7 +406,7 @@ export function linkedEditor(
         (r) => {
           if (!r.valid) {
             result.className = "danger";
-            result.textContent = "Fails at check " + r.failure;
+            result.textContent = "Fails at check " + r.failure + (compareAll() ? mismatch(sample) : "");
             return;
           }
           result.className = r.complete ? "lab-ok" : "";
@@ -400,13 +452,37 @@ export function linkedEditor(
     btn("back").disabled = !history.length;
     populate();
   };
+  function compareAll() {
+    return paths.length >= 2 && e.linked!.checks === valueCheck(paths.length);
+  }
+  function updateCheck() {
+    e.linked!.checks = input("checks").value = valueCheck(paths.length);
+  }
+  source.onchange = () => {
+    if (!source.value) return;
+    push();
+    const cells = p.elements[Number(source.value)].cells;
+    source.value = "";
+    paths[active] = cells.slice();
+    current().shape = "none";
+    if (compareAll() && !together) {
+      const empty = paths.findIndex((path) => !path.length);
+      if (empty >= 0) active = empty;
+    }
+    update();
+  };
   get("inputs").onclick = (ev) => {
     const k = (ev.target as HTMLElement).closest("button")?.dataset.lk;
     if (k === "add") {
       push();
+      const same = compareAll();
       active = paths.length;
       paths.push([]);
-      e.linked!.inputs.push({ shape: "line", indices: [], color: tones[active % tones.length], read: layer });
+      e.linked!.inputs.push({
+        shape: same ? "cage" : "line", indices: [], color: tones[active % tones.length],
+        read: same ? e.linked!.inputs[0].read : layer,
+      });
+      if (same) updateCheck();
       update();
     } else if (k !== undefined) {
       active = Number(k);
@@ -415,14 +491,17 @@ export function linkedEditor(
   };
   get("remove").onclick = () => {
     push();
+    const same = compareAll();
     paths.pop();
     e.linked!.inputs.pop();
+    if (same) updateCheck();
     active--;
     update();
   };
   get("clear").onclick = () => {
     push();
     paths[active] = [];
+    if (compareAll() && current().shape === "none") current().shape = "cage";
     update();
   };
   input("together").onchange = () => {
@@ -505,6 +584,7 @@ export function linkedEditor(
     );
   };
   get("save").onclick = () => save(e);
-  showExample(initial.linked ? "original" : selected.length > 1 ? "custom" : digits ? "match" : "occupied");
+  if (start) showExample(start, true);
+  else showExample(initial.linked ? "original" : selected.length > 1 ? "custom" : digits ? "match" : "occupied");
   return stop;
 }

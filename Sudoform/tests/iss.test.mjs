@@ -310,3 +310,18 @@ test("short lines and self-edges preserve identity and contradictions inside a c
   assert.equal(count({ type: "Quad", topLeftCell: "c0", values: [0] }), 72);
   assert.equal(count({ type: "ContainExact", values: "3_3", cells: ["c0"] }), 72);
 });
+
+test("SameValues compares long repeated inputs inside a choice and cancels only shared visits", () => {
+  const ids = (...cells) => cells.map((i) => "c" + i);
+  const input = [
+    [...Array(10).fill("c0"), ...ids(1, 4, 1)],
+    [...Array(10).fill("c10"), ...ids(4, 1, 11)],
+  ];
+  const same = { type: "SameValues", cells: input.flat(), numSets: 2, splitCells: () => input };
+  const other = { type: "Given", cell: "c0", values: [2] };
+  const p = translate(parsed({ type: "Or", constraints: [same, other] }));
+  const supported = new Engine(blank(4)).search(300, 300).samples
+    .filter((g) => g[0] === 2 || (g[0] === g[10] && g[1] === g[11]));
+  assert(supported.length > 72 && supported.length < 288);
+  assert.equal(new Engine(p).search(300).count, supported.length);
+});

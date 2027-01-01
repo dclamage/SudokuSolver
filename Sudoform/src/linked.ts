@@ -1,3 +1,5 @@
+import { sharedHouse } from "./sum-support.js";
+import { sameValues } from "./multiset.js";
 import type { Puzzle, ElementSpec } from "./model.js";
 import { signedSum } from "./signed-sum.js";
 import { connectedValues, rectangularNeighbors } from "./connected.js";
@@ -28,6 +30,10 @@ export interface Linked {
   checks: string;
 }
 export const letter = (i: number) => String.fromCharCode(65 + i);
+export const sameValueRule = "Each group contains the same values in any order. Repeats must match in number.";
+export const valueCheck = (n: number) =>
+  "sameValues(" + Array.from({ length: n }, (_, k) => letter(k)).join(",") + ")";
+
 export function resolveInputs(e: ElementSpec) {
   return e.linked!.inputs.map((a) => a.indices.map((j) => e.cells[j]));
 }
@@ -156,7 +162,7 @@ export function digitSelection(line: string) {
     copies: Number(match[4] ?? "1"),
   };
 }
-function parse(p: Puzzle, e: ElementSpec) {
+function parse(p: Puzzle, e: ElementSpec, withHouses = false) {
   const bound = bindings(p, e);
   const { names, assignments } = parameters(e.linked!.unknowns);
   const lines = e
@@ -167,6 +173,22 @@ function parse(p: Puzzle, e: ElementSpec) {
   const flags = e.linked!.inputs.map((a) => a.read !== "digit");
   const clauses = lines.map((line, k) => {
     try {
+      if (/^sameValues\s*\(/.test(line)) {
+        const match = /^sameValues\s*\(\s*([A-Z](?:\s*,\s*[A-Z])+)\s*\)$/.exec(line);
+        if (!match) throw Error("Write sameValues(A,B) on its own line. Add more inputs with commas.");
+        const names = match[1].split(/\s*,\s*/);
+        if (new Set(names).size !== names.length) throw Error("Choose different input letters.");
+        const paths = names.map((id) => {
+          const indices = bound.inputs[id.charCodeAt(0) - 65];
+          if (!indices) throw Error("Draw input " + id + " first.");
+          return indices.map((j) => bound.cells[j]);
+        });
+        const i = paths.findIndex((path) => path.length !== paths[0].length);
+        if (i >= 0)
+          throw Error(`${names[i]} has ${paths[i].length} values. Match ${names[0]} with ${paths[0].length}.`);
+        const digitInputs = names.every((id) => !flags[id.charCodeAt(0) - 65]);
+        return sameValues(paths, withHouses && digitInputs ? (a,b) => sharedHouse(p, [a,b]) : undefined);
+      }
       if (/^everyDigit\s*\(/.test(line)) {
         const spec = digitSelection(line);
         if (!spec) throw Error("Use everyDigit(B,A,1) on its own line.");
@@ -234,8 +256,8 @@ export function checkLinked(p: Puzzle, e: ElementSpec) {
   parse(p, e);
 }
 
-export function linkProgram(p: Puzzle, e: ElementSpec) {
-  const { inputs, cells, addresses, names, assignments, clauses } = parse(p, e);
+export function linkProgram(p: Puzzle, e: ElementSpec, withHouses = false) {
+  const { inputs, cells, addresses, names, assignments, clauses } = parse(p, e, withHouses);
   const context: LinkContext = {
     values: new Uint8Array(cells.length),
     key: [],

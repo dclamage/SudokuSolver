@@ -283,7 +283,7 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, pr
   const end = c.length - 1;
   switch (k) {
     case "linked": {
-      const rule = linkProgram(p, e).rule;
+      const rule = linkProgram(p, e, withHouses).rule;
       if (withHouses && rule.signed && e.linked!.inputs.every((input) => input.read === "digit")) {
         for (const r of signedHouses(p, rule)) add(r);
         break;

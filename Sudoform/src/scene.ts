@@ -138,6 +138,7 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
     switch (k) {
       case "linked":
         for (const group of e.linked!.inputs) {
+          if (!group.indices.length || group.shape === "none") continue;
           const ids = group.indices.map((i) => cells[i]),
             points = ids.map((i) => center(i, n)),
             ink = group.color;
