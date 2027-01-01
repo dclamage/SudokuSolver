@@ -31,6 +31,7 @@ export function linkedEditor(
 ) {
   const n = p.n;
   const digits = hasDigits(p);
+  const gaps = (read: LinkInput["read"]) => read === "step" || read === "border";
   const layer = digits ? "digit" : p.field ? "field" : "visit";
   const get = (id: string) => host.querySelector<HTMLElement>("#lk-" + id)!;
   const input = (id: string) => get(id) as HTMLInputElement;
@@ -71,10 +72,18 @@ export function linkedEditor(
         </div>
         <small id="lk-hint"></small>
         <label class="flex" id="lk-paired"><input type="checkbox" id="lk-together">Draw A and B together</label>
-        <label class="flex" ${digits ? "" : "hidden"}><input type="checkbox" id="lk-preview">Show sample digits on grid</label>
+        <label class="flex" ${digits ? "" : "hidden"}><input type="checkbox" id="lk-preview">Show sample on grid</label>
         <div class="lab-line"><label>Read<select id="lk-read">
         ${(Object.keys(readings) as LinkInput["read"][])
-          .filter((k) => (k === "digit" ? digits : k === "field" ? p.field : p.route))
+          .filter((k) =>
+            k === "digit"
+              ? digits
+              : k === "field"
+                ? p.field
+                : k === "region" || k === "border"
+                  ? !p.fill
+                  : p.route,
+          )
           .map((k) => `<option value="${k}">${readings[k]}</option>`)
           .join("")}
         </select></label>
@@ -92,6 +101,7 @@ export function linkedEditor(
         <div class="lab-actions" id="lk-snippets"></div>
         <p class="help">A or A1 reads the first value. A2 reads the second. at(A,i) gives 0 outside the input. Use len(A), sum(A), unique(A) or number(A) for a decimal number.</p>
         <p class="help">In all(A,…), any(A,…), count(A,…) or sum(A,…), d is the value and i is its position from 1. row, col and fixed box also start at 1. n is the size. For layers, 1 means present and 2 absent. Steps read consecutive edges.</p>
+        <p class="help">Same region starts with 1. Each following cell reads 1 if it shares the first cell’s region, otherwise 2. Region changes reads 1 when crossing a border and 2 when staying in a region. Both work with hidden regions. In a sample, the small badges show the selected input’s readings.</p>
         <p class="help">Use sum(A) - 2 * sum(B) == 5 for a signed sum or number(A) == sum(B) for a pill arrow. Shared cells contribute in each group. Use count(B,d==1) to count present cells or edges.</p>
         <p class="help">matchSums(A,B,C) matches the two digits in A to the sum of B and the sum of C in either order. Add more inputs for more sums.</p>
         <p class="help">sameValues(A,B) matches the values in any order, including repeats. Use sameValues(A,B,C) to match three groups.</p>
@@ -191,9 +201,7 @@ export function linkedEditor(
   const current = () => e.linked!.inputs[active];
   function placeholders() {
     return paths
-      .map((cells, i) =>
-        ".".repeat(Math.max(0, cells.length - (e.linked!.inputs[i].read === "step" ? 1 : 0))),
-      )
+      .map((cells, i) => ".".repeat(Math.max(0, cells.length - (gaps(e.linked!.inputs[i].read) ? 1 : 0))))
       .join(" ");
   }
   function showExample(key: string, fresh = false) {
@@ -287,11 +295,12 @@ export function linkedEditor(
     get("all").hidden = broken;
     for (const id of ["row", "col", "clear", "reverse"]) btn(id).disabled = !paths[active].length;
     const matchLength = paths[active === 0 ? 1 : 0]?.length;
-    get("hint").textContent = compareAll() && e.linked!.inputs.every((item) => item.read !== "step")
-      ? `Match every value, including repeats. Draw ${letter(active)}${matchLength ? " with " + matchLength + (matchLength === 1 ? " cell" : " cells") : ""}${source.length > 1 ? " or copy cells from a clue" : ""}.`
-      : together && active < 2
-      ? "Edit either input to change both paths. Tap a selected cell to erase it."
-      : `Tap or drag in order for ${letter(active)}. Tap again to erase. Row and Column use the first cell.`;
+    get("hint").textContent =
+      compareAll() && e.linked!.inputs.every((item) => !gaps(item.read))
+        ? `Match every value, including repeats. Draw ${letter(active)}${matchLength ? " with " + matchLength + (matchLength === 1 ? " cell" : " cells") : ""}${source.length > 1 ? " or copy cells from a clue" : ""}.`
+        : together && active < 2
+          ? "Edit either input to change both paths. Tap a selected cell to erase it."
+          : `Tap or drag in order for ${letter(active)}. Tap again to erase. Row and Column use the first cell.`;
     if (broken) {
       get("hint").textContent = active
         ? nextShaft()
@@ -299,10 +308,14 @@ export function linkedEditor(
           : `Arrow ${letter(active)} · Draw the last arrow from tail to tip. Test jumps to the sample values.`
         : "Tap the loose circles, then choose Draw. Each arrow sum uses one circle in any order.";
     }
+    if (a.read === "region")
+      get("hint").textContent =
+        "Compare every cell with the first. 1 means same region, 2 means outside. The first cell is always 1.";
+    if (a.read === "border")
+      get("hint").textContent =
+        "Read one value per step. 1 means a border crossing, 2 means no change. Badges appear on the arrival cell.";
     const format = paths
-      .map(
-        (g, i) => letter(i) + " · " + Math.max(0, g.length - (e.linked!.inputs[i].read === "step" ? 1 : 0)),
-      )
+      .map((g, i) => letter(i) + " · " + Math.max(0, g.length - (gaps(e.linked!.inputs[i].read) ? 1 : 0)))
       .join("     ");
     get("format").textContent = format;
     input("sample").placeholder = placeholders();
@@ -326,7 +339,7 @@ export function linkedEditor(
       ...(paths.length > 1 ? [valueCheck(paths.length), "sum(A) - sum(B) == 0", "number(A) == sum(B)"] : []),
       `unique(${id})`,
       ...(e.linked!.inputs[1]?.read === "digit" ? ["everyDigit(B,A,1)"] : []),
-      ...(a.read === "step" ? [] : [`connected(${id},1)`]),
+      ...(gaps(a.read) ? [] : [`connected(${id},1)`]),
       `count(${id}, d == 1) == 2`,
       `all(${id}, i == 1 || d > at(${id},i-1))`,
       `any(${id}, d % 2 == 0)`,
@@ -442,6 +455,16 @@ export function linkedEditor(
       text.textContent = input("preview").checked ? (example.get(i) ?? "") : symbol(p.givens[i]);
       text.classList.toggle("lab-ok", example.has(i));
       b.classList.toggle("lk-member", example.has(i) && chosen.has(i));
+      const read = e.linked!.inputs[active]?.read;
+      const at = paths[active]?.indexOf(i) ?? -1;
+      const value = words[active]?.[at - (read === "border" ? 1 : 0)];
+      if (
+        input("preview").checked &&
+        (read === "region" || read === "border") &&
+        (value === "1" || value === "2")
+      )
+        b.dataset.region = value;
+      else delete b.dataset.region;
     });
   }
   input("preview").onchange = showValues;
@@ -663,10 +686,15 @@ export function linkedEditor(
         get("answer").onclick = () => {
           const answer = r.samples[next++ % r.samples.length];
           input("sample").value = linkProgram(p, e)
-            .inputs.map((group) => group.map((i) => symbol(answer[i])).join(""))
+            .read(answer)
+            .map((group) => group.map(symbol).join(""))
             .join(" ");
           if (r.samples.length > 1) get("answer").textContent = "Next solution";
-          if (e.linked!.checks.split(/[;\n]/).some(digitSelection)) input("preview").checked = true;
+          if (
+            e.linked!.checks.split(/[;\n]/).some(digitSelection) ||
+            e.linked!.inputs.some((a) => a.read === "region" || a.read === "border")
+          )
+            input("preview").checked = true;
           test();
         };
         get("count").textContent = "Count puzzle";

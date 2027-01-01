@@ -22,6 +22,8 @@ export const linkNames = {
   layers: "Layout and digits",
   occupiedSet: "Every digit on occupied cells",
   visitSet: "Every digit on visited cells",
+  nearRegion: "Same region count",
+  changes: "Borders crossed",
   visits: "Visited digits",
   steps: "Steps and digits",
   custom: "Start blank",
@@ -259,6 +261,32 @@ export function linkExample(
         [],
         ["field", "digit"],
       );
+    case "nearRegion":
+    case "changes": {
+      const change = key === "changes";
+      const path = selected.length > 1 ? selected.slice() : row(0, 4);
+      const sample =
+        path.length === 4
+          ? change
+            ? ["212", "1234"]
+            : ["1122", "2134"]
+          : [
+              change ? "1" + "2".repeat(path.length - 2) : "11" + "2".repeat(path.length - 2),
+              (change ? "1" : "2") + ".".repeat(path.length - 1),
+            ];
+      return example(
+        sample,
+        change
+          ? "The circled digit counts how many times this line changes region. A return to an earlier region counts again."
+          : "The circled digit counts all cells on this line in its own region, including itself and any returns.",
+        [path, path],
+        "count(A, d == 1) == at(B,1)",
+        "",
+        ["start", "none"],
+        [],
+        [change ? "border" : "region", "digit"],
+      );
+    }
     case "visits":
       return example(
         ["112", "123"],

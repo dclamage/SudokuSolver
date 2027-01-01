@@ -1,6 +1,7 @@
 import { checkRegionMarks, markRules, type RegionMark } from "./region-clues.js";
 import type { Puzzle, ElementSpec } from "./model.js";
 
+export const unplaced = 65535;
 export type Edge = [number, number];
 export type Relation = "off" | "join" | "border";
 export interface Chaos {
@@ -119,6 +120,7 @@ export function regionClues(p: Puzzle) {
 export function followsRegions(e: ElementSpec): boolean {
   const r = e.recipe;
   return (
+    e.linked?.inputs.some((a) => a.read === "region" || a.read === "border") ||
     e.kind === "regionSum" ||
     e.kind === "boxIndex" ||
     e.kind === "disjoint" ||

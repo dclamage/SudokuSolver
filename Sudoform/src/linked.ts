@@ -1,3 +1,4 @@
+import { answerReadings, checkRelations, regionInputs, type RelationInput } from "./region-inputs.js";
 import { sharedHouse } from "./sum-support.js";
 import { matchedSums } from "./matched-sums.js";
 import { sameValues } from "./multiset.js";
@@ -13,13 +14,20 @@ import { type Board, type Rule, bit, digit, low, size } from "./rules.js";
 export const appearances = {
   line: "Line",
   arrow: "Arrow shaft",
-  start: "Line with circled start",
+  start: "Circled start",
   cage: "Cage",
   dot: "Dot",
   ring: "Circles",
   none: "No mark",
 };
-export const readings = { digit: "Digits", field: "Layout", visit: "Visits", step: "Steps" };
+export const readings = {
+  digit: "Digits",
+  field: "Layout",
+  visit: "Visits",
+  step: "Steps",
+  region: "Same region",
+  border: "Region changes",
+};
 export interface LinkInput {
   indices: number[];
   shape: keyof typeof appearances;
@@ -92,6 +100,8 @@ function bindings(p: Puzzle, e: ElementSpec) {
     e.description.length > 2000
   )
     throw Error("Give the rule a name and choose up to 26 inputs.");
+  const relations: RelationInput[] = [];
+  const derived = new Map<string, number>();
   const index = new Map<number, number>(),
     addresses: number[] = [],
     seen = new Set<number>();
@@ -120,14 +130,35 @@ function bindings(p: Puzzle, e: ElementSpec) {
       throw Error("Missing " + readings[a.read] + " layer for " + letter(k) + ".");
     a.indices.forEach((i) => seen.add(i));
     const ids = a.indices.map((j) => e.cells[j]);
+    const border = a.read === "border";
+    if ((border || a.read === "region") && ids.some((i) => i >= p.n * p.n))
+      throw Error("Choose cells on the region grid for " + letter(k) + ".");
+    if (border && ids.length < 2)
+      throw Error("Choose at least two cells to read region changes in " + letter(k) + ".");
     const vars =
-      a.read === "step"
-        ? stepVariables(p, ids)
-        : ids.map(
-            (i) =>
-              i +
-              (a.read === "field" ? (hasDigits(p) ? p.n * p.n : 0) : a.read === "visit" ? routeOffset(p) : 0),
-          );
+      border || a.read === "region"
+        ? ids.slice(+border).map((other, j) => {
+            const first = ids[border ? j : 0];
+            const key = a.read + ":" + first + "," + other;
+            if (!derived.has(key)) {
+              derived.set(key, afterExterior(p) + relations.length);
+              relations.push({ first, other, border });
+            }
+            return derived.get(key)!;
+          })
+        : a.read === "step"
+          ? stepVariables(p, ids)
+          : ids.map(
+              (i) =>
+                i +
+                (a.read === "field"
+                  ? hasDigits(p)
+                    ? p.n * p.n
+                    : 0
+                  : a.read === "visit"
+                    ? routeOffset(p)
+                    : 0),
+            );
     if (!vars.length || vars.includes(-1)) throw Error("Select neighboring steps for " + letter(k) + ".");
     return vars.map((i, j) => {
       if (!index.has(i)) {
@@ -138,7 +169,7 @@ function bindings(p: Puzzle, e: ElementSpec) {
     });
   });
   if (seen.size !== e.cells.length) throw Error("Unused cells in linked rule.");
-  return { inputs, addresses, cells: [...index.keys()] };
+  return { inputs, addresses, cells: [...index.keys()], relations };
 }
 // Graph checks bind once to the addressed variables. Never enumerate a
 // table of every possible coloring of a large input.
@@ -234,8 +265,8 @@ function parse(p: Puzzle, e: ElementSpec, withHouses = false) {
         if (!spec) throw Error("Use connected(A,1,3) on its own line. Append == 5 for exactly five cells.");
         const { input, values, target } = spec;
         const a = e.linked!.inputs[input];
-        if (!a || a.read === "step")
-          throw Error("Choose a digit, layout or visit input for " + letter(input) + ".");
+        if (!a || a.read === "step" || a.read === "border")
+          throw Error("Choose a cell input for " + letter(input) + ".");
         const max = a.read === "digit" ? p.n : 2;
         if (values.some((d) => d < 1 || d > max) || new Set(values).size !== values.length)
           throw Error("Choose distinct values from 1 to " + max + " for " + letter(input) + ".");
@@ -271,7 +302,7 @@ export function checkLinked(p: Puzzle, e: ElementSpec) {
 }
 
 export function linkProgram(p: Puzzle, e: ElementSpec, withHouses = false) {
-  const { inputs, cells, addresses, names, assignments, clauses } = parse(p, e, withHouses);
+  const { inputs, cells, addresses, names, assignments, clauses, relations } = parse(p, e, withHouses);
   const context: LinkContext = {
     values: new Uint8Array(cells.length),
     key: [],
@@ -409,15 +440,22 @@ export function linkProgram(p: Puzzle, e: ElementSpec, withHouses = false) {
   }
   // Give a standalone compiled check directly to the solver's rule queue.
   const native = clauses.length === 1 && "filter" in clauses[0] ? clauses[0] : rule;
-  return { rule: native, inspect, inputs: inputs.map((group) => group.map((i) => cells[i])) };
+  const vars = inputs.map((group) => group.map((i) => cells[i]));
+  return {
+    rule: relations.length ? regionInputs(p, native, relations, cells) : native,
+    inspect,
+    inputs: vars,
+    relations,
+    read: (answer: number[]) => answerReadings(p, vars, relations, answer),
+  };
 }
 
 // The scratch board deliberately omits givens, houses and other clues.
 // Intersect shared variable domains so a repeated cell can't take two values.
 export function testLinked(p: Puzzle, e: ElementSpec, sample: string) {
-  const { inputs, inspect } = linkProgram(p, e);
+  const { inputs, inspect, relations } = linkProgram(p, e);
   const groups = sample.trim().split(/[\s|,]+/);
-  const b = new Uint16Array(afterExterior(p)).fill(3);
+  const b = new Uint16Array(afterExterior(p) + relations.length).fill(3);
   if (hasDigits(p)) b.fill((1 << p.n) - 1, 0, p.n * p.n);
   if (groups.length !== inputs.length)
     throw Error("Enter one sample per input in order, separated by spaces.");
@@ -436,6 +474,7 @@ export function testLinked(p: Puzzle, e: ElementSpec, sample: string) {
         throw Error(`${letter(k)}${i + 1} conflicts with another value for the same input cell.`);
     });
   });
+  checkRelations(p, b, relations);
   const complete = inputs.every((input) => input.every((id) => size[b[id]] === 1));
   return { complete, ...inspect(b) };
 }

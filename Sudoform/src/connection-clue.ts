@@ -2,7 +2,7 @@ import { connectionCheck, type LinkInput } from "./linked.js";
 import { linkedClue } from "./link-presets.js";
 import type { ElementSpec, Puzzle } from "./model.js";
 
-export type Source = Exclude<LinkInput["read"], "step">;
+export type Source = Extract<LinkInput["read"], "digit" | "visit" | "field">;
 export function states(p: Puzzle, read: Source) {
   if (read === "visit") return ["Visited", "Unvisited"];
   switch (p.field?.kind) {
@@ -47,6 +47,8 @@ export function plainConnection(p: Puzzle, e: ElementSpec) {
     !parsed ||
     parsed.input !== 0 ||
     input.read === "step" ||
+    input.read === "border" ||
+    input.read === "region" ||
     (input.read !== "digit" && parsed.values.length !== 1)
   )
     return;

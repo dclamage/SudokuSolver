@@ -3,14 +3,15 @@ import { quota } from "./field-rules.js";
 import { matching } from "./matching.js";
 import { zipperSupport } from "./zipper-support.js";
 import { regionArrow } from "./region-measure.js";
-import { followsRegions } from "./chaos.js";
+import { linkProgram } from "./linked.js";
+import { followsRegions, unplaced } from "./chaos.js";
 import { initialMask, range, type Puzzle } from "./model.js";
 import { type Rule, type Board, bit, distinct, compileElement, compile } from "./rules.js";
 import { ShapeGenerator, fitsDigits, type Shape } from "./region-shapes.js";
 
 // Region labels are internal witnesses. Branch once per complete connected
 // shape and give it the next label. No choice ever permutes those labels.
-export const unplaced = 65535;
+export { unplaced };
 export interface RegionProbe {
   a: number;
   b: number;
@@ -59,7 +60,7 @@ export class RegionPlan {
     this.cells = range(p.n * p.n);
     this.occupied = new Uint8Array(this.cells.length);
     this.initial = Uint16Array.from(this.cells, (i) => (geometryOnly ? (1 << p.n) - 1 : initialMask(p, i)));
-    this.dynamic = p.elements.some(followsRegions);
+    this.dynamic = p.elements.some((e) => e.kind !== "linked" && followsRegions(e));
   }
 
   // A compiled rule is shared by every digit branch below this partition.
@@ -71,6 +72,11 @@ export class RegionPlan {
     const last = new Uint16Array(cells.length);
     let active: Rule[] = [];
     const checks: Rule[] = [];
+    // Direct membership checks can already read a partially placed
+    // partition. Nested alternatives still see the complete layout.
+    if (!this.geometryOnly)
+      for (const e of p.elements)
+        if (e.kind === "linked" && followsRegions(e)) checks.push(linkProgram(p, e, true).rule);
     for (const i of cells) {
       for (const j of g.same[i]) if (i < j) checks.push(distinct([i, j], p.n));
     }
@@ -155,7 +161,8 @@ export class RegionPlan {
           }
           if (areas.size === p.n && this.dynamic) {
             const q = { ...p, chaos: undefined, regions: normalizeRegions(last) };
-            for (const e of p.elements) if (followsRegions(e)) active.push(...compileElement(q, e));
+            for (const e of p.elements)
+              if (e.kind !== "linked" && followsRegions(e)) active.push(...compileElement(q, e));
           }
         }
         for (let k = 0; k < totals.length; k++) if (!(b[totals[k].at] &= allowed[k])) return false;
