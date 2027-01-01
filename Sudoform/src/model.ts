@@ -1,6 +1,7 @@
 import { squareName, validateExterior, type Exterior } from "./exterior.js";
 import { validateLogicalHints, type LogicalHint } from "./logical-hints.js";
 import { validateMethods, type Method } from "./method-model.js";
+import { validOrigin, type RuleOrigin } from "./library-item.js";
 import { validateDrafts, type Undecided } from "./undecided.js";
 import { parameterGroups, sharesParameters } from "./link-parameters.js";
 import { brokenRule, checkLinked, letter, readings, sameValueRule, valueCheck, type Linked } from "./linked.js";
@@ -244,7 +245,7 @@ export interface Shading {
   dark: number[];
 }
 export interface ElementSpec {
-  library?: { id: string; revision: number; name: string };
+  library?: RuleOrigin;
   shading?: Shading;
   kind: Kind;
   cells: number[];
@@ -682,15 +683,7 @@ function checkDocument(p: Puzzle, extra: number, expanded = extra > 0): Puzzle {
         len = e.cells.length;
       if (
         !isKind(k) ||
-        (e.library !== undefined &&
-          (!e.library ||
-            typeof e.library.id !== "string" ||
-            !/^[a-zA-Z0-9_-]{1,80}$/.test(e.library.id) ||
-            !Number.isSafeInteger(e.library.revision) ||
-            e.library.revision < 1 ||
-            typeof e.library.name !== "string" ||
-            !e.library.name.trim() ||
-            e.library.name.length > 80)) ||
+        (e.library !== undefined && !validOrigin(e.library)) ||
         (e.crossRegions !== undefined && (k !== "regionSum" || typeof e.crossRegions !== "boolean")) ||
         (e.triggers !== undefined && (k !== "reveal" || !integer(e.triggers, 1, len - 1))) ||
         !array(e.cells, len, 0, p.perimeterFog && fog.includes(k) ? (n + 2) ** 2 - 1 : n * n + extra - 1) ||

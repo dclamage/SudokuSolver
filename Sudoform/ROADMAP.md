@@ -32,7 +32,7 @@ Row 4 starts with [guided hints](README.md#guided-hints) captured from the main 
 
 The [deduction inspector](README.md#test-a-deduction) checks original digit and relation claims against selected premises and the public position independently. The [local checks](tests/deduction.test.mjs) include witness replay against independent enumeration. [Saved techniques](README.md#make-a-technique) generalize digit conclusions to connected clues. [Matching tests](tests/method.test.mjs) include a bent arrow, alternate layouts, tampering and hint replay.
 
-Row 5 starts with a [technique library](README.md#technique-library) sharing the puzzle type library’s local storage model, pinning and author credit. [Library tests](tests/method-library.test.mjs) replay all three starter patterns across 4×4 to 16×16 and check that new versions never silently replace project copies. Next, extend this discovery and credit model to existing rule packs while retaining parameterized placement.
+Row 5 starts with a [technique library](README.md#technique-library) sharing the puzzle type library’s local storage model, pinning and author credit. [Library tests](tests/method-library.test.mjs) replay all three starter patterns across 4×4 to 16×16 and check that new versions never silently replace project copies. The [rule library](README.md#saving-and-sharing-rules) adds discovery, remixing and tool search to the existing rule pack format. [Rule checks](tests/rule-discovery.test.mjs) cover credit, older files, local preferences and parameterized placement. Next, let a type offer several tools over one answer layer and combine them in the same human deductions.
 
 ### Library and authoring
 

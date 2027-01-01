@@ -1,5 +1,7 @@
 import { operators } from "./tomtom.js";
 import { canTest } from "./deduction.js";
+import { paletteRules } from "./rule-discovery.js";
+import { itemKey } from "./library-item.js";
 import { openCount } from "./undecided.js";
 import { movable, isRigid } from "./impact.js";
 import { boardSpan } from "./fog.js";
@@ -179,6 +181,15 @@ function fieldTools(query = "") {
   );
 }
 
+function ruleResults(p: Puzzle, query: string) {
+  if (!query.trim() || !hasDigits(p) || p.fill) return "";
+  return paletteRules(p.n, query)
+    .map((d) => button("library-item:" + itemKey(d),
+      `<span>${esc(d.name)}<small>${esc(d.creator ?? "Rule library")} · v${d.revision}</small></span>`,
+      "library", "tool rule-result"))
+    .join("");
+}
+
 export function toolList(p: Puzzle, active: string, query = "") {
   if (query.trim()) {
     const results = [
@@ -198,11 +209,10 @@ export function toolList(p: Puzzle, active: string, query = "") {
       ...fieldTools(query),
       ...matchingTools(query),
     ];
-    return results.length
-      ? results
-          .map((k) => (isKind(k) && globals.includes(k) ? toggleRule(p, k) : toolButton(k, active)))
-          .join("")
-      : '<p class="help">No matching tools.</p>';
+    const tools = results
+      .map((k) => (isKind(k) && globals.includes(k) ? toggleRule(p, k) : toolButton(k, active)))
+      .join("");
+    return tools + ruleResults(p, query) || '<p class="help">No matching tools.</p>';
   }
   const rows = (keys: string[], css = "") =>
     `<div class="tool-group ${css}">${keys.map((k) => toolButton(k, active)).join("")}</div>`;
@@ -268,6 +278,7 @@ export function catalog(p: Puzzle, query: string) {
       })
       .join("");
   const layouts = fieldTools(query);
+  const rules = ruleResults(p, query);
   const results =
     (custom.length ? `<h3>Reuse from this puzzle</h3><div class="library">${custom.join("")}</div>` : "") +
     (query
@@ -275,8 +286,9 @@ export function catalog(p: Puzzle, query: string) {
       : categories
           .map(([group, items]) => `<h3>${group}</h3><div class="library">${rows(items)}</div>`)
           .join("")) +
+    (rules ? `<h3>Rule library</h3><div class="library">${rules}</div>` : "") +
     (layouts.length ? `<h3>Puzzle layouts</h3><div class="library">${rows(layouts)}</div>` : "");
-  return matches.length || custom.length || layouts.length
+  return matches.length || custom.length || layouts.length || rules
     ? results
     : '<p class="help">No matching constraints.</p>';
 }

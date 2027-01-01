@@ -12,6 +12,7 @@ import {
   outside,
 } from "./model.js";
 import { newField } from "./fields.js";
+import { itemKey, validOrigin, ruleCredit, type RuleOrigin } from "./library-item.js";
 import { emptyRoute } from "./route.js";
 import { type Edge, isStamp, isGlobal, needsValue, outsideRecipe } from "./recipe.js";
 
@@ -19,10 +20,7 @@ export interface Parameter {
   leaf: number;
   name: string;
 }
-export interface Definition {
-  id: string;
-  revision: number;
-  name: string;
+export interface Definition extends RuleOrigin {
   size: number;
   rule: ElementSpec;
   parameters: Parameter[];
@@ -31,6 +29,8 @@ export interface Pack {
   format: "sudoform-rules";
   version: 1;
   rules: Definition[];
+  // Only the local storage record has shelf metadata. Import ignores it.
+  local?: { unpinned: string[]; own: string[] };
 }
 export const libraryKey = "sudoform.rule-library.v1";
 export const packLimit = 2_000_000;
@@ -94,7 +94,7 @@ export function instantiate(d: Definition, args = new Map<string, number>()) {
   const rule = structuredClone(d.rule);
   const children = leaves([rule]);
   for (const { name, leaf } of d.parameters) if (args.has(name)) children[leaf].value = args.get(name);
-  rule.library = { id: d.id, revision: d.revision, name: d.name };
+  rule.library = { ...ruleCredit(d), ...(d.source ? { source: ruleCredit(d.source) } : {}) };
   if (isStamp(rule.recipe)) rule.marks = [];
   return validateRule(d.size, rule);
 }
@@ -106,25 +106,28 @@ export function makeDefinition(
   id: string,
   revision = 1,
   parameters: Parameter[] = [],
+  author?: Pick<Definition, "creator" | "source">,
 ): Definition {
   const rule = structuredClone(e);
   delete rule.library;
   if (isStamp(rule.recipe)) rule.marks = [];
-  const d = { id, revision, name: name.trim(), size: p.n, rule, parameters };
+  const d = {
+    id,
+    revision,
+    name: name.trim(),
+    size: p.n,
+    rule,
+    parameters,
+    ...(author?.creator !== undefined ? { creator: author.creator.trim() } : {}),
+    ...(author?.source ? { source: ruleCredit(author.source) } : {}),
+  };
   validateDefinition(d);
   return d;
 }
 
 function validateDefinition(d: Definition) {
   if (
-    !d ||
-    typeof d.id !== "string" ||
-    !/^[a-zA-Z0-9_-]{1,80}$/.test(d.id) ||
-    !Number.isSafeInteger(d.revision) ||
-    d.revision < 1 ||
-    typeof d.name !== "string" ||
-    !d.name.trim() ||
-    d.name.length > 80 ||
+    !validOrigin(d) ||
     !Number.isInteger(d.size) ||
     d.size < 4 ||
     d.size > 16 ||
@@ -148,7 +151,7 @@ function validateDefinition(d: Definition) {
     defaults.set(x.name, slot.value);
   }
 }
-export function parsePack(text: string): Pack {
+function decodePack(text: string, local = false): Pack {
   if (text.length > packLimit || new TextEncoder().encode(text).length > packLimit)
     throw Error("A rule pack can be at most 2 MB.");
   const pack = JSON.parse(text);
@@ -166,8 +169,12 @@ export function parsePack(text: string): Pack {
     if (seen.has(key)) throw Error("Duplicate rule version in this file.");
     seen.add(key);
   }
-  return { ...emptyPack(), rules: pack.rules };
+  const decoded = { ...emptyPack(), rules: pack.rules };
+  if (local && pack.local) decoded.local = preferences(decoded, pack.local);
+  return decoded;
 }
+export const parsePack = (text: string) => decodePack(text);
+export const storedPack = (text: string) => decodePack(text, true);
 
 export function mergePack(old: Pack, add: Definition[]): Pack {
   const rules = old.rules.slice();
@@ -177,24 +184,38 @@ export function mergePack(old: Pack, add: Definition[]): Pack {
     else if (JSON.stringify(same) !== JSON.stringify(d))
       throw Error("Different contents for the same version of " + d.name + ". Existing rules are unchanged.");
   }
-  return parsePack(JSON.stringify({ ...emptyPack(), rules }));
+  const result = parsePack(JSON.stringify({ ...emptyPack(), rules }));
+  if (old.local) result.local = structuredClone(old.local);
+  return result;
 }
 export function latest(pack: Pack, size: number) {
   const newest = new Map<string, Definition>();
   for (const d of pack.rules)
-    if (d.size === size && (newest.get(d.id)?.revision ?? 0) < d.revision) newest.set(d.id, d);
+    if (
+      d.size === size &&
+      !pack.local?.unpinned.includes(itemKey(d)) &&
+      (newest.get(d.id)?.revision ?? 0) < d.revision
+    )
+      newest.set(d.id, d);
   return [...newest.values()];
+}
+function preferences(pack: Pack, prefs: NonNullable<Pack["local"]>) {
+  if (!Array.isArray(prefs.unpinned) || !Array.isArray(prefs.own))
+    throw Error("Invalid local rule preferences.");
+  const known = new Set(pack.rules.map(itemKey));
+  const valid = (a: string[]) => [...new Set(a.filter((k) => known.has(k)))];
+  return { unpinned: valid(prefs.unpinned), own: valid(prefs.own) };
 }
 export function readLibrary() {
   const text = localStorage.getItem(libraryKey);
-  return text ? parsePack(text) : emptyPack();
+  return text ? storedPack(text) : emptyPack();
 }
 export function writeLibrary(previous: Pack, next: Pack) {
   if (JSON.stringify(previous) !== JSON.stringify(readLibrary()))
     throw Error("This library changed in another tab. Reopen it to refresh.");
-  const data = JSON.stringify(next);
-  parsePack(data);
-  localStorage.setItem(libraryKey, data);
+  const clean = storedPack(JSON.stringify(next));
+  localStorage.setItem(libraryKey, JSON.stringify(clean));
+  return clean;
 }
 
 // Independent paths keep their relative shape when used as one stamp.

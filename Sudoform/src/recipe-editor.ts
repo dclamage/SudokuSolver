@@ -151,6 +151,7 @@ export function recipeEditor(
   initial: ElementSpec,
   index: number,
   save: (next: ElementSpec) => void,
+  returnToRule?: () => void,
 ) {
   const n = p.n;
   let e = structuredClone(initial),
@@ -241,8 +242,8 @@ export function recipeEditor(
  </section></div>
  ${e.cells.length && needsDots(r) ? `<div class="stack" id="rb-dots">${gridPicker(p, e.cells, e.cuts!, e.color!, true)}</div>` : ""}
  <div class="rb-foot"><p id="rb-error" role="alert" class="danger"></p><div class="spread">
- ${index >= 0 ? button("remove:" + index, "Delete", "trash", "btn danger") : button("dismiss", "Cancel")}
- ${action("save", index >= 0 ? "Save changes" : e.cells.length ? "Add to grid" : draw, "primary")}</div></div>`;
+ ${returnToRule ? action("back","Cancel") : index >= 0 ? button("remove:" + index, "Delete", "trash", "btn danger") : button("dismiss", "Cancel")}
+ ${action("save", returnToRule ? "Use changes" : index >= 0 ? "Save changes" : e.cells.length ? "Add to grid" : draw, "primary")}</div></div>`;
     update();
   }
   function prepare() {
@@ -350,6 +351,7 @@ export function recipeEditor(
           ?.scrollIntoView({ block: "start" });
         return;
       }
+      if (cmd === "back" && returnToRule) return returnToRule();
       if (cmd === "save") {
         prepare();
         return;

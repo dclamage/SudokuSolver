@@ -430,9 +430,13 @@ Only orthogonal pairs are affected. **Either dot color covers ratios and differe
 
 ## Saving and sharing rules
 
+In **Discover**, search by name, creator or placement. There are 13 starter definitions for each grid size, including **Ten Lines**, **Dutch Flatmates**, **Renban or region sum** and **Twin sums**. Use them directly or pin favorites in **My library**. **Find a tool** and **All constraints** also search pinned rules and the starter definitions for this size. For global rules such as Dutch Flatmates, tap the preview to check a position and change the neighbor digits. These tests leave the puzzle alone.
+
+**Remix** starts a copy with a new ID and a credit for the original. For a rule made in the Rule builder, choose **Edit and test rule** to change its behavior and preview it before saving. You can also give adjustable values new defaults before creating the copy. **My creations** keeps your versions. Use **New version** on one of your rules to keep its ID and creator. Older files without a creator still work. Unpinning leaves the saved definition in Discover. Deleting a version can be undone.
+
 Open **Rule library** or `#library`. Choose a clue from the puzzle or save it from Elements. Give adjustable numbers names. Use the same name on several branches to change them together, starting from the same value. For example, link two sum cages as **Total**. When placing them again, change Total once, then rotate or mirror the pair and tap to position its first cell. A shared line can be drawn repeatedly. For a custom edge symbol, the library remembers its behavior, including negative coverage, and starts with a fresh set of marks.
 
-**Rule group → Insert a saved rule** adds the latest matching version for this grid size as a branch. When inserting a group with adjustable values, select the group to change them together. Change individual branches to customize a copy. Edge symbols support tapping a boundary, tapping adjacent cells, dragging through cells or using the arrow keys.
+**Rule group → Insert a saved rule** adds the latest pinned version for this grid size as a branch. When inserting a group with adjustable values, select the group to change them together. Change individual branches to customize a copy. Edge symbols support tapping a boundary, tapping adjacent cells, dragging through cells or using the arrow keys.
 
 **Export rule** or **Export all** downloads a `.pencilshire-rules.json` file. Import merges versions, skips exact duplicates and stops on conflicting content. A pack contains examples with coordinates, labels, visuals, formulas and any nested rules. It omits the surrounding puzzle, givens and private intentions. A library belongs to this browser and site. Use a pack to transfer definitions between devices or the portable file. Placed rules are self-contained. Updating or deleting a saved version leaves existing puzzles unchanged.
 

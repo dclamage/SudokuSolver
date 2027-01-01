@@ -4060,9 +4060,23 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
 #branch-board.shared .paint-context {z-index:1}
 
 #rule-library #lib-list {max-height:42dvh;overflow:auto}
+.rule-result span{overflow-wrap:anywhere;white-space:normal}
+.rule-result span small {display:block;font-size:.84em;line-height:1.35}
+#rule-library #lib-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+#rule-library #lib-tabs .link {padding-inline:.2rem;font-size:.86rem}
+#rule-library #lib-color {max-width:4rem;min-height:2rem;margin:0}
+#rule-library #lib-list .choice {padding:.6rem}
+#rule-library #lib-list .choice.active {background:var(--lavender)}
+@media(max-width:420px){
+ #rule-library #lib-tabs .link {font-size:.78rem;padding-inline:0}
+}
 #lib-list .choice {display:block; width:100%; overflow-wrap:anywhere}
 #lib-list small {display:block}
 #rule-library #lib-preview {max-width:min(38dvh,22rem);align-self:center}
+#rule-library #lib-preview.neighborhood {aspect-ratio:auto;display:grid;gap:.55rem}
+#lib-preview .rb-two {display:grid;grid-template-columns:1fr 1fr;gap:.4rem}
+#lib-preview .rb-two select {min-height:32px}
+#lib-preview .rb-map {max-width:min(100%,31dvh)}
 #lib-preview:has([data-cell]) {cursor:crosshair}
 #lib-preview rect[data-cell]:hover {fill:#6442eb22}
 #rule-library .spread {flex-wrap:wrap}

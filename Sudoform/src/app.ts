@@ -1315,7 +1315,7 @@ function openVisual() {
   });
 }
 let closeEditor: (() => void) | undefined;
-function openLibrary(from = -1) {
+function openLibrary(from = -1, focus?: string) {
   if (play || pure() || p.fill) {
     notify("Switch to a digit puzzle in Set to use the rule library.");
     return;
@@ -1334,6 +1334,7 @@ function openLibrary(from = -1) {
         changeTool(e.kind, { ...e, cells: [] });
       },
       from,
+      focus,
     );
   } catch (err) {
     warn(String(err));
@@ -3037,6 +3038,9 @@ function act(action: string) {
       panel = "layer";
       renderRight(true);
       renderBoard();
+      break;
+    case "library-item":
+      openLibrary(-1, arg);
       break;
     case "save-rule":
       openLibrary(i);
