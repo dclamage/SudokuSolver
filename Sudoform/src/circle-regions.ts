@@ -1,4 +1,4 @@
-import { circleSets, countingGroups } from "./counting-circles.js";
+import { circleSets, circleLocations } from "./counting-circles.js";
 import { bit, digit, low, size, type Rule } from "./rules.js";
 
 // A ring with digit d must claim at least d + shift cells of its
@@ -106,8 +106,7 @@ function support(n: number, rings: Footprint[], houses: number[][]) {
 export function regionCircleBounds(n: number, houses: number[][], rules: Rule[], areas: Footprint[]): Rule[] {
   if (n > 9 || !areas.length) return [];
   const out: Rule[] = [];
-  for (const group of countingGroups(n, rules)) {
-    const cells = group[0].cells;
+  for (const cells of circleLocations(n, rules)) {
     if (cells.length > 30) continue;
     const rings: Footprint[] = [];
     for (const i of cells) {

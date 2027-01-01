@@ -192,6 +192,7 @@ const cases = [
   ["entropy", path, (v) => separate(v.map((x) => Math.floor((x - 1) / 3)))],
   ["nabner", [0, 1], ([a, b]) => Math.abs(a - b) > 1],
   ["unique", path, separate],
+  ["counting", [0, 5, 6, 8, 11], (d) => d.every((v) => d.filter((x) => x === v).length === v)],
   ["sum", path, (d) => sum(d) === 7, 7],
   ["xv", [0, 1], (d) => sum(d) === 5, 5],
   ["less", [0, 1], ([a, b]) => a < b],

@@ -284,6 +284,9 @@ export function scene(n: number, elements: ElementSpec[]): Scene {
                 ],
         });
         break;
+      case "counting":
+        for (const pos of path) s.overlays.push(disk(pos, 0.842));
+        break;
       case "multi":
       case "unique":
       case "rellik":
@@ -836,6 +839,13 @@ export function rulesText(p: Puzzle) {
       : `Fill each cell with a digit from 1–${p.n}. Repeats are allowed unless a rule forbids them.`,
   ]);
   if (!hasDigits(p) || p.fill || (p.oneUp && !list)) rules.clear();
+  const counted = p.elements.filter((e) => e.kind === "counting");
+  if (counted.length > 1 || (counted.length && p.chaos?.marks?.length)) {
+    for (const e of counted) {
+      const positions = e.cells.map((i) => "r" + (1 + Math.floor(i / p.n)) + "c" + (1 + (i % p.n)));
+      rules.add("Counting circles at " + positions.join(", ") + ".");
+    }
+  }
   if (p.oneUp) rules.add(oneUpRules);
   if (p.fill) rules.add(fillDescription(p.fill));
   if (p.chaos) rules.add(chaosDescription(p.chaos, p.n));

@@ -1,4 +1,4 @@
-import { circleSets, countingGroups } from "./counting-circles.js";
+import { circleSets, circleLocations } from "./counting-circles.js";
 import { houseComplement } from "./house-sums.js";
 import { bit, digits, type Rule } from "./rules.js";
 
@@ -7,8 +7,7 @@ import { bit, digits, type Rule } from "./rules.js";
 // Use only a proved cover of disjoint houses, even on a non-Latin grid.
 export function* circleTotals(n: number, rules: Rule[]) {
   if (n > 9 || !rules.some((r) => r.runs)) return;
-  for (const group of countingGroups(n, rules)) {
-    const circles = group[0].cells;
+  for (const circles of circleLocations(n, rules)) {
     const houses = rules.filter((r) => r.distinct && r.house && r.cells.length === n);
     const sets = circleSets(n, circles.length).map((mask) => ({
       mask,

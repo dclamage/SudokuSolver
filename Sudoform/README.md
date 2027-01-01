@@ -175,6 +175,14 @@ Choose **Deconstruction** in Custom grids (`#deconstruction`). The order is the 
 - **Boxes** starts a candidate check. Tap the upper left cell of a possible box to see how many full answers use it. Purple means possible, green means forced and gray means impossible. Choose **Different boxes** to see another packing when available. An exact layout can coexist with multiple digit answers. Switch the brush to require, exclude or privately intend a box. Repeat to remove it.
 - Line rules read only the occupied digits. An arrow uses zero for an empty circle or shaft cell. Sum and Killer cages add only occupied digits. Dots require digits at both ends. See [Urban Renewal](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?chlang=en&id=000A0L) and [Unboxing](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?chlang=en&id=000L3W) for examples of the genre. Their full sets of special clues are outside this first palette.
 
+## Counting circles
+
+Open **Counting circles** under **Cages and regions** or at `#counting`. Each digit that appears in a set occurs exactly that many times. A set of three circles can contain three 3s or one 1 and two 2s. Different sets count separately.
+
+- Tap or drag to paint. Start on a selected cell to erase. **Add & next** starts a separate set. In Chaos Construction, **Select all Count and Sight rings** copies the current positions into a set. Later edits to the region rings leave those positions intact.
+- Each cell predicts the solution count after toggling that circle. An addition can restore solutions. For example, a single circled 2 is impossible and adding a second 2 can make the set valid. A plus sign means at least that many solutions. A question mark is unresolved. A cross means impossible.
+- Set a count cap or restrict the preview to your intentions. SudokuPad receives the circles and public rules. The preview and private intentions stay in Pencilshire.
+
 ### Chaos Construction
 
 Choose **Chaos Construction** under **Puzzle layouts**, in Grid settings, or at `#chaos`. A 4×4 through 9×9 digit grid can have unknown connected regions. Each region contains every digit once. Existing fixed regions are set aside until you remove Chaos Construction. Select **Try gdc is chaos** to work on a new copy of [Rangsk’s puzzle](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?chlang=en&id=000LAV). **Use gdc rules** applies just its region extensions to your own clues.

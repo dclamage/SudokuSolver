@@ -92,6 +92,7 @@ export const tools = {
     "#db9677",
   ],
   nabner: ["Nabner", "No two digits anywhere on the line are equal or consecutive.", "#d8b156"],
+  counting: ["Counting circles", "Each digit in a set of counting circles occurs exactly that many times in that set.", "#a5540c"],
   unique: ["Extra region", "Digits do not repeat in the outlined region.", "#8652de"],
   sum: ["Sum cage", "Digits add to the clue. Repeats are allowed.", "#5e6e97"],
   xv: ["XV", "Digits across X sum to 10 and across V sum to 5.", "#181820"],
@@ -225,7 +226,7 @@ export const defaultGap = (k: "lockout" | "whispers", n: number) =>
 export const minCells = (k: Kind) =>
   globals.includes(k) || k === "recipe" || k === "group" || k === "shading"
     ? 0
-    : k === "linked" || singles.includes(k) || cages.includes(k)
+    : k === "linked" || k === "counting" || singles.includes(k) || cages.includes(k)
       ? 1
       : ["between", "double", "zipper"].includes(k)
         ? 3

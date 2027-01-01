@@ -9,6 +9,7 @@ import { fullRank, noRankTies } from "./full-rank.js";
 import { linkProgram } from "./linked.js";
 import { equalTotals, sharedHouse } from "./sum-support.js";
 import { matching } from "./matching.js";
+import { countingCircles } from "./counting-circles.js";
 import { regionCircleBounds } from "./circle-regions.js";
 import { regionRays } from "./region-clues.js";
 import { orthogonal, followsRegions } from "./chaos.js";
@@ -536,6 +537,9 @@ export function compileElement(p: Puzzle, e: ElementSpec, withHouses = false, pr
       });
       break;
     }
+    case "counting":
+      add(countingCircles(n, c, withHouses ? groups(p).map((g) => distinct(g, n)) : []));
+      break;
     case "unique":
       all(c);
       break;
@@ -748,18 +752,8 @@ export function compile(p: Puzzle): Rule[] {
     ...units.map((g) => (p.chaos ? matching(g) : distinct(g, p.n))),
     ...p.elements.flatMap((e) => compileElement(p, e, true, machinePrefix(p, e))),
   ];
-  if (p.chaos?.marks?.length && p.elements.some((e) => e.kind === "machine")) {
-    const areas = p.chaos.marks.map((m) => {
-      const rays = regionRays(p.n, m.at, m);
-      return {
-        at: m.at,
-        cells: [m.at, ...rays.flatMap((r) => r.slice(1))],
-        shift: +!m.include,
-        enclosed: orthogonal(p.n, m.at).every((j) => rays.some((r) => r[1] === j)),
-      };
-    });
-    rules.push(...regionCircleBounds(p.n, units, rules, areas));
-  }
+  if (p.chaos?.marks?.length && p.elements.some((e) => e.kind === "machine" || e.kind === "counting"))
+    rules.push(...circleMarkBounds(p, rules, units));
   // Only unconditional paths may restrict the rest of a house.
   if (p.n <= 9) {
     for (const e of p.elements) {
@@ -772,4 +766,18 @@ export function compile(p: Puzzle): Rule[] {
     }
   }
   return rules;
+}
+
+export function circleMarkBounds(p: Puzzle, rules: Rule[], units = groups(p)) {
+  if (!p.chaos?.marks?.length) return [];
+  const areas = p.chaos.marks.map((m) => {
+    const rays = regionRays(p.n, m.at, m);
+    return {
+      at: m.at,
+      cells: [m.at, ...rays.flatMap((r) => r.slice(1))],
+      shift: +!m.include,
+      enclosed: orthogonal(p.n, m.at).every((j) => rays.some((r) => r[1] === j)),
+    };
+  });
+  return regionCircleBounds(p.n, units, rules, areas);
 }

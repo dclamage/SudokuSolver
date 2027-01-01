@@ -57,6 +57,7 @@ const paths: Record<string, string> = {
   lunchbox: '<path d="M5 8V18H19V6" stroke="#e9a65f" stroke-width="4"/><path d="M2 3h4L3 9" stroke-width="2"/>',
   lockout: '<path d="M2 17 7 12 12 17 7 22 2 17ZM12 7 17 2 22 7 17 12 12 7ZM9.5 14.5 14.5 9.5" stroke="#9679cd" stroke-width="2.2"/>',
   arrow: "M12 17a5.3 5.3 0 1 1-10.6 0 5.3 5.3 0 1 1 10.6 0M11 13L22 3m-6 1 6-1-1 6",
+  counting: '<g stroke-width="1.7" stroke="#a5540c" fill="none"><circle cx="7" cy="7" r="5"/><circle cx="17" cy="17" r="5"/></g><path d="M5.5 6a1.6 1.6 0 1 1 2.9 1L5.6 9.4H9m6.5 6.6a1.6 1.6 0 1 1 2.9 1l-2.8 2.4H19" stroke-width="1.25" fill="none"/>',
   rellik: '<rect x="2" y="2" width="20" height="20" rx="3" stroke-dasharray="3 2"/><path d="M7 10h10M7 14h10M15 6l-6 12" stroke="#5842c2" stroke-width="2.2"/>',
   killer: '<rect x="1.5" y="2" width="21" height="20" rx="4" stroke-dasharray="3 3"/>',
   palindrome: '<path stroke-width="3.6" stroke="#9898a0" d="M2 15l6-6 5 5 7-7"/>',

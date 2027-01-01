@@ -878,7 +878,7 @@ function renderRight(reset = false) {
           ? `<div class="stack field-card">${play ? button("route-notes", "Draw route", "route") : simpleLoop(p) ? button("tool:simple-loop", "Blocks and edge candidates", "simple-loop") : button("tool:route", "Route candidates", "route")}${!p.chaos && (p.field || !pure()) ? button("compare", "Compare layers", "analyze") : ""}<small>Faint steps allow both options.</small></div>`
           : "") +
         (p.chaos
-          ? `<div class="stack field-card">${play ? button("region-notes", "Draw regions", "chaos") : button("tool:chaos", "Region candidates", "chaos")}${button("compare", "Compare digits and regions", "analyze")}<small>Logical moves cover digits.</small></div>`
+          ? `<div class="stack field-card">${play ? button("region-notes", "Draw regions", "chaos") : button("tool:chaos", "Region candidates", "chaos") + (p.chaos.marks?.length ? button("tool:counting", "Counting circles", "counting") : "")}${button("compare", "Compare digits and regions", "analyze")}<small>Logical moves cover digits.</small></div>`
           : "") +
         (p.field
           ? `<div class="stack field-card">${play ? "" : button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind)}${!play && starBorders(p) ? button("tool:star-regions", "Region impact", "stars") : ""}${p.field.digits && !p.chaos && !p.route ? button("compare", "Check digits and layout", "analyze") : ""}<small>${p.field.digits ? "Logical steps cover digits only." : p.route ? "Different routes may share a layout." : "Each solution is one layout."}${showCandidates ? " Forced states are marked. Blank cells allow both." : ""}</small></div>`
@@ -1356,15 +1356,16 @@ function openGrowth(e: ElementSpec, index = -1, cap?: number, protect?: boolean)
     if (!again) return addElement(next, index);
     const limit = input("gr-cap").valueAsNumber;
     const goals = input("gr-goals").checked;
-    hidden.delete("unique");
+    hidden.delete(e.kind);
     selected = [];
     commit(q => q.elements.push(next));
-    openGrowth({ kind: "unique", cells: [], color: next.color }, -1, limit, goals);
+    openGrowth({ kind: e.kind, cells: [], color: next.color }, -1, limit, goals);
   }, cap, protect);
 }
 function editElement(e: ElementSpec, index = -1) {
   edit = e;
   if (fog.includes(e.kind)) return openFog(index);
+  if (e.kind === "counting" && !p.fill) return openGrowth(e, index);
   if (e.kind === "unique" && index >= 0 && !p.fill) return openGrowth(e, index);
   if (e.kind === "linked") {
     if (index >= 0 && plainConnection(p, e)) return openQuickRule("connect", index);
@@ -1621,6 +1622,7 @@ function selectTool(k: string) {
   }
   if (pure() && !["grid", "region", "given", "cosmetics", "select", "erase", ...cosmetics].includes(k))
     return;
+  if (k === "counting") return openGrowth({ kind: k, cells: selected.length > 1 ? selected.slice() : [] });
   if (k === "grow")
     return openGrowth({ kind: "unique", cells: selected.length > 1 ? selected.slice() : [] });
   if (k === "shading") return editElement({ kind: k, cells: [] });
@@ -3649,6 +3651,7 @@ function openLayout() {
       kind === "review" ||
       kind === "ambiguous" ||
       kind === "fog" ||
+      kind === "counting" ||
       kind === "grow" ||
       kind === "broken" ||
       kind === "same" ||

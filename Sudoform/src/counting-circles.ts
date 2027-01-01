@@ -63,6 +63,13 @@ export function* countingGroups(n: number, rules: Rule[]) {
   }
 }
 
+// Native sets and equivalent families of machines share the same
+// deductions. House-aware filters can watch more cells than the clue.
+export function* circleLocations(n: number, rules: Rule[]) {
+  for (const r of rules) if (r.source?.kind === "counting") yield r.source.cells;
+  for (const group of countingGroups(n, rules)) yield group[0].cells;
+}
+
 export function circleSets(n: number, length: number) {
   const sets: number[] = [];
   for (let m = 1; m < 1 << n; m++) {

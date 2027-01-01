@@ -2,13 +2,14 @@ import { Engine } from "./engine.js";
 import { intentionRule } from "./intentions.js";
 import { type Puzzle, validate } from "./model.js";
 import { hasDigits } from "./route.js";
-import { bit, distinct } from "./rules.js";
+import { bit, distinct, circleMarkBounds, compileElement, type Rule } from "./rules.js";
 
 export interface GrowRequest {
   cells: number[];
   index: number;
   cap: number;
   protect: boolean;
+  counting?: boolean;
 }
 
 export interface RegionCount {
@@ -18,7 +19,8 @@ export interface RegionCount {
 
 export interface Growth {
   current: RegionCount;
-  // Selected cells are never trials. Unfinished cells have a lower
+  // For counting circles a selected cell tests removal. Other
+  // regions only test additions. Unfinished cells have a lower
   // bound only, including zero when no witness has been found yet.
   trials: (RegionCount | null)[];
 }
@@ -32,12 +34,14 @@ export function growRegion(p: Puzzle, request: GrowRequest, progress?: (r: Growt
     !hasDigits(p) ||
     p.fill ||
     !Number.isInteger(index) ||
-    (index !== -1 && p.elements[index]?.kind !== "unique") ||
+    (index !== -1 && p.elements[index]?.kind !== (request.counting ? "counting" : "unique")) ||
     selected.size !== cells.length ||
-    cells.length > n ||
+    cells.length > (request.counting ? length : n) ||
     cells.some((i) => !Number.isInteger(i) || i < 0 || i >= length)
   )
-    throw Error("Choose a no-repeat region on the digit grid.");
+    throw Error(
+      request.counting ? "Choose circles on the digit grid." : "Choose a no-repeat region on the digit grid.",
+    );
   if (!Number.isInteger(cap) || cap < 1 || cap > 10000) throw Error("Choose a count cap from 1 to 10,000.");
 
   // Removing even one old member can restore solutions. Generate a
@@ -47,6 +51,7 @@ export function growRegion(p: Puzzle, request: GrowRequest, progress?: (r: Growt
   const original = new Engine(q);
   const rules = original.rules.slice();
   if (protect) for (const goal of q.intentions ?? []) rules.push(intentionRule(q, goal));
+  if (request.counting) return countEdits(q, rules, request, progress);
   const test = (ids: number[]) => new Engine(q, [...rules, distinct(ids, n)]);
   const base =
     cells.length > 1 ? test(cells) : rules.length === original.rules.length ? original : new Engine(q, rules);
@@ -122,5 +127,71 @@ export function growRegion(p: Puzzle, request: GrowRequest, progress?: (r: Growt
     if (pending.length) progress?.(result);
   }
   if (!cells.length) for (const t of trials) if (t) Object.assign(t, current);
+  return result;
+}
+
+// Changing one circle may restore solutions. Sample without the entire
+// edited set, then check only the frequency of the toggled digit.
+function countEdits(p: Puzzle, rules: Rule[], request: GrowRequest, progress?: (r: Growth) => void): Growth {
+  const { cells, cap } = request;
+  const length = p.n * p.n;
+  const active = new Set(cells);
+  const current: RegionCount = { count: 0, exact: false };
+  const trials = Array.from({ length }, () => ({ count: 0, exact: false }));
+  const result = { current, trials };
+  function add(t: RegionCount) {
+    if (t.count < cap) t.count++;
+    else t.exact = false;
+  }
+  const original = new Engine(p, rules);
+  if (!p.chaos) {
+    const sample = original.sampleSpace(128, 512, 1500);
+    current.exact = sample.complete;
+    for (const t of trials) t.exact = sample.complete;
+    const hits = new Uint16Array(p.n + 1);
+    for (const answer of sample.samples) {
+      hits.fill(0);
+      for (const i of cells) hits[answer[i]]++;
+      let wrong = 0;
+      for (let d = 1; d <= p.n; d++) if (hits[d] && hits[d] !== d) wrong++;
+      if (wrong > 1) continue;
+      if (!wrong) add(current);
+      for (let i = 0; i < length; i++) {
+        const d = answer[i],
+          was = hits[d];
+        if (wrong && (!was || was === d)) continue;
+        const next = was + (active.has(i) ? -1 : 1);
+        if (!next || next === d) add(trials[i]);
+      }
+    }
+    if (sample.complete) return result;
+    progress?.(result);
+  }
+  const pending: number[] = [];
+  for (let i = -1; i < length; i++) if ((i < 0 ? current : trials[i]).count < cap) pending.push(i);
+  let last = performance.now();
+  for (const budget of [512, Infinity]) {
+    let retry = 0;
+    for (const i of pending) {
+      const ids = i < 0 ? cells : active.has(i) ? cells.filter((j) => j !== i) : [...cells, i];
+      let test = original;
+      if (ids.length) {
+        const extra = compileElement(p, { kind: "counting", cells: ids }, true);
+        test = new Engine(p, [...rules, ...extra, ...circleMarkBounds(p, extra)]);
+      }
+      const found = test.boundedSearch(cap, 0, budget);
+      if (!found) pending[retry++] = i;
+      else {
+        const target = i < 0 ? current : trials[i];
+        target.count = found.count;
+        target.exact = !found.capped;
+      }
+      if (progress && (i < 0 || performance.now() - last > 35)) {
+        progress(result);
+        last = performance.now();
+      }
+    }
+    pending.length = retry;
+  }
   return result;
 }
