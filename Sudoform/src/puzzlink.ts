@@ -2,6 +2,8 @@ import { blank, enabled, rc, validate, type Puzzle } from "./model.js";
 import { standalone, fieldTitles } from "./fields.js";
 import { mineBase } from "./mines.js";
 import { hasNotes } from "./marks.js";
+import { readLoopLink, writeLoopLink } from "./puzzlink-loops.js";
+import type { CustomGrid } from "./custom-grid.js";
 import { absent, playerLink, question, readNumbers, writeLink, writeNumbers } from "./puzzlink-codec.js";
 
 function standardSize(n: number) {
@@ -24,9 +26,11 @@ function numbersLink(id: string, n: number, values: number[]) {
 }
 
 export function readPuzzLink(input: string) {
-  const { id, width: n, height, body, flag } = playerLink(input);
+  const link = playerLink(input);
+  const { id, width: n, height, body, flag } = link;
+  if (id === "slither" || id === "mashu" || id === "yajilin") return readLoopLink(link);
   if (id !== "sudoku" && id !== "mines" && id !== "nurikabe")
-    throw Error(`The ${id} puzzle type cannot be read here yet. Try Sudoku, Minesweeper or Nurikabe.`);
+    throw Error(`The ${id} puzzle type cannot be read here yet. Try one of the examples above.`);
   if (flag) throw Error(`The ${id} option “${flag}” is not supported.`);
   if (n !== height)
     throw Error(
@@ -100,9 +104,9 @@ export function writePuzzLink(q: Puzzle) {
   return numbersLink(f.kind, n, values);
 }
 
-export function playerExport(q: Puzzle) {
+export function playerExport(q: Puzzle | CustomGrid) {
   try {
-    return { url: writePuzzLink(q) };
+    return { url: "format" in q ? writeLoopLink(q) : writePuzzLink(q) };
   } catch (e) {
     return { reason: (e as Error).message };
   }

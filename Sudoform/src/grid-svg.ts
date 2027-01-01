@@ -384,7 +384,7 @@ function loopArtwork(p: CustomGrid, g: GridGeometry, v: GridView) {
       : arrow
         ? chosen
           ? "#c4b4fc"
-          : "#d3d9e3"
+          : y?.plainArrows ? "white" : "#d3d9e3"
         : chosen
           ? "#eee9ff"
           : illuminated?.has(id)
@@ -415,7 +415,9 @@ function loopArtwork(p: CustomGrid, g: GridGeometry, v: GridView) {
     if (y) {
       const [x, top] = pos;
       if (arrow) {
-        if (arrow !== "block")
+        if (arrow === "block") {
+          if (y.plainArrows) clues += label(pos, "?", "#172133", 0.48);
+        } else
           clues += label(
             pos,
             arrow.count + arrowGlyph[arrow.direction],

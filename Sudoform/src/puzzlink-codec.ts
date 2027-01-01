@@ -1,6 +1,10 @@
 // puzz.link uses the query itself as positional data. A form parser would
 // translate '+' to a space and could unescape literal % markers in numbers.
 export const linkLimit = 16384;
+export function validPlayerSource(value: unknown) {
+  return typeof value === "string" && value.length <= linkLimit &&
+    /^https:\/\/puzz\.link\/p\?[a-z0-9_-]+\/[a-zA-Z0-9.\/+@$=*%_-]+$/.test(value);
+}
 export interface PlayerLink {
   id: string;
   width: number;

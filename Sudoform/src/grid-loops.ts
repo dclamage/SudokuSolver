@@ -117,6 +117,7 @@ export function publicLoops(p: Loops): Loops {
     ...(p.yajilin
       ? {
           yajilin: {
+            ...(p.yajilin.plainArrows ? { plainArrows: true as const } : {}),
             arrows: Object.fromEntries(
               Object.entries(p.yajilin.arrows).map(([id, a]) => [
                 id,

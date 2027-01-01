@@ -2230,7 +2230,7 @@ function pastePuzzle(value = "") {
     create(q);
     if (q.field) selectTool(q.field.kind);
     else changeTool("given");
-  }, importPenpa);
+  }, importPenpa, (grid) => openCustomGrid(undefined, undefined, undefined, grid));
   if (value) {
     input("pl-link").value = value;
     input("pl-link").dispatchEvent(new Event("input"));

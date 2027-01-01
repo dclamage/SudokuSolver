@@ -2,19 +2,22 @@ import { colOf, rowOf, type Lattice, type Segment } from "./grid-geometry.js";
 import type { Board, Rule } from "./rules.js";
 
 export const yajilinRules =
-  "Draw one loop through every unshaded cell except gray clues. Arrows count all shaded cells ahead, even past other clues. Shaded cells cannot share a side.";
+  "Draw one loop through every unshaded cell except arrows and blocked clues (gray or ?). Arrows count all shaded cells ahead, even past other clues. Shaded cells cannot share a side.";
 export const directions = { up: -64, right: 1, down: 64, left: -1 };
 export type Direction = keyof typeof directions;
 export const arrowGlyph = { up: "↑", right: "→", down: "↓", left: "←" };
 export type Arrow = { direction: Direction; count: number } | "block";
 export type Paint = Record<number, 1 | 2>;
 export interface Yajilin {
+  plainArrows?: true;
   arrows: Record<number, Arrow>;
   marks: Paint;
   intentions: Paint;
 }
 
 export function checkYajilin(board: Lattice, game: Yajilin) {
+  if (game?.plainArrows !== undefined && game.plainArrows !== true)
+    throw Error("Invalid Yajilin arrow display.");
   for (const list of [game?.arrows, game?.marks, game?.intentions]) {
     if (
       !list ||

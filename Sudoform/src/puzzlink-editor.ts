@@ -1,4 +1,8 @@
 import { board } from "./board.js";
+import { checkGrid, type CustomGrid } from "./custom-grid.js";
+import { gridSVG, gridBox } from "./grid-svg.js";
+import { pearlRules, borderRules } from "./grid-loops.js";
+import { yajilinRules } from "./yajilin.js";
 import { heading, button } from "./ui.js";
 import { escapeHtml as esc } from "./icons.js";
 import type { Puzzle } from "./model.js";
@@ -13,14 +17,29 @@ export function isPenpaLink(raw: string) {
   );
 }
 
-export function puzzlePaste(host: HTMLElement, open: (p: Puzzle) => void, penpa: (value: string) => void) {
+export function puzzlePaste(
+  host: HTMLElement,
+  open: (p: Puzzle) => void,
+  penpa: (value: string) => void,
+  openGrid: (p: CustomGrid) => void,
+) {
   const tasks = new Tasks();
+  const examples = {
+    Sudoku: "sudoku/4/4/1h4g4l3h1",
+    Minesweeper: "mines/4/4/h10g32g4k20",
+    Nurikabe: "nurikabe/4/4/1h1k2k2",
+    Slitherlink: "slither/5/4/gdg6635bh8d",
+    Masyu: "mashu/5/4/0130050",
+    Yajilin: "yajilin/b/5/4/k4111f30",
+  };
   host.innerHTML =
     heading("Paste puzzle link", "dismiss") +
     `<div class="stack">
     <label>puzz.link or Penpa+<textarea rows="2" id="pl-link" spellcheck="false" autocapitalize="none" autocomplete="off" placeholder="https://puzz.link/p?…"></textarea></label>
-    <div id="pl-help"><small>Paste a direct link to preview it on this device. Nothing is sent to the player. Sudoku, Minesweeper and Nurikabe are supported from puzz.link.</small>
-    <div class="pl-examples">${["Sudoku", "Minesweeper", "Nurikabe"].map((name, i) => `<button type="button" class="link" data-pl-example="${i}">${name}</button>`).join("")}</div></div>
+    <div id="pl-help"><small>Paste a direct link to preview it on this device. Nothing is sent to the player.</small>
+    <div class="pl-examples">${Object.keys(examples)
+      .map((name, i) => `<button type="button" class="link" data-pl-example="${i}">${name}</button>`)
+      .join("")}</div></div>
     <small id="pl-error" role="alert" class="danger"></small>
     <section id="pl-preview" hidden><div class="pp-summary">
       <h3 id="pl-summary"></h3>
@@ -37,7 +56,7 @@ export function puzzlePaste(host: HTMLElement, open: (p: Puzzle) => void, penpa:
     author = el("author") as HTMLInputElement;
   const check = el("check"),
     result = el("result");
-  let next: Puzzle | undefined;
+  let next: ReturnType<typeof readPuzzLink> | undefined;
   const finish = (message: string) => {
     result.textContent = message;
     check.textContent = "Check uniqueness";
@@ -55,30 +74,44 @@ export function puzzlePaste(host: HTMLElement, open: (p: Puzzle) => void, penpa:
       if (input.value.length > penpaLimit) throw Error("Paste one direct link of at most 512 KB.");
       const value = input.value.trim();
       if (isPenpaLink(value)) return penpa(value);
-      const { puzzle, name, width, height, clues } = readPuzzLink(value);
-      const q = puzzle,
-        n = q.n;
+      const parsed = readPuzzLink(value);
+      const { name, width, height, clues } = parsed;
       el("help").hidden = true;
       el("summary").textContent = `${name} · ${width}×${height} · ${clues} ${clues === 1 ? "clue" : "clues"}`;
-      el("grid").innerHTML =
-        `<svg viewBox="-.05 -.05 ${n + 0.1} ${n + 0.1}" role="img" aria-label="Puzzle preview">${board(q, { selected: [], hidden: new Set() })}</svg>`;
-      el("note").textContent =
-        q.field?.kind === "nurikabe"
-          ? "The player allows an empty sea. This option stays on when you edit the puzzle."
-          : q.field?.kind === "mines"
-            ? "Numbered cells are safe. There is no global mine total."
-            : "Standard rows, columns and boxes. Only the givens come from the link.";
-      el("rules").textContent = rulesText(q);
+      if (parsed.kind === "grid") {
+        const { grid } = parsed,
+          g = checkGrid(grid),
+          game = grid.loops!;
+        el("grid").innerHTML =
+          `<svg viewBox="${gridBox(g)}" role="img" aria-label="Puzzle preview">${gridSVG(grid, g)}</svg>`;
+        el("note").textContent = game.yajilin
+          ? "Edit arrows, then test loop segments or shading."
+          : game.pearls
+            ? "Tap cells to set white or black pearls."
+            : "Choose a count and tap squares to set clues.";
+        el("rules").textContent = game.yajilin ? yajilinRules : game.pearls ? pearlRules : borderRules;
+      } else {
+        const q = parsed.puzzle,
+          n = q.n;
+        el("grid").innerHTML =
+          `<svg viewBox="-.05 -.05 ${n + 0.1} ${n + 0.1}" role="img" aria-label="Puzzle preview">${board(q, { selected: [], hidden: new Set() })}</svg>`;
+        el("note").textContent =
+          q.field?.kind === "nurikabe"
+            ? "The player allows an empty sea. This option stays on when you edit the puzzle."
+            : q.field?.kind === "mines"
+              ? "Numbered cells are safe. There is no global mine total."
+              : "Standard rows, columns and boxes. Only the givens come from the link.";
+        el("rules").textContent = rulesText(q);
+      }
       el("preview").hidden = false;
-      next = q;
+      next = parsed;
     } catch (e) {
       el("error").textContent = (e as Error).message;
     }
   }
-  const examples = ["sudoku/4/4/1h4g4l3h1", "mines/4/4/h10g32g4k20", "nurikabe/4/4/1h1k2k2"];
   for (const b of host.querySelectorAll<HTMLButtonElement>("[data-pl-example]")) {
     b.onclick = () => {
-      input.value = "https://puzz.link/p?" + examples[+b.dataset.plExample!];
+      input.value = "https://puzz.link/p?" + Object.values(examples)[+b.dataset.plExample!];
       show();
     };
   }
@@ -93,8 +126,10 @@ export function puzzlePaste(host: HTMLElement, open: (p: Puzzle) => void, penpa:
     check.textContent = "Stop checking";
     result.textContent = "Checking…";
     tasks.run<{ count: number }>(
-      next,
-      { op: "count", cap: 2 },
+      next.kind === "puzzle" ? next.puzzle : undefined,
+      next.kind === "grid"
+        ? { op: "custom-grid", request: { grid: next.grid, cap: 2 } }
+        : { op: "count", cap: 2 },
       (s) =>
         finish(
           s.count === 0
@@ -107,18 +142,19 @@ export function puzzlePaste(host: HTMLElement, open: (p: Puzzle) => void, penpa:
     );
   };
   el("open").onclick = () => {
-    if (next) open({ ...next, author: author.value.trim() });
+    if (next?.kind === "grid") openGrid({ ...next.grid, author: author.value.trim() });
+    else if (next) open({ ...next.puzzle, author: author.value.trim() });
   };
   input.focus();
   return () => tasks.cancel();
 }
 
-export function playerExportControls(p: Puzzle) {
+export function playerExportControls(p: Puzzle | CustomGrid) {
   const option = playerExport(p);
   if (!option.url)
     return `<details class="pl-blocker"><summary>Why is puzz.link unavailable?</summary><small>${esc(option.reason ?? "This puzzle has no exact player format.")}</small></details>`;
   return `<div class="pl-export">
     <label>puzz.link<input id="pl-url" readonly value="${esc(option.url)}"></label>
-    <div class="pair">${button("copy-player", "Copy puzz.link")}<a class="btn" href="${esc(option.url)}" target="_blank" rel="noopener noreferrer">Open player</a></div>
+    <div class="pair">${"format" in p ? '<button id="cg-copy-player" class="btn" type="button">Copy puzz.link</button>' : button("copy-player", "Copy puzz.link")}<a class="btn" href="${esc(option.url)}" target="_blank" rel="noopener noreferrer">Open player</a></div>
     <small>Only public clues are encoded. Keep the editable file for credit and private notes.</small></div>`;
 }

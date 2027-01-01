@@ -668,7 +668,9 @@ dialog {
 #pl-link {width:100%;resize:vertical;font-size:1rem;min-height:3.2rem}
 #pl-error:empty,#pl-result:empty {display:none}
 #pl-summary {margin:0;font-size:1rem}
-#pl-grid svg {display:block;margin:auto;width:min(100%,36dvh);pointer-events:none}
+#pl-grid svg {display:block;margin:auto;width:min(100%,36dvh);max-height:38dvh;pointer-events:none}
+#cg-player .pl-export {margin-top:.55rem}
+#cg-player .pl-export .pair>* {font-size:.9rem;padding-inline:.25rem}
 #pl-note,.pl-export small {color:var(--muted)}
 #pl-result {font-weight:650;margin-top:.65rem}
 .pl-examples {display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.6rem;align-items:center}

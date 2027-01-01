@@ -5,7 +5,7 @@ import type { LoopClue, LoopOption, LoopSurvey } from "./loop-survey.js";
 
 export function loopClueName(clue: LoopClue) {
   if (typeof clue === "object") return clue.count + arrowGlyph[clue.direction];
-  if (clue === "block") return "Gray";
+  if (clue === "block") return "Block";
   return clue === "erase"
     ? "Erase"
     : clue === "white"

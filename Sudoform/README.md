@@ -25,11 +25,13 @@ If you use the offline file, keep the same file name and location to retain acce
 
 ### Open a puzzle link
 
-Paste a direct player URL on the setting board, use **Puzzle menu → Paste puzzle link**, or open `#puzzlink`. The preview works locally, including in the portable build. Try one of the three examples, check uniqueness if useful, add author credit under **Rules and credit**, then choose **Open a copy**. Canceling leaves the active puzzle alone. Penpa+ links go to the existing import options.
+Paste a direct player URL on the setting board, use **Puzzle menu → Paste puzzle link**, or open `#puzzlink`. The preview works locally, including in the portable build. Try a built-in example, check uniqueness if useful, add author credit under **Rules and credit**, then choose **Open a copy**. Canceling leaves the active puzzle alone. Penpa+ links go to the existing import options.
 
 - **Sudoku** accepts 4×4, 6×6, 9×9 and 16×16 standard boxes. Six uses two rows by three columns per box.
 - **Minesweeper** and **Nurikabe** accept square grids from 4×4 to 16×16. A printed zero is a safe cell with no neighboring mines. A blank has no count. Nurikabe numbers must be positive. The player accepts an empty sea for a single island covering the whole board. **Allow an empty sea** preserves this rule as you edit, while older projects still require sea cells.
-- **Export → Copy puzz.link** writes the current clues. The original link stays in the puzzle menu after edits. Unrepresentable rules, given marks, hybrids, a global mine total and fixed shading block player export. The export panel explains why. The link omits the title, credit, private intentions, solving notes, answers and play progress. Keep an editable file for the full project.
+- **Slitherlink**, **Masyu** and **Yajilin** open directly in the grid editor with the count, pearl or arrow brush selected. Each side can be 2–16 cells long. Under **Save and share → Copy or open puzz.link**, copy a link to the current clues. Cutouts, fixed segments and fixed shading prevent export. Use intentions for private marks. The original source and author are in **Title, rules and board positions**.
+- Yajilin’s **Gray clue cells** option switches unnumbered blockers between gray cells and question marks. Numbered arrows count through other clues. The player can accept some degenerate layouts with no loop. Pencilshire explains and blocks those links. An invisible blocker in a plain player link also needs correction in the player.
+- For a regular project, **Export → Copy puzz.link** writes the current clues. The original link stays in the puzzle menu after edits. Unrepresentable rules, given marks, hybrids, a global mine total and fixed shading block player export. The export panel explains why. The link omits the title, credit, private intentions, solving notes, answers and play progress. Keep an editable file for the full project.
 
 ### Open a Penpa+ puzzle
 

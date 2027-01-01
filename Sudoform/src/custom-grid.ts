@@ -1,4 +1,5 @@
 import { doppelganger, zeroOmissions } from "./doppelganger.js";
+import { validPlayerSource } from "./puzzlink-codec.js";
 import { rellik } from "./rellik.js";
 import { lunchbox } from "./lunchbox.js";
 import { emptyLoops, loopGeometry, loopProblem, publicLoops, type Loops, type Layer } from "./grid-loops.js";
@@ -69,6 +70,8 @@ export interface CustomGrid {
   // slots. Clue totals and differences use the displayed numbers.
   firstDigit?: 0;
   title: string;
+  author?: string;
+  puzzLinkSource?: string;
   n: number;
   hex: boolean;
   symbols?: number;
@@ -429,6 +432,8 @@ export function checkGrid(p: CustomGrid) {
     (p.sharedSet !== undefined && p.sharedSet !== true) ||
     ((p.firstDigit === 0 || p.sharedSet) && (p.runs || p.loops || p.deconstruction)) ||
     typeof p.title !== "string" ||
+    (p.author !== undefined && (typeof p.author !== "string" || p.author.length > 100)) ||
+    (p.puzzLinkSource !== undefined && !validPlayerSource(p.puzzLinkSource)) ||
     p.title.length > 100 ||
     !integer(p.n, 3, 16) ||
     (p.symbols !== undefined && !integer(p.symbols, 2, 16)) ||
@@ -680,6 +685,7 @@ export function publicGrid(p: CustomGrid): CustomGrid {
     format,
     ...(p.doppelganger ? { doppelganger: true as const } : {}),
     ...(p.sharedSet ? { sharedSet: true as const } : {}),
+    ...(p.author ? { author: p.author } : {}),
     ...(p.firstDigit === 0 ? { firstDigit: 0 as const } : {}),
     title,
     n,

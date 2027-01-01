@@ -28,6 +28,7 @@ import {
 } from "./custom-grid.js";
 import { gridBox, gridSVG } from "./grid-svg.js";
 import { GridWorkspace } from "./grid-workspace.js";
+import { playerExportControls } from "./puzzlink-editor.js";
 import type { GridResult, GridRequest } from "./grid-analysis.js";
 import { defaultGap, range } from "./model.js";
 import { bit, digits } from "./rules.js";
@@ -151,7 +152,7 @@ export function customGridEditor(
  ${Object.entries(arrowGlyph)
    .map(([k, v]) => `<button data-aim="${k}" aria-label="Point ${k}">${v}</button>`)
    .join("")}
- <button data-aim="block" title="Gray cell without an arrow">Gray</button><button data-aim="erase" aria-label="Erase arrow or gray cell">⌫</button></div>
+ <button data-aim="block" title="Blocked cell without an arrow">Block</button><button data-aim="erase" aria-label="Erase arrow or block">⌫</button></div>
  <div id="cg-loopbar" class="stack">
  <div class="brushes" id="cg-layers" role="group" aria-label="Draw on"><button data-layer="cells">Centers</button><button data-layer="borders">Borders</button></div>
  <div class="brushes" id="cg-pens"><button data-pen="line">Line</button><button data-pen="block">× Block</button><button data-pen="shade">Shade</button><button data-pen="visit">Visit</button><button data-pen="inspect">Inspect</button><button id="cg-intend">Intend</button></div>
@@ -197,6 +198,7 @@ export function customGridEditor(
  </div>
  </div>
  <div id="cg-loop-rules" class="stack"><label class="flex"><input type="checkbox" id="cg-separate">Loops cannot cross</label>
+ <label class="flex"><input type="checkbox" id="cg-gray">Gray clue cells</label>
  <small></small></div>
  <div id="cg-setup" class="stack">
  <div class="lab-line">
@@ -207,6 +209,8 @@ export function customGridEditor(
  <details id="cg-details"><summary>Title, rules and board positions</summary>
  <div class="stack">
  <label>Title<input id="cg-name" maxlength="100"></label>
+ <label>Author<input id="cg-author" maxlength="100"></label>
+ <label>Original puzz.link puzzle<input id="cg-source" readonly></label>
  <div class="lab-actions" id="cg-houses">${["rows", "columns", "regions"].map((k) => `<label class="flex"><input type="checkbox" id="cg-${k}"><span></span></label>`).join("")}</div>
  <div id="cg-range" class="stack">
  <div id="cg-common">
@@ -235,6 +239,7 @@ export function customGridEditor(
  <h3>Save and share</h3>
  <div class="lab-actions"><button class="btn" id="cg-private">Editable file</button><button class="btn" id="cg-import">Open file</button><input type="file" hidden id="cg-file" accept=".json"></div>
  <div class="lab-actions"><button id="cg-share" class="btn">Public puzzle</button><button class="btn" id="cg-svg">Artwork (SVG)</button></div>
+ <details id="cg-player"><summary>Copy or open puzz.link</summary><div id="cg-link"></div></details>
  <small>Only editable files include intentions. Open custom grid files here. SudokuPad export is unavailable for these layouts.</small>
  </div>
  <div id="cg-play" class="stack"><button class="primary" id="cg-check">Check entries</button><button class="btn" id="cg-clear">Reset playtest</button><small>Entries are separate from givens. Leave Playtest to edit the puzzle.</small></div>
@@ -272,6 +277,29 @@ export function customGridEditor(
   };
   input("shape").onchange = selectSizes;
   selectSizes();
+  function updatePlayer() {
+    const target = get("link");
+    target.innerHTML = "";
+    if (!p.loops?.only || !(get("player") as HTMLDetailsElement).open) return;
+    target.innerHTML = playerExportControls(p);
+    const url = target.querySelector<HTMLInputElement>("#pl-url");
+    if (!url) return;
+    url.onclick = () => url.select();
+    const copy = button("copy-player");
+    copy.onclick = async () => {
+      url.select();
+      try {
+        await navigator.clipboard.writeText(url.value);
+        copy.textContent = "Copied";
+      } catch {
+        copy.textContent = "Copy manually";
+      }
+    };
+  }
+  get("player").ontoggle = () => {
+    updatePlayer();
+    if ((get("player") as HTMLDetailsElement).open) get("player").scrollIntoView({ block: "nearest" });
+  };
   function lists() {
     host.querySelector(".panel-heading h2")!.textContent = p.loops?.only
       ? presets[loopPreset(p)]
@@ -286,6 +314,10 @@ export function customGridEditor(
     get("tools").innerHTML = buttons(p.loops ? tools : p.runs ? { wall: "Walls", ...modes } : modes);
     get("layers").hidden = !!p.loops?.only;
     input("separate").parentElement!.hidden = !!p.loops?.only;
+    input("gray").parentElement!.hidden = !p.loops?.yajilin;
+    input("gray").checked = !p.loops?.yajilin?.plainArrows;
+    get("player").hidden = !p.loops?.only;
+    updatePlayer();
     get("loop-rules").querySelector("small")!.textContent = p.loops?.yajilin
       ? yajilinRules
       : p.loops?.only === "cells"
@@ -301,6 +333,9 @@ export function customGridEditor(
       )
       .join("");
     input("name").value = p.title;
+    input("author").value = p.author ?? "";
+    input("source").value = p.puzzLinkSource ?? "";
+    input("source").parentElement!.hidden = !p.puzzLinkSource;
     get("title").textContent = p.title;
     get("saved").textContent = workspace.status;
     const shared = g.active.filter((i) => g.sets.get(i)!.length > 1).length;
@@ -1806,6 +1841,12 @@ export function customGridEditor(
   };
   input("name").onchange = () =>
     guard(() => edit((q) => (q.title = input("name").value.trim() || "Untitled grid")));
+  input("author").onchange = () => guard(() => edit((q) => (q.author = input("author").value.trim())));
+  input("gray").onchange = () => guard(() => edit((q) => {
+    const y = q.loops!.yajilin!;
+    if (input("gray").checked) delete y.plainArrows;
+    else y.plainArrows = true;
+  }));
   for (const k of ["rows", "columns", "regions"] as const)
     input(k).onchange = () => guard(() => edit((q) => (q[k] = input(k).checked)));
   input("cap").oninput = () => run();
