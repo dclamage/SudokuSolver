@@ -13,7 +13,7 @@ import type { Field } from "./fields.js";
 import { type Puzzle, enabled, geometry, groups, range } from "./model.js";
 import { type Board, type Rule, bit, size } from "./rules.js";
 import { shadeArea } from "./shading.js";
-import { countScopes, digitColors, type Template } from "./puzzle-types.js";
+import { countScopes, digitColors, fixedLayer, type Template } from "./puzzle-types.js";
 
 export function quota(b: Board, cells: number[], count: number) {
   let free = 0;
@@ -291,6 +291,38 @@ function countDigitRules(p: Puzzle, f: Template, rules: Rule[]) {
   }
 }
 
+export function countRules(n: number, f: Template & { clues: number[] }, offset = 0, rules: Rule[] = []) {
+  const { connected, noSquare, requiredColors } = f.definition;
+  const layer = fixedLayer(n, f.definition);
+  if (layer) {
+    const tone = layer.tool.fixed!;
+    const cells: number[] = [];
+    for (let i = layer.start; i < layer.end; i++)
+      if (f.counts[i] >= 0) cells.push(offset + i - layer.start);
+    if (cells.length)
+      rules.push({
+        cells,
+        filter(b) {
+          for (const i of cells) if (!(b[i] &= tone)) return false;
+          return true;
+        },
+      });
+  }
+  if (connected || noSquare || requiredColors)
+    rules.push(
+      shadeArea(
+        n,
+        range(f.clues.length).map((i) => i + offset),
+        { connected, noSquare, requiredColors, clues: f.clues },
+      ),
+    );
+  for (const scope of countScopes(n, f)) {
+    const cells = scope.cells.map((i) => i + offset);
+    rules.push({ cells, filter: (b) => quota(b, cells, scope.total) });
+  }
+  return rules;
+}
+
 export function fieldRules(p: Puzzle, f: Field): Rule[] {
   const offset = f.digits ? p.n * p.n : 0;
   if (f.kind === "snake") return [snake(p, f, offset)];
@@ -311,20 +343,7 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
   }
   if (f.kind === "template") {
     if (f.digits) countDigitRules(p, f, rules);
-    const { connected, noSquare } = f.definition;
-    if (connected || noSquare)
-      rules.push(
-        shadeArea(
-          p.n,
-          range(p.n * p.n).map((i) => i + offset),
-          { connected, noSquare, clues: f.clues },
-        ),
-      );
-    for (const scope of countScopes(p.n, f)) {
-      const cells = scope.cells.map((i) => i + offset);
-      rules.push({ cells, filter: (b) => quota(b, cells, scope.total) });
-    }
-    return rules;
+    return countRules(p.n, f, offset, rules);
   }
   if (f.kind === "ships" || f.kind === "park") {
     rules.push(inventoryRule(p.n, f, offset));

@@ -1,34 +1,31 @@
 import { checkGrid, framedGrid, presets, type CustomGrid } from "./custom-grid.js";
 import { coordKey, gridName } from "./grid-geometry.js";
 import { ray, type Arrow } from "./yajilin.js";
-import { absent, writeLink, type PlayerLink } from "./puzzlink-codec.js";
+import {
+  absent,
+  readCounts,
+  writeCounts,
+  writeSparse,
+  writeLink,
+  type PlayerLink,
+} from "./puzzlink-codec.js";
 
 const directions = ["up", "down", "left", "right"] as const;
 const key = (i: number, width: number) => coordKey(Math.floor(i / width), i % width);
 
-// Sparse positions are runs of letters. A Slitherlink clue also reserves
-// up to two following blanks, even when the last cell holds the clue.
-function readSparse(link: PlayerLink, grid: CustomGrid) {
+function readArrows(link: PlayerLink, grid: CustomGrid) {
   const { width, height, body } = link;
   const game = grid.loops!,
-    y = game.yajilin;
+    y = game.yajilin!;
   const size = width * height;
   let index = 0;
   for (let j = 0; j < body.length; j++) {
     if (index >= size) throw Error("Extra data after the last loop clue.");
     const c = body[j],
       id = key(index, width);
-    if (c >= (y ? "a" : "g") && c <= "z") {
-      index += parseInt(c, 36) - (y ? 9 : 15);
+    if (c >= "a" && c <= "z") {
+      index += parseInt(c, 36) - 9;
       if (index > size) throw Error("A blank run goes past the last cell.");
-      continue;
-    }
-    if (!y) {
-      if (c === ".") throw Error(`The question mark at ${gridName(id)} needs an unnumbered clue.`);
-      if (!/^[0-9a-e]$/.test(c)) throw Error("Invalid Slitherlink count.");
-      const n = parseInt(c, 16);
-      game.numbers[id] = n % 5;
-      index += 1 + Math.floor(n / 5);
       continue;
     }
     index++;
@@ -50,33 +47,6 @@ function readSparse(link: PlayerLink, grid: CustomGrid) {
   if (index < size) throw Error(`The link ends after ${index} of ${size} positions.`);
 }
 
-function writeSparse(size: number, maxRun: number, clue: (i: number) => string, skip: (i: number) => number) {
-  let run = 0,
-    result = "";
-  for (let i = 0; i < size; i++) {
-    const text = clue(i);
-    if (!text) run++;
-    if (run && (text || run === maxRun || i === size - 1)) {
-      result += String.fromCharCode(122 - maxRun + run);
-      run = 0;
-    }
-    if (text) {
-      result += text;
-      i += skip(i);
-    }
-  }
-  return result;
-}
-
-function writeCounts(values: number[]) {
-  const step = (i: number) => (values[i + 1] >= 0 ? 0 : values[i + 2] >= 0 ? 1 : 2);
-  return writeSparse(
-    values.length,
-    20,
-    (i) => (values[i] === absent ? "" : (values[i] + step(i) * 5).toString(16)),
-    step,
-  );
-}
 function writeArrows(arrows: Record<number, Arrow>, width: number, height: number, block: string) {
   return writeSparse(
     width * height,
@@ -174,7 +144,11 @@ export function readLoopLink(link: PlayerLink) {
     game = grid.loops!;
   if (game.yajilin && !flag) game.yajilin.plainArrows = true;
   if (game.pearls) readPearls(link, grid);
-  else readSparse(link, grid);
+  else if (game.yajilin) readArrows(link, grid);
+  else
+    readCounts(link.body, width * height).forEach((v, i) => {
+      if (v !== absent) game.numbers[key(i, width)] = v;
+    });
   if (game.yajilin) checkLoopRequired(game.yajilin.arrows, width, height);
   grid.puzzLinkSource = writeLink(link);
   checkGrid(grid);

@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { Engine } from "../../dist/engine.js";
 import { blank, range } from "../../dist/model.js";
 import { standalone } from "../../dist/fields.js";
+import { typePuzzle } from "../../dist/type-library.js";
+import { playerCreek } from "../../dist/puzzle-types.js";
 import { readPuzzLink, writePuzzLink } from "../../dist/puzzlink.js";
 
 let checks = 0;
@@ -17,11 +19,14 @@ function roundTrip(url) {
   const back = open(encoded);
   assert.equal(encoded, playerURL(source));
   assert.equal(back.getFileData(), source.getFileData());
-  const values = q.field
-    ? q.field.clues.map((v) => (v ? v - (q.field.kind === "mines" ? 4 : 3) : -1))
-    : q.givens.map((d) => d || -1);
+  const corners = q.field?.kind === "template";
+  const values = corners
+    ? q.field.counts
+    : q.field
+      ? q.field.clues.map((v) => (v ? v - (q.field.kind === "mines" ? 4 : 3) : -1))
+      : q.givens.map((d) => d || -1);
   assert.deepEqual(
-    Array.from(source.board.cell, (c) => c.qnum),
+    Array.from(corners ? source.board.cross : source.board.cell, (c) => c.qnum),
     values,
   );
   if (!q.field)
@@ -52,12 +57,24 @@ function checkUnique(url) {
   }
 }
 
-for (const id of ["sudoku", "mines", "nurikabe"]) {
+for (const id of ["sudoku", "mines", "nurikabe", "creek"]) {
   const path = join(root, "test/script", id + ".js");
   const payload = readFileSync(path, "utf8").match(/url:\s*"([^"]+)"/)[1];
   checkUnique("https://puzz.link/p?" + id + "/" + payload);
   const sizes = id === "sudoku" ? [4, 6, 9, 16] : range(13).map((i) => i + 4);
   for (const n of sizes) {
+    if (id === "creek") {
+      const q = typePuzzle(playerCreek, n);
+      roundTrip(writePuzzLink(q));
+      const v = q.field.counts;
+      for (let i = 0; i < v.length; i += 7) v[i] = i % 5;
+      v[v.length - 1] = 1;
+      roundTrip(writePuzzLink(q));
+      v.fill(-1);
+      v[n * (n + 1)] = 0;
+      roundTrip(writePuzzLink(q));
+      continue;
+    }
     const q = id === "sudoku" ? blank(n) : standalone(id, n);
     if (id === "nurikabe") q.field.emptySea = true;
     roundTrip(writePuzzLink(q));
@@ -71,9 +88,17 @@ for (const id of ["sudoku", "mines", "nurikabe"]) {
     roundTrip(writePuzzLink(q));
   }
 }
-for (const data of ["sudoku/4/4/1h4g4l3h1", "mines/4/4/h10g32g4k20", "nurikabe/4/4/1h1k2k2"])
+for (const data of [
+  "sudoku/4/4/1h4g4l3h1",
+  "mines/4/4/h10g32g4k20",
+  "nurikabe/4/4/1h1k2k2",
+  "creek/4/4/l6b1d61dj",
+])
   checkUnique("https://puzz.link/p?" + data);
-console.log(checks, "reference player round trips. Six solved examples and six damaged controls checked.");
+console.log(
+  checks,
+  "reference player round trips. Eight solved examples and eight damaged controls checked.",
+);
 
 if (process.argv.includes("--sets")) {
   let layouts = 0;
@@ -84,6 +109,9 @@ if (process.argv.includes("--sets")) {
     "mines/4/4/0u",
     "mines/4/4/8u",
     "mines/4/4/h10g32g4k20",
+    "creek/4/4/zk",
+    "creek/4/4/ezh",
+    "creek/4/4/l6b1d61dj",
   ]) {
     const q = readPuzzLink("https://puzz.link/p?" + data).puzzle;
     const { samples, complete } = new Engine(q).sampleSpace(65536, 65536);

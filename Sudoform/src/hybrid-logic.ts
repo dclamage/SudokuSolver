@@ -3,6 +3,7 @@ import { countMoves, templateMoves, type CountMove } from "./count-logic.js";
 import {
   digitColors,
   countScopes,
+  countMarks,
   countLayers,
   layerFor,
   linkDescription,
@@ -180,9 +181,9 @@ function digitSteps(p: Puzzle, f: Counts, houses: Unit[]) {
 }
 
 export function countSteps(p: Puzzle): CountMove[] {
-  const f = p.field;
-  if (f?.kind !== "template") throw Error("Choose a count puzzle.");
-  if (!f.digits) return templateMoves(p.n, f).moves;
+  if (p.field?.kind !== "template") throw Error("Choose a count puzzle.");
+  if (!p.field.digits) return templateMoves(p.n, p.field).moves;
+  const f = { ...p.field, clues: countMarks(p.n, p.field) };
   const houses = units(p);
   const direct = fromDigits(p, f);
   const moves = countAndHouseSteps(p, f, houses);

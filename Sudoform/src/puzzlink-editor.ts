@@ -31,6 +31,7 @@ export function puzzlePaste(
     Slitherlink: "slither/5/4/gdg6635bh8d",
     Masyu: "mashu/5/4/0130050",
     Yajilin: "yajilin/b/5/4/k4111f30",
+    Creek: "creek/4/4/l6b1d61dj",
   };
   host.innerHTML =
     heading("Paste puzzle link", "dismiss") +
@@ -93,14 +94,17 @@ export function puzzlePaste(
       } else {
         const q = parsed.puzzle,
           n = q.n;
+        const margin = q.field?.kind === "template" ? 0.33 : 0.05;
         el("grid").innerHTML =
-          `<svg viewBox="-.05 -.05 ${n + 0.1} ${n + 0.1}" role="img" aria-label="Puzzle preview">${board(q, { selected: [], hidden: new Set() })}</svg>`;
+          `<svg viewBox="${-margin} ${-margin} ${n + 2 * margin} ${n + 2 * margin}" role="img" aria-label="Puzzle preview">${board(q, { selected: [], hidden: new Set() })}</svg>`;
         el("note").textContent =
-          q.field?.kind === "nurikabe"
-            ? "The player allows an empty sea. This option stays on when you edit the puzzle."
-            : q.field?.kind === "mines"
-              ? "Numbered cells are safe. There is no global mine total."
-              : "Standard rows, columns and boxes. Only the givens come from the link.";
+          q.field?.kind === "template"
+            ? "Count dark cells touching each vertex. At least one cell must be dark. Light cells must connect if present."
+            : q.field?.kind === "nurikabe"
+              ? "The player allows an empty sea. This option stays on when you edit the puzzle."
+              : q.field?.kind === "mines"
+                ? "Numbered cells are safe. There is no global mine total."
+                : "Standard rows, columns and boxes. Only the givens come from the link.";
         el("rules").textContent = rulesText(q);
       }
       el("preview").hidden = false;

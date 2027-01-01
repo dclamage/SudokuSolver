@@ -87,7 +87,7 @@ import { growEditor } from "./grow-editor.js";
 import { regionEditor } from "./region-editor.js";
 import { fieldEditor, standalone } from "./field-editor.js";
 import { typeStudio } from "./type-editor.js";
-import { countTools } from "./puzzle-types.js";
+import { countMarks, countTools } from "./puzzle-types.js";
 import { countHint } from "./count-hint.js";
 import { setTip } from "./count-logic.js";
 import { colorView } from "./color-view.js";
@@ -2029,7 +2029,7 @@ function onEdge(e: ElementSpec, edge: number[]) {
 }
 function layoutComplete(q: Puzzle) {
   const f = q.field;
-  if (!f || !f.clues.includes(0)) return true;
+  if (!f || !(f.kind === "template" ? countMarks(q.n, f) : f.clues).includes(0)) return true;
   // Drawing all positive positions is sufficient in a fixed-count puzzle.
   if (f.kind === "ships" || f.kind === "park")
     return f.clues.filter((v) => v && v !== 2).length === f.pieces.reduce((s, x) => s + pieceSize(x), 0);
@@ -2042,7 +2042,8 @@ function layoutComplete(q: Puzzle) {
 }
 function paintCells(cells: number[], value: number) {
   const f = p.field!;
-  const editable = play ? cells.filter((i) => !f.clues[i]) : cells;
+  const fixed = play && f.kind === "template" ? countMarks(p.n, f) : f.clues;
+  const editable = play ? cells.filter((i) => !fixed[i]) : cells;
   if (!editable.length) return;
   const prior = play ? layoutEntries : f.clues;
   const next = prior.slice(),

@@ -1,12 +1,12 @@
 # puzz.link coverage and setting plan
 
-**[Player links](README.md#open-a-puzzle-link) now work for standard Sudoku, Minesweeper, Nurikabe, Slitherlink, Masyu and Yajilin.** The editor reads and writes the supported public clue formats locally. The project retains the original URL and creator credit. The 245-type inventory below is a separate feasibility study.
+**[Player links](README.md#open-a-puzzle-link) now work for standard Sudoku, Minesweeper, Nurikabe, Creek, Slitherlink, Masyu and Yajilin.** The editor reads and writes the supported public clue formats locally. The project retains the original URL and creator credit. The 245-type inventory below is a separate feasibility study.
 
 ### Application checks
 
 The [native number codec](src/puzzlink-codec.ts) reads a bounded raw query. It distinguishes zero, blank, extended integers and question marks. The [type adapter](src/puzzlink.ts) rejects unsupported options, sizes, types, unnumbered clues and unconsumed data. A configurable sea rule keeps the Nurikabe player’s empty-sea behavior through clue removal, replacement surveys, search and reload. New Pencilshire Nurikabe drafts still require a nonempty sea unless explicitly changed.
 
-Run `npm test` for local [round-trip and rejection tests](tests/puzzlink.test.mjs). On January 1, 2027 UTC, `node tests/puzzlink/links.mjs /path/to/pzprjs --sets` against the pinned build below matched all 96 player round trips and all 168,448 shadings across six small cases. The upstream player accepted all six solved examples and rejected all six deliberately damaged controls. The small cases include contradictory clues, a blank board, a real zero and a single island filling the board. The count excludes shadings on a fixed light clue.
+Run `npm test` for local [round-trip and rejection tests](tests/puzzlink.test.mjs). On January 1, 2027 UTC, `node tests/puzzlink/links.mjs /path/to/pzprjs --sets` against the pinned build below matched all 137 player round trips and all 365,056 shadings across nine small cases. The upstream player accepted all eight solved examples and rejected all eight deliberately damaged controls. The small cases include contradictory clues, a blank board, a real zero and a single island filling the board. The count excludes shadings on a fixed light clue.
 
 The [loop adapter](src/puzzlink-loops.ts) handles full rectangles from 2 to 16 per side. The [application tests](tests/puzzlink-loops.test.mjs) include removing a clue, contradictory layouts, zeroes, a last-cell count, both pearl colors, both Yajilin displays, private intentions and unsupported exports. Run `node tests/puzzlink/loops.mjs /path/to/pzprjs --sets` for 63 independent round trips, six correct solutions and six damaged controls. On January 1, 2027 UTC all matched, as did all 30,080 playable layouts in thirteen small cases. The player prevents drawing or shading on blocked cells. The checks exclude those inaccessible inputs.
 
@@ -52,7 +52,7 @@ This is the order within the source effort. The [overall roadmap](ROADMAP.md) st
 
 ### Next 12
 
-Square Creek now has a [native setting and playtest example](README.md#puzzle-types-creek-and-count-hints) with vertex replacements. Player links, rectangle support and comparison with the puzz.link answer checker remain open.
+Square Creek has [native setting and playtest](README.md#puzzle-types-creek-and-count-hints), player links, vertex replacements and exhaustive 4×4 comparisons. An empty grid has 11,506 solutions with either definition. Only the player permits the all-dark answer and only the original template permits all light. The [version 3 tests](tests/count-colors.test.mjs) distinguish those outcomes and check the custom Minesweeper equivalent against the dedicated solver. Rectangular shading remains open.
 
 | Order | Genres | Reusable work and setter test |
 | --- | --- | --- |

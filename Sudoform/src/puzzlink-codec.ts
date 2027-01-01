@@ -2,8 +2,11 @@
 // translate '+' to a space and could unescape literal % markers in numbers.
 export const linkLimit = 16384;
 export function validPlayerSource(value: unknown) {
-  return typeof value === "string" && value.length <= linkLimit &&
-    /^https:\/\/puzz\.link\/p\?[a-z0-9_-]+\/[a-zA-Z0-9.\/+@$=*%_-]+$/.test(value);
+  return (
+    typeof value === "string" &&
+    value.length <= linkLimit &&
+    /^https:\/\/puzz\.link\/p\?[a-z0-9_-]+\/[a-zA-Z0-9.\/+@$=*%_-]+$/.test(value)
+  );
 }
 export interface PlayerLink {
   id: string;
@@ -119,4 +122,64 @@ export function writeNumbers(values: number[]) {
   }
   flush();
   return result;
+}
+
+// Slitherlink cells and Creek vertices use the same run format. A clue
+// may absorb two implicit blanks, including after the final position.
+export function readCounts(body: string, size: number) {
+  validLength(size);
+  const values = new Array<number>(size).fill(absent);
+  let i = 0;
+  for (const c of body) {
+    if (i >= size) throw Error("Extra data after the last count.");
+    if (c >= "g" && c <= "z") {
+      i += parseInt(c, 36) - 15;
+      if (i > size) throw Error("A blank run goes past the last position.");
+    } else if (c === ".") {
+      throw Error(`The question mark at position ${i + 1} needs an unnumbered clue.`);
+    } else {
+      if (!/^[0-9a-e]$/.test(c)) throw Error("Invalid count code.");
+      const n = parseInt(c, 16);
+      values[i] = n % 5;
+      i += 1 + Math.floor(n / 5);
+    }
+  }
+  if (i < size) throw Error(`The link ends after ${i} of ${size} positions.`);
+  return values;
+}
+
+export function writeSparse(
+  size: number,
+  maxRun: number,
+  clue: (i: number) => string,
+  skip: (i: number) => number,
+) {
+  let run = 0,
+    result = "";
+  for (let i = 0; i < size; i++) {
+    const text = clue(i);
+    if (!text) run++;
+    if (run && (text || run === maxRun || i === size - 1)) {
+      result += String.fromCharCode(122 - maxRun + run);
+      run = 0;
+    }
+    if (text) {
+      result += text;
+      i += skip(i);
+    }
+  }
+  return result;
+}
+
+export function writeCounts(values: number[]) {
+  validLength(values.length);
+  if (!values.every((v) => Number.isInteger(v) && v >= absent && v <= 4))
+    throw Error("Use a count from 0 to 4.");
+  const step = (i: number) => (values[i + 1] >= 0 ? 0 : values[i + 2] >= 0 ? 1 : 2);
+  return writeSparse(
+    values.length,
+    20,
+    (i) => (values[i] === absent ? "" : (values[i] + step(i) * 5).toString(16)),
+    step,
+  );
 }

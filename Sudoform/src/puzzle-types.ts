@@ -7,13 +7,15 @@ export interface CountTool {
   anchor: "vertex" | "cell";
   spots: number[];
   tone: 1 | 2;
+  fixed?: 1 | 2; // Only while a cell clue is present, including zero.
   shape: "circle" | "square";
   ink: string;
 }
 export interface PuzzleType extends Credit {
-  format: "pencilshire-type-1" | "pencilshire-type-2";
+  format: "pencilshire-type-1" | "pencilshire-type-2" | "pencilshire-type-3";
   source?: Credit;
   connected: number;
+  requiredColors?: number; // Defaults to the colors required to connect.
   noSquare: number;
   tool: CountTool;
   extra?: CountTool[];
@@ -81,7 +83,29 @@ export const crossCreek: PuzzleType = {
   connected: 0,
   extra: [crossCount.tool],
 };
-export const starterTypes: PuzzleType[] = [creek, crossCount, crossCreek];
+export const playerCreek: PuzzleType = {
+  ...creek,
+  format: "pencilshire-type-3",
+  id: "pencilshire.player-creek",
+  name: "Creek (puzz.link)",
+  requiredColors: 1,
+};
+export const mineType: PuzzleType = {
+  ...creek,
+  format: "pencilshire-type-3",
+  id: "pencilshire.mine-counts",
+  name: "Minesweeper",
+  connected: 0,
+  tool: {
+    anchor: "cell",
+    spots: [0, 1, 2, 3, 5, 6, 7, 8],
+    tone: 1,
+    fixed: 2,
+    shape: "square",
+    ink: "#264474",
+  },
+};
+export const starterTypes: PuzzleType[] = [creek, crossCount, crossCreek, playerCreek, mineType];
 
 export const pitch = (n: number, t: CountTool) => n + Number(t.anchor === "vertex");
 export const stencilWidth = (tool: CountTool) => (tool.anchor === "vertex" ? 4 : 3);
@@ -135,12 +159,25 @@ export function countScopes(n: number, f: Template) {
   return scopes;
 }
 
+// Keep the implied color separate from an explicit clue or play entry.
+// Erasing the number must restore the previous domain immediately.
+export function fixedLayer(n: number, d: PuzzleType) {
+  if (!d.tool.fixed && !d.extra?.[0].fixed) return;
+  return countLayers(n, d).find(({ tool }) => tool.fixed);
+}
+export function countMarks(n: number, f: Template & { clues: number[] }) {
+  const layer = fixedLayer(n, f.definition);
+  if (!layer) return f.clues;
+  return f.clues.map((v, i) => v || (f.counts[layer.start + i] >= 0 ? layer.tool.fixed! : 0));
+}
+
 const validText = (s: string, limit: number) => typeof s === "string" && s.trim() !== "" && s.length <= limit;
 function readTool(t: CountTool): CountTool {
   if (
     !t ||
     !["cell", "vertex"].includes(t.anchor) ||
     ![1, 2].includes(t.tone) ||
+    (t.fixed !== undefined && (t.anchor !== "cell" || ![1, 2].includes(t.fixed))) ||
     !["circle", "square"].includes(t.shape) ||
     typeof t.ink !== "string" ||
     !/^#[0-9a-f]{6}$/i.test(t.ink) ||
@@ -155,27 +192,34 @@ function readTool(t: CountTool): CountTool {
     anchor: t.anchor,
     spots: t.spots.slice().sort((a, b) => a - b),
     tone: t.tone,
+    ...(t.fixed ? { fixed: t.fixed } : {}),
     shape: t.shape,
     ink: t.ink,
   };
 }
-// Return only whitelisted definition data. Old readers reject v2 instead of
-// quietly dropping a tool and accepting solutions to a different puzzle.
+// Older readers must reject new rules instead of silently dropping them.
+export function typeFormat(d: PuzzleType): PuzzleType["format"] {
+  if (d.requiredColors !== undefined || d.tool.fixed || d.extra?.[0].fixed) return "pencilshire-type-3";
+  return d.extra ? "pencilshire-type-2" : "pencilshire-type-1";
+}
 export function readType(d: PuzzleType): PuzzleType {
   const info = credit(d);
   if (![d.connected, d.noSquare].every((v) => [0, 1, 2, 3].includes(v)))
     throw Error("Choose the colors for connectivity and solid squares.");
-  const single = d.format === "pencilshire-type-1" && d.extra === undefined;
-  if (!single && (d.format !== "pencilshire-type-2" || !Array.isArray(d.extra) || d.extra.length !== 1))
-    throw Error("Choose one or two count tools and a matching type version.");
+  if (d.requiredColors !== undefined && ![0, 1, 2, 3].includes(d.requiredColors))
+    throw Error("Choose the colors that must appear.");
+  if (d.extra !== undefined && (!Array.isArray(d.extra) || d.extra.length !== 1))
+    throw Error("Choose one or two count tools.");
   const tool = readTool(d.tool),
-    extra = single ? undefined : [readTool(d.extra![0])];
+    extra = d.extra ? [readTool(d.extra[0])] : undefined;
+  if (typeFormat(d) !== d.format) throw Error("Choose a type version that supports these rules.");
   if (extra && tool.anchor === extra[0].anchor) throw Error("Use one tool per anchor, vertices and cells.");
   return {
     ...info,
     format: d.format,
     ...(d.source !== undefined ? { source: credit(d.source) } : {}),
     connected: d.connected,
+    ...(d.requiredColors !== undefined ? { requiredColors: d.requiredColors } : {}),
     noSquare: d.noSquare,
     tool,
     ...(extra ? { extra } : {}),
@@ -200,7 +244,10 @@ export function checkTemplate(n: number, f: Template) {
       if (v === -1) return true;
       const { tool, start } = layerFor(layers, i);
       const length = scopeAt(n, tool, i - start).length;
-      return length > 0 && Number.isInteger(v) && v >= 0 && v <= length;
+      // A valid stencil count can be impossible at a clipped edge. Keep
+      // these drafts editable in v3 so the impact table can show repairs.
+      const max = f.definition.format === "pencilshire-type-3" ? tool.spots.length : length;
+      return length > 0 && Number.isInteger(v) && v >= 0 && v <= max;
     })
   )
     throw Error("Use one possible count or blank per anchor.");
@@ -267,14 +314,30 @@ function toolRule(t: CountTool, mixed: boolean) {
 export function templateRules(d: PuzzleType) {
   const tools = countTools(d);
   const colors = ["", "dark", "light", "each"];
+  const cell = tools.find((t) => t.anchor === "cell");
+  const required = d.requiredColors ?? d.connected;
+  const separate = required !== d.connected;
   return [
     ...tools.map((t) => toolRule(t, tools.length > 1)),
     "Ignore positions outside the grid.",
-    tools.some((t) => t.anchor === "cell") ? "Numbered cells can be dark or light." : "",
-    d.connected
+    cell
+      ? cell.fixed
+        ? `Numbered cells must be ${colors[cell.fixed]}.`
+        : "Numbered cells can be dark or light."
+      : "",
+    separate && d.connected
       ? d.connected === 3
-        ? "Each color must form one nonempty, orthogonally connected area."
-        : "All " + colors[d.connected] + " cells must form one nonempty, orthogonally connected area."
+        ? "Cells of each color present must connect through shared sides."
+        : `All ${colors[d.connected]} cells, if any, must connect through shared sides.`
+      : d.connected
+        ? d.connected === 3
+          ? "Each color must form one nonempty, orthogonally connected area."
+          : "All " + colors[d.connected] + " cells must form one nonempty, orthogonally connected area."
+        : "",
+    separate && required
+      ? required === 3
+        ? "Both colors must appear."
+        : `At least one cell must be ${colors[required]}.`
       : "",
     d.noSquare
       ? "No 2×2 block may be entirely " + (d.noSquare === 3 ? "one color" : colors[d.noSquare]) + "."

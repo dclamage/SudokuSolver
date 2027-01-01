@@ -12,6 +12,7 @@ import {
   starterTypes,
   stencilWidth,
   templateRules,
+  typeFormat,
   type CountTool,
   type PuzzleType,
 } from "./puzzle-types.js";
@@ -113,11 +114,13 @@ export function typeStudio(
           <div id="ct-config"></div>
           <div class="lab-line">${picker("Numbers on", "anchor", ["Vertices", "Cells"], Number(t.anchor === "cell"))}
           ${picker("Count", "tone", ["Dark cells", "Light cells"], t.tone - 1)}</div>
+          ${picker("Numbered cell must be", "fixed", ["Either color", "Dark", "Light"], t.fixed ?? 0)}
           <div class="lab-line">${picker("Badge", "shape", ["Circle", "Square"], Number(t.shape === "square"))}
           <label>Ink<input id="ct-ink" type="color" value="${t.ink}"></label></div>
           <button type="button" id="ct-alter" class="btn"></button>
           <div class="lab-line">${picker("Connected color", "connected", colors, d.connected)}
-          ${picker("Forbid solid 2×2", "square", colors, d.noSquare)}</div>
+          ${picker("Must appear", "required", ["Same as connected", ...colors], d.requiredColors === undefined ? 0 : d.requiredColors + 1)}</div>
+          ${picker("Forbid solid 2×2", "square", colors, d.noSquare)}
         </div>
         <div class="lab-board"><b>Which cells does a number count?</b><small>Tap squares around the sample clue to include or remove them.</small>
         <div id="ct-preview"></div>
@@ -126,6 +129,8 @@ export function typeStudio(
       <div id="ct-warning" class="danger" role="alert"></div>
       <div class="lab-foot"><div><button class="link" type="button" id="ct-cancel">Back</button></div><button type="submit" class="primary">Save & use · ${order()}×${order()}</button></div></form>`;
     const preview = () => {
+      d.format = typeFormat(d);
+      byId("fixed").parentElement!.hidden = t.anchor !== "cell";
       const tools = countTools(d);
       byId("config").innerHTML = d.extra
         ? `<div class="ct-palette" role="group" aria-label="Edit tool">${toolTabs(tools, tools.indexOf(t))}</div>`
@@ -145,6 +150,7 @@ export function typeStudio(
       byId("anchor").value = String(Number(t.anchor === "cell"));
       byId("anchor").disabled = !!d.extra;
       byId("tone").value = String(t.tone - 1);
+      byId("fixed").value = String(t.fixed ?? 0);
       byId("shape").value = String(Number(t.shape === "square"));
       byId("ink").value = t.ink;
       preview();
@@ -157,11 +163,9 @@ export function typeStudio(
       if (d.extra) {
         if (t === d.tool) d.tool = d.extra[0];
         delete d.extra;
-        d.format = "pencilshire-type-1";
         selectTool(d.tool);
       } else {
         d.extra = [structuredClone(t.anchor === "cell" ? creek.tool : crossCount.tool)];
-        d.format = "pencilshire-type-2";
         selectTool(d.extra[0]);
       }
     };
@@ -174,8 +178,14 @@ export function typeStudio(
       }
       t.shape = +byId("shape").value ? "square" : "circle";
       t.tone = +byId("tone").value ? 2 : 1;
+      const fixed = +byId("fixed").value;
+      if (t.anchor === "cell" && (fixed === 1 || fixed === 2)) t.fixed = fixed;
+      else delete t.fixed;
       t.ink = byId("ink").value;
       d.connected = +byId("connected").value;
+      const required = +byId("required").value;
+      if (required) d.requiredColors = required - 1;
+      else delete d.requiredColors;
       d.noSquare = +byId("square").value;
       preview();
     };

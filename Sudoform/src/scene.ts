@@ -1,5 +1,5 @@
 import { runSpacing } from "./streams.js";
-import { countLayers } from "./puzzle-types.js";
+import { countLayers, countMarks } from "./puzzle-types.js";
 import { piecePattern } from "./pieces.js";
 import { arithmeticLabel } from "./tomtom.js";
 import { hasSight } from "./sight-lines.js";
@@ -636,7 +636,8 @@ export function layoutArt(
   const offset = f.digits ? n * n : 0;
   const layers = f.kind === "template" ? countLayers(n, f.definition) : [];
   const cellLayer = layers.find(l => l.tool.anchor === "cell");
-  const state = f.clues.map((clue, i) => {
+  const printed = f.kind === "template" ? countMarks(n, f) : f.clues;
+  const state = printed.map((clue, i) => {
     const mask = masks?.[offset + i];
     return clue || answers?.[offset + i] || marks?.[i] || (mask === 1 || mask === 2 ? mask : 0);
   });
@@ -644,7 +645,7 @@ export function layoutArt(
     const v = state[i];
     if (!v) continue;
     const pos = center(i, n);
-    const clue = f.clues[i],
+    const clue = printed[i],
       occupied = v === 1 || v === 3 || (f.kind === "ships" && v > 3);
     const color = clue ? "#19243c" : "#5142b0";
     if (!clue || answers || marks || masks) {
@@ -704,11 +705,12 @@ export function layoutArt(
       }
       continue;
     }
-    const below = f.kind === "template" && layers.length > 1 && cellLayer && f.counts[cellLayer.start + i] >= 0;
+    const numbered = f.kind === "template" && cellLayer && f.counts[cellLayer.start + i] >= 0;
     const hybrid = f.digits && f.kind === "template";
-    const scale = hybrid ? 0.26 : f.digits ? 0.31 : below ? 0.43 : f.kind === "ships" && v === 1 ? 0.39 : 0.63;
+    const scale = hybrid ? 0.26 : f.digits ? 0.31 : numbered ? 0.43 : f.kind === "ships" && v === 1 ? 0.39 : 0.63;
     const at: Point = hybrid ? [pos[0] - 0.32, pos[1] + 0.16] :
-      f.digits ? [pos[0] - 0.31, pos[1] + 0.31] : below ? [pos[0] + 0.25, pos[1]] : pos;
+      f.digits ? [pos[0] - 0.31, pos[1] + 0.31] : numbered ?
+        [pos[0] + 0.22, pos[1] + (layers.length > 1 ? 0 : 0.22)] : pos;
     s.overlays.push({
       center: at,
       width: scale,

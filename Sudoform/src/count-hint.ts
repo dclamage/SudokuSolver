@@ -2,7 +2,7 @@ import { symbol, type Puzzle } from "./model.js";
 import { countBoard, countTasks as tasks } from "./count-board.js";
 import { setTip, tipFor, type CountMove } from "./count-logic.js";
 import { countSteps } from "./hybrid-logic.js";
-import { countLayers, layerFor } from "./puzzle-types.js";
+import { countLayers, countMarks, layerFor } from "./puzzle-types.js";
 import { escapeHtml as esc } from "./icons.js";
 import { heading } from "./ui.js";
 
@@ -27,11 +27,12 @@ export function countHint(
         return status("Still unsure whether your marks fit. Try Check before asking for another hint.");
       if (!ok) return status("These clues and marks cannot all be true. Check your recent entries.");
       const moves = countSteps(q);
+      const open = countMarks(n, f).includes(0);
       if (!moves.length)
         return status(
-          f.digits && (q.givens.includes(0) || f.clues.includes(0))
+          f.digits && (q.givens.includes(0) || open)
             ? "No further count, color or single is available here."
-            : f.clues.includes(0)
+            : open
               ? "No single count or overlap forces another mark here."
               : "All cells are marked and the puzzle is consistent.",
         );

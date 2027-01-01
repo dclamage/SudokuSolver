@@ -6002,6 +6002,7 @@ button.ec-line {
 .ct-mixed .centered .ct-token {margin:0 0 34%;width:40%}
 .ct-mixed .centered .ct-token.empty:not(.picked) {width:11%}
 .ct-mixed .ct-cell.ct-under {align-items:end;font-size:calc(34cqi / var(--ct-side));padding-bottom:4%}
+.ct-board:not(.ct-digits):not(.ct-mixed) .ct-cell.ct-under {place-items:end;font-size:calc(37cqi / var(--ct-side));padding:0 12% 12% 0}
 .ct-mixed .picked {box-shadow:0 0 0 1px white,0 0 0 3px var(--accent)}
 .ct-digits .ct-cell {position:relative}
 .ct-digits .ct-cell b,.ct-digits .ct-cell span {position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:calc(46cqi / var(--ct-side))}

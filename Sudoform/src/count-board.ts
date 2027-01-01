@@ -1,5 +1,6 @@
 import {
   countLayers,
+  countMarks,
   layerFor,
   scopeAt,
   type CountTool,
@@ -57,14 +58,14 @@ export function countBoard(
   );
   const inset = side > n ? 50 / side : 0;
   for (const i of move?.derived?.cells ?? []) affected.add(i);
-  const cells = f.clues
+  const cells = countMarks(n, f)
     .map((v, i) => {
       const added = reveal && move ? (move.dark.includes(i) ? 1 : move.light.includes(i) ? 2 : 0) : 0;
       const placed = reveal && move?.place?.cell === i ? move.place.digit : undefined;
       const state = v || added;
       const highlight = move?.shared.includes(i) ? "shared" : affected.has(i) ? "focus" : "";
       const under =
-        mixed && cellLayer && (f.counts[cellLayer.start + i] >= 0 || active.includes(cellLayer.start + i));
+        cellLayer && (f.counts[cellLayer.start + i] >= 0 || active.includes(cellLayer.start + i));
       const mark = state === 2 ? "○" : state === 1 ? "●" : "";
       return `<div class="ct-cell ct-${state} ${highlight} ${added || placed ? "ct-add" : ""} ${under ? "ct-under" : ""}">${digits ? `<b>${symbol(placed ?? digits[i])}</b><span>${mark}</span>` : mark}</div>`;
     })

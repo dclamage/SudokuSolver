@@ -41,6 +41,7 @@ export function compareRoom(
       prove,
       progress,
       identity,
+      tool.fixed && { cell: cell - start, tone: tool.fixed },
     );
   }
   if (f?.kind !== "aqre") throw Error("Choose an Aqre puzzle.");
@@ -51,8 +52,8 @@ export function compareRoom(
   return compareTotals({ ...p, field: { ...f, counts } }, counts, cell, area, cap, 1, prove, progress);
 }
 
-// With one count lifted, every complete answer contributes to exactly one
-// numbered option and to blank. This works for a room or an arbitrary stencil.
+// Every complete answer supports blank. A numbered option additionally
+// requires any fixed color of the newly numbered cell.
 function compareTotals(
   q: Puzzle,
   counts: number[],
@@ -63,6 +64,7 @@ function compareTotals(
   prove: boolean,
   progress?: (r: IslandOption[]) => void,
   identity: CountIdentity = "all",
+  fixed?: { cell: number; tone: 1 | 2 },
 ) {
   const { n } = q;
   const offset = q.field!.digits ? n * n : 0;
@@ -78,8 +80,10 @@ function compareTotals(
     ? new Engine(q, undefined, selected).sampleSpace(1, limit, 1600)
     : { samples: [], complete: false };
   const tally = new Uint16Array(area.length + 1);
-  for (const answer of samples)
+  for (const answer of samples) {
+    if (fixed && answer[fixed.cell + offset] !== fixed.tone) continue;
     tally[area.reduce((sum, i) => sum + Number(answer[i + offset] === tone), 0)]++;
+  }
   const rows: IslandOption[] = [];
   const budget = prove ? Infinity : Math.max(n * n + 40, Math.floor(14000 / (area.length + 2)));
   for (let after = -1; after <= area.length; after++) {

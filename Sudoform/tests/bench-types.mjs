@@ -3,7 +3,7 @@ import { performance } from "node:perf_hooks";
 import { compareRoom } from "../dist/room-survey.js";
 import { typePuzzle, creekExample, crossCreekExample, hybridCreekExample } from "../dist/type-library.js";
 import { presetColors } from "../dist/count-colors.js";
-import { creek, crossCreek, starterTypes } from "../dist/puzzle-types.js";
+import { creek, crossCreek, starterTypes, mineType, playerCreek } from "../dist/puzzle-types.js";
 
 const impossible = creekExample();
 impossible.field.counts[0] = 1;
@@ -21,6 +21,8 @@ const cases = [
   ["open 9", typePuzzle(creek, 9), 44],
   ["open 16", typePuzzle(creek, 16), 144],
   ["open cell 9", typePuzzle(starterTypes[1], 9), 40],
+  ["open mine template 9", typePuzzle(mineType, 9), 40],
+  ["open player Creek 9", typePuzzle(playerCreek, 9), 44],
   ["mixed unique", crossCreekExample(), 30],
   ["mixed contradiction", conflict, 31],
   ["mixed repair", conflict, 30],

@@ -1,4 +1,4 @@
-import { countScopes, countLayers, layerFor, type CountScope, type Template } from "./puzzle-types.js";
+import { countScopes, countLayers, countMarks, layerFor, type CountScope, type Template } from "./puzzle-types.js";
 
 export interface CountMove {
   anchors: number[];
@@ -137,7 +137,7 @@ export function countMoves(
 }
 export function templateMoves(n: number, f: Template & { clues: number[] }) {
   const layers = countLayers(n, f.definition);
-  return countMoves(countScopes(n, f), f.clues, (anchor) => layerFor(layers, anchor).tool.tone);
+  return countMoves(countScopes(n, f), countMarks(n, f), (anchor) => layerFor(layers, anchor).tool.tone);
 }
 export function tipFor(f: Template, move: CountMove) {
   return f.tips.find(

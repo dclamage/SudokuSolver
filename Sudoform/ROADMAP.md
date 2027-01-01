@@ -38,7 +38,7 @@ Row 5 starts with a [technique library](README.md#technique-library) sharing the
 
 [Hybrid templates](README.md#combine-shading-with-digits) add independently editable digit permissions to either color. Setters can compare replacement counts across full answers, layouts or digit grids and write hints for overlaps between clues and house quotas. [Hybrid checks](tests/hybrid-counts.test.mjs) enumerate every 4×4 Sudoku and test projected counts, entry-to-color and color-to-entry moves.
 
-Row 6 starts with the [player link preview](README.md#open-a-puzzle-link). [Independent comparisons](PUZZLINK.md#application-checks) check public clue round trips and small solution sets. Rectangular loop links passed both orientations. Next, reuse rectangle geometry and anchored count tools for standalone Minesweeper and Creek.
+Row 6 starts with the [player link preview](README.md#open-a-puzzle-link). [Independent comparisons](PUZZLINK.md#application-checks) check public clue round trips and small solution sets. The shared tools now cover player Creek and a remixable Minesweeper alongside the dedicated mine editor. [Color requirements](tests/count-colors.test.mjs) test color existence independently of connectivity and printed numbers imposing a color. Rectangular loop links passed both orientations. Next, reuse rectangle geometry and anchored count tools for standalone Minesweeper and Creek.
 
 ### Library and authoring
 

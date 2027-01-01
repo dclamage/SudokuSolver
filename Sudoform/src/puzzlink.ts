@@ -4,7 +4,17 @@ import { mineBase } from "./mines.js";
 import { hasNotes } from "./marks.js";
 import { readLoopLink, writeLoopLink } from "./puzzlink-loops.js";
 import type { CustomGrid } from "./custom-grid.js";
-import { absent, playerLink, question, readNumbers, writeLink, writeNumbers } from "./puzzlink-codec.js";
+import {
+  absent,
+  playerLink,
+  question,
+  readCounts,
+  readNumbers,
+  writeCounts,
+  writeLink,
+  writeNumbers,
+} from "./puzzlink-codec.js";
+import { mineType, newTemplate, playerCreek, readType, type Template } from "./puzzle-types.js";
 
 function standardSize(n: number) {
   if (![4, 6, 9, 16].includes(n))
@@ -29,7 +39,7 @@ export function readPuzzLink(input: string) {
   const link = playerLink(input);
   const { id, width: n, height, body, flag } = link;
   if (id === "slither" || id === "mashu" || id === "yajilin") return readLoopLink(link);
-  if (id !== "sudoku" && id !== "mines" && id !== "nurikabe")
+  if (id !== "sudoku" && id !== "mines" && id !== "nurikabe" && id !== "creek")
     throw Error(`The ${id} puzzle type cannot be read here yet. Try one of the examples above.`);
   if (flag) throw Error(`The ${id} option “${flag}” is not supported.`);
   if (n !== height)
@@ -37,6 +47,21 @@ export function readPuzzLink(input: string) {
       `This ${n}×${height} puzzle needs a rectangular board. Only square boards are supported for this type.`,
     );
   if (n < 4 || n > 16) throw Error("Choose a grid from 4×4 to 16×16.");
+  if (id === "creek") {
+    const q = standalone("template", n);
+    const counts = readCounts(body, (n + 1) ** 2);
+    q.field = { ...newTemplate(n, playerCreek), counts, clues: Array(n * n).fill(0), digits: false };
+    q.title = `Creek · ${n}×${n}`;
+    q.puzzLinkSource = writeLink(link);
+    return {
+      kind: "puzzle" as const,
+      puzzle: validate(q),
+      name: "Creek",
+      width: n,
+      height,
+      clues: counts.filter((v) => v >= 0).length,
+    };
+  }
   if (id === "sudoku") standardSize(n);
   const { values, cursor } = readNumbers(body, n * n);
   if (cursor !== body.length)
@@ -74,6 +99,33 @@ function checkPublicRules(q: Puzzle) {
     throw Error("The link would omit given pencilmarks.");
 }
 
+// Match the actual tool and public rules. A remix may be compatible even
+// under a different id, and a familiar name alone guarantees nothing.
+export function writeCountLink(f: Template & { clues: number[] }, width: number, height: number) {
+  if (f.clues.some(Boolean)) throw Error("The player would omit fixed shading.");
+  const d = readType(f.definition),
+    t = d.tool;
+  const vertex = t.anchor === "vertex";
+  const target = vertex ? playerCreek : mineType;
+  if (d.extra || t.tone !== 1 || t.spots.join() !== target.tool.spots.join())
+    throw Error("The player needs a single Creek or Minesweeper counting tool.");
+  if (t.fixed !== target.tool.fixed) throw Error("Minesweeper numbers require a light cell.");
+  if (
+    d.connected !== target.connected ||
+    d.noSquare ||
+    (d.requiredColors ?? d.connected) !== (target.requiredColors ?? target.connected)
+  )
+    throw Error(
+      vertex
+        ? "Use Creek (puzz.link). Light cells must connect and at least one cell must be dark."
+        : "Minesweeper cannot include extra color rules.",
+    );
+  if (t.shape !== target.tool.shape || t.ink !== target.tool.ink)
+    throw Error("The player cannot preserve this custom clue style.");
+  const body = vertex ? writeCounts(f.counts) : writeNumbers(f.counts);
+  return writeLink({ id: vertex ? "creek" : "mines", width, height, body, flag: "" });
+}
+
 export function writePuzzLink(q: Puzzle) {
   validate(q);
   checkPublicRules(q);
@@ -89,9 +141,10 @@ export function writePuzzLink(q: Puzzle) {
       q.givens.map((v) => v || absent),
     );
   }
+  if (new Set(q.regions).size !== 1) throw Error("The player link would omit region boundaries.");
+  if (f.kind === "template") return writeCountLink(f, n, n);
   if (f.kind !== "mines" && f.kind !== "nurikabe")
     throw Error(`${fieldTitles[f.kind]} has no matching player export yet.`);
-  if (new Set(q.regions).size !== 1) throw Error("The player link would omit region boundaries.");
   if (f.kind === "mines" && f.total !== undefined)
     throw Error("Remove the global mine total to use puzz.link.");
   if (f.kind === "nurikabe" && !f.emptySea)
