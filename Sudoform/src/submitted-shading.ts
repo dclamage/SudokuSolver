@@ -1,0 +1,21 @@
+import { Engine } from "./engine.js";
+import type { Puzzle } from "./model.js";
+
+// An explicit Check can submit the set of dark cells as an answer. Test
+// that exact set before looking for an extension. The first solution of
+// an open puzzle may contain more dark cells than the submitted answer.
+export function submittedShading(p: Puzzle) {
+  const f = p.field;
+  if (
+    !f ||
+    (f.kind !== "tapa" && f.kind !== "lits") ||
+    !f.clues.includes(1) ||
+    !f.clues.includes(0) ||
+    (f.digits && p.givens.includes(0)) ||
+    p.exterior?.cells.some((c) => !c.value)
+  )
+    return;
+  const field = { ...f, clues: f.clues.map((v) => v || 2) };
+  const answer = new Engine({ ...p, field }).search(1);
+  if (answer.count) return { ...answer, shadingComplete: true };
+}

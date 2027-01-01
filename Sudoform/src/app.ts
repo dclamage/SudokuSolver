@@ -2119,7 +2119,7 @@ function exportDialog() {
       ${p.perimeterFog ? '<p class="help">Perimeter fog adds a one-cell frame and hides the default grid. For a JSON import, turn off the default grid in SudokuPad.</p>' : ""}
       ${p.exterior ? '<p class="help">Outside digits export as artwork and rules. Use Pencilshire to enter and check exterior values.</p>' : ""}
       ${p.chaos ? '<p class="help">The link includes region clues and rules. The hidden partition stays in Pencilshire.</p>' : ""}
-      ${p.field ? '<p class="help">The link carries layout clues and rules. Layout answers and their validation stay in Pencilshire.</p>' : ""}
+      ${p.field ? '<p class="help">SudokuPad displays layout clues and rules. Use Playtest in Pencilshire to check the layout answer.</p>' : ""}
       <label>SudokuPad link<input readonly id="url" value="${esc(url)}"></label>
       <div class="pair">${button("copy-url", "Copy link")}<a class="primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open SudokuPad</a></div>
       ${button("scl", "Download SudokuPad JSON")}`;
@@ -2639,15 +2639,15 @@ function act(action: string) {
       break;
     case "play-check": {
       const trial = playBoard();
-      command<Search>(
-        { op: "check" },
+      command<Search & { shadingComplete?: boolean }>(
+        { op: "check", submitShading: true },
         (data) =>
           notify(
             !data.count
               ? "These entries admit no solution."
               : (!pure() && trial.givens.includes(0)) ||
                   trial.exterior?.cells.some((c) => !c.value) ||
-                  !layoutComplete(trial)
+                  (!data.shadingComplete && !layoutComplete(trial))
                 ? "The entries still allow a solution."
                 : !boundariesComplete(trial, data.solution)
                   ? "Digits fit. Finish drawing the regions."

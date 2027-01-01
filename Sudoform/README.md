@@ -121,6 +121,8 @@ Select **Snake Egg**, **Star Battle**, **Tapa**, **LITS** or **Yin-Yang** under 
 
 **Count** defaults to layouts for a standalone puzzle and joint answers for hybrids. [Count distinct](#choose-what-counts-as-an-answer) lets you switch layers. **Check digits and layout** tests uniqueness of each part separately and can show an alternative with changed cells highlighted. In **Playtest**, switch between **Layout** and **Digits**. The human logical steps currently cover digit rules only. SudokuPad receives clue graphics and rules, plus a verified digit solution when available. Use Pencilshire for layout validation or custom house settings.
 
+For Tapa and LITS, tap **Check** in Playtest after shading the dark cells. Unmarked cells can stay blank. Pencilshire checks that exact shaded set first. If more cells need shading, it still checks whether you can finish from your current marks. A light mark keeps a cell out of every completion.
+
 ### Tapa
 
 Choose **Tapa** in New grid or Tools. **Edit Tapa clues** reopens the editor. The shading must form one nonempty orthogonally connected group with no solid 2×2. Each number group sits on a light cell. Its digits are the lengths of consecutive shaded runs among the eight surrounding cells, read in a circle in either direction. Zero means all neighbors are light.
@@ -609,7 +611,7 @@ Reopen **Count distinct** to rename, copy or delete a group. Saved groups belong
 
 ## Scope
 
-The main editor covers one square board of order 4–16 with independent digit houses, editable regions and up to one binary answer layer plus a route. Unknown regions can also be combined with digit puzzles of order 4–9. [Custom grids](#custom-grids) adds overlapping square boards, hexagons, rectangular boards, cutouts and paired loops with a separate document type. Arbitrary symbols and other topologies remain future work. SudokuPad export covers sizes 4–9. Pencilshire and SudokuPad share scene data, but individual renderers can differ in typography, opacity and line caps. Custom constraints travel as visuals, rule text and optionally an embedded solution. SudokuPad does not run the TypeScript rule engine.
+The main editor covers one square board of order 4–16 with independent digit houses, editable regions and up to one binary answer layer plus a route. Unknown regions can also be combined with digit puzzles of order 4–9. [Custom grids](#custom-grids) adds overlapping square boards, hexagons, rectangular boards, cutouts and paired loops with a separate document type. Arbitrary symbols and other topologies remain future work. SudokuPad export covers 4–9 for digit grids and 4–16 for layouts without digits. Layout exports carry public markings and rules. Check the answer in Pencilshire. Pencilshire and SudokuPad share scene data, but individual renderers can differ in typography, opacity and line caps. Custom constraints travel as visuals, rule text and optionally an embedded solution. SudokuPad does not run the TypeScript rule engine.
 
 The library includes built-in constraints, rule groups, shading, the rule builder and custom binary, pattern and state-machine paths. The scanner covers three-cell arrows with every adjacent turn, straight paths, selected right-angle bends, single-cell markers, edges and outside clues. Longer arbitrary paths can be drawn directly. Custom rules and techniques are declarative. The engine does not execute user scripts.
 

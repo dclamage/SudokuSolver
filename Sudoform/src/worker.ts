@@ -1,3 +1,4 @@
+import { submittedShading } from "./submitted-shading.js";
 import type { MarkerBudget } from "./marker-target.js";
 import type { AnswerSelection } from "./answer-groups.js";
 import { surveyTapa, type TapaRequest } from "./tapa-analysis.js";
@@ -73,7 +74,8 @@ export type Job =
   | { op: "intentions" | "intended" }
   | { op: "alternatives" }
   | { op: "sketch" }
-  | { op: "check" | "unique" }
+  | { op: "check"; submitShading?: boolean }
+  | { op: "unique" }
   | { op: "estimate"; groups?: AnswerSelection }
   | { op: "count"; cap: number; groups?: AnswerSelection }
   | {
@@ -179,6 +181,10 @@ function run(p: Puzzle, job: Job, id: number) {
     }
     case "check":
     case "count": {
+      if (job.op === "check" && job.submitShading) {
+        const answer = submittedShading(p);
+        if (answer) return answer;
+      }
       const limit = job.op === "count" ? job.cap : 2;
       const samples = job.op === "check" ? 2 : 10;
       const groups = job.op === "count" ? job.groups : undefined;
