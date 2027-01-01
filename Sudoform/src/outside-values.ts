@@ -1,3 +1,4 @@
+import { arithmeticValues } from "./tomtom-values.js";
 import { largestSubset, rellikPermutations, subsetSums } from "./rellik.js";
 import { lunchboxPermutations } from "./lunchbox.js";
 import { distinct } from "./rules.js";
@@ -118,12 +119,12 @@ export function outsideValues(
   protect = false,
   progress?: (r: OutsideValues) => void,
   illustrate = false,
+  cap = 512,
 ): OutsideValues {
   if (!hasValueChoices(e.kind)) throw Error("Choose a numeric clue.");
   const q = index < 0 ? p : { ...p, elements: p.elements.filter((_, i) => i !== index) };
   const withValue = (value: number) => ({ ...q, elements: q.elements.concat({ ...e, value }) });
   validate(withValue(1));
-  let [lo, hi] = bounds(q, e);
   const goals = protect ? q.intentions?.map((t) => intentionRule(q, t)) : undefined;
   function engine(doc: Puzzle, requireDistinct = false) {
     const base = new Engine(doc);
@@ -132,6 +133,8 @@ export function outsideValues(
     if (requireDistinct) rules.push(distinct(e.cells, p.n));
     return new Engine(doc, rules);
   }
+  if (e.kind === "tomtom") return arithmeticValues(engine(q), q.n, e, v => engine(withValue(v)), cap, progress);
+  let [lo, hi] = bounds(q, e);
   const skyline = illustrate && (e.kind === "hiddenSky" || e.kind === "sky");
   const views: number[][] = [];
   const unique = e.kind === "lunchbox" || e.kind === "killer" || e.kind === "rellik";

@@ -221,7 +221,7 @@ export const singles: Kind[] = [
   "text",
 ];
 export const hasValueChoices = (k: Kind) =>
-  outside.includes(k) || k === "killer" || k === "rellik" || k === "sum" || k === "lunchbox";
+  outside.includes(k) || k === "tomtom" || k === "killer" || k === "rellik" || k === "sum" || k === "lunchbox";
 export const cages: Kind[] = ["killer", "tomtom", "rellik", "unique", "sum", "multi"];
 export const defaultGap = (k: "lockout" | "whispers", n: number) =>
   k === "lockout" ? Math.min(4, n - 1) : Math.ceil(n / 2);

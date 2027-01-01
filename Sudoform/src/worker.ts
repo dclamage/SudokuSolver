@@ -61,7 +61,7 @@ export type Job =
   | { op: "custom-grid"; request: GridRequest }
   | { op: "loop-survey"; request: LoopSurveyRequest }
   | { op: "outside-survey"; kind: ExteriorKind; value: number }
-  | { op: "outside-values"; e: ElementSpec; index: number; protect: boolean }
+  | { op: "outside-values"; cap?: number; e: ElementSpec; index: number; protect: boolean }
   | { op: "grow-region"; request: GrowRequest }
   | { op: "branches"; index: number; cap: number }
   | { op: "review"; target: number; area: number[] }
@@ -137,7 +137,7 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" }>
       return growRegion(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
     case "outside-values":
       return outsideValues(p, job.e, job.index, job.protect,
-        (result) => self.postMessage({ id, result, progress: true }), true);
+        (result) => self.postMessage({ id, result, progress: true }), true, job.cap);
     case "branches":
       return combinations(p, job.index, job.cap);
     case "review":

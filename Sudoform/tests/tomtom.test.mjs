@@ -1,3 +1,5 @@
+import { outsideValues } from "../dist/outside-values.js";
+import { equation } from "../dist/tomtom-values.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Engine } from "../dist/engine.js";
@@ -107,4 +109,66 @@ test("Arithmetic cages validate and export as labels without extra sum or all-di
     p.elements = [e];
     assert.throws(() => validate(p));
   }
+});
+
+test("Arithmetic previews agree with enumerating all 4×4 grids, including ties, edits and intentions", () => {
+  const p = blank(4);
+  const answers = new Engine(p).search(500, 500).samples;
+  assert.equal(answers.length, 288);
+  p.intentions = [{ cells: [0], layer: "digits", mask: 1, mode: "every", count: 0 }];
+  for (const protect of [false, true])
+    for (const cells of [[0], [0, 6], [0, 1, 6], [0, 1, 4, 5]]) {
+      p.elements = [cage(cells, 999)];
+      for (const operation of ["+", "-", "*", "/", undefined]) {
+        const e = cage(cells, 999, operation);
+        const result = outsideValues(p, e, 0, protect, undefined, true, 512);
+        const expected = new Map();
+        for (const answer of answers) {
+          if (protect && answer[0] !== 1) continue;
+          const raw = arithmetic(cells.map((i) => answer[i]));
+          const values = new Set(operation ? [raw[operation]] : Object.values(raw));
+          for (const v of values) if (Number.isInteger(v)) expected.set(v, (expected.get(v) ?? 0) + 1);
+        }
+        assert.equal(result.complete, true);
+        assert.equal(result.rows.length, expected.size);
+        for (const r of result.rows) {
+          assert.equal(r.exact, true);
+          assert.equal(r.count, expected.get(r.value));
+          assert(accepts({ ...e, value: r.value }, r.view));
+          assert(equation(r, operation).endsWith(" = " + r.value));
+        }
+      }
+      assert.equal(p.elements[0].value, 999);
+    }
+});
+test("Unfinished TomTom grids reuse digit permutations without overstating solution counts", () => {
+  const p = blank(6);
+  p.houses = { rows: true, columns: true, regions: false };
+  for (const operation of ["+", "-", "*", "/", undefined]) {
+    const e = cage([0, 1, 7], 0, operation);
+    const r = outsideValues(p, e, -1, false, undefined, true, 8);
+    const values = new Set();
+    for (let a = 1; a <= 6; a++)
+      for (let b = 1; b <= 6; b++)
+        for (let c = 1; c <= 6; c++) {
+          if (a === b || c === b) continue;
+          const v = arithmetic([a, b, c]);
+          for (const value of operation ? [v[operation]] : Object.values(v))
+            if (Number.isInteger(value)) values.add(value);
+        }
+    assert.equal(r.complete, true);
+    assert.deepEqual(new Set(r.rows.map((row) => row.value)), values);
+    for (const row of r.rows) {
+      assert.equal(row.count, 9);
+      assert.equal(row.exact, false);
+      assert(accepts({ ...e, value: row.value }, row.view));
+    }
+  }
+});
+test("Large product previews stay bounded and report unproven values as pending", () => {
+  const p = blank(9);
+  const grid = range(81);
+  const r = outsideValues(p, cage(grid, 0, "*"));
+  assert.equal(r.complete, false);
+  assert.equal(r.rows.length, 0);
 });

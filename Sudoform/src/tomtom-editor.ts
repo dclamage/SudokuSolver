@@ -23,8 +23,10 @@ export function arithmeticControls(form: HTMLElement) {
     return button;
   });
   function choose(op: string) {
+    const changed = operation.value !== op;
     operation.value = op;
     for (const b of choices) b.setAttribute("aria-pressed", String(b.value === op));
+    if (changed) operation.dispatchEvent(new Event("change"));
   }
   const label = operation.closest("label")!;
   label.hidden = true;

@@ -1,3 +1,4 @@
+import { equation } from "./tomtom-values.js";
 import { symbol, type ElementSpec, type Puzzle } from "./model.js";
 import { largestSubset } from "./rellik.js";
 import type { OutsideValues, ValueRow } from "./outside-values.js";
@@ -23,9 +24,11 @@ function skyline(row: ValueRow, hidden: boolean) {
     <small>Example from the clue side. ${detail}</small>`;
 }
 
-export function outsideValueEditor(host: HTMLElement, p: Puzzle, e: ElementSpec, index: number) {
+export function outsideValueEditor(host: HTMLElement, p: Puzzle, e: ElementSpec, index: number, cap = 512) {
   const task = new Tasks();
   const input = host.closest("form")!.querySelector<HTMLInputElement>("#value")!;
+  const operation = host.closest("form")!.querySelector<HTMLSelectElement>("#operation");
+  const op = () => (operation?.value || undefined) as ElementSpec["operation"];
   host.innerHTML = `<div class="spread wrap"><strong>Possible values</strong>${p.intentions?.length ? '<label class="ov-intent"><input type="checkbox">Keep all intentions</label>' : ""}</div>
  <p class="help">${index < 0 ? "" : "Without the old clue. "}${e.kind === "rellik" ? "Each choice forbids a subset sum. A solution may work for several choices." : "Below each clue, see how many solutions remain."} ≥ means at least.</p>
  <div class="ov-options" role="group" aria-label="Possible clue values"></div>
@@ -47,7 +50,8 @@ export function outsideValueEditor(host: HTMLElement, p: Puzzle, e: ElementSpec,
       if (match) found = true;
     }
     const row = result?.rows.find((r) => !input.value || r.value === value);
-    view.innerHTML = row?.view ? skyline(row, e.kind === "hiddenSky") : "";
+    if (e.kind === "tomtom") view.textContent = row?.view ? "Example: " + equation(row, op()) : "";
+    else view.innerHTML = row?.view ? skyline(row, e.kind === "hiddenSky") : "";
     if (!result) return;
     if (e.kind === "rellik" && value > largestSubset(p.n, e.cells.length)) {
       status.classList.remove("conflict");
@@ -80,6 +84,7 @@ export function outsideValueEditor(host: HTMLElement, p: Puzzle, e: ElementSpec,
       const b = prev && +prev.value === r.value ? prev : document.createElement("button");
       if (b !== prev) {
         b.value = String(r.value);
+        b.style.gridColumn = Math.abs(r.value) >= 100000 ? "span 2" : "";
         b.type = "button";
         b.onclick = () => {
           input.value = b.value;
@@ -87,6 +92,7 @@ export function outsideValueEditor(host: HTMLElement, p: Puzzle, e: ElementSpec,
         };
         panel.insertBefore(b, prev);
       }
+      b.title = e.kind === "tomtom" && r.view ? equation(r, op()) : "";
       b.innerHTML = `<strong>${r.value}</strong><small>${r.exact ? "" : "≥"}${r.count}</small>`;
       b.classList.toggle("unique", r.exact && r.count === 1);
       b.setAttribute(
@@ -104,9 +110,10 @@ export function outsideValueEditor(host: HTMLElement, p: Puzzle, e: ElementSpec,
     view.replaceChildren();
     status.classList.remove("conflict");
     status.textContent = "Checking possible values…";
+    const clue = operation ? { ...e, operation: op() } : e;
     task.run<OutsideValues>(
       p,
-      { op: "outside-values", e, index, protect: protect?.checked ?? false },
+      { op: "outside-values", e: clue, index, cap, protect: protect?.checked ?? false },
       show,
       (msg) => {
         result = undefined;
@@ -116,6 +123,7 @@ export function outsideValueEditor(host: HTMLElement, p: Puzzle, e: ElementSpec,
     );
   }
   input.addEventListener("input", select);
+  operation?.addEventListener("change", refresh);
   protect?.addEventListener("change", refresh);
   refresh();
   return () => task.cancel();

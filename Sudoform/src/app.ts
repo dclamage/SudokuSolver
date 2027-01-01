@@ -1450,7 +1450,7 @@ function editElement(e: ElementSpec, index = -1) {
   dialog(editor(e, p.n, index));
   if (e.kind === "tomtom") arithmeticControls(get("properties"));
   if (hasValueChoices(e.kind) && e.cells.length)
-    closeEditor = outsideValueEditor(get("ov-panel"), p, e, index);
+    closeEditor = outsideValueEditor(get("ov-panel"), p, e, index, candidateCap);
   const first = modal.querySelector<HTMLInputElement | HTMLSelectElement>(
     "#properties input:not([type=color]), #properties select",
   );
