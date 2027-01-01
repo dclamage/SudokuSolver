@@ -2,6 +2,8 @@
 
 [README](README.md) describes the shipping editor. This document captures the product direction, decisions, test cases and open work. A feature named here is a design target unless the implementation status explicitly says otherwise.
 
+[Development order and acceptance cases](ROADMAP.md) cover personal libraries, author-defined tools, coloring, verified deductions and guided hints.
+
 ## Product goals
 
 Pencilshire is a setter-first desktop and mobile puzzle editor. A setter should be able to open a normal Sudoku, add a clue, check uniqueness and share it without learning the general puzzle model. The same tools should support inventing new genres by combining rules. Prioritize quick iteration, intelligible deductions and faithful presentation.
@@ -13,7 +15,7 @@ Pencilshire is a setter-first desktop and mobile puzzle editor. A setter should 
 
 ## Scope and status
 
-**Next source and geometry work.** The [puzz.link plan](PUZZLINK.md) assigns all 245 picker types to a development path. A developer comparison verified answers for one sample each of 25 existing rule sets and three combinations. Direct links are still planned. Start with a local paste, preview and checked export for standard Sudoku, Minesweeper and Nurikabe. Extend rectangular shading before adding more square-only genres. Preserve existing projects when a source uses different rules for empty colors or wildcards.
+**Next source and geometry work.** The [puzz.link plan](PUZZLINK.md) assigns all 245 picker types to a development path. A developer comparison verified answers for one sample each of 25 existing rule sets and three combinations. Direct links are still planned. After the first configurable tools, start source integration with a local paste, preview and checked export for standard Sudoku, Minesweeper and Nurikabe. Extend rectangular shading before adding more square-only genres. Preserve existing projects when a source uses different rules for empty colors or wildcards.
 
 **Baseline at 0a91129.** Square boards of order 4–16, mandatory Latin rows and columns, standard or drawn regions, SudokuPad export for 4–9, digit solver, globals, customizable negatives, puzzle-local rules, state machines, visual tests, whole-clue groups and a two-color sketch with optional digit mapping. True candidates, capped frequencies, placement analysis, logical moves, fog and bypass analysis exist with limits described in the README. The custom-rule catalog and ISS adapters are developer comparisons. Neither is an editor import feature.
 

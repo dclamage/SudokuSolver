@@ -1,0 +1,57 @@
+# Pencilshire development plan
+
+**Aim.** A setter should be able to invent a genre, give it useful tools, solve it, explain its logic and share it without writing TypeScript. Start from a small personal library. Make an ordinary Sudoku quick to open and let unfamiliar genres explain themselves through a playable example.
+
+[Current features](README.md) · [Design decisions](DESIGN.md) · [Coverage](AUDIT.md) · [245 puzz.link types](PUZZLINK.md) · [Measurements](PERFORMANCE.md)
+
+## Order of work
+
+Use one real puzzle to test a change from creation through play. Each row is a development target. Record shipped capabilities separately from the next experiment.
+
+| Order | Deliverable | Evidence to move on |
+| --- | --- | --- |
+| 1 | Local puzzle definitions and configurable tools | Build Creek and a remix using the same editor and compiler. Move a count between a vertex and a cell without changing solver code. Reopen an embedded definition with an empty library. |
+| 2 | Edit analysis and human steps for these tools | Survey a missing or replaced number, including zero, with intentions and a cap. Find, explain and apply overlap logic after either side has been solved. Reject stale or inconsistent hints. |
+| 3 | Knowledge beyond digit eliminations | Start with identity labels and parity on a regular grid. Discover shared values and group facts, replay proofs and use them as premises even if no candidate changed. |
+| 4 | Reusable techniques and setter guidance | Turn a found step into a conditional hint or select facts and verify an original deduction. Reuse the method on a new board. Recheck its dependencies after edits. |
+| 5 | Extend the library and tools across genres | Give constraints and techniques the same discovery and remix model. Extend anchored tools to multiple layers, masks, rooms, edges, ordered lines, margins, inventory and crossings. Combine a standalone template with Sudoku. |
+| 6 | Source compatibility and coverage | Follow the [source plan](PUZZLINK.md#delivery-order) for player links and rectangles. Test the next genres through author-facing tools. Continue the private GM comparison, full ISS regression and slow-edit work in parallel with these increments. |
+| 7 | Optional accounts and community | Add synchronization, attribution, moderated submissions and discovery after the portable format and solving experience work locally. Preserve offline use and private projects. |
+
+### Library and authoring
+
+- **My Library** holds a removable starter selection, pins and personal organization. **Discover** searches by name, author, compatible layer and behavior, with an example to try before installing. **My Creations** contains local drafts, versions and remixes. Search from the current tool palette too. Never require a long genre list to make a new grid.
+- A publisher such as Pencilshire uses the same definitions as other creators. Authorship, source lineage, verification, optimization and popularity are independent. Preserve credit when adding a native optimization. Give a remix a new identity and pin its source revision.
+- Embed the exact used definitions and their dependencies in the puzzle. Installation is optional. Prompt before updating a project. Reject cycles, conflicting definitions at one revision, invalid coordinates and excessive resource use. Exchange data, never executable scripts. Keep personal goals, play history and solution keys out of reusable definitions.
+- Describe the board, answer layers and identity, constraints, appearance and play controls. Describe each setting tool separately with its anchor, gesture, ordered or unordered selection, parameters, visuals, edit alternatives, completeness and linked rules. A setter should paint a clue in one gesture once the brush has been chosen.
+- Prefer reusable primitives such as counts, connectivity, relationships, visibility, segments, matching, placements and paths. Let specialized filters recognize equivalent cases and accelerate them. Verify each accelerator against the definition, including a near miss that must use the general path. Author new presets with these tools before introducing genre switches.
+
+### Setter analysis
+
+- Distinguish facts about current answers from the effects of edits. Remove the previous clue before surveying a replacement. Share samples only when the trial answers are a proven subset. A changed wall, negative mark, blocked cell or region boundary may restore solutions. Track surviving, lost and new answers when affordable. Equal counts can hide disjoint answers.
+- Extend True Candidates to labels, groups, placements, boundaries, edges, objects and viable clue parameters. Support intentions on relations such as “these cells eventually match” without deciding the digit. Report public impact separately from goal compatibility. Unresolved choices and blank are distinct states.
+- Use dense indexes, precomputed supports and allocation-free hot filters where measured. Keep ordinary Sudoku off optional code paths. Work in cancelable workers. Prioritize the current location and show pending, capped, impossible and proven results distinctly. Measure edit-to-first-feedback and completion p50/p95 for open, contradictory and unique drafts.
+
+### Logical facts and verification
+
+- A position can gain a fact without losing a digit. Record stable references to the public premises, their visibility, the technique revision, witnesses or derivation, conclusions and focus. Include placements, eliminations, shading, paths, boundaries, equality, different values, set membership, cardinality, relationships and connectivity. Avoid duplicate or circular explanations.
+- Preserve the mathematics of custom rules so finders can match equivalent structures. Examples include overlapping counts, sum differences, parity, bounds, pigeonhole arguments, connectivity bottlenecks and premature loops. A technique declares the pattern, prerequisites, conclusion, illustration and graduated explanation.
+- Keep three claims distinct. **Solution confirmed** checks the negated conclusion against the public puzzle. **Locally proven** checks only the cited premises and their justified facts. **Derivation verified** checks every inference in a replayable proof. Check consistency first. Show counterexamples when possible. Failure to finish is unknown. Testing one state does not certify a general technique. Free text remains author commentary.
+- Regression case: adjacent Creek 1 and 3 overlap in two cells. The 1 allows at most one shared shade and the 3 needs at least one. On a 4×4 board at R2–3, C1–3 there are two local patterns and 184 connected-light completions. Changing 3 to 2 gives six local patterns and no forced individual cells. Reuse the same method on another neighborhood.
+
+### Coloring as knowledge
+
+- **Identity.** Treat an unknown digit as a named variable, with candidate intersections across its cells, possible locations per house, pointing, claiming, merging and proved inequalities. Distinct labels can coincide. Count repeated terms in sum rules when legal.
+- **Classification.** Offer parity, entropy, modularity, low/middle/high, primality and custom partitions. Compute quotas only in complete houses. Project allowed assignments of a constraint onto categories. A white dot flips parity. A black dot requires at least one even. Preserve the correlations that separate candidate masks would lose.
+- **Relative facts.** Represent unknown orientation, opposite classes, unspecified permutations of groups and arithmetic between labels. Track conditional candidate colors separately from proved facts. Keep free highlighting and setter cosmetics independent. Allow overlapping views, stable names, accessible noncolor labels and private notes.
+- Test the 9×9 example using zero-based label `(column + 3 × (row mod 3) + floor(row / 3)) mod 9`. Equal letters A–I share a digit. Put white dots within A–D and E–I in the first row. Eight assignments survive, with 45 known parities and no fixed digit. The Little Killer from R1C5 to R5C1 reads E G I C E. Its even total fixes all parities. At 28 the first row is 432156789. Survey which extra clues resolve a coloring and whether intended relations are already forced.
+
+### Hints and solving
+
+- Let a setter select a move in playtest, keep the proposed premises and highlights, edit the nudge, direction, explanation and reveal, and optionally offer one undoable apply action. Support author-supplied deductions and generalization into a shareable technique. Let players choose acceptable techniques.
+- Match facts and visible prerequisites, independent of the player's mark colors or move order. Support a dependency graph with alternative breakthroughs. Skip known conclusions, shorten partially completed steps and fall back to a simpler applicable step. Distinguish wrong entries from incomplete pencilmarks. Never reveal hidden clues, solutions or intentions as a premise.
+- Replay after edits and flag stale hints, possible bypasses, unavailable dependencies, uncovered states and fog leaks. A found bypass is evidence. An exhausted search budget is inconclusive. Keep intended logic optional and allow alternate solutions where the puzzle permits them.
+
+## Validation
+
+For each increment use independent small enumerations, counterexamples, exact answer sets, cap provenance and timed editing cases. Check mobile touch and desktop keyboard, undo, persistence, portable builds, examples and export boundaries. Track reading, authoring, solving, logical steps, hints, playtest and export separately. Keep public release and private-site deployment decisions separate.
