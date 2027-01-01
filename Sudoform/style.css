@@ -3261,6 +3261,69 @@ dialog:has(.lab) {
   color: var(--muted);
   line-height: 1.4;
 }
+#field-editor #field-compare {
+  flex: none;
+  font-size: .84rem;
+  padding-inline: .55rem;
+  white-space: nowrap;
+}
+#field-editor #field-cancel { flex: none; }
+#field-grid .comparing {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+  background-image: linear-gradient(#8265ff33, #8265ff33);
+}
+#island-pager {
+  display: flex;
+  gap: .45rem;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  font-size: .8rem;
+}
+#island-pager strong { margin-right: auto; }
+#island-pager button {
+  min-height: 34px;
+  min-width: 36px;
+  font-size: 1.2rem;
+  padding: 0;
+}
+#island-list {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows: 46px;
+  align-content: start;
+  gap: 4px;
+  height: 96px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+}
+#island-list button {
+  scroll-snap-align: start;
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 0;
+  font-size: .84rem;
+  line-height: 1.15;
+}
+#island-list span { color: var(--muted); font-size: .76rem; }
+#island-list .single { background: #e3f7ee; }
+#island-list .single span { color: #006645; font-weight: bold; }
+#island-list .never span { color: #aa2e48; }
+#island-list [aria-pressed="true"] {
+  background: var(--lavender);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  color: #4c2ebb;
+}
+#island-filter {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+}
+#island-filter input { margin: 0; }
+
 #field-editor .island-sizes {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(3.7rem, 1.5fr);

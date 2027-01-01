@@ -1,4 +1,4 @@
-import { intentionRule } from "./intentions.js";
+import { islandTrial, type IslandOption } from "./island-survey.js";
 import { type Puzzle, range } from "./model.js";
 import { afterExterior, afterRoute, edgeOffset, routeEdges, hasDigits } from "./route.js";
 import { unplaced } from "./region-plan.js";
@@ -65,7 +65,7 @@ export function alternatives(p: Puzzle) {
 
 export interface Survey {
   cells: number[];
-  edits?: { after: number; count?: number; capped?: boolean; intended?: boolean }[];
+  edits?: IslandOption[];
   // Counts for the right and lower edges inside the board.
   // An edge is forced iff both cells are forced on.
   edges: { a: number; b: number; count: number; forced: boolean }[];
@@ -97,17 +97,7 @@ export function survey(p: Puzzle, brush: number, cap: number, prove = false): Su
     const edits: NonNullable<Survey["edits"]> = f.clues.map((old, i) => {
       const after = old === brush ? 0 : brush;
       if (!after && !old) return { after };
-      const clues = f.clues.slice();
-      clues[i] = after;
-      const q = { ...p, field: { ...f, clues } },
-        e = new Engine(q);
-      const answer = e.boundedSearch(cap, 0, budget);
-      let intended: boolean | undefined;
-      if (answer?.count && q.intentions?.length) {
-        const goals = q.intentions.map((t) => intentionRule(q, t));
-        intended = new Engine(q, [...goals, ...e.rules]).boundedSearch(0, 0, budget)?.capped;
-      }
-      return { after, count: answer?.count, capped: answer?.capped, intended };
+      return islandTrial(p, i, after, cap, budget);
     });
     return { cells: edits.map((t) => t.count ?? -1), edges: [], edits };
   }

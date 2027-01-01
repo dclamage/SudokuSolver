@@ -1,3 +1,4 @@
+import { compareIslands } from "../dist/island-survey.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { standalone, newField } from "../dist/fields.js";
@@ -167,4 +168,26 @@ test("Impact checks additions from zero, replacements, toggles, erasing and priv
     assert.equal(JSON.stringify(p), original);
   }
   for (const value of [3, 2.9, 20, -2]) assert.throws(() => survey(p, value, 3));
+});
+
+test("Compare island sizes revives impossible layouts, honors goals and leaves clues unchanged", () => {
+  const p = standalone("nurikabe", 4);
+  p.field.clues[0] = 6;
+  p.intentions = [{ cells: [9], layer: "layout", mask: 1, mode: "every", count: 1 }];
+  const before = structuredClone(p);
+  for (const cell of [0, 1, 2, 7, 12]) {
+    const rows = compareIslands(p, cell, 2, true);
+    assert.equal(rows.length, 19);
+    for (const row of rows) {
+      const clues = p.field.clues.slice();
+      clues[cell] = row.after;
+      const all = answers(clues);
+      assert.equal(row.count, Math.min(2, all.length));
+      assert.equal(row.capped, all.length > 2);
+      if (all.length) assert.equal(row.intended, all.some((a) => a[9] === "1"));
+    }
+  }
+  assert.deepEqual(p, before);
+  for (const cell of [-1, 1.5, 16]) assert.throws(() => compareIslands(p, cell, 5));
+  for (const cap of [0, 1.1, 10001]) assert.throws(() => compareIslands(p, 0, cap));
 });

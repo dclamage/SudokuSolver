@@ -1,3 +1,4 @@
+import { compareIslands } from "../dist/island-survey.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { standalone, fieldSymbol, fieldName, newField } from "../dist/fields.js";
@@ -149,5 +150,39 @@ test("Multiple words of circle shapes and the large-circle fallback preserve dis
       assert.equal(frequency[i * 16], Math.min(64, dark));
       assert.equal(frequency[i * 16 + 1], Math.min(64, all.length - dark));
     }
+  }
+});
+
+test("Compare Kurotto counts separates wrapping groups, erasing, blank circles and zero", () => {
+  const p = standalone("kurotto", 4);
+  p.field.clues[0] = 5;
+  p.field.clues[1] = 1;
+  p.field.clues[8] = 8;
+  p.field.clues[11] = 4;
+  for (const cell of [0, 1, 6, 8, 11]) {
+    const rows = compareIslands(p, cell, 6, true);
+    assert.equal(rows.length, 20);
+    for (const row of rows) {
+      const clues = p.field.clues.slice();
+      clues[cell] = row.after;
+      const all = answerSet(clues);
+      assert.equal(row.count, Math.min(all.length, 6));
+      assert.equal(row.capped, all.length > 6);
+    }
+  }
+  const q = blank(4);
+  q.field = newField(4, "kurotto", true);
+  q.field.allowed = [1, 2];
+  q.field.clues.fill(2);
+  q.field.clues[1] = 1;
+  q.intentions = [{ cells: [4], layer: "layout", mask: 1, mode: "every", count: 1 }];
+  const rows = compareIslands(q, 4, 4, true);
+  for (const row of rows) {
+    const test = structuredClone(q);
+    test.field.clues[4] = row.after;
+    const result = new Engine(test).search(4);
+    assert.equal(row.count, result.count);
+    assert.equal(row.capped, result.capped);
+    if (result.count) assert.equal(row.intended, row.after <= 1);
   }
 });
