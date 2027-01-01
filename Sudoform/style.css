@@ -5240,3 +5240,35 @@ button.ec-line {
 .ov-message.conflict {
   color: var(--bad);
 }
+
+/* Extra region extension counts */
+.gr-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .36rem;
+  font-size: .83rem;
+}
+.gr-key div { display: inline-flex; align-items: center; gap: .32rem; }
+.gr-key span {
+  min-width: 1.55rem;
+  padding: .22rem;
+  text-align: center;
+  border-radius: .35rem;
+  background: #f4f4f9;
+  font-weight: 700;
+}
+#gr-grid button.gr-ok, .gr-key .gr-ok { background: #d6f4e7; color: #125941; }
+#gr-grid button.gr-no, .gr-key .gr-no { background: #fce4eb; color: #a32345; }
+#gr-grid button { position: relative; font-variant-numeric: tabular-nums; }
+#gr-grid button span { display: block; font-size: .66em; font-weight: 600; letter-spacing: -.045em; }
+#gr-grid button:has(.with-digit) { display: flex; flex-direction: column; justify-content: center; align-items: center; line-height: 1; }
+#gr-grid button b { color: var(--ink); }
+#gr-grid button.picked b { color: white; }
+#gr-grid button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#gr-grid .paint-context { opacity: .36; }
+#gr-grid.gr-hide .paint-context { display: none; }
+#gr-grid button:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+#gr-color { padding: .2rem; min-height: 2.4rem; }
+#gr-grid button span.gr-small { font-size: .46em; }
+#gr-grid button.gr-no span { font-size: .8em; }

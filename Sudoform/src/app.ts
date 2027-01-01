@@ -78,6 +78,7 @@ import { fillEditor, newFill } from "./fill-editor.js";
 import { valueCount, valueText } from "./values.js";
 import { edgeNotes } from "./edge-notes.js";
 import { emptyChaos, boundariesComplete, withBoundaries, type Boundaries } from "./chaos.js";
+import { growEditor } from "./grow-editor.js";
 import { regionEditor } from "./region-editor.js";
 import { fieldEditor, standalone } from "./field-editor.js";
 import { fieldName, fieldTitles, type Genre } from "./fields.js";
@@ -565,6 +566,7 @@ function toolbar() {
           ? `<b class="machine-title">State machine</b>` + ib("undo-visit", "Undo last visit (Backspace)", "undo")
           : `<b>${tool === "recipe" || tool === "group" ? esc(template?.label || titleFor(tool)) : titleFor(tool)}</b>`) +
       gap +
+      (tool === "unique" ? button("tool:grow", "Grow", "", "btn", 'title="Check possible extensions"') : "") +
       (sum ? button("toggle-loop", "Loop", "", sum.shape === "loop" ? "picked" : "btn",
         `aria-pressed="${sum.shape === "loop"}" title="Connect the last cell to the first"`) : "") +
       ([
@@ -1347,9 +1349,23 @@ function openQuickRule(kind: "connect" | "signed", index = -1) {
     closeEditor = linkedEditor(get("linked-editor"), p, next, index, selected, save);
   });
 }
+function openGrowth(e: ElementSpec, index = -1, cap?: number, protect?: boolean) {
+  if (play || !hasDigits(p) || p.fill) return;
+  dialog('<div id="grow-editor" class="lab"></div>');
+  closeEditor = growEditor(get("grow-editor"), p, e, index, (next, again) => {
+    if (!again) return addElement(next, index);
+    const limit = input("gr-cap").valueAsNumber;
+    const goals = input("gr-goals").checked;
+    hidden.delete("unique");
+    selected = [];
+    commit(q => q.elements.push(next));
+    openGrowth({ kind: "unique", cells: [], color: next.color }, -1, limit, goals);
+  }, cap, protect);
+}
 function editElement(e: ElementSpec, index = -1) {
   edit = e;
   if (fog.includes(e.kind)) return openFog(index);
+  if (e.kind === "unique" && index >= 0 && !p.fill) return openGrowth(e, index);
   if (e.kind === "linked") {
     if (index >= 0 && plainConnection(p, e)) return openQuickRule("connect", index);
     if (index >= 0 && plainSum(p, e)) return openQuickRule("signed", index);
@@ -1605,6 +1621,8 @@ function selectTool(k: string) {
   }
   if (pure() && !["grid", "region", "given", "cosmetics", "select", "erase", ...cosmetics].includes(k))
     return;
+  if (k === "grow")
+    return openGrowth({ kind: "unique", cells: selected.length > 1 ? selected.slice() : [] });
   if (k === "shading") return editElement({ kind: k, cells: [] });
   if (k === "ambiguous") return editElement(ambiguousLine(selected.length > 1 ? selected : []));
   if (k === "group") return editElement({ kind: k, cells: [] });
@@ -1771,7 +1789,7 @@ function finish(cells = selected) {
     } else addElement(e);
     return;
   }
-  if ((e.kind === "lunchbox" || e.kind === "rellik") && cells.length > p.n) {
+  if ((e.kind === "lunchbox" || e.kind === "rellik" || e.kind === "unique") && cells.length > p.n) {
     notify(`Use at most ${p.n} cells. This rule requires distinct digits.`);
     return;
   }
@@ -2000,7 +2018,7 @@ function pick(cells: number[], edge?: number[]) {
       return;
     }
   }
-  if ((tool === "killer" || tool === "rellik" || tool === "sum") && cells.length === 1 && !selected.length) {
+  if ((tool === "killer" || tool === "rellik" || tool === "sum" || tool === "unique") && cells.length === 1 && !selected.length) {
     const index = p.elements.findLastIndex((e) => e.kind === tool && e.cells.includes(i));
     if (index >= 0) {
       editElement(p.elements[index], index);
@@ -2440,7 +2458,7 @@ function act(action: string) {
       }
       if (layout === "chaos") q.chaos = emptyChaos();
       else if (layout !== "Standard boxes") {
-        const latin = layout === "Latin square";
+        const latin = layout === "Latin square" || layout === "partial";
         q.houses = { rows: latin, columns: latin, regions: false };
         q.regions.fill(0);
       }
@@ -2451,6 +2469,10 @@ function act(action: string) {
         q.givens = Array.from(raw, (d) => (d === "." ? 0 : parseInt(d, 17)));
       }
       create(q);
+      if (layout === "partial") {
+        changeTool("unique");
+        openGrowth({ kind: "unique", cells: [] });
+      }
       break;
     }
     case "clear":
@@ -3626,6 +3648,7 @@ function openLayout() {
       kind === "review" ||
       kind === "ambiguous" ||
       kind === "fog" ||
+      kind === "grow" ||
       kind === "broken" ||
       kind === "same" ||
       kind === "signed" ||

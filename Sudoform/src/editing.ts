@@ -117,7 +117,7 @@ const synonyms: Record<string, string> = {
   same: "same values same digits matching multisets unordered groups copycat",
   ten: "ten lines ten loop sum line sum loop 10 lines",
   lockout: "lock out diamonds minimum difference outside",
-  unique: "different values",
+  unique: "unique different values irregular partial jigsaw no repeats no-repeat grow extra regions",
   light: "fog lights",
   reveal: "custom fog clearing",
   group: "logical or and xor count conditions branches alternatives exactly one",
@@ -222,6 +222,7 @@ export function toolHint(tool: Tool, template?: ElementSpec) {
     return "Draw the line, then tap gaps to place segment dots.";
   if (tool === "arrow") return "Drag from the circle to the tip, or tap cells in order.";
   if (tool === "thermo" || tool === "slow") return "Start at the bulb. Drag or tap each cell in order.";
+  if (tool === "unique") return "Drag a no-repeat region, tap one to edit, or choose Grow for possible additions.";
   if (tool === "region") return "Choose a region, then drag across its cells.";
   if (tool === "select") return "Tap a mark to edit it. Drag across cells to select them.";
   if (tool === "lockout")

@@ -301,7 +301,7 @@ export function settings(p: Puzzle) {
       range(13).map((i) => i + 4),
       p.n,
     )}</select></label>
-    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="simple-loop">Simple Loop</option><option value="fill">Fillomino</option><option value="one-up">One Up</option><option value="runs">Masked One Up</option><option value="loops">Paired loops</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="tapa">Tapa</option><option value="yin">Yin-Yang</option><option value="samurai">Samurai</option><option value="deconstruction">Deconstruction</option><option value="overlap">Two boards</option><option value="hex">Hexagon</option><option value="rectangle">Rectangle</option><option value="square">Cutout</option></select></label></div>
+    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option value="partial">Partial jigsaw</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="simple-loop">Simple Loop</option><option value="fill">Fillomino</option><option value="one-up">One Up</option><option value="runs">Masked One Up</option><option value="loops">Paired loops</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="tapa">Tapa</option><option value="yin">Yin-Yang</option><option value="samurai">Samurai</option><option value="deconstruction">Deconstruction</option><option value="overlap">Two boards</option><option value="hex">Hexagon</option><option value="rectangle">Rectangle</option><option value="square">Cutout</option></select></label></div>
     <div class="pair" id="frame-size" hidden>
       <label>Width<select id="frame-width">${options(range(15).map((i) => i + 2), 6)}</select></label>
       <label>Height<select id="frame-height">${options(range(15).map((i) => i + 2), 4)}</select></label>
@@ -325,7 +325,7 @@ export function settings(p: Puzzle) {
     ${button("apply-houses", "Apply grid rules", "check")}`
     }
     ${p.oneUp ? button("tool:one-up", "Edit One Up walls", "one-up") : ""}
-    ${p.chaos || p.fill ? "" : button("tool:region", "Edit regions", "grid")}${!hasDigits(p) || p.fill ? "" : button("tool:chaos", p.chaos ? "Edit unknown regions" : "Chaos Construction", "chaos")}${button("clear", p.field && !p.field.digits ? "Clear clues and artwork" : "Clear digits and elements", "erase", "btn danger")}
+    ${p.chaos || p.fill ? "" : button("tool:region", "Edit regions", "grid")}${hasDigits(p) && !p.fill ? button("tool:grow", "Grow extra region", "unique") : ""}${!hasDigits(p) || p.fill ? "" : button("tool:chaos", p.chaos ? "Edit unknown regions" : "Chaos Construction", "chaos")}${button("clear", p.field && !p.field.digits ? "Clear clues and artwork" : "Clear digits and elements", "erase", "btn danger")}
     </div>`
   );
 }

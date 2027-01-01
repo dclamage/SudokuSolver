@@ -95,6 +95,12 @@ Remove one clue and run the check again. For example, every given in a completed
 
 Open **Grid settings** for standard boxes, a Latin square, free digits or a standalone layout. On the current digit grid, toggle row, column and region uniqueness independently. Uncheck all three to allow repeats. Regions stay available for drawing and Region Sum Lines. Box indexers, disjoint groups and region uniqueness still need full-sized regions. On a repeating line, Sandwich requires exactly one of each end digit.
 
+### Partial jigsaws and extra regions
+
+Choose **Grid settings → Partial jigsaw** to start with row and column uniqueness and no boxes. Draw an area of up to N cells, then choose **Add & next** for another area. Each outline prevents repeats. A full area uses every digit, a smaller one can omit digits, and cells can belong to several areas or none. The outlines export as no-repeat cages. They are independent of painted borders for Region Sum Lines.
+
+On an existing grid, use **Extra region → Grow** (`#grow`). Tap or drag to add cells. Start on a selected cell to erase. Each number is the solution count if you add just that cell. **×** means the extension is impossible, **?** means it is still unchecked and **4+** proves at least four solutions. Change **Count cap** to trade speed for detail. Select **Count only solutions that fit all intentions** for a private count. Tap a saved outline with the Extra region tool to revise its cells. Removing a cell can restore solutions.
+
 Select **Snake Egg**, **Star Battle**, **Tapa**, **LITS** or **Yin-Yang** under **Puzzle layouts** or search by name. Choose **New puzzle** for a standalone board or **Current digits** to attach one independent layout to the current puzzle. Change the order of a new puzzle in **Size**. New puzzles leave existing projects in the puzzle menu. Use **Edit** on the solver panel to reopen a layout.
 
 - **Snake Egg** uses one orthogonal path with diagonal self-contact allowed. Enter egg sizes separated by commas, repeating a size once for each egg of that size. Each size is between 1 and the board order. Paint snake cells, egg cells, either end, or a specific egg size. Ends are optional. A 5×5 example has sizes 1, 2, 3 and 4. Mark r3c1 as an end and r1c5 as size 1 for a unique layout. In hybrids, a size-k egg contains 1 through k once each.

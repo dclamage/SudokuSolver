@@ -36,6 +36,8 @@ test("search recognizes common f-puzzles and Sudoku Maker terms", () => {
     ["arrows", "arrow"],
     ["thermometers", "thermo"],
     ["rsl", "regionSum"],
+    ["unique", "unique"],
+    ["partial jigsaw", "unique"],
     ["broken arrows", "broken"],
     ["loose circles", "broken"],
     ["Same values", "same"],
