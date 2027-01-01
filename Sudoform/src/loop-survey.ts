@@ -1,10 +1,12 @@
+import { arrowEdit, surveyArrows } from "./arrow-survey.js";
+import type { Arrow } from "./yajilin.js";
 import { checkGrid, type CustomGrid } from "./custom-grid.js";
 import { exact, tally, type Tally } from "./edit-outcomes.js";
 import { loopCounter } from "./loop-search.js";
 import type { Loops, LoopGeometry } from "./grid-loops.js";
 import { pearlRule, type Pearl } from "./pearls.js";
 
-export type LoopClue = Pearl | number | "erase";
+export type LoopClue = Arrow | Pearl | number | "erase";
 export interface LoopSurveyRequest {
   grid: CustomGrid;
   cap: number;
@@ -17,6 +19,7 @@ export interface LoopOption {
   clue: LoopClue;
   total?: Tally;
   intended?: boolean;
+  disjoint?: boolean;
 }
 export interface LoopSurvey {
   current?: Tally;
@@ -26,15 +29,22 @@ export interface LoopSurvey {
 }
 
 export function loopClue(game: Loops, cell: number): LoopClue {
-  return game.pearls?.[cell] ?? game.numbers[cell] ?? "erase";
+  return game.yajilin?.arrows[cell] ?? game.pearls?.[cell] ?? game.numbers[cell] ?? "erase";
 }
 
 export function writeLoopClue(game: Loops, cell: number, clue: LoopClue) {
+  if (game.yajilin) {
+    const edit = arrowEdit(clue);
+    if (edit === "erase") delete game.yajilin.arrows[cell];
+    else game.yajilin.arrows[cell] = edit;
+    return;
+  }
   if (clue === "erase") {
     if (game.pearls) delete game.pearls[cell];
     else delete game.numbers[cell];
   } else if (typeof clue === "number") game.numbers[cell] = clue;
-  else game.pearls![cell] = clue;
+  else if (clue === "white" || clue === "black") game.pearls![cell] = clue;
+  else throw Error("Use a Yajilin grid for arrows.");
 }
 
 function proposal(grid: CustomGrid, cell: number, clue: LoopClue) {
@@ -56,7 +66,8 @@ function matches(g: LoopGeometry, i: number, clue: LoopClue) {
       return n === clue;
     };
   }
-  return pearlRule(g.slots.cells, i, clue).filter;
+  if (clue === "white" || clue === "black") return pearlRule(g.slots.cells, i, clue).filter;
+  throw Error("Use a Yajilin grid for arrows.");
 }
 
 export function surveyLoopClues(
@@ -66,8 +77,9 @@ export function surveyLoopClues(
   const { grid: p, cap, cell, brush, prove } = request;
   const g = checkGrid(p),
     game = p.loops;
-  if (!g.loops || !game?.only || game.yajilin) throw Error("Choose Masyu or Slitherlink.");
+  if (!g.loops || !game?.only) throw Error("Choose Masyu, Yajilin or Slitherlink.");
   if (!Number.isInteger(cap) || cap < 1 || cap > 10000) throw Error("Choose a cap from 1 to 10,000.");
+  if (game.yajilin) return surveyArrows(request, g, progress);
   const types: LoopClue[] = game.only === "cells" ? ["white", "black"] : [0, 1, 2, 3, 4];
   if (cell === undefined) {
     if (brush === undefined || (brush !== "erase" && !types.includes(brush)))

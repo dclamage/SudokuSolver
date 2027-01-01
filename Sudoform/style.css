@@ -4969,6 +4969,15 @@ button.ec-line {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+#custom-grid:has([data-mode="arrow"]) #cg-compare-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.8rem), 1fr));
+}
+#custom-grid:has([data-mode="arrow"]) #cg-compare-rows .btn small {
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 #cg-tools button {
   white-space: nowrap;
 }

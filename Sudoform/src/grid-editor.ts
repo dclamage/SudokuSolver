@@ -610,7 +610,7 @@ export function customGridEditor(
     pressed("candidates", candidates);
     pressed("example", !!answer);
     get("wallbar").hidden = mode !== "wall";
-    get("arrow").hidden = mode !== "arrow";
+    get("arrow").hidden = mode !== "arrow" || surveyMode === "cell";
     get("loopbar").hidden = !p.loops || (mode !== "track" && !active());
     get("loop-rules").hidden = !p.loops || active();
     get("play").querySelector("small")!.textContent = p.loops?.only
@@ -700,6 +700,10 @@ export function customGridEditor(
   }
   function brushClue(): LoopClue | undefined {
     if (!p.loops?.only) return;
+    if (mode === "arrow")
+      return arrowPen === "erase" || arrowPen === "block"
+        ? arrowPen
+        : { direction: arrowPen, count: arrowCount };
     if (mode === "white" || mode === "black") return mode;
     if (mode === "number") return countPen < 0 ? "erase" : countPen;
   }
@@ -718,7 +722,8 @@ export function customGridEditor(
       survey.options.some((o) => !o.total || (survey!.goals && o.intended === undefined));
     button("complete").hidden = !surveyMode || !missing || surveyBusy;
     if (!surveyMode) return;
-    const goals = p.loops!.intentions.length;
+    const y = p.loops!.yajilin;
+    const goals = p.loops!.intentions.length + Object.keys(y?.intentions ?? {}).length;
     if (surveyMode === "cell") {
       const current = loopClue(p.loops!, selected);
       const content = survey ? loopChoices(survey, current) : "";
@@ -727,9 +732,16 @@ export function customGridEditor(
         row.innerHTML = content;
         row.dataset.content = content;
       }
+      if (y && (y.marks[selected] || y.intentions[selected])) {
+        get("help").textContent = "Clear this cell’s shade or visit mark before comparing arrows.";
+        return;
+      }
       get("help").textContent =
         `Tap a cell to compare. Choose a clue to apply it at ${g.name(selected)}. Counts are after the edit.` +
         (goals ? " × conflicts with intentions." : "");
+      if (y)
+        get("help").textContent +=
+          current === "erase" ? " Every answer here is new." : " Erasing makes the cell playable again.";
     } else {
       get("help").textContent =
         "Tap 1 (unique) or + (multiple) to apply. Tap other cells to compare. " +
@@ -1642,7 +1654,8 @@ export function customGridEditor(
       }
       if (a.aim) {
         arrowPen = a.aim as typeof arrowPen;
-        draw();
+        if (surveyMode === "map") run();
+        else draw();
       }
       if (a.pen) {
         chosen = undefined;
@@ -1883,7 +1896,8 @@ export function customGridEditor(
   input("arrow-count").onchange = () => {
     arrowCount = +input("arrow-count").value;
     if (arrowPen === "block" || arrowPen === "erase") arrowPen = "right";
-    draw();
+    if (surveyMode === "map") run();
+    else draw();
   };
   on("clear", () => {
     if (p.loops) {

@@ -1,7 +1,11 @@
+import { sameClue } from "./arrow-survey.js";
+import { arrowGlyph } from "./yajilin.js";
 import type { Tally } from "./edit-outcomes.js";
 import type { LoopClue, LoopOption, LoopSurvey } from "./loop-survey.js";
 
 export function loopClueName(clue: LoopClue) {
+  if (typeof clue === "object") return clue.count + arrowGlyph[clue.direction];
+  if (clue === "block") return "Gray";
   return clue === "erase"
     ? "Erase"
     : clue === "white"
@@ -36,13 +40,20 @@ export function optionText(o: LoopOption, goals: boolean) {
         : o.intended
           ? " · fits intentions"
           : " · intentions pending";
-  return loopClueName(o.clue) + " · " + label + (label === "Unique" ? " solution" : " solutions") + extra;
+  return (
+    loopClueName(o.clue) +
+    " · " +
+    label +
+    (label === "Unique" ? " solution" : " solutions") +
+    (o.disjoint && o.total?.count ? " · all new" : "") +
+    extra
+  );
 }
 
 export function loopChoices(report: LoopSurvey, current: LoopClue) {
   return report.options
     .map((o, i) => {
-      const isCurrent = current === o.clue;
+      const isCurrent = sameClue(current, o.clue);
       const conflict = report.goals && !!o.total?.count && o.intended === false;
       const pending = report.goals && !!o.total?.count && o.intended === undefined;
       const title = optionText(o, report.goals);

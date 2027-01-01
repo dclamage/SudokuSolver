@@ -646,3 +646,69 @@ test("Yajilin rejects mixed formats and masks, and public arrows contain only cl
   assert.throws(() => checkGrid({ ...p, format: "pencilshire-grid-5" }));
   assert.throws(() => checkGrid({ ...p, loops: { ...p.loops, pearls: {} } }));
 });
+
+test("Yajilin surveys recompute playable cells, reuse only gray answers and respect joint intentions", () => {
+  for (const cap of [1, 200]) {
+    const p = framedGrid("yajilin", 4, 3),
+      y = p.loops.yajilin;
+    y.arrows[1] = { direction: "right", count: 0 };
+    y.intentions[0] = 1;
+    p.loops.intentions = [{ layer: "cells", edge: [128, 129], value: 1 }];
+    const original = JSON.stringify(p),
+      g = checkGrid(p);
+    const before = new Set(yajilinAnswers(p).map(String));
+    for (const options of [
+      { cell: 1 },
+      { cell: 65 },
+      { cell: 3 },
+      { cell: 0 },
+      { brush: { direction: "right", count: 0 } },
+      { brush: "block" },
+      { brush: "erase" },
+    ]) {
+      const r = surveyLoopClues({ grid: p, cap, ...options });
+      assert.equal(r.goals, true);
+      assert.equal(r.size, r.options.length);
+      assert.equal(
+        r.options.some((o) => o.cell === 0),
+        false,
+      );
+      if (options.cell === 1) {
+        assert.ok(r.options.some((o) => o.clue === "erase"));
+        assert.ok(r.options.some((o) => o.clue === "block"));
+      }
+      if (options.brush?.direction === "right")
+        assert.equal(r.options.find((o) => o.cell === 1).clue, "erase");
+      for (const { cell, clue, total, intended, disjoint } of r.options) {
+        const q = structuredClone(p);
+        if (clue === "erase") delete q.loops.yajilin.arrows[cell];
+        else q.loops.yajilin.arrows[cell] = clue;
+        const all = yajilinAnswers(q);
+        assert.deepEqual(total, { count: Math.min(cap, all.length), capped: all.length > cap });
+        assert.equal(
+          intended,
+          all.some((a) => a[g.loops.cells.length] === 1 && a[g.loops.slot(p.loops.intentions[0])] === 1),
+        );
+        if (disjoint) assert.ok(!all.some((a) => before.has(String(a))));
+      }
+      assert.equal(JSON.stringify(p), original);
+    }
+  }
+});
+test("A Yajilin arrow can restore solutions after a contradiction, and erasing never reuses its count", () => {
+  const p = framedGrid("yajilin", 3, 3);
+  p.loops.yajilin.arrows[1] = { direction: "down", count: 2 };
+  const r = surveyLoopClues({ grid: p, cap: 20, cell: 1 });
+  assert.equal(r.current.count, 0);
+  const replacement = r.options.find((o) => o.clue.direction === "down" && o.clue.count === 0);
+  assert.equal(replacement.total.count, 1);
+  assert.equal(replacement.disjoint, true);
+  assert.equal(r.options.find((o) => o.clue === "erase").total.count, 5);
+  p.loops.yajilin.arrows[1] = { direction: "down", count: 0 };
+  const q = surveyLoopClues({ grid: p, cap: 1, brush: "erase" });
+  assert.deepEqual(q.current, { count: 1, capped: false });
+  assert.deepEqual(q.options[0].total, { count: 1, capped: true });
+  assert.throws(() => surveyLoopClues({ grid: p, cap: 1, brush: "white" }));
+  assert.throws(() => surveyLoopClues({ grid: p, cap: 1, brush: { direction: "toString", count: 0 } }));
+  assert.throws(() => surveyLoopClues({ grid: p, cap: 1, brush: "erase", cell: 0 }));
+});
