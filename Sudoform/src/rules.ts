@@ -70,6 +70,8 @@ export interface Rule {
   rejectLast?: (b: Board, position: number) => number;
   // Restrict requeuing to inputs when the other slots only receive eliminations.
   watchCells?: number[];
+  // Required values at marked positions in a shared scope.
+  markedDigits?: number;
   // A separate binary layer represented by two connected colors.
   colorLayer?: boolean;
   // Cyclic boundary of a two-color layer with no crossing on its outer face.

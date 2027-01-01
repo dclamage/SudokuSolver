@@ -1,3 +1,4 @@
+import { markedCounts } from "../dist/marked-counts.js";
 import { orderedPairs } from "../dist/ordered-pairs.js";
 import { selectedDigits } from "../dist/selected-digits.js";
 import { signedSum } from "../dist/signed-sum.js";
@@ -1250,4 +1251,67 @@ test("ordered pairs prove the full comparison, including ties, aliases and termi
   const peer = orderedPairs(3, [{ cells: [2, 3], distinct: true }]);
   assert.deepEqual(peer(e).cells, [0, 1, 2, 3, 6]);
   assert.deepEqual(peer(make(range(6))).cells, []);
+});
+
+test("shared digit counters require exactly one marked occurrence per listed digit", () => {
+  const n = 16,
+    p = blank(n),
+    cells = range(6);
+  const counter = (value, repeat = 6) =>
+    machine(
+      cells,
+      6,
+      (s) => s === 1,
+      (s, d) => {
+        if (s < 2) return 2 + 2 * s + Number(d === value);
+        if (d < 2 || d > 4) return 6;
+        if (d !== 3 && s % 2) return s === 3 ? 1 : repeat;
+        return Number(s >= 4);
+      },
+      n,
+    );
+  const first = counter(1),
+    second = counter(16);
+  const rules = [first, second].flatMap((e) => compileElement(p, e));
+  const [combined, extra] = markedCounts(n, rules);
+  assert.equal(extra, undefined);
+  assert.equal(combined.markedDigits, bit(1) | bit(16));
+  const samples = [];
+  const options = range(12).map((i) => [bit([1, 8, 16][i % 3]), bit(1 + Math.floor(i / 3))]);
+  for (const a of options)
+    for (const b of options)
+      for (const c of options) {
+        const board = Uint16Array.from([...a, ...b, ...c]);
+        const marked = [a, b, c].filter(([, m]) => m === bit(2) || m === bit(4));
+        const valid =
+          !board.some((m, i) => i % 2 && m === bit(1)) &&
+          [1, 16].every((d) => marked.filter(([x]) => x === bit(d)).length === 1);
+        assert.equal(combined.filter(board.slice()), valid);
+        assert.equal(
+          rules.every((r) => r.filter(board.slice())),
+          valid,
+        );
+        if (valid) samples.push(board);
+      }
+  for (let t = 0; t < 400; t++) {
+    const board = Uint16Array.from(cells, (i) =>
+      i % 2 ? 1 + random(15) : [1, 8, 16].reduce((mask, d) => mask | (random(2) ? bit(d) : 0), bit(8)),
+    );
+    const good = samples.filter((sample) => sample.every((v, i) => v & board[i]));
+    const ok = combined.filter(board);
+    if (good.length) {
+      assert.ok(ok);
+      assert.ok(good.every((sample) => sample.every((v, i) => v & board[i])));
+    }
+  }
+  const variants = [
+    counter(16, 1),
+    { ...second, cells: [0, 1, 0, 3, 4, 5] },
+    { ...second, cells: [0, 1, 2, 3, 5, 4] },
+    { ...second, cuts: [2] },
+  ];
+  for (const source of variants) {
+    const pair = [rules[0], { ...rules[1], source }];
+    assert.equal(markedCounts(n, pair), pair);
+  }
 });

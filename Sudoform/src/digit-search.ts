@@ -55,6 +55,7 @@ function triggerDigit(n: number, rules: Rule[]) {
 export class DigitSearch {
   private readonly weights: Uint32Array;
   private readonly initial: Uint32Array;
+  private readonly equalStart: boolean;
   private readonly houses: number[][] = [];
   private readonly trigger: number;
   private readonly pivots: Rule["pivots"];
@@ -153,10 +154,18 @@ export class DigitSearch {
     }
     this.denseNegatives = this.queue.initialPriorities(this.weights, this.houses);
     this.initial = this.weights.slice();
+    // A mark and its digit share one decision. Start with domain sizes
+    // so the short counters do not dominate. Blend rule degrees back
+    // in as failure scores decay, just as for a regular grid.
+    this.equalStart = rules.some(
+      (r) => r.markedDigits && size[r.markedDigits] >= 4 && r.cells.length >= 2 * n,
+    );
+    if (this.equalStart) this.weights.fill(1);
   }
 
   reset() {
-    this.weights.set(this.initial);
+    if (this.equalStart) this.weights.fill(1);
+    else this.weights.set(this.initial);
     this.failures = 0;
     this.multiple = false;
     this.conflicts?.fill(0);

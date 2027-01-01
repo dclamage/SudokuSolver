@@ -1,3 +1,4 @@
+import { markedCounts } from "./marked-counts.js";
 import { connectedLayers } from "./connected-layers.js";
 import { selectedDigits } from "./selected-digits.js";
 import { selectedSums } from "./selected-sums.js";
@@ -136,6 +137,7 @@ export class Engine {
           rules = countHouses(input.symbols, rules);
           rules = selectedDigits(input.symbols, rules);
           rules = placementCounts(input.symbols, rules);
+          rules = markedCounts(input.symbols, rules);
         }
       }
       if (input.digitGrid && input.digitGrid <= 9) {
