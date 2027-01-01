@@ -891,6 +891,8 @@ function adapt(parsed, api, search) {
         add(t.indexType === "R" ? "rowIndex" : "colIndex", cells);
         return;
       case "SameValues": {
+        if (!Number.isInteger(+t.numSets) || +t.numSets < 1 || !cells.length || cells.length % +t.numSets)
+          gap("Unequal SameValues sets");
         const start = p.elements.length;
         if (+t.numSets === cells.length) {
           chain([...new Set(cells)], (pair) => add("palindrome", pair));

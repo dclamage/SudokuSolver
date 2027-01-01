@@ -1,6 +1,7 @@
 // Inspect every encoded document, including rules hidden behind an earlier
 // rejection. Only the separately supplied, trusted ISS checkout runs code.
 import assert from "node:assert/strict";
+import { searchApi } from "./search-api.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -32,9 +33,9 @@ globalThis.self = globalThis;
 self.VERSION_PARAM = "";
 const load = (file) => import(pathToFileURL(resolve(upstream, "js", file)));
 const { SudokuParser } = await load("sudoku_parser.js");
-const { NFASerializer, regexToNFA } = await load("nfa_builder.js");
-const { Base64Codec } = await load("util.js");
-const api = { NFASerializer, regexToNFA, Base64Codec };
+const { SudokuConstraint } = await load("sudoku_constraint.js");
+const api = await searchApi(load);
+const { NFASerializer, regexToNFA } = api;
 
 const machines = new Map();
 function measure(c, geo) {
@@ -145,10 +146,14 @@ function inspect(parsed, reason) {
   // A stand-alone error is diagnostic only. Never promote a successful
   // isolated translation to evidence that its parent puzzle works.
   if ((reason?.startsWith("Document ·") || reason === "Weighted sum state limit") && !geometry) {
-    const config = parsed.constraints.filter((c) => ["Shape", "Jigsaw", "NoBoxes"].includes(c.type));
+    // Isolated rules can still refer to every declared variable group.
+    const config = parsed.constraints.filter((c) =>
+      ["Shape", "Jigsaw", "NoBoxes", "RegionSize", "Var", "ChaosConstruction", "YinYang", "Doppelganger"].includes(c.type),
+    );
     function isolate(c, top) {
       if (config.includes(c)) return;
-      const err = rejection({ getGeometry: () => geo, constraints: [...config, c] });
+      // The translator registers extra cells on a fresh geometry for each isolated rule.
+      const err = rejection(new SudokuConstraint.Container([...config, c]));
       if (err && top) isolated.add(c.type + " · " + err);
       if (err && c.constraints) {
         for (const child of c.constraints) isolate(child, false);

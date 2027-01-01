@@ -182,6 +182,23 @@
         grid-column: 1/-1;
       }
     }
+    #passes {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(122px, 1fr));
+      gap: 8px;
+    }
+    #passes div {
+      padding: 9px 12px;
+      background: #eae6f9;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    #passes b {
+      display: block;
+      font-size: 19px;
+      font-variant-numeric: tabular-nums;
+      color: #372e62;
+    }
     #speed {
       background: white;
       border: 1px solid #dfdaef;
@@ -214,6 +231,44 @@
       margin-top: 4px;
       font-size: 16px;
       font-weight: 400;
+    }
+    #speed select {
+      min-height: 40px;
+    }
+    #response {
+      padding: 12px;
+      background: #f6f6fb;
+      border-radius: 10px;
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+    }
+    #response label, .response-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    #response select {
+      display: inline-block;
+      width: auto;
+      margin: 0;
+    }
+    .response-row {
+      margin: 9px 0 4px;
+    }
+    .track {
+      height: 8px;
+      border-radius: 4px;
+      overflow: hidden;
+      background: #e0dfec;
+    }
+    .track div {
+      height: 100%;
+      background: #6544ca;
+    }
+    .track:last-child div {
+      background: #157e73;
     }
     #speed .speed-stats td:not(:first-child) {
       white-space: nowrap;
@@ -268,6 +323,12 @@
   <header><b>Pencilshire <em>by Rangsk</em></b><a href="compatibility.html">Sudoku Maker comparisons</a></header>
   <h1>ISS solution comparisons</h1>
   <p id="summary"></p>
+  <details id="audit-method">
+    <summary>Search budgets and answer groups</summary>
+    <p id="scope"></p>
+    <div id="passes"></div>
+    <p id="assignments"></p>
+  </details>
   <section hidden id="speed">
     <h2>Solver speed</h2>
     <div class="timing-controls">
@@ -284,6 +345,19 @@
       </label>
     </div>
     <p id="method"></p>
+    <div id="response">
+      <label><b>Median within</b>
+        <select id="target" aria-label="Response time">
+          <option value="16">16 ms</option>
+          <option value="50">50 ms</option>
+          <option value="100" selected>100 ms</option>
+          <option value="250">250 ms</option>
+          <option value="500">500 ms</option>
+          <option value="1000">1 second</option>
+        </select>
+      </label>
+      <div id="rates" role="status"></div>
+    </div>
     <table class="speed-stats">
       <thead>
         <tr>
@@ -317,6 +391,11 @@
     <details>
       <summary>Timing method</summary>
       <p id="speed-environment"></p>
+      <p>
+        Completion rates use every attempted pair in the selected group. A solver earns credit if all
+        trials finish and its median falls within the displayed limit. A timeout earns no credit, even
+        when both solvers time out. Filtering by a known answer category excludes unresolved edits.
+      </p>
       <p id="edit-method" hidden>
         Clue removal omits alternating top-level clues while retaining grid geometry and global rules.
         A wrong given is the first incorrect digit accepted by Pencilshire’s initial propagation in an
@@ -326,7 +405,7 @@
       </p>
       <p>
         Take a deterministic sample of completed unique puzzles before translation, ranked by a fixed hash of
-        each ID. Use one Node worker and alternate which engine goes first. Rebuild each solver on a freshly
+        each ID. Use one Node worker per benchmark and alternate which engine goes first. Other benchmark tasks can run in parallel. Rebuild each solver on a freshly
         parsed native puzzle for every trial. Include construction and the selected calculation.
         Exclude edit preparation, parsing, translation, startup and rendering. A timed-out worker is replaced.
       </p>
@@ -348,13 +427,13 @@
   <details>
     <summary>How to read the results</summary>
     <p>
-      A match requires both solvers to enumerate exactly the same full grids and prove there are no more. The
+      A match requires both solvers to enumerate the same complete assignments, including extra variables, and prove there are no more. The
       generated ISS encoding can differ from the setter’s intended rules. These tests measure solver agreement
       on that encoding.
     </p>
     <p>
       Unsupported means the adapter stopped at the first unsupported feature or format limit. A search timeout
-      means Pencilshire accepted each ISS solution but the comparison did not finish. Other timeouts can include
+      means the reference completed and Pencilshire did not finish its search. Other timeouts can include
       parsing, translation and running ISS. Unverified, partial, unsupported and unfinished upstream cases
       stay outside the comparison.
     </p>
@@ -369,6 +448,12 @@
     <input type="search" placeholder="Filter by ID, tag or result" aria-label="Search" />
     <select id="tag" aria-label="Tag"></select
     ><select id="reason" aria-label="First blocker"></select>
+    <select id="scope-filter" aria-label="Answer groups">
+      <option value="">All answer groups</option>
+      <option value="variables">Extra variables</option>
+      <option value="extensions">More assignments than grids</option>
+      <option value="retry">Needed another pass</option>
+    </select>
   </nav>
   <div id="count" role="status"></div>
   <main></main>
@@ -378,7 +463,7 @@
   </script>
   <script>
     const $ = (selector) => document.querySelector(selector);
-    const { generated_at, limit, retries = [], stats, results, speed, setting = {} } = JSON.parse($("#results").textContent);
+    const { generated_at, limit, build, passes, stats, results, speed, setting = {} } = JSON.parse($("#results").textContent);
     // Keep the original benchmark keys so archived runs still load.
     for (const r of results) if (r.stage === "Sudoform search") r.stage = "Pencilshire search";
     const number = (n) => n.toLocaleString("en-US");
@@ -397,17 +482,24 @@
       page = 0;
     const totals = results.length,
       completed = results.filter((r) => r.status !== "no completed reference").length;
+    const matches = results.filter((r) => r.status === "matched");
+    const extras = matches.filter((r) => r.variables);
+    const extensions = extras.filter((r) => r.joint > r.grids);
     $("#summary").textContent =
-      number(completed) +
-      " of " +
-      number(totals) +
-      " entries have a validated, completed reference. The first pass allowed " +
-      number(limit) +
-      " ms per puzzle across both solvers. " +
-      retries.map((r) => `Retried ${number(r.count)} at ${number(r.limit / 1000)} s each. `).join("") +
-      "Index snapshot " +
-      generated_at.slice(0, 10) +
-      " UTC.";
+      `${number(matches.length)} of ${number(completed)} eligible entries matched exactly. ` +
+      `${number(totals - completed)} outside the comparison. Index dated ${generated_at.slice(0, 10)} UTC.` +
+      (build ? ` Pencilshire build ${build}.` : "");
+    $("#scope").textContent =
+      "Each card counts new matches at that time limit. The budget covers parsing, translation and both solvers. Only timeouts qualify for another pass.";
+    for (const pass of passes ?? [{ limit, matched: matches.length }]) {
+      const card = add($("#passes"), "div");
+      add(card, "b", number(pass.matched));
+      card.append(number(pass.limit / 1000) + " s budget");
+    }
+    $("#assignments").textContent =
+      `${number(extras.length)} matches include extra variables. In ${number(extensions.length)} of them, ` +
+      "a grid has multiple ways to fill those variables. Counts include every distinct assignment. " +
+      "Agreement on an encoding does not guarantee it can be drawn or imported in the editor.";
     $("#trees").textContent =
       number(stats.encoded) +
       " encodings parsed. Of " +
@@ -431,7 +523,7 @@
       number(stats.withinStateLimit) +
       " of " +
       number(stats.machines) +
-      " distinct machine encodings use at most 128 states. Other constraints and resource limits can still prevent import.";
+      " distinct machine encodings use at most 128 states. Larger machines use a separate representation.";
     if (speed) {
       $("#speed").hidden = false;
       const picker = $("#speed-tag");
@@ -473,6 +565,28 @@
         });
         const matches = sample.filter((r) => r.status === "matched");
         const eligible = sample.filter((r) => r.status === "matched" || r.status === "timeout");
+        const target = $("#target");
+        for (const option of target.options) option.disabled = Number(option.value) > run.budget;
+        if (+target.value > run.budget) target.value = [...target.options].filter((o) => !o.disabled).at(-1)?.value ?? "";
+        function rates() {
+          const graph = $("#rates");
+          graph.replaceChildren();
+          $("#response").hidden = !eligible.length || !target.value;
+          if ($("#response").hidden) return;
+          for (const k of ["Sudoform", "ISS"]) {
+            const count = eligible.filter((r) => time(r, k) <= +target.value).length;
+            const rate = (100 * count) / eligible.length;
+            const row = add(graph, "div");
+            row.className = "response-row";
+            add(row, "span", k === "ISS" ? "ISS" : "Pencilshire");
+            add(row, "b", `${count} / ${eligible.length} · ${rate.toFixed(1)}%`);
+            const track = add(graph, "div");
+            track.className = "track";
+            add(track, "div").style.width = rate + "%";
+          }
+        }
+        target.onchange = rates;
+        rates();
         const n = matches.length;
         const body = $("#speed tbody");
         body.replaceChildren();
@@ -490,6 +604,7 @@
           "Faster in matched pairs",
           (k) => matches.filter((r) => time(r, k) < time(r, k === "ISS" ? "Sudoform" : "ISS")).length,
         );
+        metric("Finished", (k) => eligible.filter((r) => r[k]).length + " / " + eligible.length);
         metric("Timed out", (k) => eligible.filter((r) => !r[k]).length);
         const unsupported = sample.filter((r) => r.status === "unsupported").length;
         const skipped = sample.filter((r) => r.status === "no edit").length;
@@ -525,6 +640,8 @@
           if (run.edit)
             add(cell, "small", r.given ? "Added " + r.given.replace("_", " = ") :
               r.group ? number(r.marks) + " candidates" : "Unresolved");
+          if (run.edit && r.gridMarks !== undefined && r.gridMarks !== r.marks)
+            add(cell, "small", number(r.gridMarks) + " on the digit grid");
           add(cell, "small", r.types.join(" · "));
           for (const k of ["Sudoform", "ISS"]) add(tr, "td", r[k] ? time(r, k).toFixed(3) : "Timeout");
         }
@@ -544,6 +661,7 @@
       times();
     }
     const tag = $("#tag"),
+      scope = $("#scope-filter"),
       reason = $("#reason"),
       search = $("input"),
       count = $("#count");
@@ -570,10 +688,18 @@
       el.append(out);
       return out;
     }
+    reason.hidden = reason.options.length === 1;
+    function inScope(x) {
+      if (scope.value === "variables") return !!x.variables;
+      if (scope.value === "extensions") return x.joint > x.grids;
+      if (scope.value === "retry") return !!x.retry;
+      return true;
+    }
     function render() {
       const term = search.value.trim().toLowerCase();
       const group = results.filter(
         (x) =>
+          inScope(x) &&
           (!tag.value || x.types.includes(tag.value)) &&
           (!reason.value || reason.value === (x.reason || x.stage)) &&
           [x.id, x.types, x.source, x.reason, x.stage, x.status].join(" ").toLowerCase().includes(term),
@@ -608,18 +734,22 @@
             "/puzzle.iss";
         const outcome =
           x.status === "matched"
-            ? x.expected + " solution" + (x.expected === 1 ? "" : "s") + " matched"
+            ? x.variables
+              ? `${number(x.joint)} joint · ${number(x.grids)} grid${x.grids === 1 ? "" : "s"}`
+              : x.expected + " solution" + (x.expected === 1 ? "" : "s") + " matched"
             : x.status === "timeout"
               ? "Timed out · " + x.stage
               : x.reason || (x.status === "no completed reference" ? x.source : names[x.status]);
         add(a, "b", outcome + (x.retry ? ` · ${number(x.retry / 1000)} s budget` : "")).className =
           x.status === "matched" ? "ok" : x.status === "timeout" ? "review" : "";
-        add(a, "small", x.types.join(" · ") || "No tags");
+        const tags = x.types.join(" · ") || "No tags";
+        add(a, "small", x.variables ? `${tags} · ${number(x.variables)} extra variables` : tags);
       }
       $("footer span").textContent = "Page " + (page + 1) + " of " + pages;
       $("#prev").disabled = page === 0;
       $("#next").disabled = page + 1 >= pages;
     }
+    scope.onchange =
     tag.onchange =
       reason.onchange =
       search.oninput =

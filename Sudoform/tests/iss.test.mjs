@@ -363,3 +363,15 @@ test("solver-only replication preserves address checks and editable document lim
   assert.throws(() => translateForSearch(parsed({ ...rule, cells: ["c0", "c16"] })), Unsupported);
   assert.throws(() => checkExpandedRules({ ...p, elements: [{ kind: "even", cells: [16] }] }));
 });
+
+test("malformed SameValues sets stop translation before the reference splitter", () => {
+  for (const numSets of [0, 1.5, 2, "not a count"]) {
+    const t = {
+      type: "SameValues",
+      numSets,
+      cells: ["c0", "c1", "c2"],
+      splitCells: () => assert.fail("Invalid partition reached the reference splitter"),
+    };
+    assert.throws(() => translateForSearch(parsed(t)), Unsupported);
+  }
+});

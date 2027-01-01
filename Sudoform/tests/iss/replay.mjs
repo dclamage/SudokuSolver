@@ -1,5 +1,6 @@
 // Reproduce the original 17 slow uniqueness checks independently of the
 // current timeout list. Run in a child process to isolate V8's GC trace.
+import { searchApi } from "./search-api.mjs";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -36,13 +37,12 @@ if (mode === "--probe") {
   self.VERSION_PARAM = "";
   const load = (name) => import(pathToFileURL(resolve(upstream, "js", name)));
   const { SudokuParser } = await load("sudoku_parser.js");
-  const { SudokuBuilder } = await load("solver/sudoku_builder.js");
-  const { NFASerializer, regexToNFA } = await load("nfa_builder.js");
-  const { Base64Codec } = await load("util.js");
+  const api = await searchApi(load);
+  const { SudokuBuilder } = api;
   for (const id of ids) {
     const input = readFileSync(join(data, "data", "puzzles", id, "puzzle.iss"), "utf8");
     const parsed = SudokuParser.parseText(input);
-    const e = new Engine(translate(parsed, { NFASerializer, regexToNFA, Base64Codec }));
+    const e = new Engine(translate(parsed, api));
     const iss = SudokuBuilder.build(parsed),
       solution = iss.nthSolution(0);
     if (!solution || iss.nthSolution(1)) throw Error("Reference drift for " + id);

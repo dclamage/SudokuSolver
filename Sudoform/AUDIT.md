@@ -2,11 +2,28 @@
 
 **Decision, 2026-12-31 UTC.** Give rules a common way to name positions, variables and answer roles before expanding draft markers to more puzzle types. Keep the ordinary Sudoku solver fast. Add specialized filters where the data shows a need. The most common gap is combining existing ingredients.
 
+## Full comparison on January 1, 2027 UTC
+
+Pencilshire `2631597` matched **5,755 of 5,755 eligible entries** from the [pinned corpus](README.md#comparing-with-interactive-sudoku-solver). No eligible encodings remained unsupported, unresolved or in disagreement. The 590 other entries lack a qualifying complete reference. This result measures the solver adapter and the full assignment, including variables outside the grid. Actual authoring, import and export still need separate checks.
+
+| Budget per entry | Newly matched | Cumulative |
+| --- | ---: | ---: |
+| 1 second | 5,260 | 5,260 |
+| 10 seconds | 361 | 5,621 |
+| 90 seconds | 114 | 5,735 |
+| 900 seconds | 15 | 5,750 |
+| 2,900 seconds | 1 | 5,751 |
+| 3,850 seconds | 4 | 5,755 |
+
+The final passes ran on separate subsets. Of 926 matches with extra variables, three had more complete assignments than distinct grids. The [comparison worker](tests/iss/worker.mjs) enumerates until exhaustion, with a storage budget of about 96 MiB for packed assignments and a lower bound of 256 entries. For Chaos Construction the engines use the same anchor coordinates to name regions. The independent search starts from the original clues. Separate probes check the supplied reference assignments.
+
+See [performance on edits](PERFORMANCE.md#response-times-on-edits) for the setting workloads. The historical rejection counts below describe earlier revisions.
+
 ## Progress since the baseline
 
 [Named digits](src/named-digits.ts) extend the developer comparison to extra variables sharing the grid alphabet. [The adapter](tests/iss/translate.mjs) preserves their order and domains. The ordinary puzzle reader still rejects out-of-grid digit references. Extra variables have no implicit row, box, neighbors or artwork. Editable equivalents exist for some individual rules, including [Full Rank](README.md#choose-an-outside-clue) and [indexed values and distinct counts](README.md#linked-clues).
 
-[The group check](tests/iss/answer-groups.mjs) now compares the complete assignments and each separate projection on the original inputs, including all 99 unrestricted slots of `GNu0MnrAtAA`. The corpus worker checks exhaustion of both solvers and equality of all assignments. Some reference counts describe distinct physical grids. For example, `nRUk80-7SvA` gives 16 joint answers and just one grid. The worker allows up to 256 joint assignments or the listed count, whichever is larger, then reports drift if there are more.
+[The group check](tests/iss/answer-groups.mjs) now compares the complete assignments and each separate projection on the original inputs, including all 99 unrestricted slots of `GNu0MnrAtAA`. The corpus worker checks exhaustion of both solvers and equality of all assignments. Some reference counts describe distinct physical grids. For example, `nRUk80-7SvA` gives 16 joint answers and just one grid. The current storage budget is described above.
 
 The candidate benchmark checks the capped count of each value at every position in the assignment. It also reports `gridGroup` and `gridMarks` for the digit grid separately. A unique grid may have many extensions. Only the full assignment contributes to the reported candidate frequencies.
 
@@ -144,11 +161,11 @@ Preserve today's fast candidate tools. Offer the likely next action at the curso
 
 The [connectivity tests](tests/connected.test.mjs) compare a shading and route hybrid against direct cycle walks, including unsatisfiable sizes, overlapping inputs and capped per-candidate frequencies. The [signed sum tests](tests/signed-sum.test.mjs) check overlapping terms across layers, whole-house shortcuts, cancellation inside alternatives and target suggestions. The [machine path tests](tests/machine-paths.test.mjs) check repeated visits through alternatives, loops, separators, stamps, exterior cells, export and live tests. The [branch tests](tests/branch-truth.test.mjs) check votes under nested comparisons and fixed geometry. The [wide machine tests](tests/wide-machines.test.mjs) cover high state indices, repeated inputs, segmentation, use of houses and intermediate supports. [Count tests](tests/segment-counts.test.mjs) check alternatives with shared quotas. The [answer group tests](tests/answer-groups.test.mjs) also cover subsets of layers, persistent addresses and pattern cache limits. Next, let setters budget the unresolved decisions in a draft.
 
-For each slice track reading, authoring, solving, candidates, playtest and export independently. Use small exhaustive positive and negative tests, then unmodified, clue-removed and contradictory corpus cases. Check p50/p95 update latency, allocations, cancellation and count-cap provenance. Preserve the 4,596 exact full-answer matches. A playable file, matching artwork and a working answer checker are separate export outcomes. In particular [SudokuPad export](src/scene.ts) currently restricts ordinary boards to orders 4–9.
+For each slice track reading, authoring, solving, candidates, playtest and export independently. Use small exhaustive positive and negative tests, then unmodified, clue-removed and contradictory corpus cases. Check p50/p95 update latency, allocations, cancellation and count-cap provenance. Preserve all 5,755 exact full-answer matches. A playable file, matching artwork and a working answer checker are separate export outcomes. In particular [SudokuPad export](src/scene.ts) currently restricts ordinary boards to orders 4–9.
 
 ## Repeat the ISS audit
 
-Use the [pinned index and trusted solver](README.md#comparing-with-interactive-sudoku-solver) and Node 24. Run from Sudoform. Reuse the three saved comparisons from the same snapshot if available. Only the trusted solver's modules are loaded. Generated scripts in the index are never executed.
+Use the [pinned index and trusted solver](README.md#comparing-with-interactive-sudoku-solver) and Node 24. Run from Sudoform. Reuse saved comparisons from the same snapshot if available. Only the trusted solver's modules are loaded. Generated scripts in the index are never executed.
 
 ```sh
 npm run build
@@ -161,11 +178,15 @@ retry_iss_timeouts() {
   fi
 }
 retry_iss_timeouts "$out/base.json" "$out/retry1.json" 10000
-if [ -f "$out/retry1.json" ]; then retry_iss_timeouts "$out/retry1.json" "$out/retry2.json" 300000; fi
 set -- "$out/base.json"
-for run in "$out/retry1.json" "$out/retry2.json"; do
-  if [ -f "$run" ]; then set -- "$@" "$run"; fi
+previous="$out/retry1.json"
+for budget in 90000 900000 2900000 3850000; do
+  if [ ! -f "$previous" ]; then break; fi
+  set -- "$@" "$previous"
+  retry_iss_timeouts "$previous" "$out/retry-$budget.json" "$budget"
+  previous="$out/retry-$budget.json"
 done
+if [ -f "$previous" ]; then set -- "$@" "$previous"; fi
 node tests/iss/gaps.mjs "$index" "$solver" "$out/gaps.json" "$@"
 node tests/iss/one-up.mjs "$index" "$solver"
 node tests/iss/answer-groups.mjs "$index" "$solver"

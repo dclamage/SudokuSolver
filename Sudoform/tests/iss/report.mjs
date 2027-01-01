@@ -1,12 +1,18 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
 // Only publish aggregate evidence and per-ID results. No puzzle payloads or author scripts.
-const [file, ...args] = process.argv.slice(2);
+const [file, ...input] = process.argv.slice(2);
+const labels = input.filter((arg) => arg.startsWith("--build="));
+if (labels.length > 1 || labels.some((arg) => !/^--build=[a-f0-9]{7,40}$/.test(arg)))
+  throw Error("Supply one Git revision for the shared solver build.");
+const args = input.filter((arg) => !arg.startsWith("--build="));
 const result = JSON.parse(readFileSync(file, "utf8"));
+if (labels.length) result.build = labels[0].slice(8);
 const retryFiles = args.filter((arg) => arg.startsWith("--retry="));
 if (retryFiles.length) {
   const byId = new Map(result.results.map((row) => [row.id, row]));
   if (byId.size !== result.results.length) throw Error("Duplicate puzzle in audit.");
+  result.passes = [{ limit: result.limit, matched: result.results.filter((r) => r.status === "matched").length }];
   result.retries = [];
   for (const arg of retryFiles) {
     const run = JSON.parse(readFileSync(arg.slice(8), "utf8"));
@@ -20,6 +26,7 @@ if (retryFiles.length) {
       seen.add(row.id);
       byId.set(row.id, { ...row, retry: run.limit });
     }
+    result.passes.push({ limit: run.limit, matched: run.results.filter((r) => r.status === "matched").length });
     result.retries.push({ limit: run.limit, count: run.results.length });
   }
   result.results = [...byId.values()];

@@ -1,3 +1,4 @@
+import { searchApi } from "./search-api.mjs";
 import { parentPort, workerData } from "node:worker_threads";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,9 +14,8 @@ self.VERSION_PARAM = "";
 const load = (file) => import(pathToFileURL(join(workerData.upstream, "js", file)));
 const { SudokuParser } = await load("sudoku_parser.js");
 const { SudokuConstraint } = await load("sudoku_constraint.js");
-const { SudokuBuilder } = await load("solver/sudoku_builder.js");
-const { NFASerializer, regexToNFA } = await load("nfa_builder.js");
-const { Base64Codec } = await load("util.js");
+const api = await searchApi(load);
+const { SudokuBuilder } = api;
 const key = (values) => Array.from(values).join(",");
 // ISS returns displayed values, but its candidate table (like our
 // masks) is indexed from the first symbol, even when that symbol is 0.
@@ -25,17 +25,6 @@ function slotsFor(parsed, solution) {
 }
 const alphabet = (p) => p.symbols ?? p.n;
 const gridLength = (p) => p.gridLength ?? alphabet(p) ** 2;
-// Compare the actual CC label slots, not just partitions up to renaming.
-// The pinned optimizer selects anchors from clue priorities. Read those
-// coordinates at setup, before search, without taking any solver masks.
-function chaosAnchors(parsed) {
-  const handlers = SudokuBuilder.build(parsed)._internalSolver._handlerSet;
-  return handlers
-    .getAll()
-    .find((h) => h._canonicalAnchorCells)
-    ?._canonicalAnchorCells.slice();
-}
-const api = { NFASerializer, regexToNFA, Base64Codec, chaosAnchors };
 // A contradiction trial needs the original solution only to choose an
 // incorrect given. Reuse that answer across untimed setup for this ID.
 let original;

@@ -1,5 +1,27 @@
 # Variant search performance
 
+## Response times on edits
+
+The [full comparison](AUDIT.md#full-comparison-on-january-1-2027-utc) and all timing runs used Pencilshire `2631597`, Node 24.22.2 and an Apple M6 on January 1, 2027 UTC. Each run used the same deterministic 400 of 5,751 unique inputs. A wrong given had to survive initial propagation. Only 343 inputs allowed that edit.
+
+Every pair of numbers below gives **Pencilshire / ISS**. Timings in milliseconds use pairs that finished and agreed. The last two columns count individual solvers across every attempted puzzle, including trials where one or both timed out. Each puzzle contributes its median of three timed runs following one warm-up. The budget per trial was one second for uniqueness and two for edits. Separate benchmarks and the full comparison ran concurrently, so small differences may reflect load.
+
+| Task and count cap | Pairs | Median ms | P90 ms | Within 100 ms | Timed out |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Uniqueness | 384 | 1.725 / 1.393 | 39.17 / 26.46 | 361 / 364 | 12 / 10 |
+| Wrong given · 1 | 339 | 1.178 / 0.948 | 16.34 / 17.30 | 332 / 327 | 4 / 2 |
+| Wrong given · 8 | 339 | 1.224 / 0.997 | 18.68 / 17.56 | 331 / 328 | 4 / 2 |
+| Remove · 1 | 324 | 4.157 / 20.216 | 25.71 / 431.04 | 339 / 244 | 20 / 75 |
+| Remove · 2 | 314 | 9.041 / 37.962 | 41.92 / 527.59 | 332 / 215 | 21 / 86 |
+| Remove · 8 | 310 | 8.459 / 35.890 | 33.92 / 464.38 | 331 / 217 | 25 / 90 |
+| Remove · 32 | 311 | 11.089 / 59.192 | 57.14 / 485.90 | 322 / 200 | 23 / 89 |
+
+Pencilshire had a lower median on clue removals at every cap. ISS had the lower median for uniqueness and both wrong-given tasks. At cap two, 313 of 314 matched removals had multiple answers. In this subset the median was 9.083 / 38.983 ms. The 21 Pencilshire timeouts on the full removal workload remain important for live setting. All measurements cover constructing and solving the puzzle. Parsing, translation, edit preparation and the browser interface are excluded.
+
+The [original 17 difficult uniqueness checks](tests/iss/replay.mjs) all matched in a separate replay with a three-million-visit ceiling. Searches used 8 to 16,631 visits. The warmed V8 traces reported zero collections during each search and 4,992–90,704 allocated bytes across each measured call including its API boundary. Those measurements do not establish zero allocation inside every filter.
+
+To repeat, use the [edited workload commands](#variant-edits-against-iss) and the pinned corpus. Choose **Median within** in the report to change the response threshold.
+
 ## Repeated sums and short arrows · January 1, 2027
 
 When two groups contain matching values, mutually exclusive positions on either side set a minimum number of different digits. A greedy scan at compilation finds a lower bound. In search, reject excess repeats and force any required value with a single remaining position. In `d4OxH2XyzrE` (*Broken Arrows*), eight loose circles share a box. The nine matching arrow sums therefore need at least eight different digits. The three-run median was 184 ms versus 902 ms for ISS. Before the change, our search took about 19 s. The repeat bound alone captured most of the gain.

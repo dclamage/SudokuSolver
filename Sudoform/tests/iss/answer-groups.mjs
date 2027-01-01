@@ -1,6 +1,7 @@
 // Selected Var encodings exercise the domain compiler without claiming
 // they can be imported as editable Sudoform documents.
 import assert from "node:assert/strict";
+import { searchApi } from "./search-api.mjs";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -13,13 +14,12 @@ globalThis.self = globalThis;
 self.VERSION_PARAM = "";
 const load = (file) => import(pathToFileURL(resolve(upstream, "js", file)));
 const { SudokuParser } = await load("sudoku_parser.js");
-const { SudokuBuilder } = await load("solver/sudoku_builder.js");
-const { NFASerializer, regexToNFA } = await load("nfa_builder.js");
-const { Base64Codec } = await load("util.js");
+const api = await searchApi(load);
+const { SudokuBuilder } = api;
 
 for (const id of ["kxcFKeyER0o.2", "5i7-TPXuGBA.2", "sVbb4gYqcFs", "GNu0MnrAtAA"]) {
   const parsed = SudokuParser.parseText(readFileSync(join(index, "data/puzzles", id, "puzzle.iss"), "utf8"));
-  const p = translateForSearch(parsed, { NFASerializer, regexToNFA, Base64Codec });
+  const p = translateForSearch(parsed, api);
   const solver = SudokuBuilder.build(parsed);
   const refs = [];
   for (let i = 0; i <= 10; i++) {

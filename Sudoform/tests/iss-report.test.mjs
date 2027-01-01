@@ -27,7 +27,15 @@ test("timing reports keep candidate tasks separate and reject different samples"
   const base = attempt("base", "timeout");
   const again = attempt("again", "timeout", 10000);
   const solved = attempt("solved", "matched", 300000);
+  assert.equal(run(audit, "--build=abc1234").build, "abc1234");
+  assert.throws(() => run(audit, "--build=bad"), /revision/);
+  assert.throws(() => run(audit, "--build=abc1234", "--build=abc5678"), /revision/);
   const reportWithRetries = run(base, "--retry=" + again, "--retry=" + solved);
+  assert.deepEqual(reportWithRetries.passes, [
+    { limit: 1000, matched: 0 },
+    { limit: 10000, matched: 0 },
+    { limit: 300000, matched: 1 },
+  ]);
   assert.deepEqual(reportWithRetries.results, [{ id: "a", expected: 1, status: "matched", retry: 300000 }]);
   assert.deepEqual(reportWithRetries.retries, [{ limit: 10000, count: 1 }, { limit: 300000, count: 1 }]);
   assert.throws(() => run(audit, "--retry=" + solved), /unresolved/);
