@@ -65,6 +65,8 @@ export interface Rule {
   decisionCells?: number[];
   // Restrict requeuing to inputs when the other slots only receive eliminations.
   watchCells?: number[];
+  // Optional dynamic tie breaker for standalone two-color fields.
+  shadingWeight?: Float64Array;
   prefer?: (board: Board, covered?: Board) => [number, number] | undefined;
   regionProbe?: import("./region-plan.js").RegionProbe;
   regionCheck?: import("./region-plan.js").RegionPlan;

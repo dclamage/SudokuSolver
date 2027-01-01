@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { standalone, fieldSymbol, fieldName, newField } from "../dist/fields.js";
 import { blank, validate } from "../dist/model.js";
+import { kurottoOverlap } from "../dist/kurotto.js";
 import { Engine } from "../dist/engine.js";
 import { survey } from "../dist/layout-analysis.js";
 import { submittedShading } from "../dist/submitted-shading.js";
@@ -111,4 +112,42 @@ test("Kurotto edit impacts cover replacements, erasing and shade marks on number
   assert.equal(s[16], 1);
   assert.equal(s[17], 2);
   assert.equal(s[20], 2);
+});
+
+test("Overlapping counts reserve enough space for the larger circle outside the smaller one", () => {
+  const clues = Array(16).fill(0);
+  clues[0] = 6;
+  clues[2] = 8;
+  const rule = kurottoOverlap(4, clues, 16);
+  const b = new Uint16Array(32).fill(15);
+  b.fill(3, 16);
+  for (const i of [0, 2, 5, 7, 10]) b[16 + i] = 2;
+  // Both circles see cell 1. Cells 3 and 6 are the only possible
+  // members counted by the 3 but outside the reach of the 1.
+  const blocked = b.slice();
+  blocked[16 + 6] = 2;
+  assert.equal(rule.filter(blocked), false);
+  assert.equal(rule.filter(b), true);
+  assert.equal(b[16 + 3], 1);
+  assert.equal(b[16 + 6], 1);
+  assert.equal(b[16 + 1], 3);
+  assert.ok(b.slice(0, 16).every((v) => v === 15));
+});
+
+test("Multiple words of circle shapes and the large-circle fallback preserve distant free cells", () => {
+  for (const [center, target] of [[5, 3], [0, 5], [5, 6], [1, 7]]) {
+    const p = standalone("kurotto", 4);
+    p.field.clues[center] = target + 5;
+    const all = answerSet(p.field.clues);
+    const engine = new Engine(p);
+    const { samples, capped } = engine.search(65536, 65536);
+    assert.equal(capped, false);
+    assert.deepEqual(samples.map(mask).sort((a, b) => a - b), all);
+    const { frequency } = engine.trueCandidates(64);
+    for (let i = 0; i < 16; i++) {
+      const dark = all.filter((m) => (m >> i) & 1).length;
+      assert.equal(frequency[i * 16], Math.min(64, dark));
+      assert.equal(frequency[i * 16 + 1], Math.min(64, all.length - dark));
+    }
+  }
 });

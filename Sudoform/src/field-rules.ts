@@ -1,4 +1,4 @@
-import { kurottoRule, circleBase } from "./kurotto.js";
+import { kurottoRule, kurottoOverlap, circleBase } from "./kurotto.js";
 import { nurikabeRule } from "./nurikabe.js";
 import { tapaBase, tapaRule } from "./tapa.js";
 import { starStrip } from "./star-lines.js";
@@ -258,6 +258,7 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
     }
   }
   if (f.kind === "kurotto") {
+    rules.push(kurottoOverlap(p.n, f.clues, offset));
     f.clues.forEach((v, i) => {
       if (v >= circleBase) rules.push(kurottoRule(p.n, f.clues, i, offset));
     });

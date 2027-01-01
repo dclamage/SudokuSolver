@@ -101,6 +101,7 @@ export class Engine {
   private readonly previous: Board;
   private readonly stack: Board[] = [];
   private readonly shadingPriority?: Uint32Array;
+  private readonly shadingWeight?: Float64Array;
   private readonly shareCandidates?: boolean;
   private readonly scanStars?: boolean;
   private readonly pickRoute?: (b: Board) => number;
@@ -246,8 +247,13 @@ export class Engine {
       !input.exterior &&
       !input.chaos &&
       !input.fill
-    )
-      this.shadingPriority = Uint32Array.from(this.watchers, (list) => list.length);
+    ) {
+      this.shadingWeight = rules.find((rule) => rule.shadingWeight)?.shadingWeight;
+      this.shadingPriority = this.shadingWeight
+        ? new Uint32Array(length)
+        : Uint32Array.from(this.watchers, (list) => list.length);
+      if (input.field.kind === "kurotto") this.shareCandidates = true;
+    }
     this.queued = new Uint8Array(rules.length);
     this.queue = new Uint32Array(rules.length);
     this.previous = new Uint16Array(length);
@@ -336,9 +342,11 @@ export class Engine {
   private pickShading(b: Board, priority: Uint32Array) {
     let best = -1, score = -1;
     for (let i = 0; i < b.length; i++) {
-      if (b[i] === 3 && priority[i] > score) {
+      if (b[i] !== 3) continue;
+      const weight = priority[i] + (this.shadingWeight?.[i] ?? 0);
+      if (weight > score) {
         best = i;
-        score = priority[i];
+        score = weight;
       }
     }
     return best;
