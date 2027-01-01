@@ -4097,6 +4097,10 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
 .move-filters select {padding:.4rem .55rem;font-size:.9rem;min-width:0;flex:1 1 12rem}
 .move-filters small {color:var(--muted)}
 .move-filters .link {white-space:nowrap}
+.move-summary {display:grid;gap:.6rem}
+.move-title {flex-wrap:wrap}
+.move-title h3 {overflow-wrap:anywhere;min-width:0}
+#move-house {width:auto;max-width:100%;padding:.4rem;font-size:.92rem}
 .move-panel .help {overflow-wrap:anywhere}
 .move-panel .hint-tools {gap:.15rem}
 .hint-tools .link {font-size:.92rem;padding:.35rem .1rem;line-height:1.25}
@@ -4117,6 +4121,10 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
 @media (max-width:950px) {
   #right:has(.move-panel) .panel-heading {margin-bottom:.5rem}
   .move-panel {gap:.6rem}
+  .move-summary:has(#move-mode) {grid-template-columns:minmax(0,1fr) auto;align-items:center}
+  .move-summary:has(#move-mode) .spread {grid-column:2;grid-row:1}
+  .move-summary:has(#move-mode) b,.move-summary .move-filters small {display:none}
+  .move-panel .move-filters select {flex-basis:8rem}
   .move-panel .move-actions {
     position:sticky;
     bottom:-1rem;

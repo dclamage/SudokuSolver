@@ -10,6 +10,10 @@ export interface Guidance {
 }
 
 function question(m: Move) {
+  if (m.label)
+    return m.label.same
+      ? "Where must the missing label go, even if its digit is unknown?"
+      : "Are all the possible places for this label confined to another house?";
   if (m.sides) return "Can you link the parities without deciding which digits are odd?";
   if (m.house) return "How many odds and evens does one house need? Count the linked cells together.";
   if (m.title === "Shared candidates") return "Which digits can go in every copy of a label?";

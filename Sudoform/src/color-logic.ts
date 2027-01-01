@@ -499,6 +499,7 @@ export function parityMoves(p: Puzzle, position: Position): Move[] {
       continue;
     }
     // Simple marked cells are already covered by the source rule.
+    if (step.kind === "intersection" && position.labels) continue;
     if (step.kind === "restriction" && !step.changes.some(([i]) => !focus.includes(i))) continue;
     if (!step.changes.length) continue;
     moves.push({
@@ -524,6 +525,7 @@ export function combineHouseMoves(moves: Move[]) {
     }
     const signature =
       m.title +
+      (m.label ? ` ${m.label.source} ${m.label.same} ${m.label.targets.join()}` : "") +
       " " +
       m.remove
         .map(([i, mask]) => i + "=" + mask)

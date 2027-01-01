@@ -86,6 +86,14 @@ In **Solver → Logical steps**, apply the two **Opposite parity** moves in eith
 
 The derivation starts with entries, given domains, solved peers and unconditional clues. It intersects clone candidates, projects binary relations onto groups, checks complete house quotas and uses parity in sums and arrows. A separate consistency check can refuse an inconsistent or unfinished position. The trace can stop short of the full answer analysis. It never reads solution masks to fill in missing steps.
 
+### Tracking an unknown digit
+
+Try `#identity` or **Setting examples → One digit, two labels**. All six digits fit every square across the 57,600 solutions. Yet in the bottom row only R6C3 can be C. After that, the only place for B in that row is already labeled A. Apply **Merge labels** to work with A and B as one unknown. Their shared digit is still undetermined.
+
+With clone clues on a digit board, choose **Logical steps → Track a label**. Green cells are known copies. Question marks show places still compatible with the deductions so far. Select a letter or tap a labeled cell to see its shared candidates. **Steps for** filters the move list. A proposed match shows `=`, and `≠` rules out the label without removing a particular digit. Teal corner letters are local to the walkthrough. They leave the clues unchanged.
+
+The solver uses complete active houses for label placements, pointing and claiming. Two letters may represent the same digit unless the clues or deductions separate them. Label moves participate in undo, hints and bypass search. Label tracking is unavailable while respecting fog, on One Up and on Fillomino boards.
+
 ### Guided hints
 
 Open `#hints` or **Setting examples → A guided solve**. Four setter hints take the nine labels from two parity chains through counting and a Little Killer. Try the 28 before counting. Use **Explore all steps** to take a different route and **Try hints** to return. The two numbered signs in a group represent opposite parities. Separate groups can flip independently.

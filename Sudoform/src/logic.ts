@@ -30,12 +30,15 @@ import { renbanLocks, whisperParity } from "./variant-logic.js";
 import type { RequiredDigit } from "./grouped-links.js";
 import { chains, type LinkPoint } from "./chains.js";
 import { parityMoves } from "./color-logic.js";
+import { learnLabel, type LabelClaim, type LabelState } from "./label-state.js";
+import { labelMoves, startLabels } from "./label-logic.js";
 
 export interface Position {
   values: number[];
   masks: number[];
   // Immutable sides of each relationship learned in this session.
   parity?: [number[], number[]][];
+  labels?: LabelState;
   visible?: number[];
   triggers?: number[];
 }
@@ -45,6 +48,7 @@ export interface Move {
   focus: number[];
   chain?: LinkPoint[];
   sides?: [number[], number[]];
+  label?: LabelClaim;
   house?: string;
   justifications?: { house: string; focus: number[]; reason: string }[];
   // A digit assignment or the masks removed by one deduction.
@@ -99,6 +103,10 @@ export function startLogic(
     }
   }
   const s: Position = { values, masks };
+  if (!visible) {
+    const labels = startLabels(p);
+    if (labels) s.labels = labels;
+  }
   if (visible) {
     s.visible = [...visible].sort((a, b) => a - b);
     s.triggers = range(p.n * p.n).filter((i) => !!entries[i] && entries[i] === solution[i]);
@@ -197,7 +205,10 @@ export function applyMove(p: Puzzle, s: Position, move: Move): Position {
       sides && !s.parity?.some(([left]) => left[0] === sides[0][0])
         ? [...(s.parity ?? []), sides]
         : s.parity;
-    return parity ? { values, masks, parity } : { values, masks };
+    const next: Position = { values, masks };
+    if (parity) next.parity = parity;
+    if (s.labels) next.labels = move.label ? learnLabel(s.labels, move.label) : s.labels;
+    return next;
   }
   const revealed = revealedBy(p, s, move);
   const next = {
@@ -226,6 +237,10 @@ export function applyMove(p: Puzzle, s: Position, move: Move): Position {
 
 export function describe(m: Move, n: number) {
   if (m.place) return `${squareName(n, m.place[0])} = ${m.place[1]}`;
+  if (m.label) {
+    const { name, targets, same } = m.label;
+    return targets.map(i => rc(i, n)).join(", ") + (same ? " = " : " ≠ ") + name;
+  }
   if (m.sides)
     return m.sides[1].length
       ? "Blue (+) and gold (−) have opposite parity."
@@ -702,6 +717,7 @@ function basicMoves(p: Puzzle, s: Position, rules: Rule[], required: RequiredDig
   classic(p, s, moves);
   if (!p.chaos) circleMoves(p.n, s, rules, moves);
   variants(p, s, moves, rules, required);
+  if (s.labels && (all || !moves.length)) moves.push(...labelMoves(p, s));
   if (all || !moves.length) moves.push(...parityMoves(p, s));
   if (p.exterior) exteriorMoves(p, s, moves);
   return moves;

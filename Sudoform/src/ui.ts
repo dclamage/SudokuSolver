@@ -38,6 +38,8 @@ import {
 import { categories, isMarker, markers, mainGlobals, markerKeys, matchingTools, toolKey } from "./editing.js";
 import { stroke } from "./scene.js";
 import { describe, revealedBy, type Move, type Position, type trace } from "./logic.js";
+import { inspectLabel, labelList } from "./label-logic.js";
+import { digitList } from "./color-facts.js";
 import type { Search } from "./engine.js";
 import type { Impact } from "./impact.js";
 
@@ -815,6 +817,21 @@ export const relationKey = (s: Position) =>
     ? "<small>+₁ and −₁ are opposite parities. Compare signs only within the same numbered group.</small>"
     : "";
 
+export function trackerPanel(p: Puzzle, s: Position, cell: number) {
+  const { name, copies, possible, mask } = inspectLabel(p, s, cell)!;
+  const labels = labelList(p, s);
+  return heading("Track a label", "browse-steps") +
+    `<div class="stack"><div class="flex wrap">
+      ${labels.map(([i, title]) => button("watch:" + i, esc(title), "", copies.includes(i) ? "primary" : "btn",
+        `aria-pressed="${copies.includes(i)}"`)).join("")}
+    </div>
+    <b>${esc(name)} · ${copies.length} known · ${possible.length} other possible ${possible.length === 1 ? "cell" : "cells"}</b>
+    <div class="help">Shared candidates · ${digitList(mask)}</div>
+    <small>Green cells share this digit. A question mark means the current deductions still allow it. Tap a known copy to switch labels.</small>
+    <div class="pair">${button("label-steps:" + cell, "Steps for " + esc(name), "", "primary")}
+    ${button("browse-steps", "All steps")}</div></div>`;
+}
+
 export function logicalPanel(
   p: Puzzle,
   moves: Move[],
@@ -832,29 +849,30 @@ export function logicalPanel(
   for (const step of allMoves) types.set(step.title, (types.get(step.title) ?? 0) + 1);
   return (
     heading("Logical steps") +
-    `<div class="stack move-panel"><div class="spread"><b>${moves.length} available</b><small>${step} applied</small></div>
+    `<div class="stack move-panel"><div class="move-summary"><div class="spread"><b>${moves.length} available</b><small>${step} applied</small></div>
     ${
       allMoves.length
         ? `<div class="move-filters"><select id="move-mode" aria-label="Filter by technique"><option value="">All techniques (${allMoves.length})</option>${[...types].map(([t, count]) => `<option value="${esc(t)}" ${mode === t ? "selected" : ""}>${esc(t)} (${count})</option>`).join("")}</select>
     ${cell < 0 ? "<small>Tap a cell to see what changes it.</small>" : button("clear-filter", squareName(p.n, cell) + " ×", "", "link")}</div>`
         : ""
     }
-    ${fogStatus(p, s, m)}
+    </div>${fogStatus(p, s, m)}
     ${
       m
-        ? `<h3>${esc(m.title)}</h3>${
+        ? `<div class="spread move-title"><h3>${esc(m.title)}</h3>${
             m.justifications
-              ? `<label>Supporting house<select id="move-house">${m.justifications
+              ? `<select aria-label="Supporting house" title="Supporting house" id="move-house">${m.justifications
                   .map((w, i) => `<option value="${i}" ${w.house === m.house ? "selected" : ""}>${esc(w.house)}</option>`)
-                  .join("")}</select></label>`
+                  .join("")}</select>`
               : ""
-          }<p class="help">${esc(m.reason)}</p><b class="violet help">${describe(m, p.n)}</b>
+          }</div><p class="help">${esc(m.reason)}</p><b class="violet help">${describe(m, p.n)}</b>
     <div class="pair move-actions">${button("apply", "Apply step", "", "primary")}${button("bypass", "Check bypass")}${step ? ib("undo-logic", "Undo step", "undo", "btn") : ""}</div>`
         : allMoves.length
           ? button("clear-filter", "No matches · Show all", "", "link")
           : "<p>No further moves found.</p>"
     }
     ${relationKey(s)}
+    ${s.labels ? button("watch:" + (m?.label?.source ?? labelList(p, s)[0]?.[0]), "Track a label", "clone") : ""}
     ${hints}
     <div class="pair">${button("path", "Solve path")}${button("reset-logic", "Reset")}</div>
     ${step && !m ? button("undo-logic", "Undo step", "", "link") : ""}

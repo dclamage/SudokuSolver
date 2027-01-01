@@ -92,6 +92,7 @@ import { colorGroups } from "./color-facts.js";
 import { colorWalk } from "./color-walk.js";
 import { combineHouseMoves } from "./color-logic.js";
 import { matchHints, suggestHint } from "./logical-hints.js";
+import { addedLabels, inspectLabel } from "./label-logic.js";
 import { hintEditor, hintTools, hintPanel, type Guidance } from "./hint-panel.js";
 import { bankSummary } from "./inventory-controls.js";
 import { pieceSize } from "./pieces.js";
@@ -151,6 +152,7 @@ import {
   layers,
   layerDetails,
   solverCard,
+  trackerPanel,
   solverStats,
   analysisPanel,
   scanFields,
@@ -244,6 +246,7 @@ const logicOptions: BypassOptions = {};
 let respectFog = true;
 const logicHistory: Position[] = [];
 let guide: Guidance | undefined;
+let tracking: number | undefined;
 // A player can close the sheet to inspect the grid or add notes. Entry
 // changes invalidate the walkthrough. It never goes in project storage.
 let resumeHints: {
@@ -267,12 +270,14 @@ function filterMoves(mode: string, cell: number) {
       (cell < 0 ||
         m.place?.[0] === cell ||
         m.sides?.some((part) => part.includes(cell)) ||
+        (m.label && (m.label.targets.includes(cell) || logic?.labels?.root[cell] === m.label.source)) ||
         m.remove.some(([i]) => i === cell)),
   );
   moveIndex = 0;
 }
 function showMoves(mode = "", cell = -1) {
   guide = undefined;
+  tracking = undefined;
   filterMoves(mode, cell);
   renderRight(true);
   renderBoard();
@@ -800,7 +805,7 @@ function renderBoard() {
     v.hidden = new Set();
     v.selected = panel === "logic" && moveCell >= 0 ? [moveCell] : [];
     const preview = panel === "path" ? path?.steps[pathIndex] : moves[moveIndex];
-    const move = guide && guide.stage < 2 ? undefined : preview;
+    const move = tracking !== undefined || (guide && guide.stage < 2) ? undefined : preview;
     v.values = s.values;
     v.mask = !guide || guide.stage === 2 || applied ? s.masks : undefined;
     v.focus = guide?.stage === 1 ? preview?.focus : move?.focus;
@@ -809,6 +814,14 @@ function renderBoard() {
     v.chain = move?.chain;
     v.sides = move?.sides;
     v.learned = s.parity;
+    v.addedLabels = addedLabels(p, s);
+    if (tracking !== undefined) {
+      v.identity = inspectLabel(p, s, tracking);
+      v.selected = [];
+    } else if (move?.label) {
+      const identity = inspectLabel(p, s, move.label.source);
+      if (identity) v.identity = { ...identity, claim: move.label };
+    }
   }
   if (drag.length) v.selected = drag;
   if (drawingMachine() && get("visit-order")) {
@@ -968,6 +981,10 @@ function renderRight(reset = false) {
       right.innerHTML = impactResults(scan!, p.n, scanIndex, scanPage, scanAnchor);
       break;
     case "logic":
+      if (tracking !== undefined) {
+        right.innerHTML = trackerPanel(p, logic!, tracking);
+        break;
+      }
       if (guide) {
         right.innerHTML = hintPanel(p, logic!, moves[moveIndex], guide, applied);
         break;
@@ -1047,6 +1064,7 @@ function clearAnalysis() {
   preview = undefined;
   logic = undefined;
   guide = undefined;
+  tracking = undefined;
   path = undefined;
   applied = moveIndex = 0;
   logicHistory.length = 0;
@@ -2048,6 +2066,10 @@ function pick(cells: number[], edge?: number[]) {
   }
   if (panel === "logic" && cells.length === 1) {
     if (guide) return;
+    if (tracking !== undefined) {
+      act("watch:" + cells[0]);
+      return;
+    }
     showMoves(moveMode, moveCell === cells[0] ? -1 : cells[0]);
     return;
   }
@@ -2455,6 +2477,7 @@ function logical(keepMove = false, guided = false) {
     const old = moveIndex;
     allMoves = combineHouseMoves(data);
     guide = undefined;
+    tracking = undefined;
     filterMoves(keepMove ? moveMode : "", keepMove ? moveCell : -1);
     if (keepMove && old < moves.length) moveIndex = old;
     if (guided) {
@@ -2542,6 +2565,7 @@ function act(action: string) {
       if (!example) break;
       create(example.make());
       if (example.tool === "compare-markers") compareMarkers([0, 1]);
+      else if (example.tool === "identity") logical();
       else if (example.tool === "hints") {
         act("play");
         act("guide");
@@ -3157,6 +3181,16 @@ function act(action: string) {
       break;
     case "browse-steps":
       showMoves();
+      break;
+    case "watch":
+      if (logic && inspectLabel(p, logic, i)) {
+        tracking = i;
+        renderRight(true);
+        renderBoard();
+      }
+      break;
+    case "label-steps":
+      showMoves("", i);
       break;
     case "logic":
       logical(panel === "path");
@@ -3948,7 +3982,7 @@ function openLayout() {
     editDrafts();
     return;
   }
-  if (["answers", "connected", "balance", "return-line", "star-digits", "coloring", "hints"].includes(kind) && !modal.open && !play) {
+  if (["answers", "connected", "balance", "return-line", "star-digits", "coloring", "hints", "identity"].includes(kind) && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     const index = settingExamples.findIndex((e) => e.tool === kind);
     const example = settingExamples[index];

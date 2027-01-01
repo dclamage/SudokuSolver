@@ -1,4 +1,5 @@
 import type { Position, Move } from "./logic.js";
+import { labelKnown } from "./label-state.js";
 
 export interface BypassOptions {
   wholeTechnique?: boolean;
@@ -16,10 +17,12 @@ interface Branch {
 function signature(s: Position) {
   // A singleton pencilmark and a placed digit are not interchangeable.
   const links = s.parity?.map(([left]) => left[0]).sort((a, b) => a - b);
-  return String.fromCharCode(...s.masks, ...s.values, ...(s.visible ?? []), ...(links ?? []));
+  const base = String.fromCharCode(...s.masks, ...s.values, ...(s.visible ?? []));
+  return s.labels || links ? base + String.fromCharCode(links?.length ?? 0, ...(links ?? [])) + (s.labels?.key ?? "") : base;
 }
 
 export function reaches(s: Position, goal: Move) {
+  if (goal.label) return labelKnown(s.labels, s.masks, goal.label);
   if (goal.sides) {
     const sides = goal.sides;
     if (s.parity?.some((pair) => pair === sides || pair.every((cells, k) =>
@@ -48,6 +51,8 @@ export function excludes(goal: Move, move: Move, whole = false) {
   if (goal.sides) return goal.sides[0][0] === move.sides?.[0][0];
   if (move.focus.length !== goal.focus.length || !move.focus.every((i) => goal.focus.includes(i)))
     return false;
+  if (goal.label)
+    return goal.label.source === move.label?.source && goal.label.targets.some(i => move.label!.targets.includes(i));
   return goal.place
     ? move.place?.join() === goal.place.join()
     : move.remove.some(([i, m]) => goal.remove.some(([j, mask]) => i === j && !!(m & mask)));
@@ -63,7 +68,7 @@ export function searchBypass(
   advance: (s: Position, m: Move) => Position,
   available: (s: Position, all: boolean) => Move[],
 ) {
-  const targets = new Set(goal.sides?.flat() ?? (goal.place ? [goal.place[0]] : goal.remove.map(([i]) => i)));
+  const targets = new Set(goal.label?.targets ?? goal.sides?.flat() ?? (goal.place ? [goal.place[0]] : goal.remove.map(([i]) => i)));
   const budget = Math.max(1, Math.min(512, options.budget ?? 96));
   const seen = new Set([signature(start)]);
   let examined = 0,

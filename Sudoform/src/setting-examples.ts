@@ -28,6 +28,7 @@ interface SettingExample {
     | "return-line"
     | "coloring"
     | "hints"
+    | "identity"
     | "balance";
   make: () => Puzzle;
 }
@@ -212,6 +213,19 @@ export const settingExamples: SettingExample[] = [
     prompt: "Matching letters share a digit. Which letters already have known parity? Try a Little Killer of 28 from R1C5 toward R5C1.",
     tool: "coloring",
     make: colorExample,
+  },
+  {
+    name: "One digit, two labels",
+    tool: "identity",
+    prompt: "Can you prove two letters stand for the same digit before placing a single number? Try the bottom row.",
+    make() {
+      const p = blank(6);
+      p.title = "One digit, two labels";
+      p.elements = [[17, 31], [0, 9, 28], [12, 21, 29]].map((cells, i) => ({
+        kind: "clone", cells, label: "ABC"[i],
+      }));
+      return p;
+    },
   },
   {
     name: "A guided solve",

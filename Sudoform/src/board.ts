@@ -165,6 +165,8 @@ export interface View {
   chain?: LinkPoint[];
   sides?: [number[], number[]];
   learned?: [number[], number[]][];
+  addedLabels?: (string | undefined)[];
+  identity?: import("./label-logic.js").LabelView & { claim?: import("./label-state.js").LabelClaim };
   highlight?: number[];
   eliminate?: [number, number][];
   regions?: boolean;
@@ -254,6 +256,8 @@ export function board(p: Puzzle, v: View) {
     (v.highlight ?? []).map((i) => fill(i, "#ffe4aa")).join("") +
     (v.sides?.[0] ?? []).map((i) => fill(i, "#d3ebff")).join("") +
     (v.sides?.[1] ?? []).map((i) => fill(i, "#ffe3ad")).join("") +
+    (v.identity?.copies ?? []).map((i) => fill(i, "#d7f3e6")).join("") +
+    (v.identity?.claim?.targets ?? []).map((i) => fill(i, v.identity!.claim!.same ? "#ffe3ad" : "#ffe0e6")).join("") +
     v.selected.map((i) => fill(i, "#e9e2ff", 0.76)).join("");
   let thin = "",
     thick = "";
@@ -329,6 +333,9 @@ export function board(p: Puzzle, v: View) {
         fill(i, "#b3b3c8") +
         `<rect x="${x}" y="${y}" width="1" height="1" stroke="#9695ae" stroke-width=".016" fill="none"/>`;
     if (!hasDigits(p)) continue;
+    const learnedLabel = v.addedLabels?.[i];
+    if (learnedLabel && !covered)
+      contents += label(x + 0.72, y + 0.16, learnedLabel, 0.203, "#09614c", 700, true);
     const given = !covered && (v.play || !v.hidden.has("given")) && p.givens[i];
     const d = given || v.values?.[i] || v.solution?.[i];
     const corner = p.route?.marks[i] || p.route?.cells[i],
@@ -344,7 +351,15 @@ export function board(p: Puzzle, v: View) {
         given ? 600 : 500,
         !!p.route && !!(v.routeNotes || v.solution || p.route.links.length),
       );
-    else if (v.fillSizes) {
+    else if (v.identity && !covered) {
+      const { name, copies, possible, claim } = v.identity;
+      const target = claim?.targets.includes(i);
+      const mark = target ? (claim!.same ? "=" : "≠") + name
+        : copies.includes(i) ? name : possible.includes(i) ? name + "?" : "";
+      if (mark)
+        contents += label(x + 0.5, y + 0.56, mark, Math.min(0.42, 1.2 / mark.length),
+          target ? (claim!.same ? "#844200" : "#b7183a") : copies.includes(i) ? "#156249" : "#554b7f", 650, true);
+    } else if (v.fillSizes) {
       const sizes = v.fillSizes[i],
         count = sizes.length,
         checking = !!v.fillPending?.[i];
@@ -398,7 +413,8 @@ export function board(p: Puzzle, v: View) {
       const cols = Math.ceil(Math.sqrt(valueCount(p))),
         rows = Math.ceil(valueCount(p) / cols);
       const offset =
-        corner || p.field || cloneLabels?.has(i) || s.cages.some((c) => c.value && c.cells.some(([r, j]) => r === y && j === x))
+        corner || p.field || learnedLabel || cloneLabels?.has(i) ||
+          s.cages.some((c) => c.value && c.cells.some(([r, j]) => r === y && j === x))
           ? 0.25
           : 0;
       const remove = v.eliminate?.find(([j]) => j === i)?.[1] ?? 0;

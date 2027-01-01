@@ -11,6 +11,7 @@ export interface LogicalHint {
   house?: string;
   place?: Move["place"];
   sides?: Move["sides"];
+  label?: Move["label"];
   remove: Move["remove"];
   basis: string;
   nudge: string;
@@ -48,6 +49,20 @@ function validHint(h: LogicalHint) {
     )
   )
     return false;
+  if (h.label !== undefined)
+    return (
+      !!h.label &&
+      h.sides === undefined &&
+      h.place === undefined &&
+      !h.remove.length &&
+      numberIn(h.label.source, 0, h.n * h.n - 1) &&
+      text(h.label.name, 512) &&
+      typeof h.label.same === "boolean" &&
+      cells(h.label.targets) &&
+      h.label.targets.length > 0 &&
+      h.label.targets.length <= (h.label.same ? 1 : h.n) &&
+      h.label.targets.every((i) => i < h.n * h.n && i !== h.label!.source)
+    );
   if (h.sides !== undefined)
     return (
       !h.remove.length &&
@@ -77,7 +92,7 @@ export function validateLogicalHints(hints?: LogicalHint[]) {
 const basis = (m: Move) => (m.chain ? JSON.stringify([m.reason, m.chain]) : m.reason);
 
 export function makeHint(n: number, move: Move, nudge: string, direction = ""): LogicalHint {
-  const { title, focus, house, place, sides, remove } = move;
+  const { title, focus, house, place, sides, label, remove } = move;
   const hint: LogicalHint = {
     version: 1,
     n,
@@ -86,6 +101,7 @@ export function makeHint(n: number, move: Move, nudge: string, direction = ""): 
     house,
     place,
     sides,
+    label,
     remove,
     basis: basis(move),
     nudge: nudge.trim(),
@@ -109,6 +125,14 @@ function equal(a: number[], b: number[]) {
   return a.length === b.length && a.every((i, j) => i === b[j]);
 }
 function sameGoal(h: LogicalHint, pending: Map<number, number>, m: Move) {
+  if (h.label)
+    return (
+      !!m.label &&
+      h.label.name === m.label.name &&
+      h.label.same === m.label.same &&
+      h.label.source === m.label.source &&
+      equal(h.label.targets, m.label.targets)
+    );
   if (h.place) return !!m.place && equal(h.place, m.place);
   if (h.sides) return !!m.sides && equal(h.sides[0], m.sides[0]) && equal(h.sides[1], m.sides[1]);
   if (!pending.size || !m.remove.length) return false;
