@@ -4,6 +4,7 @@ import { answerProjection, puzzleGroups } from "./answer-groups.js";
 import { FillSearch } from "./fill-search.js";
 import { submittedShading } from "./submitted-shading.js";
 import { deriveColors } from "./color-logic.js";
+import { surveyRelations, type RelationRequest } from "./relation-survey.js";
 import type { Category } from "./color-facts.js";
 import type { MarkerBudget } from "./marker-target.js";
 import type { AnswerSelection } from "./answer-groups.js";
@@ -96,6 +97,7 @@ export type Job =
   | { op: "check"; submitShading?: boolean }
   | { op: "hint-consistency" }
   | { op: "color-proof"; groups: Category[]; hasWitness: boolean }
+  | { op: "relations"; request: RelationRequest }
   | { op: "unique" }
   | { op: "estimate"; groups?: AnswerSelection }
   | { op: "count"; cap: number; groups?: AnswerSelection }
@@ -232,6 +234,8 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" }>
     }
     case "hint-consistency":
       return new Engine(p).boundedSearch(0, 0, 12000)?.capped;
+    case "relations":
+      return surveyRelations(p, job.request, (result) => self.postMessage({ id, result, progress: true }));
     case "check":
     case "count": {
       if (job.op === "check" && job.submitShading) {

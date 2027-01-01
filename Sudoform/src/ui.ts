@@ -36,7 +36,7 @@ import {
   tools,
 } from "./model.js";
 import { categories, isMarker, markers, mainGlobals, markerKeys, matchingTools, toolKey } from "./editing.js";
-import { stroke } from "./scene.js";
+import { stroke, visibleCells } from "./scene.js";
 import { describe, revealedBy, type Move, type Position, type trace } from "./logic.js";
 import { inspectLabel, labelList } from "./label-logic.js";
 import { digitList } from "./color-facts.js";
@@ -828,6 +828,7 @@ export function trackerPanel(p: Puzzle, s: Position, cell: number) {
     <b>${esc(name)} · ${copies.length} known · ${possible.length} other possible ${possible.length === 1 ? "cell" : "cells"}</b>
     <div class="help">Shared candidates · ${digitList(mask)}</div>
     <small>Green cells share this digit. A question mark means the current deductions still allow it. Tap a known copy to switch labels.</small>
+    ${!visibleCells(p, [], []) ? button("relations:" + cell, "Compare across solutions", "analyze") : ""}
     <div class="pair">${button("label-steps:" + cell, "Steps for " + esc(name), "", "primary")}
     ${button("browse-steps", "All steps")}</div></div>`;
 }

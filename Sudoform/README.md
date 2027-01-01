@@ -94,6 +94,14 @@ With clone clues on a digit board, choose **Logical steps → Track a label**. G
 
 The solver uses complete active houses for label placements, pointing and claiming. Two letters may represent the same digit unless the clues or deductions separate them. Label moves participate in undo, hints and bypass search. Label tracking is unavailable while respecting fog, on One Up and on Fillomino boards.
 
+### Comparing cells across solutions
+
+From **Track a label**, choose **Compare across solutions**. Or open **True candidates → Color facts**, select a reference cell and choose **Compare**. Tap a second cell. The map checks whether it must match the reference (=), cannot match (≠), or can do either (±). An ellipsis means the check is unfinished. **Check deeper** retries with a larger budget. Switch from digits to parity or the partition chosen in Color facts. Tap an example to inspect a supporting solution.
+
+In `#identity` the digit at R3C6 always matches R1C1. In `#coloring` select A and compare parity with E. Four of the eight solutions match. Exact counts appear when the initial search finishes within 32 answers. Otherwise the map tests existence in each direction. One answer can establish possibilities for every cell. No missing example is called impossible without a proof.
+
+In Set mode choose **Intend same** or **Intend different** to review the relationship with your other goals. **Save intentions** keeps it private in the editable project. This reuses the custom pair rule with a table for the selected grouping. Public answers and SudokuPad exports remain unchanged.
+
 ### Guided hints
 
 Open `#hints` or **Setting examples → A guided solve**. Four setter hints take the nine labels from two parity chains through counting and a Little Killer. Try the 28 before counting. Use **Explore all steps** to take a different route and **Try hints** to return. The two numbered signs in a group represent opposite parities. Separate groups can flip independently.

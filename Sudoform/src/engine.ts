@@ -219,7 +219,7 @@ export class Engine {
           (r) =>
             r.distinct ||
             (r.source &&
-              ["diag", "antiDiag", "king", "knight", "palindrome", "unique", "disjoint"].includes(
+              ["diag", "antiDiag", "king", "knight", "palindrome", "clone", "unique", "disjoint"].includes(
                 r.source.kind,
               )),
         )

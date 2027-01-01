@@ -11,6 +11,7 @@ export function colorView(
   start: number,
   select: (cells: number[]) => void,
   explain: (groups: Category[]) => void,
+  compare: (reference: number, groups: Category[]) => void,
 ) {
   const n = p.n;
   const title = heading("Color facts", "dismiss");
@@ -34,6 +35,7 @@ export function colorView(
     <div role="alert" class="danger" id="cf-error"></div>
     <div id="cf-summary"></div><div id="cf-key"></div>
     <div id="cf-selected" aria-live="polite"></div>
+    <button id="cf-compare" class="btn">Compare cells</button>
     <small>Based on True Candidates across all solutions. Matching clone labels share a digit. Colors show digit groups.</small>
   </div></div>
   <div class="lab-foot"><div><button id="cf-select" class="link"></button></div><button class="primary" id="cf-explain">Explain groups</button></div>`;
@@ -52,6 +54,7 @@ export function colorView(
       grid.replaceChildren();
       el("select").hidden = true;
       el("explain").hidden = true;
+      el("compare").hidden = true;
       for (const k of ["summary", "key", "selected"]) el(k).replaceChildren();
       return;
     }
@@ -65,6 +68,8 @@ export function colorView(
     const { members, category, known, fixed } = facts;
     el("explain").hidden = false;
     el("explain").onclick = () => explain(groups);
+    el("compare").hidden = false;
+    el("compare").onclick = () => compare(focus, groups);
     if (mode.value !== "custom") custom.value = groups.map((g) => digitList(g.mask)).join(" / ");
     const paint = (i: number) => (i < 0 ? "" : `style="--cf-tint:hsl(${(169 + i * 137.5) % 360} 69% 85%)"`);
     el("summary").innerHTML =
@@ -110,6 +115,7 @@ export function colorView(
           ),
         );
       el("select").hidden = false;
+      el("compare").textContent = "Compare with " + rc(focus, n);
       el("select").textContent = "Select " + cells.length + (cells.length === 1 ? " cell" : " cells");
       el("select").onclick = () => select(cells.slice());
     };

@@ -54,6 +54,7 @@ import { edgeEditor } from "./edge-editor.js";
 import { draftEditor } from "./draft-editor.js";
 import { draftFamilies, editedElements, isUndecided, markerFamily, openCount, settleEdge } from "./undecided.js";
 import { intentionEditor } from "./intention-editor.js";
+import type { Intention } from "./intention-model.js";
 import { customGridEditor } from "./grid-editor.js";
 import { presets, usesFrame, type Preset, type CustomGrid } from "./custom-grid.js";
 import { routeEditor, standaloneRoute } from "./route-editor.js";
@@ -88,7 +89,8 @@ import { typeStudio } from "./type-editor.js";
 import { countHint } from "./count-hint.js";
 import { setTip } from "./count-logic.js";
 import { colorView } from "./color-view.js";
-import { colorGroups } from "./color-facts.js";
+import { colorGroups, type Category } from "./color-facts.js";
+import { relationView } from "./relation-view.js";
 import { colorWalk } from "./color-walk.js";
 import { combineHouseMoves } from "./color-logic.js";
 import { matchHints, suggestHint } from "./logical-hints.js";
@@ -1399,7 +1401,7 @@ function findClues(index?: number, review = false) {
     index,
   );
 }
-function editIntentions(privateIndex = -1) {
+function editIntentions(privateIndex = -1, initialGoal?: Intention) {
   dialog('<div class="lab" id="intentions"></div>');
   closeEditor = intentionEditor(
     get("intentions"),
@@ -1416,6 +1418,7 @@ function editIntentions(privateIndex = -1) {
       drawer();
     },
     privateIndex,
+    initialGoal,
   );
 }
 function openQuickRule(kind: "connect" | "signed", index = -1) {
@@ -2345,6 +2348,19 @@ function cellCount(i: number, d: number) {
   const counting = (data.counting?.[i] ?? 0) & bit(d);
   return count === candidateCap || counting ? count + "+" : String(count);
 }
+function compareCells(reference: number, categories: Category[], back?: () => void) {
+  if (!back) dialog('<div class="lab" id="color-view"></div>');
+  closeEditor = relationView(
+    get("color-view"), play ? playBoard() : p, reference, categories,
+    play ? undefined : (goal) => {
+      if ((p.intentions?.length ?? 0) >= 256) return warn("Remove an intention before adding another.");
+      closeEditor?.();
+      editIntentions(-1, goal);
+    },
+    back,
+  );
+}
+
 function showColorFacts() {
   const host = get("color-view");
   colorView(host, p, candidateData, selected[0], (cells) => {
@@ -2355,6 +2371,13 @@ function showColorFacts() {
   }, (categories) => {
     const saved = Array.from(host.childNodes);
     closeEditor = colorWalk(host, play ? playBoard() : p, categories, play, () => {
+      closeEditor?.();
+      closeEditor = undefined;
+      host.replaceChildren(...saved);
+    });
+  }, (reference, categories) => {
+    const saved = Array.from(host.childNodes);
+    compareCells(reference, categories, () => {
       closeEditor?.();
       closeEditor = undefined;
       host.replaceChildren(...saved);
@@ -3122,6 +3145,9 @@ function act(action: string) {
         dialog('<div class="lab" id="color-view"></div>');
         closeEditor = colorWalk(get("color-view"), play ? playBoard() : p, colorGroups(p.n, "parity"), play);
       }
+      break;
+    case "relations":
+      if (canGroupDigits()) compareCells(i, colorGroups(p.n, "parity"));
       break;
     case "color-facts":
       if (showCandidates && canGroupDigits()) {

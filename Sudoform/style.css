@@ -5993,6 +5993,21 @@ button.ec-line {
 .cf-grid b + span {font-size:.76em}
 #cf-selected {background:#f7f6fb;border-radius:8px;padding:.75rem;overflow-wrap:anywhere}
 #cf-error:empty {display:none}
+#rel-grid button {min-width:0;overflow:hidden}
+#rel-grid button.rel-anchor {background:#5140bb;color:white}
+#rel-grid button.rel-anchor[aria-pressed=true] {box-shadow:none}
+#rel-grid b {font-size:.75em}
+#rel-grid span {font-size:1.15em;font-weight:650}
+#rel-summary small,#rel-info small {display:block;margin-top:.3rem}
+#rel-summary,#rel-info {overflow-wrap:anywhere}
+#rel-box {padding:.7rem;background:#f7f6fb;border-radius:8px}
+#rel-pin {max-width:7rem}
+#rel-examples:empty {display:none}
+#rel-examples::before {content:"Examples";font-size:.85rem;color:var(--muted)}
+#rel-goals {max-width:74%;gap:.35rem}
+#rel-goals .btn {flex:1;line-height:1.15}
+#rel-goals button,#rel-examples button {padding-inline:.4em}
+#rel-mode {min-width:0;text-overflow:ellipsis}
 #cf-key {display:flex;gap:.4rem;flex-wrap:wrap}
 #cf-key button {display:flex;align-items:center;gap:.4em;font-size:.88em;padding:.25rem;border:1px solid var(--line)}
 #cf-key b {display:grid;place-items:center;width:2em;aspect-ratio:1;background:var(--cf-tint);border-radius:6px}

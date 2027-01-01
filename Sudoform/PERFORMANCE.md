@@ -1,5 +1,20 @@
 # Variant search performance
 
+## Comparing cells and labels
+
+Run `npm run build && node tests/bench-color-logic.mjs`. On January 1, 2027 UTC, Node 24.22.2 on an Apple M6 ran 20 warm-ups and 50 measurements per case. Each measurement includes building the engine. The last two columns compare R1C1 with every cell. Worker startup, transfer and rendering are excluded. Values are median / p95 milliseconds.
+
+| Board | True Candidates at cap 1 | Same digit | Same parity |
+| --- | ---: | ---: | ---: |
+| Empty 9×9 | 0.063 / 0.081 | 0.842 / 1.062 | 0.623 / 0.687 |
+| Identity 6×6, 57,600 answers | 0.058 / 0.118 | 0.121 / 0.224 | 0.169 / 0.219 |
+| Coloring 9×9, eight answers | 0.331 / 0.568 | 0.332 / 0.518 | 0.306 / 0.425 |
+| Guided 9×9, unique | 0.330 / 0.626 | 0.310 / 0.377 | 0.306 / 0.433 |
+| Conflicting clones 9×9 | 0.102 / 0.172 | 0.089 / 0.108 | 0.088 / 0.253 |
+| Empty 16×16 | 0.398 / 0.509 | 24.718 / 26.619 | 10.252 / 10.880 |
+
+The map shares witnesses across all targets. Open boards use bounded tests for missing outcomes. With full symbol symmetry, fixing one complete house in order preserves equality. Arbitrary group comparisons cannot assume that symmetry. In a separate paired run, recognizing clone equality as invariant under renaming reduced median True Candidates time on the 6×6 example from 0.288 ms at `b33968d` to 0.060 ms. These small fixtures do not measure hard variant tails.
+
 ## Count clue edits
 
 Run `npm run build && node tests/bench-types.mjs`. On January 1, 2027 UTC, Node 24.22.2 on an Apple M6 ran 10 warm-ups and 60 measurements for each case at cap 8. Times cover the calculation behind one selected clue, including every number and blank. The first update follows four options. Excluded costs include browser input, the 8 ms delay for rapid selection changes, worker startup, message transfer and rendering.

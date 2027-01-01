@@ -8,7 +8,7 @@ import { followsRegions } from "./chaos.js";
 import { variable } from "./exterior.js";
 import { normalizeRegions, regionOffset, unplaced } from "./region-plan.js";
 import { type Puzzle, groups, range, type ElementSpec } from "./model.js";
-import { type Rule, bit, size, compileElement } from "./rules.js";
+import { type Rule, binary, bit, size, compileElement } from "./rules.js";
 import { regionQuantity } from "./region-analysis.js";
 import { Engine } from "./engine.js";
 
@@ -25,6 +25,12 @@ export interface IntentionCheck {
 // negative rules never enter the public puzzle. A false target negates the
 // whole conjunction, not every propagator of a multi-cell constraint.
 export function constraintTest(p: Puzzle, e: ElementSpec, positive: boolean, privateClue = false): Rule {
+  // Negating one directed pair is exactly the complement of its table.
+  // Longer chains still need the negation of the entire conjunction.
+  if (e.kind === "custom" && e.cells.length === 2) {
+    const allowed = binary(p.n, (a, b) => !!(e.table![a - 1] & bit(b)) === positive);
+    return allowed(e.cells[0], e.cells[1]);
+  }
   if (privateClue && sharesParameters(e)) return jointConditions(p, [{ element: e, positive }])[0];
   const q = privateClue ? { ...p, elements: [...p.elements, e] } : p;
   const dynamic = !!p.chaos && followsRegions(e);

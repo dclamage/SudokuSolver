@@ -30,6 +30,7 @@ export function intentionEditor(
   selected: number[],
   save: (list: Intention[], elements: ElementSpec[], find?: number) => void,
   privateIndex = -1,
+  initialGoal?: Intention,
 ) {
   p = { ...p, elements: p.elements.slice() };
   const tasks = new Tasks(),
@@ -494,6 +495,14 @@ export function intentionEditor(
     save(list, p.elements);
   };
   if (privateIndex >= 0) privatize(privateIndex);
+  else if (initialGoal) {
+    let index = list.findIndex(t => t.constraint?.kind === "custom" &&
+      t.constraint.label === initialGoal.constraint?.label && t.constraint.cells.join() === initialGoal.cells.join() &&
+      t.constraint.table!.join() === initialGoal.constraint?.table?.join() && t.mask === initialGoal.mask);
+    if (index < 0) index = list.push(initialGoal) - 1;
+    analyze();
+    select(index);
+  }
   else {
     analyze();
     cells = new Set(selected);
