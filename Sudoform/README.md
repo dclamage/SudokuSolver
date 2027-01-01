@@ -27,13 +27,14 @@ If you use the offline file, keep the same file name and location to retain acce
 
 Choose the puzzle title → **Import from Penpa+** or open `#penpa`. Paste a direct [Penpa+](https://github.com/opt-pan/penpa-edit) solve link. The browser decodes it locally, including in the portable app. Open a shortened link yourself first and copy its full address.
 
-- Use Tapa, Star Battle, LITS, Masyu or Slitherlink on a complete square grid from 4×4 through 16×16. Extra canvas margins are fine. The star quota comes from the number above the grid. If it is missing, select the quota.
+- Use Tapa, Star Battle, LITS, Masyu, Slitherlink or Skyscrapers on a complete square grid from 4×4 through 16×16. Extra canvas margins are fine. The star quota comes from the number above the grid. If it is missing, select the quota.
+- **Skyscrapers** reads the outside numbers as visible heights and keeps any interior givens. Check the directions in the preview. The copy has row and column uniqueness with boxes off. A frame around a manually drawn margin must be complete.
 - Black and white pearls open as Masyu. Plain numbers from 0 to 3 can represent different puzzles. Check the Slitherlink interpretation in **Compare rules** before opening. An embedded solution must use the correct center or border layer and satisfy every clue. Neither the answer nor the original link is saved.
 - Question marks in Tapa require explicit confirmation that each stands for one positive run. If zero or another rule applies, leave this option off.
 - For a drawing with just room borders, choose **LITS** or **Star Battle**. The importer suggests a game from the question. A LITS room may have a decorative fill covering the entire room. Partial shading is rejected because it might be a clue.
 - Review the grid and **Compare rules**. Custom instructions stay in the preview. Only the standard rules apply to the copy. Inspect any omitted marks such as decorative shading before opening. Wildcards, rotated boards, partial answer checks and other unsupported clues may prevent import.
 - If an answer key is present, Pencilshire checks it against the clues. **Check uniqueness** runs a separate search. Stop a long check at any time.
-- **Open as Tapa**, **Open as Star Battle** or **Open as LITS** creates a separate editable puzzle and keeps the title and author. The source link and answer key are left out. Existing projects remain available under **Local puzzles**.
+- Use **Open as** to create an editable copy with its own title and author. The source link and answer key are left out. Existing projects remain available under **Local puzzles**.
 
 ## Try an edit that changes the answer
 
@@ -173,6 +174,10 @@ Choose **Rectangle**, **Masked One Up**, **Masyu**, **Slitherlink** or **Paired 
 - **Masked One Up** (`#runs`) ends runs at holes, walls and the perimeter. A run of length L uses 1 through L once each. Tap a border from either side, drag along it or use Shift plus an arrow from the selected cell. In **Draw**, select a cell and choose **Across run** or **Down run** to grab its current span for a clue. Later wall edits leave the placed clue on those cells.
 - **Find pairs** marks first edits with a viable partner. Once the horizontal and vertical run lengths fall out of balance, **Find fixes** shows counts after adding or removing a wall. A green **1** leaves a unique answer. Amber warns of a conflict with private intentions. A partial scan leaves some possibilities unchecked. The map starts on for up to 36 active cells.
 - Try the 6×4 example. Tap between R2C3 and R2C4 to go from six answers to zero. Tap the green **1** between R1C6 and R2C6 to get a unique answer. Tap the **6** instead to undo the first wall.
+
+### Skyscrapers
+
+Choose **Skyscrapers** under **Grid rules** or open #skyscrapers to start with 6×6 selected. Choose a size and create the puzzle. The grid uses each height once per row and column, with no boxes. The Skyscraper tool is already active. Tap just outside a row or column to add or edit a view from that side. You can also import a drawing from Penpa+.
 
 ### Masyu and Slitherlink
 

@@ -206,7 +206,8 @@ export function toolHint(tool: Tool, template?: ElementSpec) {
   }
   if (tool === "difference" || tool === "ratio")
     return "Tap a border to enter its value, or drag across two cells.";
-  if (outside.includes(tool as Kind)) return "Start on the outer edge and drag inward in the clue direction.";
+  if (tool === "little") return "Start on the outer edge and drag diagonally inward.";
+  if (outside.includes(tool as Kind)) return "Tap just outside a row or column, or drag inward from its edge.";
   if (tool === "quad") return "Tap the top left cell of a 2×2 block.";
   if (tool === "reveal") return "Start with the trigger, then tap the cells it reveals.";
   if (tool === "lunchbox")

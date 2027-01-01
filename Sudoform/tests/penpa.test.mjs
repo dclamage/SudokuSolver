@@ -85,6 +85,7 @@ function example(kind = "tapa", o = {}) {
 }
 import { penpaData, penpaLimit } from "../dist/penpa-data.js";
 import { penpaLayout, penpaSettings } from "../dist/penpa-layout.js";
+import { penpaSky, hasSkyMargin } from "../dist/penpa-sky.js";
 import { parseTapa } from "../dist/tapa.js";
 import { penpaLoopKind, penpaLoop } from "../dist/penpa-loops.js";
 import { checkGrid, publicGrid } from "../dist/custom-grid.js";
@@ -238,4 +239,119 @@ test("question marks need explicit positive-run interpretation before checking t
   assert.equal(result.p.field.clues[0], parseTapa("1?"));
   const invalid = await penpaData(example("tapa", { clue: "?" }));
   assert.throws(() => penpaLayout(invalid, undefined, undefined, true), /answer/);
+});
+
+function skyline(o = {}) {
+  const n = o.n ?? 4,
+    inset = o.inset ?? false;
+  const width = n + 2,
+    stride = n + 6,
+    plane = stride * stride;
+  const origin = 3 * stride + 3;
+  const vertex = (x, y) => origin + plane - stride - 1 + x + y * stride;
+  const active = inset ? n + 2 : n;
+  const ids = Array.from(
+    { length: active * active },
+    (_, i) => (inset ? origin - stride - 1 : origin) + (i % active) + Math.floor(i / active) * stride,
+  );
+  const numbers = {},
+    edges = {},
+    hidden = {};
+  const draw = (id, value) => {
+    numbers[id] = [String(value), 1, "1"];
+  };
+  const key = (x, y) => ((x + y) % n) + 1;
+  const a = [[], [], [], [], [], []];
+  for (let i = 0; i < n; i++) {
+    draw(origin - stride + i, n - i);
+    draw(origin + n * stride + i, i ? 2 : 1);
+    draw(origin + i * stride - 1, n - i);
+    draw(origin + i * stride + n, i ? 2 : 1);
+    for (let j = 0; j < n; j++) {
+      const id = origin + i * stride + j;
+      if (o.given && i === 0 && j === 0) draw(id, key(i, j));
+      else a[4].push(id + "," + key(i, j));
+    }
+  }
+  function border(m, layer, style) {
+    for (let i = -m; i < n + m; i++)
+      for (const j of [-m, n + m]) {
+        layer[vertex(i, j) + "," + vertex(i + 1, j)] = style;
+        layer[vertex(j, i + 1) + "," + vertex(j, i)] = style;
+      }
+  }
+  if (o.frame || inset) border(0, edges, o.frame ?? 2);
+  if (inset) {
+    border(1, hidden, 1);
+    for (let k = 0; k <= n; k++)
+      for (const j of [-1, n]) {
+        hidden[vertex(j, k) + "," + vertex(j + 1, k)] = 1;
+        hidden[vertex(k, j) + "," + vertex(k, j + 1)] = 1;
+      }
+  }
+  const deltas = ids.map((id, k) => id - (k ? ids[k - 1] : 0));
+  const drawing = `{zN:${JSON.stringify(numbers)},zE:${JSON.stringify(edges)},z4:${JSON.stringify(hidden)}}`;
+  const header = `square,${width},${width},38,0,1,1,180,180,20,20,0,0,0,0,Title: High rise,Author: Example,,Read carefully,OFF,false`;
+  const p = [header, inset ? "[0,0,0,0]" : "[1,1,1,1]", "", drawing, "", JSON.stringify(deltas)].join("\n");
+  return (
+    "https://example.invalid/penpa/#m=solve&p=" + zip(p) + (o.omit ? "" : "&a=" + zip(JSON.stringify(a)))
+  );
+}
+test("Skyscrapers imports every orientation, optional givens, plain and manually drawn margins", async () => {
+  for (const options of [
+    {},
+    { frame: 21 },
+    { n: 7, inset: true },
+    { n: 5, frame: 2, given: true },
+    { omit: true },
+  ]) {
+    const data = await penpaData(skyline(options));
+    assert.equal(hasSkyMargin(data), true);
+    const n = options.n ?? 4;
+    const { p, checked } = penpaSky(data);
+    assert.equal(checked, !options.omit);
+    assert.equal(p.n, n);
+    assert.deepEqual(p.houses, { rows: true, columns: true, regions: false });
+    assert.equal(p.givens.filter(Boolean).length, options.given ? 1 : 0);
+    assert.equal(p.elements.length, n * 4);
+    const clues = new Map(p.elements.map((e) => [e.cells.join(), e.value]));
+    const ids = Array.from({ length: n }, (_, i) => i);
+    for (const ray of [ids.map((i) => i * n + 1), ids.map((i) => n + i)]) {
+      assert.equal(clues.get(ray.join()), n - 1);
+      assert.equal(clues.get(ray.reverse().join()), 2);
+    }
+    const q = validate(JSON.parse(JSON.stringify(p)));
+    const result = new Engine(q).search(2, 1);
+    assert.equal(result.count, 1);
+    assert.equal(scl(q, result.solution).overlays.filter((o) => o.text).length, n * 4);
+    assert.doesNotMatch(JSON.stringify(p), /Read carefully|answer|example.invalid/);
+  }
+  const star = await penpaData(example("stars"));
+  star.q.symbol = {};
+  assert.equal(hasSkyMargin(star), false);
+  assert.equal(penpaLayout(star).p.field.kind, "stars");
+  for (const kind of ["stars", "lits", "tapa", "masyu", "slitherlink"])
+    assert.equal(hasSkyMargin(await penpaData(example(kind))), false);
+});
+
+test("Skyscrapers refuses a wrong clue, missing cells, duplicate keys and incomplete frames", async () => {
+  const get = async () => penpaData(skyline({ inset: true }));
+  for (const change of [
+    (d) => d.answer[4].pop(),
+    (d) => d.answer[4].push(d.answer[4][0]),
+    (d) => (d.answer[4][0] = d.answer[4][0].replace(/,1$/, ",2")),
+    (d) => d.answer[1].push("0,1"),
+    (d) => delete d.q.lineE[Object.keys(d.q.lineE)[0]],
+    (d) => delete d.q.deletelineE[Object.keys(d.q.deletelineE)[0]],
+    (d) => (d.q.number[d.origin] = ["2", 1, "1"]),
+    (d) => (d.q.number[d.origin + 1] = ["1", 1, "1"]),
+    (d) => (d.q.number[d.origin + 1] = ["2", 1, "4"]),
+    (d) => (d.q.number[d.origin + 1] = ["0", 1, "1"]),
+    (d) => (d.q.number[d.origin + 1] = ["5", 1, "1"]),
+    (d) => (d.q.surface = { [d.origin]: 3 }),
+  ]) {
+    const data = await get();
+    change(data);
+    assert.throws(() => penpaSky(data));
+  }
 });

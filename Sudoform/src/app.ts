@@ -2075,8 +2075,13 @@ function exampleDialog() {
 function importPenpa() {
   closeEditor?.();
   dialog('<div id="penpa-editor"></div>');
-  closeEditor = penpaEditor(get("penpa-editor"), create, (grid) =>
-    openCustomGrid(undefined, undefined, undefined, grid),
+  closeEditor = penpaEditor(
+    get("penpa-editor"),
+    (q) => {
+      create(q);
+      if (q.elements.some((e) => e.kind === "sky")) changeTool("sky");
+    },
+    (grid) => openCustomGrid(undefined, undefined, undefined, grid),
   );
 }
 
@@ -2475,7 +2480,7 @@ function act(action: string) {
       }
       if (layout === "chaos") q.chaos = emptyChaos();
       else if (layout !== "Standard boxes") {
-        const latin = layout === "Latin square" || layout === "partial";
+        const latin = layout === "Latin square" || layout === "partial" || layout === "skyscrapers";
         q.houses = { rows: latin, columns: latin, regions: false };
         q.regions.fill(0);
       }
@@ -2486,6 +2491,7 @@ function act(action: string) {
         q.givens = Array.from(raw, (d) => (d === "." ? 0 : parseInt(d, 17)));
       }
       create(q);
+      if (layout === "skyscrapers") changeTool("sky");
       if (layout === "partial") {
         changeTool("unique");
         openGrowth({ kind: "unique", cells: [] });
@@ -3627,6 +3633,13 @@ document.addEventListener("keydown", (e) => {
 });
 function openLayout() {
   const kind = location.hash.slice(1);
+  if (kind === "skyscrapers" && !modal.open && !play) {
+    window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
+    selectTool("grid");
+    input("layout").value = kind;
+    input("size").value = "6";
+    return;
+  }
   if (kind === "penpa" && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     return importPenpa();

@@ -2,6 +2,7 @@ import { board } from "./board.js";
 import { checkGrid, presets, type CustomGrid } from "./custom-grid.js";
 import { pearlRules, borderRules } from "./grid-loops.js";
 import { gridSVG, gridBox } from "./grid-svg.js";
+import { hasSkyMargin, penpaSky, skyRules } from "./penpa-sky.js";
 import { penpaLoop, penpaLoopKind } from "./penpa-loops.js";
 import { fieldDescription, fieldTitles } from "./fields.js";
 import type { Puzzle } from "./model.js";
@@ -16,7 +17,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
     `
     <div class="stack">
     <label>Direct link<textarea id="pp-link" maxlength="${penpaLimit}" rows="2" spellcheck="false" autocapitalize="none" autocomplete="off" placeholder="Paste a Penpa+ solve link"></textarea></label>
-    <small id="pp-help">For Tapa, Star Battle, LITS, Masyu and Slitherlink. The link is read on this device. Only the editable puzzle is saved.</small>
+    <small id="pp-help">For Tapa, Star Battle, LITS, Masyu, Slitherlink and Skyscrapers. The link is read on this device. Only the editable puzzle is saved.</small>
     <label id="pp-wildcard" class="flex" hidden><input type="checkbox" id="pp-positive">Each ? means one shaded run of positive length. Zero is excluded.</label>
     <label id="pp-rooms" hidden>Use the outlined rooms for<select id="pp-type">
       <option value="stars">Star Battle</option><option value="lits">LITS</option>
@@ -71,6 +72,21 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
     cancel();
     if (!data) return;
     try {
+      if (hasSkyMargin(data)) {
+        const { p, checked } = penpaSky(data);
+        puzzle = p;
+        get("size").textContent = `Skyscrapers · ${p.n}×${p.n} · ${p.elements.length} views`;
+        get("title").textContent = [p.title, p.author].filter(Boolean).join(" · ");
+        get("rules").textContent = skyRules;
+        get("grid").innerHTML =
+          `<svg viewBox="-1 -1 ${p.n + 2} ${p.n + 2}" role="img" aria-label="Puzzle preview">${board(p, { selected: [], hidden: new Set() })}</svg>`;
+        finishPreview(
+          "Skyscrapers",
+          checked,
+          "Outside numbers count visible buildings. Check the rules below.",
+        );
+        return;
+      }
       if (penpaLoopKind(data)) {
         const { kind, p, count, checked } = penpaLoop(data);
         const g = checkGrid(p);
@@ -126,7 +142,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
   function finishPreview(title: string, checked: boolean, note: string) {
     get("match").textContent = checked ? "The supplied answer fits these rules." : "No answer key supplied.";
     get("match").className = checked ? "lab-ok" : "";
-    get("omitted").className = grid ? "help" : "danger";
+    get("omitted").className = grid || !puzzle?.field ? "help" : "danger";
     get("omitted").textContent = note;
     get("original").textContent = data!.instructions || "No instructions supplied.";
     get("open").textContent = "Open as " + title;
@@ -147,7 +163,7 @@ export function penpaEditor(host: HTMLElement, open: (p: Puzzle) => void, openGr
       if (current !== version) return;
       data = next;
       link.blur();
-      if (penpaLoopKind(next)) return show();
+      if (hasSkyMargin(next) || penpaLoopKind(next)) return show();
       const settings = penpaSettings(next);
       get("wildcard").hidden = settings.kind !== "tapa" || !hasTapaWildcards(next);
       get("rooms").hidden = !settings.roomsOnly;
