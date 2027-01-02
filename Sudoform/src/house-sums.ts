@@ -1,4 +1,71 @@
-import { digit, low, size, type Rule } from "./rules.js";
+import { digit, low, size, type Board, type Rule } from "./rules.js";
+
+// A complete house can draw from a smaller alphabet than the puzzle.
+// Enumerate sets once, never assignments. The original sum still checks
+// individual placements, including any additional restrictions.
+function cagePartition(cells: number[], inside: number[], pool: number, target: number): Rule {
+  const outside = cells.filter((i) => !inside.includes(i));
+  const sets: number[] = [];
+  for (let subset = pool; subset; subset = (subset - 1) & pool) {
+    if (size[subset] !== inside.length) continue;
+    let total = 0;
+    for (let m = subset; m; m &= m - 1) total += digit(low(m));
+    if (total === target) sets.push(subset);
+  }
+  return {
+    cells,
+    filter(b) {
+      let left = 0, right = 0, required = 0, excluded = 0;
+      for (let j = 0; j < inside.length; j++) {
+        const m = b[inside[j]];
+        left |= m;
+        if (size[m] === 1) required |= m;
+      }
+      for (let j = 0; j < outside.length; j++) {
+        const m = b[outside[j]];
+        right |= m;
+        if (size[m] === 1) excluded |= m;
+      }
+      // A digit with no home on one side must be on the other.
+      required |= pool & ~right;
+      excluded |= pool & ~left;
+      let any = 0, all = pool;
+      for (let j = 0; j < sets.length; j++) {
+        const subset = sets[j];
+        if (subset & excluded || required & ~subset) continue;
+        any |= subset;
+        all &= subset;
+      }
+      if (!any) return false;
+      for (let j = 0; j < inside.length; j++) if (!(b[inside[j]] &= any)) return false;
+      for (let j = 0; j < outside.length; j++) if (!(b[outside[j]] &= ~all)) return false;
+      return true;
+    },
+  };
+}
+
+// Only unconditional houses and fixed sums on the same variables qualify.
+// At ten symbols the subset scan takes at most 1,023 iterations at setup.
+export function cageComplements(domains: Board, rules: Rule[], symbols: number): Rule[] {
+  let houses: Rule[] | undefined;
+  const extra: Rule[] = [];
+  for (const { cells, distinct, source, signed } of rules) {
+    if (
+      distinct || signed || cells.length < 3 || cells.length >= 10 ||
+      (source?.kind !== "killer" && source?.kind !== "sum") || source.value === undefined ||
+      cells.length !== source.cells.length || new Set(cells).size !== cells.length ||
+      !cells.every((i) => source.cells.includes(i))
+    ) continue;
+    // Full-width houses already get the normal digit search shortcuts.
+    houses ??= rules.filter((r) => r.distinct && r.house && r.cells.length < symbols && r.cells.length <= 10);
+    for (const { cells: unit } of houses) {
+      if (unit.length <= cells.length || !cells.every((i) => unit.includes(i))) continue;
+      const pool = unit.reduce((mask, i) => mask | domains[i], 0);
+      if (size[pool] === unit.length) extra.push(cagePartition(unit, cells, pool, source.value));
+    }
+  }
+  return extra.length ? rules.concat(extra) : rules;
+}
 
 // Up to nine symbols. For each (count, available digits) look up the
 // smallest and largest subsets of that size. No assignment search.

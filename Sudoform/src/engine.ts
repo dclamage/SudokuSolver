@@ -4,7 +4,7 @@ import { markedCounts } from "./marked-counts.js";
 import { connectedLayers } from "./connected-layers.js";
 import { selectedDigits } from "./selected-digits.js";
 import { selectedSums } from "./selected-sums.js";
-import { signedPartitions } from "./house-sums.js";
+import { cageComplements, signedPartitions } from "./house-sums.js";
 import { choiceCounts } from "./choice-counts.js";
 import { hasSight } from "./sight-lines.js";
 import { PatternPool } from "./pattern-pool.js";
@@ -241,7 +241,7 @@ export class Engine {
     }
     rules = shortTotals(rules);
     rules = choiceCounts("domains" in input ? input.symbols : input.n, rules);
-    if (this.explicitBoard) rules = signedPartitions(rules);
+    if (this.explicitBoard) rules = cageComplements(this.root, signedPartitions(rules), this.digitSize);
     rules = selectedSums(rules, this.root, this.explicitBoard);
     rules = choiceQuotas(this.root, rules);
     this.schedule = rules;

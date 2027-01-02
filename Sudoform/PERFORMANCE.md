@@ -163,6 +163,34 @@ With `895b054`, run [contradiction trials](#variant-edits-against-iss) at cap ei
 
 A separate single replay with a 20-second limit recovered 53 agreements on the 69 edits that originally finished only in ISS. Sixteen remained unresolved here. Extending the setup allowance to two minutes on the six preparation misses yielded two more agreements, three one-sided finishes and one preparation timeout. These replays are excluded from the table.
 
+The last preparation miss was `xRoCWkm_8KE`. Even with 15 minutes for setup the benchmark could not prepare the original via ISS. Using the independently verified unique answer to select `R1C1_4` bypassed setup. At offset 4914 with a 30-second budget, a development build proved the contradiction in 83 ms (median), while ISS exceeded the budget. This checks a different question from finding the original answer.
+
+### Removing clues across the pinned index · January 2, 2027 UTC
+
+With the same `895b054` engine, remove alternating top-level clues, retain geometry and globals, and request True Candidates at cap two. Run all 5,751 unique originals in the same blocks, with one warm-up and three timed calls per engine and a two-second deadline per call. The harness includes the [Doppelganger correction](tests/iss/removal.mjs) from `51a63b0`. These are Node measurements on the host Mac with other checks running. They exclude parsing, rendering and time waiting for a worker.
+
+| Engine | Completed | Median / p90 / p95 for paired completions (ms) | All completions under 100 ms | Timed out |
+| --- | ---: | ---: | ---: | ---: |
+| Pencilshire | 5,423 | 7.70 / 44.00 / 105.53 | 4,805 | 328 |
+| ISS | 4,632 | 30.43 / 486.83 / 849.97 | 3,336 | 1,119 |
+
+Both engines agreed on every capped frequency in 4,612 jointly completed edits. Of these, 4,566 had multiple answers, 32 stayed unique and 14 had no answer. All 14 retained strict XV or Kropki rules. Removing a positive mark can activate a negative restriction. Only Pencilshire finished 811 edits, only ISS finished 20, and neither finished 308. A separate single replay with a 20-second budget confirmed 16 of the 20 ISS-only results. Four still took too long here.
+
+### Conditional placements and smaller houses · January 2, 2027 UTC
+
+An OR branch that places several labels can reject the whole placement before running a sum or state machine. When its counters require one of each digit in a complete set, the cells also form a distinct group **inside that branch**. Elsewhere, an unconditional house of at most ten cells using fewer symbols than the puzzle can use precomputed digit sets for a fixed sum of at least three cells. Each surviving set also constrains the remaining cells of the house. The original sum still checks individual assignments.
+
+The first version also handled full-width houses. It slowed `FXxdeBEKqfc` from 81 to 805 ms. After excluding full-width houses the comparison was 85 to 81 ms. A pilot with two-cell cages also regressed, so those keep the existing pair checks.
+
+Select the 153 original IDs that exercised either prototype on the original or its alternating removal. All 153 matched the pinned reference assignments after narrowing the optimization, including auxiliary values. Compare the `09da85b` solver with the new filters using one warm-up and three timed trials, alternating build order with a 30-second limit per call. Repeat both sides for the 13 cases affected by narrowing. Use the same recorded wrong given for each of 148 eligible drafts. These targeted results describe a selected set of slow and fast cases.
+
+| Task | Completions before → after | Matched pairs | Paired median (ms) | Paired p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Original uniqueness | 144 → 148 | 144 | 62.22 → 48.34 | 4,188 → 4,190 |
+| Wrong given, cap eight | 144 → 146 | 144 | 18.14 → 17.27 | 5,282 → 2,746 |
+
+On the fixed wrong givens, `iG9dyK8RoD0` dropped from 24.55 seconds to 1.15 seconds and `RReBoAtHyTQ` from a timeout to 199 ms. Some smaller cases cost more. For example, `23jE9PBUmQI` rose from 714 to 961 ms. No timed-out answer is counted as an agreement.
+
 ### Alternative equal sums · January 2, 2027 UTC
 
 Two ways of adding the same digit to opposite sides of an equality encode an absolute difference. With [three positions](src/choices.ts), a bit shift per candidate difference finds support in both directions. For [longer runs](src/selected-sums.ts), bound each side using its unconditional no-repeat groups. Subtracting a whole house can also turn a long sum into a shorter one. Keep both bounds, since they can rule out different digits.

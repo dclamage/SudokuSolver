@@ -1,4 +1,5 @@
 import { indexTest } from "./index-machine.js";
+import { countHouses } from "./machine-search.js";
 import { distinctSubtotals } from "./house-sums.js";
 import { houseBundle } from "./house-bundles.js";
 import { segmentCounts } from "./segment-counts.js";
@@ -74,6 +75,42 @@ function valueAlternatives(group: NonNullable<ElementSpec["group"]>, cells: numb
       return length >= 0;
     },
   };
+}
+
+// A placement can bind several labels as well as testing an expensive
+// clue. Test those labels together before touching the clue. Keep the
+// original branches for independent search and logical explanations.
+function guardedBranch(n: number, rules: Rule[]) {
+  if (rules.length < 3) return rules;
+  const guards = rules.filter((r) => r.source?.kind === "values");
+  if (guards.length < 2 || guards.length === rules.length) return rules;
+  const masks = new Map<number, number>();
+  for (const { source, cells } of guards) {
+    const allowed = source!.numbers!.reduce((m, d) => m | bit(d), 0);
+    for (const i of cells) masks.set(i, (masks.get(i) ?? 65535) & allowed);
+  }
+  const cells = [...masks.keys()], allowed = [...masks.values()];
+  const guard: Rule = {
+    cells,
+    filter(b) {
+      for (let j = 0; j < cells.length; j++) if (!(b[cells[j]] &= allowed[j])) return false;
+      return true;
+    },
+  };
+  const rest = rules.filter((r) => r.source?.kind !== "values");
+  // A complete list of required digits implies a distinct set only
+  // inside this branch. Use its reduced domains in the other checks.
+  if (!rest.some((r) => r.source?.kind === "machine")) return [guard, ...rest];
+  const combined = countHouses(n, rest);
+  if (combined === rest) return [guard, ...rest];
+  const units = combined.filter((r) => r.distinct);
+  for (const { runs } of combined) {
+    if (runs?.length !== 2 || runs[0].length !== 1 || runs[1].length !== 1) continue;
+    const a = runs[0][0], b = runs[1][0];
+    if (a !== b && units.some((u) => u.cells.includes(a) && u.cells.includes(b)))
+      return [{ cells: [], filter: () => false }];
+  }
+  return [guard, ...units, ...combined.filter((r) => !r.distinct)];
 }
 
 // For an inclusive OR, only eliminations shared by every surviving
@@ -320,7 +357,7 @@ export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>,
     const options = branches.map((b) => b.rules);
     const gap = difference(p, cells, options, withHouses);
     if (gap) return [gap];
-    const rule = anyBranch(cells, options, scratch);
+    const rule = anyBranch(cells, options.map((branch) => guardedBranch(p.n, branch)), scratch);
     if (p.n <= 10 && options.some((br) => br.some((r) => r.signed || r.source?.kind === "sum")))
       rule.sumChoices = options;
     if (

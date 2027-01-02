@@ -1406,3 +1406,43 @@ test("shading choices preserve joint answers and capped counts when lines have s
     }
   }
 });
+
+test("overlapping placement guards and counted houses stay local to an inclusive OR", () => {
+  const p = blank(4);
+  const values = (cells, ...numbers) => ({ kind: "values", cells, numbers });
+  const domains = new Uint16Array(5).fill(15);
+  const answers = range(4 ** 5).map((k) => range(5).map((i) => 1 + ((k >> (2 * i)) & 3)));
+  for (const required of [[1], [1, 2], [1, 2, 4]]) {
+    const counters = required.map((v) => machine(range(3), 2, (s) => s === 1, (s, d) => d === v ? s + 1 : s));
+    for (const equal of [false, true]) {
+      const active = ruleGroup("all", [
+        ...counters,
+        values([3, 4], 1, 2, 3),
+        values([3], 3, 4),
+        values([4], 1, 3),
+        ...(equal ? [{ kind: "segmentSum", cells: [0, 1], cuts: [1] }] : []),
+      ]);
+      const other = ruleGroup("all", [
+        { kind: "sum", cells: range(3), value: 7 },
+        values([3], 1, 3),
+        values([4], 3, 4),
+      ]);
+      const filters = compileElement(p, ruleGroup("any", [active, other]));
+      const e = new Engine({ uniformDigits: true, domains, filters, symbols: 4 });
+      const expected = answers.filter(([a, b, c, x, y]) =>
+        (x === 3 && (y === 1 || y === 3) && (!equal || a === b) &&
+          required.every((v) => [a, b, c].filter((d) => d === v).length === 1)) ||
+        ((x === 1 || x === 3) && y >= 3 && a + b + c === 7));
+      const result = e.search(1025, 1025);
+      assert.deepEqual(result.samples.map(String).sort(), expected.map(String).sort());
+      const tc = e.trueCandidates(5);
+      for (const i of range(5))
+        for (let d = 1; d <= 4; d++)
+          assert.equal(tc.frequency[i * 16 + d - 1], Math.min(5, expected.filter((a) => a[i] === d).length));
+      const board = e.root.slice();
+      assert(e.propagate(board));
+      if (equal && required.length === 3) assert.equal(board[4] & bit(1), 0);
+      assert.deepEqual(domains, new Uint16Array(5).fill(15));
+    }
+  }
+});
