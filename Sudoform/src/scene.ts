@@ -9,6 +9,7 @@ import { boardSpan, shownCells, padScene, trimCorners, sources, targets } from "
 import { locationOf, exteriorDescription, arrows } from "./exterior.js";
 import {
   routeDescription,
+  routeLabel,
   hasEdge,
   routeEdges,
   edgeOffset,
@@ -1004,10 +1005,8 @@ export function routeArt(s: Scene, p: Puzzle, answer?: number[], masks?: number[
         ? mark === 1
           ? "S"
           : "F"
-        : r.kind === "flow"
-          ? String.fromCharCode(64 + mark)
-          : String(mark),
-      fontSize: (hybrid ? 17 : 26) * (mark > 9 && r.kind !== "flow" ? 0.78 : 1),
+        : routeLabel(r, mark),
+      fontSize: (hybrid ? 17 : 26) * (r.kind === "flow" && !r.numbered ? 1 : mark >= 100 ? 0.56 : mark >= 10 ? 0.78 : 1),
     });
   }
 }

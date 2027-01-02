@@ -236,6 +236,10 @@ function topology(p: Puzzle, edges: Edge[], lists: number[][], terminal: Uint8Ar
   }
   const seen = new Uint8Array(m),
     queue = new Int16Array(m);
+  // Adjacent entries in sorted Flow terminals form a pair. Track the
+  // actual mate so sparse labels and more than 32 pairs cost no bitsets.
+  const mate = r.kind === "flow" && !r.flexible ? new Int16Array(m) : undefined;
+  if (mate) marks.forEach((i, k) => (mate[i] = marks[k ^ 1]));
   // A component with unfinished ends must still be able to reach the
   // rest of the path, or both ends of one or more matching Flow pairs.
   function reachable(b: Board) {
@@ -254,7 +258,11 @@ function topology(p: Puzzle, edges: Edge[], lists: number[][], terminal: Uint8Ar
         if (terminal[i]) {
           ends++;
           if (r.flexible) balance += r.marks[i] === 1 ? 1 : -1;
-          else balance ^= 1 << (r.kind === "flow" ? r.marks[i] - 1 : 0);
+          else if (mate) {
+            // A previous component cannot have left an unmatched end.
+            balance += seen[mate[i]] === 2 ? -1 : 1;
+            seen[i] = 2;
+          } else balance ^= 1;
         }
         for (const k of lists[i])
           if (b[start + k] & 1) {

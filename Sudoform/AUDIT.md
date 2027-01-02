@@ -4,7 +4,7 @@
 
 ## puzz.link on January 1, 2027 UTC
 
-The [inventory and plan](PUZZLINK.md) cover all 245 player types. The upstream player validated one Pencilshire answer for each of 28 types. The [exhaustive shading comparison](PUZZLINK.md#where-matching-answers-can-mislead) found different answer sets even when counts agreed. Use those counterexamples to test source-specific rules, True Candidates and edits that remove the last clue. [Application checks](PUZZLINK.md#application-checks) now cover direct URLs for 21 types, including three Latin edge and margin formats, four square room formats, three rectangular loop formats and two rectangular shading formats.
+The [inventory and plan](PUZZLINK.md) cover all 245 player types. The upstream player validated one Pencilshire answer for each of 28 types. The [exhaustive shading comparison](PUZZLINK.md#where-matching-answers-can-mislead) found different answer sets even when counts agreed. Use those counterexamples to test source-specific rules, True Candidates and edits that remove the last clue. [Application checks](PUZZLINK.md#application-checks) now cover direct URLs for 24 types, including three cell route formats, three Latin edge and margin formats, four square room formats, three rectangular loop formats and two rectangular shading formats.
 
 ## Full comparison on January 1, 2027 UTC
 

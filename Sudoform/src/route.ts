@@ -21,6 +21,7 @@ export interface Route {
   matchPortals?: boolean;
   smallerDoors?: boolean;
   flexible?: boolean;
+  numbered?: boolean; // Flow pairs printed as numbers instead of A–Z, a–z
   splitParity?: boolean;
   kind: RouteKind;
   digits: boolean;
@@ -35,6 +36,10 @@ export interface Route {
   walls: Edge[];
   blocked: Edge[];
 }
+export const pairLimit = (r: Route) => r.numbered ? 999 : 52;
+export const routeLabel = (r: Route, v: number) =>
+  r.kind === "flow" && !r.numbered ? String.fromCharCode((v <= 26 ? 64 : 70) + v) : String(v);
+
 export const emptyRoute = (n: number, kind: RouteKind = "loop", digits = false): Route => ({
   kind,
   digits,
@@ -117,7 +122,7 @@ export function validateRoute(p: Puzzle, r: Route) {
     !["all", "some", "dark", "open"].includes(r.cover) ||
     ![r.digits, r.primeRegions, r.diagonal].every((v) => typeof v === "boolean") ||
     !list(r.cells, 2) ||
-    !list(r.marks, r.kind === "flow" ? 26 : n * n)
+    !list(r.marks, r.kind === "flow" ? pairLimit(r) : n * n)
   )
     throw Error("Invalid path rules.");
   if (!r.digits && (r.rule !== "free" || r.primeRegions || p.chaos))
@@ -129,7 +134,7 @@ export function validateRoute(p: Puzzle, r: Route) {
   if (r.marks.some((v, i) => v && r.cells[i]))
     throw Error("Choose a checkpoint or a visit clue in each cell.");
   if (
-    [r.induced,r.flexible, r.splitParity, r.matchPortals, r.smallerDoors].some(
+    [r.induced, r.flexible, r.numbered, r.splitParity, r.matchPortals, r.smallerDoors].some(
       (v) => v !== undefined && typeof v !== "boolean",
     )
   )
@@ -149,7 +154,7 @@ export function validateRoute(p: Puzzle, r: Route) {
     if (!labels.length) throw Error("Place two matching endpoints for at least one pair.");
     for (const v of new Set(labels))
       if (labels.filter((k) => k === v).length !== 2)
-        throw Error("Place both ends of pair " + String.fromCharCode(64 + v) + ".");
+        throw Error("Place both ends of pair " + routeLabel(r, v) + ".");
   } else {
     if (r.kind === "path" && labels.length < 2) throw Error("Select the start and finish cells.");
     if (new Set(labels).size !== labels.length) throw Error("Use each checkpoint number only once.");
@@ -222,7 +227,7 @@ export function routeDescription(r: Route) {
         ? "Draw one path from the lowest to highest checkpoint, visiting the others in order."
         : r.flexible
           ? "Draw a path from each start (S) to a different finish (F). Pairings are unknown."
-          : "Connect each pair of matching letters with a separate path.",
+          : `Connect each pair of matching ${r.numbered ? "numbers" : "letters"} with a separate path.`,
   ];
   lines.push(
     "Travel through cell centers without revisiting, sharing or crossing. " +

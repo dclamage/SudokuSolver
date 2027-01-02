@@ -82,6 +82,9 @@ export function puzzlePaste(
       "shading runs nonogram margins wildcards connected",
     ],
     ["Fillomino", "fillomino/6/6/h4j53g2k5233k2g14j3h", "regions walls borders sizes digits numbers"],
+    ["Simple Loop", "simpleloop/5/5/sg020", "blocks unblocked cells visits route cycle"],
+    ["Numberlink", "numlin/5/5/1j2h3m1h2j3", "flow numlin number pairs paths endpoints partial"],
+    ["Arukone", "arukone/4/4/12l3123j", "flow letters pairs paths endpoints all cells"],
   ];
   const samples = examples.map(([name, code, tags]) => {
     const url = "https://puzz.link/p?" + code;
@@ -183,6 +186,12 @@ export function puzzlePaste(
           ? (previewNotes[q.field.kind] ?? "Open a copy to edit the clues.")
           : q.fill
             ? "Each number gives the size of its region. Tap a cell to explore sizes and borders."
+            : q.route
+              ? q.route.kind === "loop"
+                ? "Draw one loop through every unblocked cell. Open a copy to compare block placements."
+                : q.route.cover === "some"
+                  ? "Connect each pair without crossing. Cells may be left unused."
+                  : "Connect matching letters without crossing. Every cell must be used."
             : parsed.latin
               ? {
                   kropki:

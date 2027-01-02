@@ -10,6 +10,8 @@ import {
   hasDigits,
   hasEdge,
   markRoute,
+  pairLimit,
+  routeLabel,
   routeDescription,
   routeEdges,
   routeNames,
@@ -145,6 +147,10 @@ export function routeEditor(
       }
       <label>Coverage<select id="rt-cover"><option value="all">All cells</option><option value="open">All unblocked cells</option><option value="some">Partial</option>${draft.field ? '<option value="dark">Match layout</option>' : ""}</select></label></div>
       <label class="flex" id="rt-flexbox"><input type="checkbox" id="rt-flex">Each start can reach any finish</label>
+      <div id="rt-pairs" hidden>
+      <div class="lab-line"><label>Pair labels<select id="rt-print"><option value="letters">Letters</option><option value="numbers">Numbers</option></select></label>
+      <label>Choose pair<input id="rt-jump" type="text" autocomplete="off" size="4" maxlength="3"></label></div>
+      <small id="rt-pair-note"></small></div>
       <div class="stack" id="rt-symbols"><b id="rt-tip"></b><small id="rt-labels"></small>
       <div id="rt-palette" class="dark-digits"></div></div>
       <label class="flex"><input type="checkbox" id="rt-diag">Allow diagonals in open 2×2 areas</label>
@@ -171,12 +177,15 @@ export function routeEditor(
       cells = paintGrid(grid, draft, () => {}, false);
     const flow = () => r.kind === "flow";
     const label = (v: number) =>
-      r.flexible ? (v === 1 ? "Start" : "Finish") : flow() ? String.fromCharCode(64 + v) : String(v);
+      r.flexible ? (v === 1 ? "Start" : "Finish") : routeLabel(r, v);
     function next() {
       if (r.flexible)
         return r.marks.filter((x) => x === 1).length > r.marks.filter((x) => x === 2).length ? 2 : 1;
-      const max = flow() ? 26 : n * n;
-      for (let d = 1; d <= max; d++) if (r.marks.filter((v) => v === d).length < (flow() ? 2 : 1)) return d;
+      const max = flow() ? pairLimit(r) : n * n;
+      const used = new Uint8Array(max + 1);
+      for (const v of r.marks) if (v) used[v]++;
+      if (flow()) for (let d = 1; d <= max; d++) if (used[d] === 1) return d;
+      for (let d = 1; d <= max; d++) if (!used[d]) return d;
       return max;
     }
     let pencil = next();
@@ -257,7 +266,7 @@ export function routeEditor(
                   ? r.flexible
                     ? "Place starts and finishes in any order. Tap a mark to clear it."
                     : flow()
-                      ? "Tap two cells for each matching pair. Letters advance automatically."
+                      ? "Tap two cells for each pair. Tap an endpoint to move it. Labels advance automatically."
                       : "Tap cells in order. Each tap advances the number. Tap a number to remove it."
                   : isEdge(tool)
                     ? tool === "inspect"
@@ -277,11 +286,11 @@ export function routeEditor(
       get("labels").textContent = r.flexible
         ? "Each start must reach a different finish."
         : flow()
-          ? "Connect matching letters without sharing cells."
+          ? "Connect matching pairs without sharing cells."
           : r.kind === "path"
             ? "Place at least two numbers. The lowest and highest mark the ends."
             : "One loop through all numbers in order. Numbers are optional.";
-      const first = Math.max(1, Math.min(pencil - 4, (flow() ? 26 : n * n) - 7));
+      const first = Math.max(1, Math.min(pencil - 4, (flow() ? pairLimit(r) : n * n) - 7));
       get("palette").innerHTML = range(r.flexible ? 2 : 8)
         .map((i) => i + first)
         .map(
@@ -305,6 +314,18 @@ export function routeEditor(
       input("diag").checked = r.diagonal;
       input("induced").checked=!!r.induced;
       get("flexbox").hidden = !flow();
+      get("pairs").hidden = !flow() || !!r.flexible;
+      if (flow() && !r.flexible) {
+        const large = r.marks.some((v) => v > 52);
+        input("print").value = r.numbered ? "numbers" : "letters";
+        input("print").disabled = large;
+        const jump = input("jump");
+        jump.inputMode = r.numbered ? "numeric" : "text";
+        if (document.activeElement !== jump) jump.value = label(pencil);
+        get("pair-note").textContent = large ? "Labels above 52 need numbers."
+          : r.numbered ? "Numbers 1–999. Use Partial coverage for Numberlink."
+          : "A–Z, then a–z. Choose All cells or Partial for Arukone.";
+      }
       input("flex").checked = !!r.flexible;
       if (get("step")) {
         input("step").value = r.rule;
@@ -565,6 +586,31 @@ export function routeEditor(
         cancel();
       }
     };
+    input("print").onchange = () => {
+      push();
+      r.numbered = input("print").value === "numbers";
+      if (pencil > pairLimit(r)) pencil = next();
+      run();
+    };
+    const jump = input("jump");
+    jump.onfocus = () => jump.select();
+    jump.onchange = () => {
+      const value = jump.value.trim();
+      const d = r.numbered ? (/^[1-9]\d{0,2}$/.test(value) ? Number(value) : 0)
+        : /^[A-Za-z]$/.test(value) ? value.charCodeAt(0) - (value <= "Z" ? 64 : 70) : 0;
+      jump.value = label(pencil);
+      if (d) {
+        pencil = d;
+        jump.value = label(d);
+        teleport = -1;
+        tool = "mark";
+        mode = "clues";
+        cancel();
+      }
+    };
+    jump.onkeydown = (event) => {
+      if (event.key === "Enter") jump.blur();
+    };
     input("flex").onchange = () => {
       push();
       r.flexible = input("flex").checked;
@@ -574,7 +620,8 @@ export function routeEditor(
         if (!x) return 0;
         const count = (seen.get(x) ?? 0) + 1;
         seen.set(x, count);
-        return r.flexible ? count : count <= 26 ? count : 0;
+        if (!r.flexible && count > 52) r.numbered = true;
+        return count;
       });
       tool = "mark";
       pencil = next();

@@ -2251,6 +2251,7 @@ function pastePuzzle(value = "") {
     create(q);
     if (starBorders(q)) selectTool("star-regions");
     else if (q.fill) selectTool("fill");
+    else if (q.route) selectTool(simpleLoop(q) ? "simple-loop" : "route");
     else if (q.field) selectTool(q.field.kind);
     else if (q.elements[0]?.kind === "tomtom") selectTool("tomtom");
     else if (q.puzzLinkSource?.includes("?skyscrapers/")) changeTool("sky");

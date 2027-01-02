@@ -4,6 +4,7 @@ import { blankCircle, circleBase } from "./kurotto.js";
 import { mineBase } from "./mines.js";
 import { hasNotes } from "./marks.js";
 import { readLoopLink, writeLoopLink } from "./puzzlink-loops.js";
+import { readRouteLink, writeRouteLink } from "./puzzlink-routes.js";
 import { readLayoutLink, writeLayoutLink, writeFillLink } from "./puzzlink-layouts.js";
 import { latinBoard, latinGenre, readLatinLink, writeLatinLink } from "./puzzlink-latin.js";
 import { readTapa, writeTapa } from "./puzzlink-tapa.js";
@@ -48,6 +49,7 @@ export type LinkPreview = { name: string; width: number; height: number; clues: 
 export function readPuzzLink(input: string): LinkPreview {
   const link = playerLink(input);
   const { id, width: n, height, body, flag } = link;
+  if (id === "simpleloop" || id === "numlin" || id === "arukone") return readRouteLink(link, id);
   if (id === "cts" || id === "yinyang" || id === "fillomino") return readLayoutLink(link, id);
   const latin = latinGenre(id);
   if (latin) return readLatinLink(link, latin);
@@ -167,7 +169,7 @@ export function readPuzzLink(input: string): LinkPreview {
 
 function checkPublicRules(q: Puzzle, acceptsElements = false) {
   if (q.field?.digits) throw Error("This hybrid needs both the digit grid and the layout.");
-  if (q.chaos || q.oneUp || q.exterior || q.route)
+  if (q.chaos || q.oneUp || q.exterior)
     throw Error("This puzzle uses an unsupported answer layer.");
   if ((!acceptsElements && q.elements.length) || q.perimeterFog || q.trimFog || q.undecided?.length)
     throw Error("The link would omit constraints, artwork or unfinished clues.");
@@ -207,7 +209,8 @@ export function writePuzzLink(q: Puzzle) {
   validate(q);
   const factors = !q.field && !!q.elements.length && q.elements.every((e) => e.kind === "tomtom");
   const latin = latinBoard(q);
-  checkPublicRules(q, factors || latin);
+  checkPublicRules(q, !q.route && (factors || latin));
+  if (q.route) return writeRouteLink(q);
   if (q.fill) return writeFillLink(q);
   if (factors) return writeFactors(q);
   if (latin) return writeLatinLink(q);
