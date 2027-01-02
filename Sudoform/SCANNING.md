@@ -2,6 +2,21 @@
 
 Classic 9×9 study for [difficulty and scanning](DESIGN.md#difficulty-and-scanning). The evidence comes from the English captions and selected video frames of two lessons and three NYT Hard solves. The prompts and replay tests below are design proposals. Times refer to the recordings.
 
+## Start systematic and make it easy to return
+
+Rangsk recommends starting with a systematic scan. It gives a beginner a next action, a way to know when a check is complete and a reliable way to start looking again when stuck. Even on the first puzzle, encourage players to use any sound deduction they happen to notice. As recognition becomes automatic, let each player develop a personal routine. Rangsk’s recent solves illustrate one possible evolution.
+
+Teach one habit at a time. The following is a proposed sequence for the [December 29 example](#replay-test-for-december-29). Let learners repeat, combine or skip exercises at their discretion.
+
+| Practice | What the learner does | Where the exercise can end |
+| --- | --- | --- |
+| One systematic check | Compare boxes in the middle stack for buddies. Check the 7s and mark the two remaining spots in the center box. | The two marks are a complete success. Include other comparisons where there is nothing to mark. |
+| One follow-up | Start with those marks already supplied. Place the 4 and check what it covered. | Find the remaining 7. Leave the subsequent 9s for another exercise. |
+| Combine familiar checks | Start without the suggested marks. Notice the buddies while working through the 4s, then follow the displaced mark. | Resume the interrupted scan or keep following a productive discovery. |
+| Independent solving | Choose what to pursue. Ask to resume a systematic scan when useful. | Return to solving freely at any time. |
+
+Keep guidance optional throughout. If a learner finds a 9 elsewhere during buddy practice, accept the move and update the board. Offer to resume the unfinished comparison if it still applies. If the move resolved it, skip it. Finding that 9 tells us nothing about whether the learner practiced the buddy comparison. Keep that question open without counting a mistake.
+
 ## What the lessons teach
 
 ### Give a beginner a way to finish a scan
@@ -12,7 +27,7 @@ In the [May 28, 2024 lesson](https://youtu.be/al962DWE1S0?t=690), work across th
 2. **Filled box rows.** When all three cells of a row within a box are full, check the other two rows for outside digits still missing in the box. A digit looking in along one row has at most three spots left in the other. Skip work already covered by the marks. See the [column example](https://youtu.be/al962DWE1S0?t=3915).
 3. **Houses with four or fewer open cells.** Name the missing digits one at a time. Look for a digit running out of places and for a cell repeatedly ruled out. A resolved set can account for cells even when the order inside it is unknown. In [row 5](https://youtu.be/al962DWE1S0?t=976), 1, 4 and 6 all miss R5C1, leaving 7. The same scan locates the row’s only 6 at R5C9. A learner can find either first.
 
-After a placement check the digit’s buddies, marks it invalidates in peers, **other digits whose marks it covered**, newly filled box lines and newly short houses. Check the box behind a changed corner mark and the cell behind a changed center list. Follow pointing immediately when useful, even into an unvisited stack. It is also fine to [finish a local run](https://youtu.be/al962DWE1S0?t=1515) and revisit the new entries together. Return to the unfinished comparison.
+Teach these follow-ups separately before combining them. A placement can create a buddy, invalidate marks in peers, **cover marks for other digits**, fill a box line or leave a house nearly complete. Check the box behind a changed corner mark and the cell behind a changed center list. A player can follow pointing immediately, even into an unvisited stack, or [finish a local run](https://youtu.be/al962DWE1S0?t=1515) and revisit the new entries together.
 
 If needed, [scan box by box](https://youtu.be/al962DWE1S0?t=3630). Combine both directions, check previous marks and look for open lines through the box. In box 2 a 2 looking across the open row confines the box’s 2 to column 6, breaking the 2/3 pair below. Rangsk [noticed the opportunity earlier](https://youtu.be/al962DWE1S0?t=791) and deferred it to keep the teaching path reproducible. A solver who takes it early is playing well.
 
@@ -70,6 +85,8 @@ The following is the 14:02 position, with zero for a blank. The 3/6 and 2/7 pair
 ## Proposed coaching behavior
 
 Offer **Practice a scan** for a repeatable routine and **How could I have found this?** for a short rewind from a hint. In practice, choose a focus from the visible board and recent actions before looking at which checks succeed. Let a scan end in a note, an empty check, an alternative sound deduction or a reason to return later. Save the unfinished comparison across a detour.
+
+Make **Resume scanning** available during ordinary play, independently of hints. Return to the next relevant check in the routine, or begin a fresh pass if there is no saved place. For example, “You’ve compared box 1 with boxes 2 and 3. Which comparison is left?” Do not highlight a target digit or reveal whether the check will pay off. Let the player put guidance away again after just one prompt.
 
 For a rewind, identify a recent action that created or exposed the opportunity. Show the earlier board read-only, let the learner try the check and reveal the witnesses before the deduction. Distinguish observed notes from suggested ones. Never rewrite play history or claim the learner looked somewhere. Use a small pending list keyed by digit and house, revisit only changed scopes, and recheck proofs against current facts before presenting them. Keep this outside the search and True Candidates loops.
 

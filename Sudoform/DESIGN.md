@@ -238,7 +238,7 @@ Use the original analyzer’s fixtures as parity targets. Check intermediate eff
 
 ### Teach the search
 
-The [classic scanning study](SCANNING.md) records Rangsk’s beginner routine, geometry pass and three recent solves. It includes a worked example where the same placement is easy to follow up with the right notes and easy to overlook without them. Treat the coaching suggestions as hypotheses to test.
+Start with [systematic scanning](SCANNING.md#start-systematic-and-make-it-easy-to-return). Teach one check at a time, practice individual follow-ups, then combine familiar scans. Encourage incidental discoveries from the outset. Let players develop their own routines and return to a systematic check on demand without requesting a deduction. The classic study records Rangsk’s teaching and three recent solves. Treat the proposed exercises as hypotheses to test.
 
 Keep **How could I find this?** available both before a hint and after a player sees the solution to a step. Begin with an observable cue, then ask the player to perform a scan. Reveal the witnesses, proof and move progressively. A scan can produce a useful mark, a reason to switch focus or no progress. Accept a different sound discovery. Reuse the [hint and rehearsal workflow](README.md#guided-hints) to let setters rehearse the route and attach prompts.
 
