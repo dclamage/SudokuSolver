@@ -10,6 +10,8 @@ import type { Puzzle } from "./model.js";
 import { rulesText } from "./scene.js";
 import { Tasks } from "./session.js";
 import { readPuzzLink, playerExport } from "./puzzlink.js";
+import { playerLink } from "./puzzlink-codec.js";
+import { alignedAqre } from "./puzzlink-rooms.js";
 import { penpaLimit } from "./penpa-data.js";
 
 export function isPenpaLink(raw: string) {
@@ -27,6 +29,9 @@ const previewNotes: Partial<Record<NonNullable<Puzzle["field"]>["kind"], string>
     "Circled numbers count visible light cells, including themselves. Dark cells cannot share a side.",
   cave: "Numbers count visible cave cells, including themselves. Every wall must reach the edge.",
   tapa: "Numbers describe shaded runs around each clue. A lone ? allows zero or one run.",
+  stars: "Use Region impact to move a cell or swap two cells and compare the surviving star placements.",
+  lits: "Place one tetromino per room. Use the room tools to check shapes and edit boundaries.",
+  aqre: "Tap Count to compare totals in a room. A zero is a real clue.",
   kurotto:
     "Circles stay light. Count each dark group touching a circle by a side once. A blank circle has no count.",
 };
@@ -38,32 +43,51 @@ export function puzzlePaste(
   openGrid: (p: CustomGrid) => void,
 ) {
   const tasks = new Tasks();
-  const examples = {
-    Sudoku: "sudoku/4/4/1h4g4l3h1",
-    Minesweeper: "mines/4/4/h10g32g4k20",
-    Nurikabe: "nurikabe/4/4/4g2q4g",
-    Slitherlink: "slither/5/4/gdg6635bh8d",
-    Masyu: "mashu/5/4/0130050",
-    Yajilin: "yajilin/b/5/4/k4111f30",
-    Creek: "creek/4/4/l6b1d61dj",
-    "5×3 Mines": "mines/5/3/g3g3h314g1102g",
-    "3×5 Creek": "creek/3/5/6ci522ai372c",
-    Kuromasu: "kurodoko/5/5/i7g5l2l2g4i",
-    Cave: "cave/6/6/g3q2h3jbj3i3i2g",
-    Kurotto: "kurotto/5/5/30m4h6h4m02",
-    Tapa: "tapa/5/5/3n5hchhajn2",
-  };
+  const examples = [
+    ["Sudoku", "sudoku/4/4/1h4g4l3h1", "digits numbers classic latin boxes"],
+    ["Minesweeper", "mines/4/4/h10g32g4k20", "shading adjacent numbers safe cells counts"],
+    ["Nurikabe", "nurikabe/4/4/4g2q4g", "shading sea islands connected size"],
+    ["Slitherlink", "slither/5/4/gdg6635bh8d", "loop edges borders counts"],
+    ["Masyu", "mashu/5/4/0130050", "loop circles pearls black white"],
+    ["Yajilin", "yajilin/b/5/4/k4111f30", "loop arrows shading gray"],
+    ["Creek", "creek/4/4/l6b1d61dj", "shading corners vertices counts connected"],
+    ["Minesweeper", "mines/5/3/g3g3h314g1102g", "shading adjacent numbers safe cells counts rectangle"],
+    ["Creek", "creek/3/5/6ci522ai372c", "shading corners vertices counts connected rectangle"],
+    ["Kuromasu", "kurodoko/5/5/i7g5l2l2g4i", "shading visibility sight circles light connected"],
+    ["Cave", "cave/6/6/g3q2h3jbj3i3i2g", "shading visibility sight walls connected"],
+    ["Kurotto", "kurotto/5/5/30m4h6h4m02", "shading circles groups sum"],
+    ["Tapa", "tapa/5/5/3n5hchhajn2", "shading runs neighbors connected"],
+    ["LITS", "lits/4/4/9q02jg", "shading rooms regions tetrominoes shapes"],
+    ["Aqre", "aqre/6/6/444400vvo3u0012345g", "shading rooms regions counts consecutive"],
+    ["Star Battle", "starbattle/6/6/1/4ilbhgdnmhou", "stars rooms regions placement"],
+    [
+      "Rooms of Factors",
+      "factors/5/5/rvvcm9jf54653-28ca2833-14",
+      "latin rooms products multiplication cages tomtom digits",
+    ],
+  ];
+  const samples = examples.map(([name, code, tags]) => {
+    const url = "https://puzz.link/p?" + code;
+    const { id, width, height } = playerLink(url);
+    const search = `${name} ${id} ${tags} ${width}x${height}`.toLowerCase();
+    return { name, url, search, size: `${width}×${height}` };
+  });
   host.innerHTML =
     heading("Paste puzzle link", "dismiss") +
     `<div class="stack">
     <label>puzz.link or Penpa+<textarea rows="2" id="pl-link" spellcheck="false" autocapitalize="none" autocomplete="off" placeholder="https://puzz.link/p?…"></textarea></label>
-    <div id="pl-help"><small>Paste a direct link to preview it on this device. Nothing is sent to the player.</small>
-    <div class="pl-examples">${Object.keys(examples)
-      .map((name, i) => `<button type="button" class="link" data-pl-example="${i}">${name}</button>`)
-      .join("")}</div></div>
     <small id="pl-error" role="alert" class="danger"></small>
+    <div id="pl-help"><small>Preview a direct link on this device. Nothing is sent to the player.</small>
+    <div class="pl-find"><label for="pl-find">Try an example</label><small id="pl-total" role="status"></small></div>
+    <input id="pl-find" type="search" enterkeyhint="go" placeholder="Search by name, rule or size" autocomplete="off" autocapitalize="none">
+    <div class="pl-examples">${samples
+      .map(
+        ({ name, size }, i) =>
+          `<button type="button" class="btn" data-pl-example="${i}">${esc(name)} <small>${size}</small></button>`,
+      )
+      .join("")}</div></div>
     <section id="pl-preview" hidden><div class="pp-summary">
-      <h3 id="pl-summary"></h3>
+      <div class="pl-line"><h3 id="pl-summary"></h3><button type="button" class="link" id="pl-back">Examples</button></div>
       <div id="pl-grid"></div>
       <div class="pp-details"><small id="pl-note"></small>
         <details><summary>Rules and credit</summary><p class="help" id="pl-rules"></p>
@@ -99,6 +123,12 @@ export function puzzlePaste(
       const { name, width, height, clues } = parsed;
       el("help").hidden = true;
       el("summary").textContent = `${name} · ${width}×${height} · ${clues} ${clues === 1 ? "clue" : "clues"}`;
+      if ("rooms" in parsed) {
+        const stars = parsed.puzzle.field?.kind === "stars" ? parsed.puzzle.field.count : 0;
+        el("summary").textContent =
+          `${name} · ${width}×${height} · ${parsed.rooms} ${parsed.rooms === 1 ? "room" : "rooms"}` +
+          (stars ? ` · ${stars} ${stars === 1 ? "star" : "stars"} per room` : "");
+      }
       if (parsed.kind === "grid") {
         const { grid } = parsed,
           g = checkGrid(grid),
@@ -127,7 +157,9 @@ export function puzzlePaste(
           `<svg viewBox="${-margin} ${-margin} ${n + 2 * margin} ${n + 2 * margin}" role="img" aria-label="Puzzle preview">${board(q, { selected: [], hidden: new Set() })}</svg>`;
         el("note").textContent = q.field
           ? (previewNotes[q.field.kind] ?? "Open a copy to edit the clues.")
-          : "Standard rows, columns and boxes. Only the givens come from the link.";
+          : q.elements.length
+            ? "Rows and columns use each digit once. Products open as editable multiplication cages."
+            : "Standard rows, columns and boxes. Only the givens come from the link.";
         el("rules").textContent = rulesText(q);
       }
       el("preview").hidden = false;
@@ -136,10 +168,35 @@ export function puzzlePaste(
       el("error").textContent = (e as Error).message;
     }
   }
-  for (const b of host.querySelectorAll<HTMLButtonElement>("[data-pl-example]")) {
+  const find = el("find") as HTMLInputElement;
+  const buttons = [...host.querySelectorAll<HTMLButtonElement>("[data-pl-example]")];
+  const filter = () => {
+    const terms = find.value.trim().toLowerCase().replaceAll("×", "x").split(/\s+/);
+    let count = 0;
+    buttons.forEach((b, i) => {
+      b.hidden = !terms.every((word) => samples[i].search.includes(word));
+      if (!b.hidden) count++;
+    });
+    el("total").textContent = count ? `${count} of ${samples.length}` : "No matches";
+  };
+  filter();
+  find.oninput = filter;
+  find.onkeydown = (e) => {
+    if (e.key !== "Enter" || e.isComposing) return;
+    e.preventDefault();
+    buttons.find((b) => !b.hidden)?.click();
+  };
+  el("back").onclick = () => {
+    input.value = "";
+    show();
+    find.focus();
+    find.select();
+  };
+  for (const b of buttons) {
     b.onclick = () => {
-      input.value = "https://puzz.link/p?" + Object.values(examples)[+b.dataset.plExample!];
+      input.value = samples[+b.dataset.plExample!].url;
       show();
+      check.focus({ preventScroll: true });
     };
   }
   input.oninput = show;
@@ -180,8 +237,16 @@ export function playerExportControls(p: Puzzle | CustomGrid) {
   const option = playerExport(p);
   if (!option.url)
     return `<details class="pl-blocker"><summary>Why is puzz.link unavailable?</summary><small>${esc(option.reason ?? "This puzzle has no exact player format.")}</small></details>`;
+  let detail = "";
+  if (!("format" in p) && p.field?.kind === "aqre") {
+    const { moved } = alignedAqre(p.n, p.field);
+    if (moved)
+      detail = `The player moves ${moved} ${moved === 1 ? "count" : "counts"} to the top of each room’s leftmost column. `;
+  }
+  if (!("format" in p) && !p.field && p.elements.length)
+    detail = "The player shows the cages as room walls and omits the multiplication signs. ";
   return `<div class="pl-export">
     <label>puzz.link<input id="pl-url" readonly value="${esc(option.url)}"></label>
     <div class="pair">${"format" in p ? '<button id="cg-copy-player" class="btn" type="button">Copy puzz.link</button>' : button("copy-player", "Copy puzz.link")}<a class="btn" href="${esc(option.url)}" target="_blank" rel="noopener noreferrer">Open player</a></div>
-    <small>Only public clues are encoded. Keep the editable file for credit and private notes.</small></div>`;
+    <small>${detail}Only public clues are encoded. Keep the editable file for credit and private notes.</small></div>`;
 }

@@ -2233,7 +2233,9 @@ function pastePuzzle(value = "") {
   dialog('<div id="puzzlink-editor"></div>');
   closeEditor = puzzlePaste(get("puzzlink-editor"), (q) => {
     create(q);
-    if (q.field) selectTool(q.field.kind);
+    if (starBorders(q)) selectTool("star-regions");
+    else if (q.field) selectTool(q.field.kind);
+    else if (q.elements[0]?.kind === "tomtom") selectTool("tomtom");
     else changeTool("given");
   }, importPenpa, (grid) => openCustomGrid(undefined, undefined, undefined, grid));
   if (value) {

@@ -673,9 +673,14 @@ dialog {
 #cg-player .pl-export .pair>* {font-size:.9rem;padding-inline:.25rem}
 #pl-note,.pl-export small {color:var(--muted)}
 #pl-result {font-weight:650;margin-top:.65rem}
-.pl-examples {display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.6rem;align-items:center}
-.pl-examples::before {content:"Try an example";font-size:.9em;color:var(--muted)}
-.pl-examples .link {padding:.25rem;font-size:.9rem}
+.pl-find,.pl-line {display:flex;align-items:center;justify-content:space-between;gap:.55rem}
+.pl-find {margin:.9rem 0 .4rem}
+.pl-line .link {padding:.35rem .1rem;min-height:2.4rem}
+#pl-find {width:100%;font-size:max(16px,1rem)}
+.pl-examples {display:grid;gap:.45rem;grid-template-columns:repeat(auto-fit,minmax(min(9rem,46%),1fr));max-height:38dvh;overflow:auto;margin-top:.55rem;padding:3px}
+.pl-examples .btn {min-height:44px;white-space:normal;line-height:1.15;font-size:.93rem;padding:.4rem}
+.pl-examples .btn small {display:block;font-weight:400;color:var(--muted);margin-top:.15rem}
+.pl-examples .btn[hidden] {display:none}
 .pl-export {padding-top:.8rem;border-top:1px solid var(--line)}
 .pl-blocker summary {font-size:.9rem;color:var(--muted)}
 @media(max-width:420px) {

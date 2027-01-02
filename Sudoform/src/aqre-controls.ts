@@ -1,4 +1,5 @@
 import { replaceCount, type Aqre } from "./aqre.js";
+import { alignedAqre } from "./puzzlink-rooms.js";
 import { defaultAreas } from "./fields.js";
 import { rooms, roomMap } from "./lits.js";
 import { roomOverlay } from "./board.js";
@@ -12,6 +13,7 @@ export const aqreTools = `<div class="stack aqre-controls">
 <div class="brushes"><button id="aq-new">New room</button><button id="aq-grow">Extend room</button><button id="aq-count">Count</button></div>
 <div class="spread"><small id="aq-summary"></small><button class="link" id="aq-reset" title="Reset rooms and counts">Reset rooms</button></div>
 <small id="aq-tip"></small>
+<button class="link" id="aq-align" hidden>Align counts for puzz.link</button>
 <div id="aq-options" hidden>
 <div class="spread"><label>Answer cap <input id="aq-cap" type="number" inputmode="numeric" min="1" max="10000" value="5"></label>
 <button id="aq-finish" hidden>Finish check</button><button id="aq-stop" hidden>Stop</button></div>
@@ -115,6 +117,7 @@ export function aqreControls(
   }
   function draw(tiles: HTMLButtonElement[]) {
     const all = rooms(n, f.areas);
+    get("align").hidden = !alignedAqre(n, f, all).moved;
     const cells = mode === "count" ? all.find((a) => a.includes(anchor)) : undefined;
     for (const k of modes) get(k).setAttribute("aria-pressed", String(mode === k));
     const counts = f.counts.filter((v) => v >= 0).length;
@@ -140,6 +143,14 @@ export function aqreControls(
       if (mode === "count") compare();
       else paint();
     };
+  get("align").onclick = () => {
+    const next = alignedAqre(n, f);
+    if (!next.moved) return;
+    saveStroke();
+    f.counts = next.counts;
+    check();
+    if (mode === "count") compare();
+  };
   get("reset").onclick = () => {
     close();
     saveStroke();

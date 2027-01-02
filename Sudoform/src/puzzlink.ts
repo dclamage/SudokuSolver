@@ -5,6 +5,7 @@ import { mineBase } from "./mines.js";
 import { hasNotes } from "./marks.js";
 import { readLoopLink, writeLoopLink } from "./puzzlink-loops.js";
 import { readTapa, writeTapa } from "./puzzlink-tapa.js";
+import { roomGenre, readRoomLink, writeRoomLink, writeFactors } from "./puzzlink-rooms.js";
 import { checkGrid, countGrid, gridField, type CustomGrid } from "./custom-grid.js";
 import {
   absent,
@@ -41,6 +42,10 @@ export function readPuzzLink(input: string) {
   const link = playerLink(input);
   const { id, width: n, height, body, flag } = link;
   if (id === "slither" || id === "mashu" || id === "yajilin") return readLoopLink(link);
+  if (roomGenre(id)) {
+    if (flag) throw Error(`The ${id} option “${flag}” is not supported.`);
+    return readRoomLink(link, id);
+  }
   if (
     id !== "sudoku" &&
     id !== "mines" &&
@@ -150,11 +155,11 @@ export function readPuzzLink(input: string) {
   return { kind: "puzzle" as const, puzzle: validate(q), name, clues, width: n, height };
 }
 
-function checkPublicRules(q: Puzzle) {
+function checkPublicRules(q: Puzzle, cages = false) {
   if (q.field?.digits) throw Error("This hybrid needs both the digit grid and the layout.");
   if (q.fill || q.chaos || q.oneUp || q.exterior || q.route)
     throw Error("This puzzle uses an unsupported answer layer.");
-  if (q.elements.length || q.perimeterFog || q.trimFog || q.undecided?.length)
+  if ((!cages && q.elements.length) || q.perimeterFog || q.trimFog || q.undecided?.length)
     throw Error("The link would omit constraints, artwork or unfinished clues.");
   if (q.rules.trim()) throw Error("The player link cannot include additional written rules.");
   if (q.givens.some((_, i) => hasNotes(q.givenMarks, i)))
@@ -190,7 +195,9 @@ export function writeCountLink(f: Template & { clues: number[] }, width: number,
 
 export function writePuzzLink(q: Puzzle) {
   validate(q);
-  checkPublicRules(q);
+  const factors = !q.field && !!q.elements.length && q.elements.every((e) => e.kind === "tomtom");
+  checkPublicRules(q, factors);
+  if (factors) return writeFactors(q);
   const { field: f, n } = q;
   if (!f) {
     standardSize(n);
@@ -203,6 +210,7 @@ export function writePuzzLink(q: Puzzle) {
       q.givens.map((v) => v || absent),
     );
   }
+  if (f.kind === "stars" || f.kind === "lits" || f.kind === "aqre") return writeRoomLink(q, f);
   if (new Set(q.regions).size !== 1) throw Error("The player link would omit region boundaries.");
   if (f.kind === "template") return writeCountLink(f, n, n);
   if (f.kind === "tapa") return writeLink({ id: "tapa", width: n, height: n, flag: "", body: writeTapa(f) });
