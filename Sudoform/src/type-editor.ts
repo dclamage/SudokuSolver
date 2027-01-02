@@ -1,4 +1,5 @@
 import { validate, type Puzzle } from "./model.js";
+import { countGrid, type CustomGrid } from "./custom-grid.js";
 import { escapeHtml as esc } from "./icons.js";
 import { heading } from "./ui.js";
 import { countEditor } from "./count-editor.js";
@@ -49,6 +50,7 @@ export function typeStudio(
   start: string,
   cap: number,
   save: (next: Puzzle, fresh: boolean) => void,
+  openGrid: (grid: CustomGrid) => void,
 ) {
   const library = new TypeLibrary();
   const tabs = ["My Library", "Discover", "My Creations"];
@@ -58,12 +60,23 @@ export function typeStudio(
     closed = false;
   let cleanup: (() => void) | undefined;
   let target = "layout";
+  let width = 6, height = 10;
   const order = () => (target === "current" ? p.n : size);
-  const use = (d: PuzzleType) =>
+  const use = (d: PuzzleType) => {
+    if (target === "rectangle") {
+      const grid = countGrid(d, width, height);
+      begin();
+      cleanup = countEditor(host, grid, true, cap, () => openGrid(grid), () => browse(), () => {
+        library.add(d);
+        if (library.warning) throw Error(library.warning);
+      });
+      return;
+    }
     edit(
       typePuzzle(d, order(), target === "current" ? p : target === "sudoku" ? "sudoku" : undefined),
       target !== "current",
     );
+  };
   const byId = (id: string) => host.querySelector<HTMLInputElement>("#ct-" + id)!;
   function begin() {
     cleanup?.();
@@ -127,7 +140,7 @@ export function typeStudio(
         <small id="ct-description"></small></div>
       </div>
       <div id="ct-warning" class="danger" role="alert"></div>
-      <div class="lab-foot"><div><button class="link" type="button" id="ct-cancel">Back</button></div><button type="submit" class="primary">Save & use · ${order()}×${order()}</button></div></form>`;
+      <div class="lab-foot"><div><button class="link" type="button" id="ct-cancel">Back</button></div><button type="submit" class="primary">Save & use · ${target === "rectangle" ? width : order()}×${target === "rectangle" ? height : order()}</button></div></form>`;
     const preview = () => {
       d.format = typeFormat(d);
       byId("fixed").parentElement!.hidden = t.anchor !== "cell";
@@ -214,6 +227,7 @@ export function typeStudio(
   }
   function browse(message = "") {
     begin();
+    const sizes = Array.from({ length: 15 }, (_, i) => `<option>${i + 2}</option>`).join("");
     host.innerHTML =
       heading("Puzzle types", "dismiss") +
       `
@@ -221,8 +235,11 @@ export function typeStudio(
     <div class="ct-tabs">${tabs.map((v, i) => `<button class="link" data-tab="${i}" aria-pressed="${tab === i}">${v}</button>`).join("")}</div>
     <label>Find a type<input id="ct-find" type="search" placeholder="Name, creator or rule" value="${esc(query)}"></label>
     <div class="lab-line"><label>Use on<select id="ct-target"><option value="layout">New shading puzzle</option>
+      <option value="rectangle">Rectangle</option>
       <option value="sudoku">New Sudoku + shading</option>${canAttachCounts(p) ? `<option value="current">Current ${p.n}×${p.n} digits</option>` : ""}</select></label>
-      <label>Size<select id="ct-size">${Array.from({ length: 13 }, (_, i) => `<option value="${i + 4}">${i + 4} × ${i + 4}</option>`).join("")}</select></label></div>
+      <label>Size<select id="ct-size">${Array.from({ length: 13 }, (_, i) => `<option value="${i + 4}">${i + 4} × ${i + 4}</option>`).join("")}</select></label>
+      <label hidden>Width<select id="ct-width">${sizes}</select></label>
+      <label hidden>Height<select id="ct-height">${sizes}</select></label></div>
     <small id="ct-warning" role="status">${esc(library.warning || message)}</small>
     <div id="ct-cards"></div>
     </div><div class="lab-foot"><div><button class="link" id="ct-import">Import type</button>
@@ -313,10 +330,16 @@ export function typeStudio(
     byId("target").value = target;
     function updateTarget() {
       target = byId("target").value;
+      byId("size").parentElement!.hidden = target === "rectangle";
+      byId("width").parentElement!.hidden = byId("height").parentElement!.hidden = target !== "rectangle";
       byId("size").disabled = target === "current";
       byId("size").value = String(order());
     }
     byId("target").onchange = updateTarget;
+    byId("width").value = String(width);
+    byId("height").value = String(height);
+    byId("width").onchange = () => { width = +byId("width").value; };
+    byId("height").onchange = () => { height = +byId("height").value; };
     updateTarget();
     byId("size").onchange = () => {
       size = +byId("size").value;

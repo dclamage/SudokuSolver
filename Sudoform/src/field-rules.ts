@@ -293,7 +293,8 @@ function countDigitRules(p: Puzzle, f: Template, rules: Rule[]) {
 
 export function countRules(n: number, f: Template & { clues: number[] }, offset = 0, rules: Rule[] = []) {
   const { connected, noSquare, requiredColors } = f.definition;
-  const layer = fixedLayer(n, f.definition);
+  const height = f.clues.length / n;
+  const layer = fixedLayer(n, f.definition, height);
   if (layer) {
     const tone = layer.tool.fixed!;
     const cells: number[] = [];
@@ -316,7 +317,7 @@ export function countRules(n: number, f: Template & { clues: number[] }, offset 
         { connected, noSquare, requiredColors, clues: f.clues },
       ),
     );
-  for (const scope of countScopes(n, f)) {
+  for (const scope of countScopes(n, f, height)) {
     const cells = scope.cells.map((i) => i + offset);
     rules.push({ cells, filter: (b) => quota(b, cells, scope.total) });
   }

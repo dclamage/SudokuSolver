@@ -3,6 +3,7 @@ import { checkGrid, type CustomGrid } from "./custom-grid.js";
 import { gridSVG, gridBox } from "./grid-svg.js";
 import { pearlRules, borderRules } from "./grid-loops.js";
 import { yajilinRules } from "./yajilin.js";
+import { templateRules } from "./puzzle-types.js";
 import { heading, button } from "./ui.js";
 import { escapeHtml as esc } from "./icons.js";
 import type { Puzzle } from "./model.js";
@@ -32,6 +33,8 @@ export function puzzlePaste(
     Masyu: "mashu/5/4/0130050",
     Yajilin: "yajilin/b/5/4/k4111f30",
     Creek: "creek/4/4/l6b1d61dj",
+    "5×3 Mines": "mines/5/3/g3g3h314g1102g",
+    "3×5 Creek": "creek/3/5/6ci522ai372c",
   };
   host.innerHTML =
     heading("Paste puzzle link", "dismiss") +
@@ -85,12 +88,20 @@ export function puzzlePaste(
           game = grid.loops!;
         el("grid").innerHTML =
           `<svg viewBox="${gridBox(g)}" role="img" aria-label="Puzzle preview">${gridSVG(grid, g)}</svg>`;
-        el("note").textContent = game.yajilin
-          ? "Edit arrows, then test loop segments or shading."
-          : game.pearls
-            ? "Tap cells to set white or black pearls."
-            : "Choose a count and tap squares to set clues.";
-        el("rules").textContent = game.yajilin ? yajilinRules : game.pearls ? pearlRules : borderRules;
+        el("note").textContent = grid.template
+          ? "Choose a number to compare replacements. The grid is saved under Saved grids."
+          : game.yajilin
+            ? "Edit arrows, then test loop segments or shading."
+            : game.pearls
+              ? "Tap cells to set white or black pearls."
+              : "Choose a count and tap squares to set clues.";
+        el("rules").textContent = grid.template
+          ? templateRules(grid.template.definition)
+          : game.yajilin
+            ? yajilinRules
+            : game.pearls
+              ? pearlRules
+              : borderRules;
       } else {
         const q = parsed.puzzle,
           n = q.n;

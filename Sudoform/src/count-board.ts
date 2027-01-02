@@ -45,18 +45,20 @@ export function countBoard(
   reveal = false,
   digits?: number[],
 ) {
-  const layers = countLayers(n, f.definition);
+  const height = f.clues.length / n;
+  const layers = countLayers(n, f.definition, height);
   const mixed = layers.length > 1;
   const side = Math.max(...layers.map((l) => l.side));
+  const rows = Math.max(...layers.map((l) => l.rows));
   const editing = !move && layerFor(layers, active[0]);
   const cellLayer = layers.find((l) => l.side === n);
   const affected = new Set(
     active.flatMap((i) => {
       const { tool, start } = layerFor(layers, i);
-      return scopeAt(n, tool, i - start);
+      return scopeAt(n, tool, i - start, height);
     }),
   );
-  const inset = side > n ? 50 / side : 0;
+  const inset = side > n ? `${50 / rows}% ${50 / side}%` : "0";
   for (const i of move?.derived?.cells ?? []) affected.add(i);
   const cells = countMarks(n, f)
     .map((v, i) => {
@@ -64,8 +66,7 @@ export function countBoard(
       const placed = reveal && move?.place?.cell === i ? move.place.digit : undefined;
       const state = v || added;
       const highlight = move?.shared.includes(i) ? "shared" : affected.has(i) ? "focus" : "";
-      const under =
-        cellLayer && (f.counts[cellLayer.start + i] >= 0 || active.includes(cellLayer.start + i));
+      const under = cellLayer && (f.counts[cellLayer.start + i] >= 0 || active.includes(cellLayer.start + i));
       const mark = state === 2 ? "○" : state === 1 ? "●" : "";
       return `<div class="ct-cell ct-${state} ${highlight} ${added || placed ? "ct-add" : ""} ${under ? "ct-under" : ""}">${digits ? `<b>${symbol(placed ?? digits[i])}</b><span>${mark}</span>` : mark}</div>`;
     })
@@ -84,12 +85,12 @@ export function countBoard(
         const name = placeName(layer, i) + ", " + (v < 0 ? "blank" : v);
         if (editing !== layer)
           return `<div class="ct-at">${v < 0 ? "" : `<button type="button" class="${classes}" data-switch="${i}" aria-label="Edit ${name}">${v}</button>`}</div>`;
-        return `<button type="button" class="ct-at" data-at="${i}" aria-pressed="${selected}" aria-label="${name}" ${scopeAt(n, t, local).length ? "" : "disabled"}>${token}</button>`;
+        return `<button type="button" class="ct-at" data-at="${i}" aria-pressed="${selected}" aria-label="${name}" ${scopeAt(n, t, local, height).length ? "" : "disabled"}>${token}</button>`;
       }).join("");
-      return `<div class="ct-anchors ${t.shape} ${vertex ? "vertex" : "centered"} ${editing && editing !== layer ? "ct-passive" : ""}" style="--ct-ink:${t.ink};--ct-grid:${side};inset:${vertex ? 0 : inset}%">${items}</div>`;
+      return `<div class="ct-anchors ${t.shape} ${vertex ? "vertex" : "centered"} ${editing && editing !== layer ? "ct-passive" : ""}" style="--ct-ink:${t.ink};--ct-grid:${side};--ct-rows:${layer.rows};inset:${vertex ? 0 : inset}">${items}</div>`;
     })
     .join("");
-  return `<div class="ct-board ${mixed ? "ct-mixed" : ""} ${digits ? "ct-digits" : ""}" style="--ct-side:${side};--ct-size:${n}">
-    <div class="ct-cells" style="inset:${inset}%">${cells}</div>${anchors}
+  return `<div class="ct-board ${mixed ? "ct-mixed" : ""} ${digits ? "ct-digits" : ""}" style="--ct-side:${side};--ct-size:${n};--ct-height:${height};--ct-ratio:${side / rows};aspect-ratio:${side}/${rows}">
+    <div class="ct-cells" style="inset:${inset}">${cells}</div>${anchors}
   </div>`;
 }

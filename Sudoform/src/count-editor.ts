@@ -1,6 +1,7 @@
 import { islandLabel, unfinished } from "./island-options.js";
 import type { IslandOption } from "./island-survey.js";
 import type { Puzzle } from "./model.js";
+import { gridField, type CustomGrid } from "./custom-grid.js";
 import {
   countLayers,
   countTools,
@@ -19,7 +20,7 @@ import type { CountIdentity } from "./room-survey.js";
 
 export function countEditor(
   host: HTMLElement,
-  q: Puzzle,
+  q: Puzzle | CustomGrid,
   fresh: boolean,
   cap: number,
   save: () => void,
@@ -27,24 +28,32 @@ export function countEditor(
   add: () => void,
   remove?: () => void,
 ) {
-  if (q.field?.kind !== "template") throw Error("Choose a counted puzzle.");
-  const f = q.field,
-    n = q.n,
+  const framed = "format" in q;
+  const field = framed ? gridField(q) : q.field;
+  if (field?.kind !== "template") throw Error("Choose a counted puzzle.");
+  const f = field,
+    n = framed ? q.frame!.width : q.n,
+    height = f.clues.length / n,
     d = f.definition,
     tools = countTools(d),
-    layers = countLayers(n, d),
+    layers = countLayers(n, d, height),
     width = Math.max(...layers.map((l) => l.side));
-  const goals = !!q.intentions?.length;
+  const goals = framed ? !!Object.keys(q.intentions).length : !!q.intentions?.length;
+  const canZoom = Math.max(width, height + width - n) >= 8;
   const undo: ({ anchor: number; value: number; tips: CountTip[] } | { allowed: typeof f.allowed })[] = [];
   let identity: CountIdentity = "all";
-  const positions = layers.map(({ start, end, side }) => {
+  const positions = layers.map(({ start, end, side, rows, tool }) => {
     const first = f.counts.slice(start, end).findIndex((v) => v >= 0);
-    return start + (first < 0 ? Math.floor(side / 2) * (side + 1) : first);
+    if (first >= 0) return start + first;
+    const center = Math.floor(rows / 2) * side + Math.floor(side / 2);
+    if (scopeAt(n, tool, center, height).length) return start + center;
+    for (let i = start; i < end; i++) if (scopeAt(n, tool, i - start, height).length) return i;
+    throw Error("This tool needs a larger board.");
   });
   const brushes: (number | undefined)[] = [];
   let anchor = positions.find((i) => f.counts[i] >= 0) ?? positions[0],
     layer = layerFor(layers, anchor);
-  const lengthHere = () => scopeAt(n, layer.tool, anchor - layer.start).length;
+  const lengthHere = () => scopeAt(n, layer.tool, anchor - layer.start, height).length;
   let timer = 0;
   let rows: IslandOption[] = [];
   host.innerHTML =
@@ -53,7 +62,7 @@ export function countEditor(
   <div class="lab-body">
     <div class="lab-board">
       ${layers.length > 1 ? `<div class="ct-palette" id="ct-palette" role="group" aria-label="Count tool">${toolTabs(tools, layer.index)}</div>` : ""}
-      <div class="spread"><b id="ct-where"></b>${width >= 8 ? '<button class="link" aria-pressed="false" id="ct-zoom">Zoom</button>' : ""}<button class="link" id="ct-undo">Undo</button></div>
+      <div class="spread"><b id="ct-where"></b>${canZoom ? '<button class="link" aria-pressed="false" id="ct-zoom">Zoom</button>' : ""}<button class="link" id="ct-undo">Undo</button></div>
       <div id="ct-window"><div id="ct-grid"></div></div>
       <small id="ct-gesture"></small>
     </div>
@@ -73,7 +82,7 @@ export function countEditor(
       ${remove ? `<details><summary>Remove shading layer</summary><small>Keep the digit puzzle and discard this layer, including its counts and hints.</small><button id="ct-remove" class="btn danger">Remove layer</button><small id="ct-remove-warning" role="alert"></small></details>` : ""}
     </div>
   </div>
-  <div class="lab-foot"><div><button class="link" id="ct-browse">Puzzle types</button></div>
+  <div class="lab-foot"><div><button class="link" id="ct-browse">${framed && !fresh ? "Cancel" : "Puzzle types"}</button></div>
     <button class="primary" id="ct-save">${fresh ? "Create puzzle" : "Save clues"}</button></div>`;
   const el = (id: string) => host.querySelector<HTMLElement>("#ct-" + id)!;
   const button = (id: string) => host.querySelector<HTMLButtonElement>("#ct-" + id)!;
@@ -113,11 +122,14 @@ export function countEditor(
     }
   }
   function survey(prove = false) {
+    if (framed) q.template!.tips = f.tips;
     status.textContent = prove ? "Finishing counts…" : "Checking options…";
     finish.hidden = true;
     tasks.run<IslandOption[]>(
-      q,
-      { op: "room-compare", cell: anchor, cap, prove, identity },
+      framed ? undefined : q,
+      framed
+        ? { op: "grid-counts", grid: q, cell: anchor, cap, prove }
+        : { op: "room-compare", cell: anchor, cap, prove, identity },
       (data) => {
         rows = data;
         display();
@@ -137,7 +149,7 @@ export function countEditor(
     );
   }
   function draw() {
-    grid.innerHTML = countBoard(n, f, [anchor], undefined, false, f.digits ? q.givens : undefined);
+    grid.innerHTML = countBoard(n, f, [anchor], undefined, false, !framed && f.digits ? q.givens : undefined);
     const length = lengthHere();
     for (const b of host.querySelectorAll<HTMLElement>("[data-ct-tool]"))
       b.setAttribute("aria-pressed", String(+b.dataset.ctTool! === layer.index));
@@ -145,7 +157,7 @@ export function countEditor(
     el("instruction").textContent =
       `Choose a ${layer.tool.anchor}, then its ${layer.tool.tone === 1 ? "dark" : "light"} count. Each option shows how many answers it allows.`;
     button("undo").disabled = !undo.length;
-    button("browse").disabled = !!undo.length;
+    button("browse").disabled = !!undo.length && (!framed || fresh);
     const tips = f.tips.length;
     el("tips").textContent = tips
       ? tips +
@@ -212,7 +224,7 @@ export function countEditor(
       choose(positions[+b.dataset.ctTool!]);
       scrollToClue();
     };
-  if (width >= 8)
+  if (canZoom)
     el("zoom").onclick = () => {
       const view = el("window"),
         zoomed = view.classList.toggle("ct-zoom");
@@ -304,7 +316,7 @@ export function countEditor(
       while ((i - start) % side !== edge) {
         i += delta[e.key];
         if (i < start || i >= end || !Number.isInteger(i)) break;
-        if (scopeAt(n, tool, i - start).length) {
+        if (scopeAt(n, tool, i - start, height).length) {
           choose(i);
           grid.querySelector(`[data-at="${i}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
           break;
@@ -315,7 +327,10 @@ export function countEditor(
   };
   document.addEventListener("keydown", key);
   finish.onclick = () => survey(true);
-  el("save").onclick = save;
+  el("save").onclick = () => {
+    if (framed) q.template!.tips = f.tips;
+    save();
+  };
   el("download").onclick = () => downloadType(d);
   el("add").onclick = () => {
     try {

@@ -43,7 +43,8 @@ import { hasDigits, afterRoute } from "./route.js";
 import { type ElementSpec, type Puzzle, validate } from "./model.js";
 import { shadeRule } from "./shading.js";
 import { compareRuns } from "./stream-survey.js";
-import { compareRoom, type CountIdentity } from "./room-survey.js";
+import { compareGridCount, compareRoom, type CountIdentity } from "./room-survey.js";
+import { gridEngine, type CustomGrid } from "./custom-grid.js";
 import { compareIslands } from "./island-survey.js";
 import { survey, alternatives } from "./layout-analysis.js";
 import { checkIntentions, intendedAnswer } from "./intentions.js";
@@ -68,6 +69,8 @@ export type Job =
   | { op: "key-survey"; index: number; name: string; cap: number; finish: boolean }
   | { op: "test-link"; index: number; sample: string }
   | { op: "custom-grid"; request: GridRequest }
+  | { op: "grid-counts"; grid: CustomGrid; cell: number; cap: number; prove?: boolean }
+  | { op: "grid-hint"; grid: CustomGrid }
   | { op: "loop-survey"; request: LoopSurveyRequest }
   | { op: "outside-survey"; kind: ExteriorKind; value: number }
   | { op: "outside-values"; cap?: number; e: ElementSpec; index: number; protect: boolean }
@@ -133,7 +136,7 @@ function selectedSizes(p: Puzzle, groups?: AnswerSelection) {
 
 let previousCandidates: CandidateIndex | undefined;
 
-function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" }>, id: number) {
+function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" | "grid-counts" | "grid-hint" }>, id: number) {
   if (!hasDigits(p) && ["moves", "path", "impact", "unique"].includes(job.op))
     throw Error("This analysis requires a digit grid.");
   switch (job.op) {
@@ -370,14 +373,16 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" }>
 self.onmessage = ({ data }: { data: { id: number; puzzle: Puzzle; job: Job } }) => {
   const start = performance.now();
   try {
-    const result =
-      data.job.op === "custom-grid"
-        ? analyzeGrid(data.job.request)
-        : data.job.op === "loop-survey"
-          ? surveyLoopClues(data.job.request, (result) =>
-              self.postMessage({ id: data.id, result, progress: true }),
-            )
-          : run(validate(data.puzzle), data.job, data.id);
+    const { job, id } = data;
+    const progress = (result: unknown) => self.postMessage({ id, result, progress: true });
+    let result;
+    switch (job.op) {
+      case "custom-grid": result = analyzeGrid(job.request); break;
+      case "loop-survey": result = surveyLoopClues(job.request, progress); break;
+      case "grid-counts": result = compareGridCount(job.grid, job.cell, job.cap, job.prove, progress); break;
+      case "grid-hint": result = gridEngine(job.grid).boundedSearch(0, 0, 12000)?.capped; break;
+      default: result = run(validate(data.puzzle), job, id);
+    }
     self.postMessage({ id: data.id, result, ms: performance.now() - start });
   } catch (err) {
     self.postMessage({ id: data.id, error: err instanceof Error ? err.message : String(err) });

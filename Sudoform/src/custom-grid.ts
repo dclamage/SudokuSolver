@@ -1,5 +1,8 @@
 import { doppelganger, zeroOmissions } from "./doppelganger.js";
 import { validPlayerSource } from "./puzzlink-codec.js";
+import { groupedProblem } from "./answer-groups.js";
+import { countRules } from "./field-rules.js";
+import { checkTemplate, newTemplate, type PuzzleType, type Template } from "./puzzle-types.js";
 import { rellik } from "./rellik.js";
 import { lunchbox } from "./lunchbox.js";
 import { emptyLoops, loopGeometry, loopProblem, publicLoops, type Loops, type Layer } from "./grid-loops.js";
@@ -63,7 +66,8 @@ export interface CustomGrid {
     | "pencilshire-grid-3"
     | "pencilshire-grid-4"
     | "pencilshire-grid-5"
-    | "pencilshire-grid-6";
+    | "pencilshire-grid-6"
+    | "pencilshire-grid-7";
   doppelganger?: true;
   sharedSet?: true;
   // Version two includes zero. Givens and value lists store one-based
@@ -82,6 +86,7 @@ export interface CustomGrid {
   frame?: { width: number; height: number };
   runs?: { walls: Segment[] };
   loops?: Loops;
+  template?: Template;
   boards: number[];
   holes: number[];
   rows: boolean;
@@ -175,6 +180,27 @@ export function framedGrid(preset: Framed, width: number, height: number): Custo
   }
   return p;
 }
+export function countGrid(type: PuzzleType, width: number, height: number) {
+  const p = framedGrid("rectangle", width, height);
+  p.format = "pencilshire-grid-7";
+  p.title = `${type.name} · ${width}×${height}`;
+  p.symbols = 2;
+  p.template = newTemplate(width, type, height);
+  return p;
+}
+
+// Document addresses stay physical. A count stencil reads dense, row-major
+// positions regardless of the larger dimension or vertex margins.
+export function gridField(p: CustomGrid, entries?: Record<number, number>) {
+  if (!p.template || !p.frame) throw Error("Choose a count grid.");
+  const { width, height } = p.frame;
+  const clues = Array.from({ length: width * height }, (_, i) => {
+    const id = coordKey(Math.floor(i / width), i % width);
+    return p.givens[id] || entries?.[id] || 0;
+  });
+  return { ...p.template, digits: false, clues };
+}
+
 export function newGrid(
   preset: Preset = "samurai",
   n = preset === "yajilin" || preset === "masyu" || preset === "slitherlink"
@@ -311,6 +337,7 @@ export function gridGeometry(p: CustomGrid) {
   const runs = p.runs ? runGeometry(mesh!, p.runs.walls) : undefined;
   return {
     mesh,
+    margin: p.template && [p.template.definition.tool, p.template.definition.extra?.[0]].some(t=>t?.anchor === "vertex") ? 0.34 : 0.07,
     runs,
     omissions,
     name: (id: number) => names.get(id) ?? gridName(id),
@@ -420,7 +447,7 @@ export function checkGrid(p: CustomGrid) {
   if (
     !p ||
     p.format !==
-      (p.loops?.yajilin
+      (p.template ? "pencilshire-grid-7" : p.loops?.yajilin
         ? "pencilshire-grid-6"
         : p.loops?.only
           ? "pencilshire-grid-5"
@@ -430,7 +457,7 @@ export function checkGrid(p: CustomGrid) {
     (p.doppelganger !== undefined && p.doppelganger !== true) ||
     (p.firstDigit !== undefined && p.firstDigit !== 0) ||
     (p.sharedSet !== undefined && p.sharedSet !== true) ||
-    ((p.firstDigit === 0 || p.sharedSet) && (p.runs || p.loops || p.deconstruction)) ||
+    ((p.firstDigit === 0 || p.sharedSet) && (p.runs || p.loops || p.deconstruction || p.template)) ||
     typeof p.title !== "string" ||
     (p.author !== undefined && (typeof p.author !== "string" || p.author.length > 100)) ||
     (p.puzzLinkSource !== undefined && !validPlayerSource(p.puzzLinkSource)) ||
@@ -470,6 +497,14 @@ export function checkGrid(p: CustomGrid) {
       throw Error("Use a single rectangular grid from 2 to 16 cells per side.");
   }
   if (p.runs !== undefined && (!p.frame || !p.runs)) throw Error("One Up needs a rectangular grid.");
+  if (p.template !== undefined) {
+    const f = p.template;
+    if (!f || f.kind !== "template" || !p.frame || p.symbols !== 2 || p.holes.length ||
+        p.loops || p.runs || p.rows || p.columns || p.antiKing || p.boardTypes || p.clues?.length ||
+        !Array.isArray(f.allowed) || f.allowed.length !== p.frame.width || !f.allowed.every((v, i) => v === i + 1))
+      throw Error("A standalone count grid needs a full rectangle with two colors and no digit rules.");
+    checkTemplate(p.frame.width, f, p.frame.height);
+  }
   if (
     p.loops !== undefined &&
     (!p.frame ||
@@ -604,6 +639,15 @@ export function gridEngine(
   extra: Rule[] = [],
   layer?: Layer,
 ) {
+  if (p.template) {
+    if (layer || extra.length) throw Error("Choose a standalone shading grid without extra digit rules.");
+    const field = gridField(p);
+    const domains = g.active.map((id, i) => (field.clues[i] || 3) & (honor ? p.intentions[id] ?? 3 : 3));
+    return new Engine(groupedProblem(
+      [{ id: "layout", role: "answer", domains }],
+      () => countRules(g.width, field),
+    ));
+  }
   if (p.loops && g.loops) {
     if (extra.length) throw Error("Digit clues need digit positions.");
     return new Engine(loopProblem(p.loops, g.loops, honor), undefined, layer ? [layer] : undefined);
@@ -698,6 +742,10 @@ export function publicGrid(p: CustomGrid): CustomGrid {
     givens,
     intentions: {},
     ...(p.loops ? { loops: publicLoops(p.loops) } : {}),
+    ...(p.template ? { template: {
+      ...newTemplate(p.frame!.width, p.template.definition, p.frame!.height),
+      counts: p.template.counts.slice(),
+    } } : {}),
     ...(p.frame ? { frame: { width: p.frame.width, height: p.frame.height } } : {}),
     ...(p.runs ? { runs: { walls: p.runs.walls.map(([a, b]): Segment => [a, b]) } } : {}),
     symbols: p.symbols,

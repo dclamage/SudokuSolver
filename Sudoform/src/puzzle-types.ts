@@ -113,13 +113,14 @@ export const countTools = (d: PuzzleType) => [d.tool, ...(d.extra ?? [])];
 
 // A clue's id is its position in a flat, tool-major array. This preserves all
 // existing single-tool projects and keeps the same ids in the worker and tips.
-export function countLayers(n: number, d: PuzzleType) {
+export function countLayers(n: number, d: PuzzleType, height = n) {
   let end = 0;
   return countTools(d).map((tool, index) => {
     const start = end,
-      side = pitch(n, tool);
-    end += side * side;
-    return { tool, index, side, start, end };
+      side = pitch(n, tool),
+      rows = pitch(height, tool);
+    end += side * rows;
+    return { tool, index, side, rows, start, end };
   });
 }
 export type CountLayer = ReturnType<typeof countLayers>[number];
@@ -129,9 +130,9 @@ export function layerFor(layers: CountLayer[], anchor: number) {
   return layer;
 }
 
-export function scopeAt(n: number, tool: CountTool, anchor: number) {
+export function scopeAt(n: number, tool: CountTool, anchor: number, height = n) {
   const side = pitch(n, tool);
-  if (!Number.isInteger(anchor) || anchor < 0 || anchor >= side * side)
+  if (!Number.isInteger(anchor) || anchor < 0 || anchor >= side * pitch(height, tool))
     throw Error("Choose a clue on the board.");
   const width = stencilWidth(tool),
     offset = width >> 1;
@@ -141,18 +142,18 @@ export function scopeAt(n: number, tool: CountTool, anchor: number) {
   for (const spot of tool.spots) {
     const y = top + Math.floor(spot / width),
       x = left + (spot % width);
-    if (y >= 0 && y < n && x >= 0 && x < n) result.push(y * n + x);
+    if (y >= 0 && y < height && x >= 0 && x < n) result.push(y * n + x);
   }
   return result;
 }
 
-export function countScopes(n: number, f: Template) {
+export function countScopes(n: number, f: Template, height = n) {
   const scopes: CountScope[] = [];
-  for (const { tool, start, end } of countLayers(n, f.definition)) {
+  for (const { tool, start, end } of countLayers(n, f.definition, height)) {
     for (let anchor = start; anchor < end; anchor++) {
       const v = f.counts[anchor];
       if (v < 0) continue;
-      const cells = scopeAt(n, tool, anchor - start);
+      const cells = scopeAt(n, tool, anchor - start, height);
       scopes.push({ cells, anchor, total: tool.tone === 1 ? v : cells.length - v });
     }
   }
@@ -161,12 +162,12 @@ export function countScopes(n: number, f: Template) {
 
 // Keep the implied color separate from an explicit clue or play entry.
 // Erasing the number must restore the previous domain immediately.
-export function fixedLayer(n: number, d: PuzzleType) {
+export function fixedLayer(n: number, d: PuzzleType, height = n) {
   if (!d.tool.fixed && !d.extra?.[0].fixed) return;
-  return countLayers(n, d).find(({ tool }) => tool.fixed);
+  return countLayers(n, d, height).find(({ tool }) => tool.fixed);
 }
 export function countMarks(n: number, f: Template & { clues: number[] }) {
-  const layer = fixedLayer(n, f.definition);
+  const layer = fixedLayer(n, f.definition, f.clues.length / n);
   if (!layer) return f.clues;
   return f.clues.map((v, i) => v || (f.counts[layer.start + i] >= 0 ? layer.tool.fixed! : 0));
 }
@@ -225,25 +226,25 @@ export function readType(d: PuzzleType): PuzzleType {
     ...(extra ? { extra } : {}),
   };
 }
-export function newTemplate(n: number, definition: PuzzleType): Template {
+export function newTemplate(n: number, definition: PuzzleType, height = n): Template {
   const d = readType(definition);
   return {
     kind: "template",
     definition: d,
-    counts: Array(countLayers(n, d).at(-1)!.end).fill(-1),
+    counts: Array(countLayers(n, d, height).at(-1)!.end).fill(-1),
     tips: [],
     allowed: Array.from({ length: n }, (_, i) => i + 1),
   };
 }
-export function checkTemplate(n: number, f: Template) {
-  const layers = countLayers(n, readType(f.definition));
+export function checkTemplate(n: number, f: Template, height = n) {
+  const layers = countLayers(n, readType(f.definition), height);
   if (
     !Array.isArray(f.counts) ||
     f.counts.length !== layers.at(-1)!.end ||
     !f.counts.every((v, i) => {
       if (v === -1) return true;
       const { tool, start } = layerFor(layers, i);
-      const length = scopeAt(n, tool, i - start).length;
+      const length = scopeAt(n, tool, i - start, height).length;
       // A valid stencil count can be impossible at a clipped edge. Keep
       // these drafts editable in v3 so the impact table can show repairs.
       const max = f.definition.format === "pencilshire-type-3" ? tool.spots.length : length;

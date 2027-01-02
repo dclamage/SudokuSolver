@@ -1593,7 +1593,7 @@ function selectTool(k: string) {
       commit((q) => (q.field = next.field));
       modal.close();
       drawer();
-    });
+    }, (grid) => openCustomGrid(undefined, undefined, undefined, grid));
     return;
   }
   if (k === "grids" || k === "doppelganger" || k === "deconstruction" || k === "samurai" || k === "hex" || k === "overlap" || usesFrame(k))

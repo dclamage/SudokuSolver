@@ -85,7 +85,7 @@ test("Reader rejects variants, incomplete runs, missing dimensions, extra payloa
     ["sudoku/e/4/4/v", /option/],
     ["mines/4/4/.u", /question mark/],
     ["mines/4/4/9u", /0 to 8/],
-    ["mines/3/3/o", /4×4/],
+    ["mines/1/3/i", /width/],
     ["nurikabe/4/4/0u", /1 to 16/],
     ["nurikabe/4/4/-11u", /1 to 16/],
     ["nurikabe/16/16/+10", /extended/],

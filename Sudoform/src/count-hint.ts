@@ -1,6 +1,7 @@
 import { symbol, type Puzzle } from "./model.js";
 import { countBoard, countTasks as tasks } from "./count-board.js";
-import { setTip, tipFor, type CountMove } from "./count-logic.js";
+import { setTip, tipFor, templateMoves, type CountMove } from "./count-logic.js";
+import { gridField, type CustomGrid } from "./custom-grid.js";
 import { countSteps } from "./hybrid-logic.js";
 import { countLayers, countMarks, layerFor } from "./puzzle-types.js";
 import { escapeHtml as esc } from "./icons.js";
@@ -8,36 +9,38 @@ import { heading } from "./ui.js";
 
 export function countHint(
   host: HTMLElement,
-  q: Puzzle,
+  q: Puzzle | CustomGrid,
   apply: (move: CountMove) => void,
   save: (move: CountMove, text: string) => boolean,
 ) {
-  const f = q.field,
-    n = q.n;
+  const framed = "format" in q;
+  const f = framed ? gridField(q) : q.field,
+    n = framed ? q.frame!.width : q.n;
+  const digits = framed ? undefined : q.givens;
   if (f?.kind !== "template") throw Error("Choose a counted puzzle.");
   const status = (text: string) =>
     (host.innerHTML =
       heading("Count hint", "dismiss") + `<p class="help ct-result" role="status">${esc(text)}</p>`);
   status("Checking your marks…");
   tasks.run<boolean | undefined>(
-    q,
-    { op: "hint-consistency" },
+    framed ? undefined : q,
+    framed ? { op: "grid-hint", grid: q } : { op: "hint-consistency" },
     (ok) => {
       if (ok === undefined)
         return status("Still unsure whether your marks fit. Try Check before asking for another hint.");
       if (!ok) return status("These clues and marks cannot all be true. Check your recent entries.");
-      const moves = countSteps(q);
+      const moves = framed ? templateMoves(n, f).moves : countSteps(q);
       const open = countMarks(n, f).includes(0);
       if (!moves.length)
         return status(
-          f.digits && (q.givens.includes(0) || open)
+          f.digits && (digits?.includes(0) || open)
             ? "No further count, color or single is available here."
             : open
               ? "No single count or overlap forces another mark here."
               : "All cells are marked and the puzzle is consistent.",
         );
       const guided = moves.findIndex((m) => tipFor(f, m));
-      const layers = countLayers(n, f.definition);
+      const layers = countLayers(n, f.definition, f.clues.length / n);
       const at = (anchor: number) => {
         const { side, start } = layerFor(layers, anchor);
         const i = anchor - start;
@@ -78,7 +81,7 @@ export function countHint(
         host.innerHTML =
           heading(move.derived?.name ?? (pair ? "Overlapping counts" : "Complete a count"), "dismiss") +
           `<div class="lab-body">
-       <div class="lab-board ct-hint">${countBoard(n, f, move.anchors, move, stage === 2, f.digits ? q.givens : undefined)}
+       <div class="lab-board ct-hint">${countBoard(n, f, move.anchors, move, stage === 2, f.digits ? digits : undefined)}
        <small>${pair ? "Stripes show the overlap. " : ""}● Dark · ○ Light${stage === 2 ? " · Green outlines show the move." : ""}</small></div>
        <div class="lab-controls">
        ${moves.length > 1 ? `<label>Available steps<select id="ct-step">${moves.map((m, i) => `<option value="${i}" ${i === index ? "selected" : ""}>${tipFor(f, m) ? "★ " : ""}${describe(m)}</option>`).join("")}</select></label>` : ""}

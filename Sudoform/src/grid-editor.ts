@@ -13,6 +13,7 @@ import {
   colOf,
   box,
   gridSymbol,
+  gridField,
   includeZero,
   largestHouses,
   shareDigits,
@@ -28,6 +29,8 @@ import {
 } from "./custom-grid.js";
 import { gridBox, gridSVG } from "./grid-svg.js";
 import { GridWorkspace } from "./grid-workspace.js";
+import { countMarks, templateRules } from "./puzzle-types.js";
+import { gridCountPanel } from "./grid-count-panel.js";
 import { playerExportControls } from "./puzzlink-editor.js";
 import type { GridResult, GridRequest } from "./grid-analysis.js";
 import { defaultGap, range } from "./model.js";
@@ -88,7 +91,11 @@ export function customGridEditor(
     tasks = new Tasks();
   let p = workspace.puzzle,
     g = checkGrid(p);
-  const symbol = (d: number) => gridSymbol(p, d);
+  const symbol = (d: number) => p.template ? ["", "Dark", "Light"][d] : gridSymbol(p, d);
+  let countPanel: (() => void) | undefined;
+  let shadeBrush = -1;
+  const printing = () => !!p.template && shadeBrush >= 0 && !candidates && !answer;
+  const fixedMarks = () => countMarks(g.width, gridField(p));
   let timer = 0,
     selected = g.active[0],
     mode: Mode = defaultMode(p),
@@ -146,6 +153,10 @@ export function customGridEditor(
     `
  <div class="lab-body"><section class="lab-board">
  <div id="cg-tools" class="brushes">${buttons(modes)}</div>
+ <div id="cg-shades" class="brushes" hidden>
+ <button data-shade="1">● Dark</button><button data-shade="2">○ Light</button>
+ <button data-shade="0">Erase</button><button data-shade="-1">Inspect</button>
+ </div>
  <div id="cg-wallbar" class="spread"><small id="cg-runs"></small><button class="btn" id="cg-map">Find pairs</button></div>
  <div class="brushes" id="cg-arrow">
  <select aria-label="Arrow count" id="cg-arrow-count">${options(range(16), 1)}</select>
@@ -280,7 +291,7 @@ export function customGridEditor(
   function updatePlayer() {
     const target = get("link");
     target.innerHTML = "";
-    if (!p.loops?.only || !(get("player") as HTMLDetailsElement).open) return;
+    if ((!p.loops?.only && !p.template) || !(get("player") as HTMLDetailsElement).open) return;
     target.innerHTML = playerExportControls(p);
     const url = target.querySelector<HTMLInputElement>("#pl-url");
     if (!url) return;
@@ -301,7 +312,7 @@ export function customGridEditor(
     if ((get("player") as HTMLDetailsElement).open) get("player").scrollIntoView({ block: "nearest" });
   };
   function lists() {
-    host.querySelector(".panel-heading h2")!.textContent = p.loops?.only
+    host.querySelector(".panel-heading h2")!.textContent = p.template ? p.template.definition.name : p.loops?.only
       ? presets[loopPreset(p)]
       : "Custom grids";
     const tools = p.loops?.yajilin
@@ -311,12 +322,16 @@ export function customGridEditor(
         : p.loops?.only === "borders"
           ? countModes
           : loopModes;
-    get("tools").innerHTML = buttons(p.loops ? tools : p.runs ? { wall: "Walls", ...modes } : modes);
+    get("tools").innerHTML = p.template
+      ? '<button class="btn" id="cg-count">Counts</button>' + buttons({ given: "Marks", intention: "Intention", play: "Playtest" })
+      : buttons(p.loops ? tools : p.runs ? { wall: "Walls", ...modes } : modes);
+    if (p.template) on("count", openCounts);
+    get("shades").hidden = !p.template;
     get("layers").hidden = !!p.loops?.only;
     input("separate").parentElement!.hidden = !!p.loops?.only;
     input("gray").parentElement!.hidden = !p.loops?.yajilin;
     input("gray").checked = !p.loops?.yajilin?.plainArrows;
-    get("player").hidden = !p.loops?.only;
+    get("player").hidden = !p.loops?.only && !p.template;
     updatePlayer();
     get("loop-rules").querySelector("small")!.textContent = p.loops?.yajilin
       ? yajilinRules
@@ -326,7 +341,7 @@ export function customGridEditor(
           ? borderRules
           : "Draw one closed loop through purple centers and another along teal borders. Each loop may skip points. Numbers count the four borders around a square. Matching letters allow a jump between centers.";
     input("separate").checked = !!p.loops?.separate;
-    get("houses").hidden = !!p.loops;
+    get("houses").hidden = !!p.loops || !!p.template;
     get("docs").innerHTML = workspace.documents
       .map(
         (q, i) => `<option value="${i}" ${i === workspace.index ? "selected" : ""}>${esc(q.title)}</option>`,
@@ -339,7 +354,7 @@ export function customGridEditor(
     get("title").textContent = p.title;
     get("saved").textContent = workspace.status;
     const shared = g.active.filter((i) => g.sets.get(i)!.length > 1).length;
-    const alphabet = symbol(1) + "–" + symbol(g.symbols);
+    const alphabet = p.template ? `${p.template.counts.filter(v=>v>=0).length} counts` : symbol(1) + "–" + symbol(g.symbols);
     get("summary").textContent = p.doppelganger
       ? `Doppelganger · ${p.n}×${p.n} · ${alphabet}`
       : p.frame
@@ -374,9 +389,12 @@ export function customGridEditor(
     for (const k of ["rows", "columns", "regions"] as const) input(k).checked = p[k];
     const axis = p.hex ? ["Horizontal", "↘ lines", "↙ lines"] : ["Rows", "Columns", "Boxes"];
     ["rows", "columns", "regions"].forEach((k, i) => (input(k).nextElementSibling!.textContent = axis[i]));
-    host.querySelector<HTMLElement>('[data-mode="hole"]')!.textContent = g.packing ? "Boxes" : "Cutout";
-    host.querySelector<HTMLElement>('[data-mode="hole"]')!.hidden = !!p.doppelganger;
-    get("range").hidden = !!p.doppelganger || !!g.packing || !!p.runs || !!p.loops;
+    const cutout = host.querySelector<HTMLElement>('[data-mode="hole"]');
+    if (cutout) {
+      cutout.textContent = g.packing ? "Boxes" : "Cutout";
+      cutout.hidden = !!p.doppelganger;
+    }
+    get("range").hidden = !!p.template || !!p.doppelganger || !!g.packing || !!p.runs || !!p.loops;
     get("row-group").textContent = p.runs ? "Across run" : "Row";
     get("col-group").textContent = p.runs ? "Down run" : "Column";
     input("king").checked = !!p.antiKing;
@@ -415,7 +433,7 @@ export function customGridEditor(
     input("rows").disabled = input("columns").disabled = !!p.doppelganger;
     input("regions").disabled = !!g.packing || (!!p.doppelganger && box(p.n)[0] === 1);
     input("regions").parentElement!.hidden = !!p.frame;
-    get("rules").textContent = p.doppelganger
+    get("rules").textContent = p.template ? templateRules(p.template.definition) : p.doppelganger
       ? `Each row, column${p.regions ? " and box" : ""} contains 0 and all but one of 1–${symbol(g.symbols)}. Rows all miss different digits, as do columns${p.regions ? " and boxes" : ""}. At each zero the missing digits must differ.`
       : p.loops
         ? p.loops.yajilin
@@ -477,9 +495,9 @@ export function customGridEditor(
     }
     svg.setAttribute("viewBox", box);
     svg.style.width = (zoom < 0 ? 100 * (1 - zoom) : 100) + "%";
-    svg.style.aspectRatio = zoom > 0 ? "1" : g.width + 0.14 + "/" + (g.height + 0.14);
+    svg.style.aspectRatio = zoom > 0 ? "1" : g.width + 2 * g.margin + "/" + (g.height + 2 * g.margin);
     scroll.classList.toggle("zoom", zoom < 0);
-    scroll.style.setProperty("--cg-ratio", String(zoom > 0 ? 1 : (g.width + 0.14) / (g.height + 0.14)));
+    scroll.style.setProperty("--cg-ratio", String(zoom > 0 ? 1 : (g.width + 2 * g.margin) / (g.height + 2 * g.margin)));
   }
 
   function status(message: string, error = false, busy = false) {
@@ -490,6 +508,7 @@ export function customGridEditor(
   function draw() {
     view();
     svg.style.touchAction =
+      printing() ||
       mode === "clue" ||
       mode === "arrow" ||
       mode === "wall" ||
@@ -594,7 +613,7 @@ export function customGridEditor(
     button("redo").hidden = active();
     button("redo").disabled = !workspace.canRedo;
     for (const k of ["setup", "limit", "files", "placed", "views", "goal"]) get(k).hidden = active();
-    get("edit-digits").hidden = active() || !!p.doppelganger || !!g.packing || !!p.runs || !!p.loops;
+    get("edit-digits").hidden = !!p.template || active() || !!p.doppelganger || !!g.packing || !!p.runs || !!p.loops;
     if (get("edit-digits").hidden) showAlphabet(false);
     input("value").max = kind === "rellik" ? "4096" : "512";
     input("value").min =
@@ -675,12 +694,25 @@ export function customGridEditor(
       get("help").textContent =
         "Select a cell, then Across run or Down run to follow its walls. Choose Apply to place the clue.";
     if (g.runs && mode === "wall") drawRuns();
+    if (p.template) {
+      get("pad").hidden = true;
+      get("count").textContent = active() ? "Hint" : "Counts";
+      get("play").querySelector("small")!.textContent = templateRules(p.template.definition);
+      get("limit").querySelector("small")!.textContent = "Applies to shading counts and candidate frequencies.";
+      for (const b of get("shades").querySelectorAll<HTMLButtonElement>("[data-shade]"))
+        b.setAttribute("aria-pressed", String(+b.dataset.shade! === (printing() ? shadeBrush : -1)));
+      get("help").textContent = candidates
+        ? inspect ? "Green is forced, purple is possible, pink is impossible." : "Tap a square for frequencies. Two dots mean either color is possible."
+        : active() ? "Mark each cell dark or light. Hint checks your progress."
+        : mode === "intention" ? "Private marks guide examples and clue checks. Orange dots show your goals."
+        : "Open Counts to edit numbers. Choose a color to paint fixed marks or Inspect to select a cell.";
+    }
     const i = g.index.get(selected),
       m = i === undefined ? 0 : result?.masks?.[i];
     get("frequency").innerHTML = active()
       ? ""
       : candidates && m && i !== undefined
-        ? `<small>${g.name(selected)} · solutions per digit</small><div class="lab-actions">${digits(m)
+        ? `<small>${g.name(selected)} · solutions per ${p.template ? "color" : "digit"}</small><div class="lab-actions">${digits(m)
             .map((d) => {
               const n = result!.frequency![i * 16 + d - 1];
               return `<button data-probe="${d}" aria-pressed="${inspect === d}">${g.packing && d === p.n + 1 ? "×" : symbol(d)} · ${n >= cap ? "≥" : ""}${n}</button>`;
@@ -1005,7 +1037,47 @@ export function customGridEditor(
       edit((q) => q.loops!.portals.push([Math.min(start, i), Math.max(start, i)]));
     }
   }
+  function openCounts() {
+    if (!p.template || countPanel) return;
+    cancel();
+    countPanel = gridCountPanel(host, workspace, cap, active() ? entries : undefined, (dark, light) => {
+      attempts.push({ ...entries });
+      for (const i of dark) entries[g.active[i]] = 1;
+      for (const i of light) entries[g.active[i]] = 2;
+    }, () => {
+      countPanel = undefined;
+      if (!active() && p !== workspace.puzzle) return edited();
+      p = workspace.puzzle;
+      lists();
+      run();
+    });
+  }
+  function paintCountCells(ids: Set<number>, tone: number) {
+    const fixed = fixedMarks();
+    const free = Array.from(ids).filter(id => {
+      const i = g.index.get(id)!;
+      if (active()) return !fixed[i];
+      return mode === "intention" || !fixed[i] || !!p.givens[id];
+    });
+    if (!free.length) return say("A printed clue sets this color. Change the clue in Counts.");
+    selected = free[0];
+    const key = mode === "intention" ? "intentions" : "givens";
+    const source = active() ? entries : p[key];
+    const next = { ...source };
+    const erase = !tone || source[selected] === tone;
+    for (const id of free) {
+      if (erase) delete next[id];
+      else next[id] = tone;
+    }
+    if (!free.some(id => next[id] !== source[id])) return draw();
+    if (active()) {
+      attempts.push({ ...entries });
+      entries = next;
+      run();
+    } else edit(q => { q[key] = next; });
+  }
   function applyStroke({ brush, positions, segments }: StrokePath) {
+    if (brush === "paint" && p.template) return paintCountCells(positions, shadeBrush);
     if (brush === "paint") return paintCells(positions);
     if (brush === "hole") {
       const holes = new Set(p.holes);
@@ -1173,7 +1245,8 @@ export function customGridEditor(
                 : g.packing
                   ? g.active.filter((i) => grid.givens[i] && grid.givens[i] <= p.n).length === p.n * p.n
                   : g.active.every((i) => grid.givens[i]);
-              status(!n ? "These entries conflict." : done ? "Solved" : "Still possible", !n);
+              const complete = p.template ? !countMarks(g.width, gridField(grid)).includes(0) : done;
+              status(!n ? "These entries conflict." : complete ? "Solved" : "Still possible", !n);
             } else {
               status(
                 `${n}${capped ? "+" : ""} ${scope && p.loops ? (scope === "cells" ? "center loop" : "border loop") : "solution"}${n === 1 && !capped ? "" : "s"} · ${Math.round(ms)} ms`,
@@ -1211,6 +1284,7 @@ export function customGridEditor(
     if (reset) {
       surveyMode = undefined;
       mode = defaultMode(p);
+      shadeBrush = -1;
       chosen = undefined;
       scope = undefined;
       layer = p.loops?.only ?? "cells";
@@ -1237,6 +1311,7 @@ export function customGridEditor(
   }
   function choose(next: Mode) {
     say();
+    if (p.template) shadeBrush = next === "play" ? 1 : -1;
     const boxes = !!g.packing && next === "hole";
     const changed =
       !!surveyMode ||
@@ -1272,6 +1347,10 @@ export function customGridEditor(
         if (p.loops.only === "borders" && d <= 4) countPen = d;
         countClue(d);
       }
+      return;
+    }
+    if (p.template) {
+      if (d >= 0 && d <= 2) paintCountCells(new Set([selected]), d);
       return;
     }
     if (d === 1 && g.isOmission(selected)) {
@@ -1472,7 +1551,7 @@ export function customGridEditor(
   svg.onpointerdown = (e) => {
     if (!e.isPrimary || e.button !== 0) return;
     const i = hit(e);
-    const brush =
+    const brush = printing() ? "paint" :
       mode === "wall"
         ? "wall"
         : mode === "hole" && p.frame
@@ -1673,6 +1752,11 @@ export function customGridEditor(
     if (!b || b.disabled || !Object.keys(b.dataset).some((k) => k !== "do")) return;
     const a = b.dataset;
     guard(() => {
+      if (a.shade !== undefined) {
+        shadeBrush = +a.shade;
+        if (shadeBrush >= 0) show();
+        else draw();
+      }
       if (a.connect) {
         const d = +a.connect;
         connectedDigits = connectedDigits.includes(d)
@@ -1955,7 +2039,7 @@ export function customGridEditor(
   on("svg", () =>
     file(
       p,
-      `<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="${Math.round((1400 * (g.height + 0.14)) / (g.width + 0.14))}" viewBox="${gridBox(g)}" font-family="Arial,sans-serif">${gridSVG(publicGrid(p), g)}</svg>`,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="${Math.round((1400 * (g.height + 2 * g.margin)) / (g.width + 2 * g.margin))}" viewBox="${gridBox(g)}" font-family="Arial,sans-serif">${gridSVG(publicGrid(p), g)}</svg>`,
       ".svg",
       "image/svg+xml",
     ),
@@ -1988,5 +2072,9 @@ export function customGridEditor(
     guard(() => edit((q) => (q.loops!.separate = input("separate").checked)));
   lists();
   run();
-  return cancel;
+  if (imported?.template && imported.puzzLinkSource) openCounts();
+  return () => {
+    countPanel?.();
+    cancel();
+  };
 }

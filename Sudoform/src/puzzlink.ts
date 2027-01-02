@@ -3,7 +3,7 @@ import { standalone, fieldTitles } from "./fields.js";
 import { mineBase } from "./mines.js";
 import { hasNotes } from "./marks.js";
 import { readLoopLink, writeLoopLink } from "./puzzlink-loops.js";
-import type { CustomGrid } from "./custom-grid.js";
+import { checkGrid, countGrid, gridField, type CustomGrid } from "./custom-grid.js";
 import {
   absent,
   playerLink,
@@ -42,6 +42,31 @@ export function readPuzzLink(input: string) {
   if (id !== "sudoku" && id !== "mines" && id !== "nurikabe" && id !== "creek")
     throw Error(`The ${id} puzzle type cannot be read here yet. Try one of the examples above.`);
   if (flag) throw Error(`The ${id} option “${flag}” is not supported.`);
+  if ((id === "mines" || id === "creek") && (n !== height || n < 4)) {
+    const grid = countGrid(id === "mines" ? mineType : playerCreek, n, height);
+    const field = grid.template!;
+    if (id === "creek") field.counts = readCounts(body, field.counts.length);
+    else {
+      const { values, cursor } = readNumbers(body, n * height);
+      if (cursor !== body.length) throw Error("Extra data after the last mine clue.");
+      values.forEach((v, i) => {
+        if (v === question) throw Error(`The question mark at ${rc(i, n)} needs an unnumbered clue.`);
+        if (v > 8) throw Error(`Minesweeper needs a count from 0 to 8 at ${rc(i, n)}.`);
+      });
+      field.counts = values;
+    }
+    const name = id === "mines" ? "Minesweeper" : "Creek";
+    grid.puzzLinkSource = writeLink(link);
+    checkGrid(grid);
+    return {
+      kind: "grid" as const,
+      grid,
+      name,
+      width: n,
+      height,
+      clues: field.counts.filter((v) => v >= 0).length,
+    };
+  }
   if (n !== height)
     throw Error(
       `This ${n}×${height} puzzle needs a rectangular board. Only square boards are supported for this type.`,
@@ -157,9 +182,15 @@ export function writePuzzLink(q: Puzzle) {
   return numbersLink(f.kind, n, values);
 }
 
+export function writeGridLink(q: CustomGrid) {
+  if (!q.template) return writeLoopLink(q);
+  const g = checkGrid(q);
+  return writeCountLink(gridField(q), g.width, g.height);
+}
+
 export function playerExport(q: Puzzle | CustomGrid) {
   try {
-    return { url: "format" in q ? writeLoopLink(q) : writePuzzLink(q) };
+    return { url: "format" in q ? writeGridLink(q) : writePuzzLink(q) };
   } catch (e) {
     return { reason: (e as Error).message };
   }

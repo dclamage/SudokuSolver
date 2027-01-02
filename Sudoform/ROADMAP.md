@@ -22,7 +22,7 @@ Use one real puzzle to test a change from creation through play. Each row is a d
 
 The [local type library and count editor](README.md#puzzle-types-creek-and-count-hints) cover the first examples in rows 1 and 2. Creek and Cross Count are data using the same primitives. The editor compares replacement counts and the playtest can find, explain and apply single or overlapping counts, including setter-authored nudges. The [independent checks](tests/puzzle-types.test.mjs) enumerate full and partially marked boards.
 
-The current format supports a single count tool on a two-color square board. Versions are pinned snapshots. There is no hosted catalog, general technique editor or automatic proof of setter prose. The local deductions are exact for their cited counts. They do not solve arbitrary connectivity or find every possible human move.
+The current format supports cell and vertex tools together on square, rectangular and hybrid boards. Versions are pinned snapshots. There is no hosted catalog, general technique editor or automatic proof of setter prose. The local deductions are exact for their cited counts. They do not solve arbitrary connectivity or find every possible human move.
 
 Row 3 has a [solution-backed color view](README.md#color-facts) and a separate [logical walkthrough](README.md#color-logic). The [9×9 fixture](tests/color-facts.test.mjs) checks eight assignments, the even-total result and the unique Little Killer. [Replay checks](tests/color-logic.test.mjs) cover deductions with no mask change, label intersections, group relations, complete house quotas, pair tables and sum parity. The main solver and bypass search can learn parity relations and reason from them.
 
@@ -38,7 +38,7 @@ Row 5 starts with a [technique library](README.md#technique-library) sharing the
 
 [Hybrid templates](README.md#combine-shading-with-digits) add independently editable digit permissions to either color. Setters can compare replacement counts across full answers, layouts or digit grids and write hints for overlaps between clues and house quotas. [Hybrid checks](tests/hybrid-counts.test.mjs) enumerate every 4×4 Sudoku and test projected counts, entry-to-color and color-to-entry moves.
 
-Row 6 starts with the [player link preview](README.md#open-a-puzzle-link). [Independent comparisons](PUZZLINK.md#application-checks) check public clue round trips and small solution sets. The shared tools now cover player Creek and a remixable Minesweeper alongside the dedicated mine editor. [Color requirements](tests/count-colors.test.mjs) test color existence independently of connectivity and printed numbers imposing a color. Rectangular loop links passed both orientations. Next, reuse rectangle geometry and anchored count tools for standalone Minesweeper and Creek.
+Row 6 starts with the [player link preview](README.md#open-a-puzzle-link). [Independent comparisons](PUZZLINK.md#application-checks) check public clue round trips and small solution sets. The shared tools now cover player Creek and a remixable Minesweeper alongside the dedicated mine editor. [Color requirements](tests/count-colors.test.mjs) test color existence independently of connectivity and printed numbers imposing a color. Rectangular loop and count links passed both orientations, including playtest hints for the two shading examples. Next, extend the number reader to Kuromasu, Cave and Kurotto with explicit rules for empty colors and unnumbered clues.
 
 ### Library and authoring
 

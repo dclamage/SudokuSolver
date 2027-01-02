@@ -1,6 +1,7 @@
 // Run after npm run build. Times the worker's calculation, excluding worker launch and rendering.
 import { performance } from "node:perf_hooks";
-import { compareRoom } from "../dist/room-survey.js";
+import { compareGridCount, compareRoom } from "../dist/room-survey.js";
+import { countGrid, gridEngine } from "../dist/custom-grid.js";
 import { typePuzzle, creekExample, crossCreekExample, hybridCreekExample } from "../dist/type-library.js";
 import { presetColors } from "../dist/count-colors.js";
 import { creek, crossCreek, starterTypes, mineType, playerCreek } from "../dist/puzzle-types.js";
@@ -55,3 +56,31 @@ for (const [label, p, at, identity] of cases) {
   }
   console.log(label, times(partial), times(total), pending);
 }
+
+console.log(
+  "Open rectangles, cap 8, clue survey and True Candidates including compilation. Median / p95 (ms).",
+);
+for (const [w, h] of [
+  [6, 10],
+  [10, 6],
+  [15, 16],
+])
+  for (const d of [mineType, playerCreek, crossCreek]) {
+    const q = countGrid(d, w, h),
+      at = Math.floor(h / 2) * (w + Number(d.tool.anchor === "vertex")) + Math.floor(w / 2);
+    const survey = [],
+      candidates = [];
+    let pending;
+    for (let j = -10; j < 60; j++) {
+      const start = performance.now();
+      const rows = compareGridCount(q, at, 8);
+      const half = performance.now();
+      gridEngine(q).trueCandidates(8);
+      const end = performance.now();
+      if (j < 0) continue;
+      pending = rows.filter((r) => r.count === undefined).length;
+      survey.push(half - start);
+      candidates.push(end - half);
+    }
+    console.log(w + "×" + h, d.name, times(survey), times(candidates), pending);
+  }

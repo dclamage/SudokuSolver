@@ -3,10 +3,11 @@ import { center, vertex, midpoint, pairKey } from "./grid-geometry.js";
 import type { LoopSurvey } from "./loop-survey.js";
 import { loopMarker, optionText } from "./loop-options.js";
 import type { Link } from "./grid-loops.js";
-import { type CustomGrid, type GridClue, type GridGeometry, gridSymbol } from "./custom-grid.js";
+import { type CustomGrid, type GridClue, type GridGeometry, gridSymbol, gridField, colOf, rowOf } from "./custom-grid.js";
 import { lockoutPaths } from "./scene.js";
 import { digit, digits, bit } from "./rules.js";
 import { type GridResult } from "./grid-analysis.js";
+import { countLayers, countMarks } from "./puzzle-types.js";
 
 type Point = [number, number];
 const frac = (n: number) => +n.toFixed(4);
@@ -141,9 +142,11 @@ export interface GridView {
   private?: boolean;
 }
 export function gridBox(g: GridGeometry) {
-  return `-.07 -.07 ${frac(g.width + 0.14)} ${frac(g.height + 0.14)}`;
+  const m = g.margin;
+  return `${-m} ${-m} ${frac(g.width + m * 2)} ${frac(g.height + m * 2)}`;
 }
 export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
+  if (p.template) return countArtwork(p, g, v);
   if (p.loops) return loopArtwork(p, g, v);
   const peers = new Set(
     v.selected === undefined ? [] : g.houses.filter((h) => h.includes(v.selected!)).flat(),
@@ -517,4 +520,71 @@ function loopArtwork(p: CustomGrid, g: GridGeometry, v: GridView) {
     }
   }
   return background + lines + nodes + clues + targets;
+}
+
+function countArtwork(p: CustomGrid, g: GridGeometry, v: GridView) {
+  const f = gridField(p);
+  const fixed = countMarks(g.width, f);
+  const layers = countLayers(g.width, f.definition, g.height);
+  const cell = layers.find((l) => l.tool.anchor === "cell");
+  let cells = "",
+    counts = "",
+    targets = "";
+  for (let i = 0; i < g.active.length; i++) {
+    const id = g.active[i],
+      x = colOf(id),
+      y = rowOf(id);
+    const mask = v.candidates ? v.analysis?.masks?.[i] : undefined;
+    const state = fixed[i] || v.entries?.[id] || v.answer?.[i] || (mask === 1 || mask === 2 ? mask : 0);
+    const focused = id === v.selected;
+    const background =
+      v.inspect && mask
+        ? mask === v.inspect
+          ? "#b9edcf"
+          : mask & v.inspect
+            ? "#e4e0fb"
+            : "#f9dfe3"
+        : state === 1
+          ? "#c6eae3"
+          : state === 2
+            ? "#f5eddb"
+            : "white";
+    const numbered = cell && f.counts[cell.start + i] >= 0;
+    const mixed = layers.length > 1;
+    const pos: Point = [x + (numbered && !mixed ? 0.7 : 0.5), y + (numbered ? 0.73 : 0.5)];
+    cells += `<rect x="${x}" y="${y}" width="1" height="1" stroke="#9393a8" stroke-width=".02" fill="${background}"/>`;
+    if (state) {
+      const ink = fixed[i] ? "#162537" : "#4e41a1";
+      cells += circle(pos, numbered ? 0.13 : 0.21, state === 1 ? ink : "white", ink, 0.045);
+    } else if (mask === 3) {
+      cells +=
+        circle([pos[0] - 0.115, pos[1]], 0.07, "#504b67") +
+        circle([pos[0] + 0.115, pos[1]], 0.06, "white", "#504b67", 0.03);
+    }
+    if (v.private && p.intentions[id])
+      cells += label([x + 0.84, y + 0.48], ["", "●", "○", "±"][p.intentions[id]], "#b35411", 0.26);
+    if (focused)
+      cells += `<rect x="${x + 0.04}" y="${y + 0.04}" width=".92" height=".92" fill="none" stroke="#6040dc" stroke-width=".066"/>`;
+    if (v.private || v.entries) {
+      const name = g.name(id) + (state === 1 ? ", dark" : state === 2 ? ", light" : "");
+      targets += `<rect x="${x}" y="${y}" width="1" height="1" data-grid-cell="${id}" aria-label="${name}" fill="transparent"/>`;
+    }
+  }
+  cells += `<rect x="0" y="0" width="${g.width}" height="${g.height}" fill="none" stroke="#242339" stroke-width=".045"/>`;
+  for (const { tool, start, end, side } of layers) {
+    const vertex = tool.anchor === "vertex";
+    const r = vertex ? 0.23 : 0.185;
+    for (let k = start; k < end; k++) {
+      const value = f.counts[k];
+      if (value < 0) continue;
+      const x = ((k - start) % side) + (vertex ? 0 : layers.length > 1 ? 0.5 : 0.23);
+      const y = Math.floor((k - start) / side) + (vertex ? 0 : layers.length > 1 ? 0.35 : 0.23);
+      counts +=
+        tool.shape === "circle"
+          ? circle([x, y], r, "white", tool.ink, 0.028)
+          : `<rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" rx=".04" fill="white" stroke="${tool.ink}" stroke-width=".028"/>`;
+      counts += label([x, y], String(value), tool.ink, r * (value >= 10 ? 1.14 : 1.43));
+    }
+  }
+  return cells + counts + targets;
 }
