@@ -23,15 +23,21 @@ function checkSize(width: number, height: number) {
     throw Error("Use room dimensions between 2 and 16.");
 }
 export function writeBorders(width: number, height: number, labels: number[]) {
-  checkSize(width, height);
   if (labels.length !== width * height) throw Error("Use one room label per cell.");
+  return writeWalls(width, height, (i, j) => labels[i] !== labels[j]);
+}
+
+// Fillomino permits individual wall segments. Room puzzles add a
+// consistency check that every wall separates two distinct components.
+export function writeWalls(width: number, height: number, wall: (i: number, j: number) => boolean) {
+  checkSize(width, height);
   let text = "";
   for (const step of [1, width]) {
     let bits = 0,
       weight = 16;
     for (let i = 0; i < width * height - step; i++) {
       if (step === 1 && i % width === width - 1) continue;
-      if (labels[i] !== labels[i + step]) bits |= weight;
+      if (wall(i, i + step)) bits |= weight;
       weight >>= 1;
       if (!weight) {
         text += bits.toString(32);
@@ -44,7 +50,7 @@ export function writeBorders(width: number, height: number, labels: number[]) {
   return text;
 }
 
-export function readBorders(body: string, width: number, height: number) {
+export function readWalls(body: string, width: number, height: number) {
   checkSize(width, height);
   const count = width * height;
   const right = new Uint8Array(count),
@@ -66,6 +72,11 @@ export function readBorders(body: string, width: number, height: number) {
     }
     if (weight && bits & ((weight << 1) - 1)) throw Error("Unexpected marks past the room borders.");
   }
+  return { right, down, cursor };
+}
+export function readBorders(body: string, width: number, height: number) {
+  const { right, down, cursor } = readWalls(body, width, height);
+  const count = width * height;
   const labels = new Array<number>(count).fill(-1);
   const groups: number[][] = [];
   for (let i = 0; i < count; i++) {

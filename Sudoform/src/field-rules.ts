@@ -432,7 +432,7 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
               clues:
                 f.kind === "nurikabe" || f.kind === "tapa" ? f.clues.map((v) => (v > 2 ? 2 : v)) : f.clues,
               connected: 1,
-              requiredColors: f.kind === "nurikabe" && f.emptySea ? 0 : 1,
+              requiredColors: (f.kind === "nurikabe" && f.emptySea) || (f.kind === "streams" && f.allowEmpty) ? 0 : 1,
               noSquare: f.kind === "aqre" ? 0 : 1,
             },
       ),

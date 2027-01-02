@@ -2250,6 +2250,7 @@ function pastePuzzle(value = "") {
   closeEditor = puzzlePaste(get("puzzlink-editor"), (q) => {
     create(q);
     if (starBorders(q)) selectTool("star-regions");
+    else if (q.fill) selectTool("fill");
     else if (q.field) selectTool(q.field.kind);
     else if (q.elements[0]?.kind === "tomtom") selectTool("tomtom");
     else if (q.puzzLinkSource?.includes("?skyscrapers/")) changeTool("sky");

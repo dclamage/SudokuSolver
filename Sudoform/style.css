@@ -675,7 +675,7 @@ dialog {
 #pl-result {font-weight:650;margin-top:.65rem}
 .pl-find,.pl-line {display:flex;align-items:center;justify-content:space-between;gap:.55rem}
 .pl-find {margin:.9rem 0 .4rem}
-.pl-line .link {padding:.35rem .1rem;min-height:2.4rem}
+.pl-line .link {flex:none;white-space:nowrap;padding:.35rem .1rem;min-height:2.4rem}
 #pl-find {width:100%;font-size:max(16px,1rem)}
 .pl-examples {display:grid;gap:.45rem;grid-template-columns:repeat(auto-fit,minmax(min(9rem,46%),1fr));max-height:38dvh;overflow:auto;margin-top:.55rem;padding:3px}
 .pl-examples .btn {min-height:44px;white-space:normal;line-height:1.15;font-size:.93rem;padding:.4rem}

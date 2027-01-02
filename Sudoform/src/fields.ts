@@ -27,7 +27,7 @@ export type Field = Layer &
     | Template
     | { kind: "ships"; pieces: string[]; totals: number[]; allowed: number[] }
     | { kind: "park"; pieces: string[]; allowed: number[] }
-    | { kind: "streams"; runs: string[]; allowed: number[] }
+    | { kind: "streams"; runs: string[]; allowed: number[]; allowEmpty?: boolean }
     | { kind: "aqre"; areas: number[]; counts: number[]; allowed: number[] }
     | { kind: "lits"; areas: number[]; allowed: number[] }
     | { kind: "snake"; sizes: number[] }
@@ -203,6 +203,8 @@ export function validateField(p: Puzzle, f: Field) {
   if (!Array.isArray(f.allowed) || !list(f.allowed, n) || new Set(f.allowed).size !== f.allowed.length)
     throw Error("Choose allowed digits.");
   if (f.kind === "streams") {
+    if (f.allowEmpty !== undefined && typeof f.allowEmpty !== "boolean")
+      throw Error("Choose whether an all-light grid is allowed.");
     if (!Array.isArray(f.runs) || f.runs.length !== n * 2 || f.runs.some((s) => readRuns(s, n) !== s))
       throw Error("Use one space-separated clue or blank for every row and column.");
     return;
@@ -346,6 +348,7 @@ export function fieldDescription(f: Field, n: number) {
   if (f.kind === "streams")
     return [
       "Connect all dark cells through shared sides. No 2×2 area may be entirely dark.",
+      f.allowEmpty ? "The grid may be all light if the run clues permit it." : "Shade at least one cell.",
       "Read each clue from left to right or top to bottom. It gives the lengths of dark runs in order, separated by at least one light cell.",
       "? means one run of any positive length. * means any number of runs, including none. A blank gives no restriction. A 0 means no dark cells.",
       f.clues.some(Boolean) ? "Filled circles are dark and hollow circles are light." : "",

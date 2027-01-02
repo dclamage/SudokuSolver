@@ -4,6 +4,7 @@ import { blankCircle, circleBase } from "./kurotto.js";
 import { mineBase } from "./mines.js";
 import { hasNotes } from "./marks.js";
 import { readLoopLink, writeLoopLink } from "./puzzlink-loops.js";
+import { readLayoutLink, writeLayoutLink, writeFillLink } from "./puzzlink-layouts.js";
 import { latinBoard, latinGenre, readLatinLink, writeLatinLink } from "./puzzlink-latin.js";
 import { readTapa, writeTapa } from "./puzzlink-tapa.js";
 import { roomGenre, readRoomLink, writeRoomLink, writeFactors } from "./puzzlink-rooms.js";
@@ -39,9 +40,15 @@ function numbersLink(id: string, n: number, values: number[]) {
   return writeLink({ id, width: n, height: n, body: writeNumbers(values), flag: "" });
 }
 
-export function readPuzzLink(input: string) {
+export type LinkPreview = { name: string; width: number; height: number; clues: number } & (
+  | { kind: "grid"; grid: CustomGrid }
+  | { kind: "puzzle"; puzzle: Puzzle; rooms?: number; latin?: ReturnType<typeof latinGenre> }
+);
+
+export function readPuzzLink(input: string): LinkPreview {
   const link = playerLink(input);
   const { id, width: n, height, body, flag } = link;
+  if (id === "cts" || id === "yinyang" || id === "fillomino") return readLayoutLink(link, id);
   const latin = latinGenre(id);
   if (latin) return readLatinLink(link, latin);
   if (id === "slither" || id === "mashu" || id === "yajilin") return readLoopLink(link);
@@ -160,7 +167,7 @@ export function readPuzzLink(input: string) {
 
 function checkPublicRules(q: Puzzle, acceptsElements = false) {
   if (q.field?.digits) throw Error("This hybrid needs both the digit grid and the layout.");
-  if (q.fill || q.chaos || q.oneUp || q.exterior || q.route)
+  if (q.chaos || q.oneUp || q.exterior || q.route)
     throw Error("This puzzle uses an unsupported answer layer.");
   if ((!acceptsElements && q.elements.length) || q.perimeterFog || q.trimFog || q.undecided?.length)
     throw Error("The link would omit constraints, artwork or unfinished clues.");
@@ -201,6 +208,7 @@ export function writePuzzLink(q: Puzzle) {
   const factors = !q.field && !!q.elements.length && q.elements.every((e) => e.kind === "tomtom");
   const latin = latinBoard(q);
   checkPublicRules(q, factors || latin);
+  if (q.fill) return writeFillLink(q);
   if (factors) return writeFactors(q);
   if (latin) return writeLatinLink(q);
   const { field: f, n } = q;
@@ -218,6 +226,7 @@ export function writePuzzLink(q: Puzzle) {
   if (f.kind === "stars" || f.kind === "lits" || f.kind === "aqre") return writeRoomLink(q, f);
   if (new Set(q.regions).size !== 1) throw Error("The player link would omit region boundaries.");
   if (f.kind === "template") return writeCountLink(f, n, n);
+  if (f.kind === "streams" || f.kind === "yin") return writeLayoutLink(n, f);
   if (f.kind === "tapa") return writeLink({ id: "tapa", width: n, height: n, flag: "", body: writeTapa(f) });
   if (f.kind === "cave" || f.kind === "kuromasu" || f.kind === "kurotto") {
     if (numberColors(f) !== 1) throw Error("Choose Dark (puzz.link) under Must appear in the clue editor.");

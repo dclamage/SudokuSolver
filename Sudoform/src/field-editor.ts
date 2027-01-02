@@ -59,6 +59,7 @@ export function fieldEditor(
     totals?: number[];
     total?: number;
     requiredColors?: number;
+    allowEmpty?: boolean;
     circled?: boolean;
   }[] = [];
   let runEditor: ReturnType<typeof streamControls> | undefined;
@@ -178,6 +179,7 @@ export function fieldEditor(
       ${rules}
       ${colorField ? `<label>Must appear<select id="field-required">${["Neither required", "Dark (puzz.link)", "Light", "Both colors"].map((text, k) => `<option value="${k}" ${numberColors(colorField) === k ? "selected" : ""}>${text}</option>`).join("")}</select></label>` : ""}
       ${f.kind==="nurikabe" ? `<label class="flex"><input type="checkbox" id="empty-sea" ${f.emptySea ? "checked" : ""}>Allow an empty sea (puzz.link)</label>` : ""}
+      ${f.kind==="streams" ? `<label class="flex"><input type="checkbox" id="empty-streams" ${f.allowEmpty ? "checked" : ""}>Allow all light (puzz.link)</label>` : ""}
       ${mines ? `<label class="flex">Total mines<input type="number" id="mine-total" inputmode="numeric" min="0" max="${n * n}" placeholder="Optional" value="${f.total ?? ""}"></label>` : ""}
       ${f.kind === "cave" || f.kind === "kuromasu" ? `<label class="flex"><input type="checkbox" id="field-circled" ${f.circled ? "checked" : ""}>Circle the numbers</label>` : ""}
       ${f.digits && f.kind !== "snake" ? `<div class="spread"><b>Allowed on ${mines ? "mines" : kind === "stars" ? "stars" : "dark cells"}</b><button class="link" id="field-odd">Odd</button><button class="link" id="field-any">Any</button></div><div class="dark-digits">${digits.map((d) => `<button data-allow="${d}">${symbol(d)}</button>`).join("")}</div>` : ""}
@@ -233,6 +235,7 @@ export function fieldEditor(
         circled: "circled" in f ? f.circled : undefined,
         areas: "areas" in f ? f.areas.slice() : undefined,
         runs: f.kind === "streams" ? f.runs.slice() : undefined,
+        allowEmpty: f.kind === "streams" ? f.allowEmpty : f.kind === "nurikabe" ? f.emptySea : undefined,
         counts: f.kind === "aqre" ? f.counts.slice() : undefined,
         pieces: "pieces" in f ? f.pieces.slice() : undefined,
         total: mines ? f.total : undefined,
@@ -788,9 +791,18 @@ export function fieldEditor(
         check();
       };
     }
+    if (f.kind === "streams") {
+      const empty = get("empty-streams") as HTMLInputElement;
+      empty.onchange = () => {
+        saveStroke();
+        f.allowEmpty = empty.checked;
+        check();
+      };
+    }
     if (f.kind === "nurikabe") {
       const empty = get("empty-sea") as HTMLInputElement;
       empty.onchange = () => {
+        saveStroke();
         f.emptySea = empty.checked;
         check();
       };
@@ -889,7 +901,17 @@ export function fieldEditor(
         (get("mine-total") as HTMLInputElement).value = String(f.total ?? "");
       }
       if ("areas" in f) f.areas = prev.areas!;
-      if (f.kind === "streams") f.runs = prev.runs!;
+      if (f.kind === "streams") {
+        f.runs = prev.runs!;
+        if (prev.allowEmpty === undefined) delete f.allowEmpty;
+        else f.allowEmpty = prev.allowEmpty;
+        (get("empty-streams") as HTMLInputElement).checked = !!f.allowEmpty;
+      }
+      if (f.kind === "nurikabe") {
+        if (prev.allowEmpty === undefined) delete f.emptySea;
+        else f.emptySea = prev.allowEmpty;
+        (get("empty-sea") as HTMLInputElement).checked = !!f.emptySea;
+      }
       if (f.kind === "aqre") f.counts = prev.counts!;
       if ("pieces" in f) f.pieces = prev.pieces!;
       if (f.kind === "ships") f.totals = prev.totals!;

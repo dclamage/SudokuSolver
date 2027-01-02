@@ -1,4 +1,5 @@
 import { board } from "./board.js";
+import { streamMargin } from "./streams.js";
 import { checkGrid, type CustomGrid } from "./custom-grid.js";
 import { gridSVG, gridBox } from "./grid-svg.js";
 import { pearlRules, borderRules } from "./grid-loops.js";
@@ -25,6 +26,8 @@ const previewNotes: Partial<Record<NonNullable<Puzzle["field"]>["kind"], string>
     "Count dark cells touching each vertex. At least one cell must be dark. Light cells must connect if present.",
   nurikabe: "The player allows an empty sea. This option stays on when you edit the puzzle.",
   mines: "Numbered cells are safe. There is no global mine total.",
+  yin: "Connect each color through sides. No 2×2 block can be all one color.",
+  streams: "Tap a margin to compare run clues. ? means one run. * means any number of runs, including none.",
   kuromasu:
     "Circled numbers count visible light cells, including themselves. Dark cells cannot share a side.",
   cave: "Numbers count visible cave cells, including themselves. Every wall must reach the edge.",
@@ -72,6 +75,13 @@ export function puzzlePaste(
     ],
     ["Minarism", "minarism/4/4/hhhq21pgi", "latin inequality inequalities difference edges greater less"],
     ["Skyscrapers", "skyscrapers/4/4/k13h4j3g", "latin outside margins visibility heights building sight"],
+    ["Yin-Yang", "yinyang/5/5/016612300", "yin yang shading circles black white connected"],
+    [
+      "Cross the Streams",
+      "cts/5/5/03g21g.2g1h4h3h01g12g.h1h",
+      "shading runs nonogram margins wildcards connected",
+    ],
+    ["Fillomino", "fillomino/6/6/h4j53g2k5233k2g14j3h", "regions walls borders sizes digits numbers"],
   ];
   const samples = examples.map(([name, code, tags]) => {
     const url = "https://puzz.link/p?" + code;
@@ -130,7 +140,7 @@ export function puzzlePaste(
       const { name, width, height, clues } = parsed;
       el("help").hidden = true;
       el("summary").textContent = `${name} · ${width}×${height} · ${clues} ${clues === 1 ? "clue" : "clues"}`;
-      if ("rooms" in parsed) {
+      if (parsed.kind === "puzzle" && parsed.rooms !== undefined) {
         const stars = parsed.puzzle.field?.kind === "stars" ? parsed.puzzle.field.count : 0;
         el("summary").textContent =
           `${name} · ${width}×${height} · ${parsed.rooms} ${parsed.rooms === 1 ? "room" : "rooms"}` +
@@ -165,22 +175,26 @@ export function puzzlePaste(
             : q.field?.kind === "template"
               ? 0.33
               : 0.05;
+        const extra = q.field?.kind === "streams" ? streamMargin(q.field) : 0;
+        const size = n + 2 * margin + extra;
         el("grid").innerHTML =
-          `<svg viewBox="${-margin} ${-margin} ${n + 2 * margin} ${n + 2 * margin}" role="img" aria-label="Puzzle preview">${board(q, { selected: [], hidden: new Set() })}</svg>`;
+          `<svg viewBox="${-margin - extra} ${-margin - extra} ${size} ${size}" role="img" aria-label="Puzzle preview">${board(q, { selected: [], hidden: new Set() })}</svg>`;
         el("note").textContent = q.field
           ? (previewNotes[q.field.kind] ?? "Open a copy to edit the clues.")
-          : "latin" in parsed
-            ? {
-                kropki:
-                  "All dots are given. Either color is legal on 1–2. Use Draft markers to reopen blank edges.",
-                minarism:
-                  "Numbers show differences. The narrow end of each inequality points to the smaller digit.",
-                skyscrapers:
-                  "Each clue counts buildings visible from that side. Tap a margin to compare heights.",
-              }[parsed.latin]
-            : q.elements.length
-              ? "Rows and columns use each digit once. Products open as editable multiplication cages."
-              : "Standard rows, columns and boxes. Only the givens come from the link.";
+          : q.fill
+            ? "Each number gives the size of its region. Tap a cell to explore sizes and borders."
+            : parsed.latin
+              ? {
+                  kropki:
+                    "All dots are given. Either color is legal on 1–2. Use Draft markers to reopen blank edges.",
+                  minarism:
+                    "Numbers show differences. The narrow end of each inequality points to the smaller digit.",
+                  skyscrapers:
+                    "Each clue counts buildings visible from that side. Tap a margin to compare heights.",
+                }[parsed.latin]
+              : q.elements.length
+                ? "Rows and columns use each digit once. Products open as editable multiplication cages."
+                : "Standard rows, columns and boxes. Only the givens come from the link.";
         el("rules").textContent = rulesText(q);
       }
       el("preview").hidden = false;
