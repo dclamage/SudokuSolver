@@ -256,6 +256,8 @@ Keep the player's visible digits, actual pencilmarks, previous action and curren
 
 ### Transfer to other puzzles
 
+The [coaching proposal](COACHING.md) describes how custom puzzle authors could inherit basic techniques and scan prompts from their rules. Keep the player’s marks, the statements they intend and independently verified deductions distinct. A conflict warning can preserve a useful follow-up without revealing an answer.
+
 Reuse the round structure and proof grouping. Each genre must define its own observable facts, meaningful effects, free actions and scan targets. For example, a Nonogram player might revisit a column after shading one square in a row. A color solver might inspect the last gap connecting two groups. Both can use the existing [layout moves](src/layout-rehearsal.ts). An explanation revealing several cells should retain its grouped effect. A UI that lets a player enter those cells separately must not inflate the width automatically.
 
 Report toolkit, flow, discoverability, rule interactions and observed tester stalls separately. Compare scan hypotheses against held-out human observations, grouping repeated grids together. Distinguish help-seeking, time spent and a request for a hint. No universal cross-genre score or unvalidated prediction of human solve time. Keep analysis optional and cancelable, outside True Candidates and the search loop.

@@ -82,6 +82,9 @@ Row 6 starts with the [player link preview](README.md#open-a-puzzle-link). [Inde
 
 ### Hints and solving
 
+- [Coaching across puzzle types](COACHING.md) is under discussion. Start by testing non-erasing conflict cues independently of automatic candidates, cleanup and answer checks. Test the same 234 notes as a complete list and as personal notes, including correction, undo and a delayed warning.
+- Let a player record a scoped claim without changing notation. Test the six-cell Renban example with and without the line, and the same common exclusion in Star Battle. Rehearse a mandatory two-edge loop cell alongside an optional cell and a possible endpoint.
+- Suggest basic deductions and scans when creating a puzzle type. Keep settings close to the choice between systematic practice, a productive hint and checking work. Preserve a way back to unguided solving.
 - Let a setter select a move in playtest, keep the proposed premises and highlights, edit the nudge, direction, explanation and reveal, and optionally offer one undoable apply action. Support author-supplied deductions and generalization into a shareable technique. Let players choose acceptable techniques.
 - Match facts and visible prerequisites, independent of the player's mark colors or move order. Support a dependency graph with alternative breakthroughs. Skip known conclusions, shorten partially completed steps and fall back to a simpler applicable step. Distinguish wrong entries from incomplete pencilmarks. Never reveal hidden clues, solutions or intentions as a premise.
 - Replay after edits and flag stale hints, possible bypasses, unavailable dependencies, uncovered states and fog leaks. A found bypass is evidence. An exhausted search budget is inconclusive. Keep intended logic optional and allow alternate solutions where the puzzle permits them.
