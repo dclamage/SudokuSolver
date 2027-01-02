@@ -28,7 +28,7 @@ const gridLength = (p) => p.gridLength ?? alphabet(p) ** 2;
 // A contradiction trial needs the original solution only to choose an
 // incorrect given. Reuse that answer across untimed setup for this ID.
 let original;
-function prepare(id, edit) {
+function prepare(id, edit, fixed) {
   const src = readFileSync(join(workerData.index, "data", "puzzles", id, "puzzle.iss"), "utf8");
   const parsed = SudokuParser.parseText(src);
   const p = translate(parsed, api);
@@ -39,6 +39,20 @@ function prepare(id, edit) {
     return { parsed: q, p: translate(q, api) };
   }
   if (edit === "contradict") {
+    // A stronger propagator may reject the previous edit immediately
+    // and pick a different wrong digit. Replay the recorded placement
+    // without using either solver to select it again.
+    if (fixed !== undefined) {
+      const geometry = parsed.getGeometry();
+      const split = fixed.lastIndexOf("_");
+      const cell = fixed.slice(0, split), value = Number(fixed.slice(split + 1));
+      const slot = value - geometry.valueOffset;
+      const validCell = Array.from({ length: gridLength(p) }, (_, i) => geometry.makeCellIdFromIndex(i)).includes(cell);
+      if (!validCell || !Number.isInteger(slot) || slot < 1 || slot > alphabet(p) || fixed !== cell + "_" + value)
+        throw Error("Use a grid cell and displayed value such as R1C1_1.");
+      const q = new SudokuConstraint.Container([...parsed.constraints, new SudokuConstraint.Given(cell, value)]);
+      return { parsed: q, p: translate(q, api), given: fixed };
+    }
     // Use a known wrong placement which survives initial propagation.
     // Both solvers must still independently prove the contradiction.
     if (original?.id !== id) original = { id, solution: SudokuBuilder.build(parsed).nthSolution(0) };
@@ -159,13 +173,13 @@ function measure(engine) {
   const r = new Engine(trial.p).search(1, 1);
   return { ms: performance.now() - start, solution: r.count === 1 && !r.capped ? key(r.solution) : null };
 }
-parentPort.on("message", ({ id, expected, engine, edit, cap }) => {
+parentPort.on("message", ({ id, expected, engine, edit, cap, given }) => {
   try {
     if (engine) {
       if (id) {
-        trial = prepare(id, edit);
+        trial = prepare(id, edit, given);
         if (trial) trial.edit = edit;
-        parentPort.postMessage(trial ? { ready: true } : { status: "no edit" });
+        parentPort.postMessage(trial ? { ready: true, given: trial.given } : { status: "no edit" });
       } else {
         // A missing edit on the timed message would silently switch a
         // candidate benchmark to an ordinary uniqueness check.

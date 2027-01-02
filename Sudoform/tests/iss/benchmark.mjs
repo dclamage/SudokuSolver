@@ -4,13 +4,15 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { cpus } from "node:os";
 
-const [data, solver, output, sample = "400", budget = "1000", edit, cap = "1", offset = "0"] = process.argv.slice(2);
+const [data, solver, output, sample = "400", budget = "1000", edit, cap = "1", offset = "0", given] = process.argv.slice(2);
 if (edit && (!["remove", "contradict"].includes(edit) || !Number.isInteger(+cap) || +cap < 1 || +cap > 255))
   throw Error("Use remove or contradict and a candidate count cap from 1 to 255.");
 if (!output || ![sample, budget].every((s) => Number.isInteger(+s) && +s > 0))
   throw Error("Supply index, trusted solver, output file, optional sample size and milliseconds per trial.");
 if (!Number.isSafeInteger(+offset) || +offset < 0 || (+offset && !edit))
   throw Error("Use a nonnegative sample offset only with a setting benchmark.");
+if (given !== undefined && (edit !== "contradict" || +sample !== 1 || !given))
+  throw Error("Replay a fixed given on one puzzle in contradict mode.");
 const index = resolve(data),
   upstream = resolve(solver);
 const { rows, generated_at } = JSON.parse(readFileSync(join(index, "data/mappings.json"), "utf8"));
@@ -61,12 +63,15 @@ async function trial(id, engine) {
     worker = new Worker(new URL("./worker.mjs", import.meta.url), { workerData: { index, upstream } });
     if (!(await send(null, 15000)).ready) throw Error("Worker startup failed");
   }
-  const prepared = await send({ id, engine, edit }, 15000);
+  const prepared = await send({ id, engine, edit, given }, 15000);
   if (!prepared.ready) {
     if (prepared.status === "timeout") return { status: "preparation timeout" };
     return prepared;
   }
-  return send({ engine, edit, cap: +cap }, run.budget);
+  const result = await send({ engine, edit, cap: +cap }, run.budget);
+  // Even two timeouts should leave enough information to replay the edit.
+  if (prepared.given && result.status === "timeout") result.given = prepared.given;
+  return result;
 }
 try {
   const start = Number(offset);
@@ -86,6 +91,10 @@ try {
       for (const engine of order) {
         if (row[engine] === null) continue;
         const result = await trial(id, engine);
+        if (result.given) {
+          if (row.given && result.given !== row.given) throw Error("Trial changed its wrong given.");
+          row.given = result.given;
+        }
         if (result.status === "timeout") {
           row[engine] = null;
           continue;
@@ -108,7 +117,6 @@ try {
           row.gridGroup = result.gridGroup;
           row.gridMarks = result.gridMarks;
           row.slots = result.slots;
-          if (result.given) row.given = result.given;
         }
         solution = result.solution;
         if (pass) row[engine].push(result.ms);

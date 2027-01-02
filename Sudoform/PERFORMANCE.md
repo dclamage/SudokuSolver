@@ -160,6 +160,8 @@ This was the only match in an instrumented pass over the original and alternatin
 
 The automatic wrong-given selector switched from 1 to 5 because propagation now rules out 1 immediately. Both rows above used the same fixed digit in all engines. The [unit tests](tests/choice-counts.test.mjs) compare every partial domain on three 4-symbol positions with independent assignments and exercise fallback when a branch changes its meaning.
 
+To [replay](#variant-edits-against-iss) the first wrong given on the pinned index, use `1 5000 contradict 8 3166 R1C1_1` after the three paths. Change the final argument to `R1C1_5` for the second.
+
 ## Repeated sums and short arrows · January 1, 2027
 
 When two groups contain matching values, mutually exclusive positions on either side set a minimum number of different digits. A greedy scan at compilation finds a lower bound. In search, reject excess repeats and force any required value with a single remaining position. In `d4OxH2XyzrE` (*Broken Arrows*), eight loose circles share a box. The nine matching arrow sums therefore need at least eight different digits. The three-run median was 184 ms versus 902 ms for ISS. Before the change, our search took about 19 s. The repeat bound alone captured most of the gain.
@@ -706,7 +708,7 @@ In a pilot on 32 open edits where every initially unsettled cell varied early, 3
 
 ### Variant edits against ISS
 
-Use the two pinned checkouts from the [comparison instructions](README.md#comparing-with-interactive-sudoku-solver). The optional mode after the time budget changes the puzzle in both engines. The last argument is the candidate count cap (1–255, the range shared by both solvers).
+Use the two pinned checkouts from the [comparison instructions](README.md#comparing-with-interactive-sudoku-solver). The optional mode after the time budget changes the puzzle in both engines. Follow it with the candidate count cap (1–255, the range shared by both solvers).
 
 ```sh
 for task in remove-1 remove-2 remove-8 remove-32 contradict-1 contradict-8; do
@@ -718,6 +720,8 @@ done
 - **contradict** tries an incorrect given on the original unique grid. It picks the first unrestricted cell and wrong digit in reading and numeric order that survive Sudoform's initial propagation. Results marked `no edit` had no eligible change. Both engines have to prove zero solutions.
 
 Append an optional sample offset after the cap to exercise a different slice of the same deterministic order. For example, `5351 1500 remove 8 400` samples up to 5,351 IDs after the first 400.
+
+For a one-puzzle contradiction replay, append the recorded `given` after the offset. Use the displayed digit, including zero on a zero-based board. This skips the selection step so two builds can check the same edit even if their initial deductions differ. A completed search that finds an answer fails the check. The runner records the chosen given even if both timed searches expire.
 
 Preparation is untimed. A 15-second guard on setup, including finding the original solution for a wrong given, records a separate `preparation timeout`. This leaves that edit untested and does not count against either engine's timed calls. Each timed call constructs a new engine and computes the full grid. There is one warm-up and three measured trials per engine, alternating order. The runner compares every capped frequency and checks that the Sudoform masks agree with its frequencies. It fails on a discrepancy. The timing summary uses the median per position, then the median and nearest-rank p90 across matched positions. Timeouts count separately for each engine and can overlap. The report accepts these files after the original audit and the matching uniqueness benchmark. Keep the same sample size and ID order for all seven tasks.
 
