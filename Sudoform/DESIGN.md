@@ -213,6 +213,51 @@ Use [Rangsk's gdc is chaos](https://logic-masters.de/Raetselportal/Raetsel/zeige
 - Support single paths, a spanning loop visiting numbered checkpoints in order, and disjoint paths pairing colored endpoints with full coverage. Degree rules alone allow disconnected cycles. Specify coverage, allowed contacts, crossings, direction and endpoint identity.
 - Use [Rat Run 1](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?chlang=en&id=000IFI), [7](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?chlang=en&id=000IYO) and [28](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?chlang=en&id=000RNK) to test walls, conditional diagonals, unknown paths with digit constraints, sums of path intersections with boxes, directed doors, portals and multiple paths. Rat Run uses different self-contact rules from Snake Egg.
 
+## Difficulty and scanning
+
+**Proposal for discussion.** Build on Rangsk’s SudokuCon 2026 talk *What Actually Makes a Sudoku Difficult?* A setter wants to know where progress narrows, what might draw a player to a deduction and how an edit changes that experience. A learner wants a habit they can use again. Store the logical effect, its alternative proofs and the ways to discover those proofs separately.
+
+### Reproduce frontier pressure
+
+Start with a versioned classic 9×9 profile. Its toolkit includes naked and hidden singles, naked and hidden sets of sizes two through four, pointing and claiming. The existing [classic finder](src/logic.ts) needs explicit coverage of hidden triples and quads and naked quads. A general logical trace can also include techniques outside this profile.
+
+1. Repeatedly place box hidden singles and naked singles with at most three empty cells in any containing house. Retain these placements for inspection and teaching. They contribute no pressure under this profile.
+2. On one frozen position, enumerate every available deduction in the toolkit. A placement is identified by cell and digit. An elimination is identified by its complete sorted set of removed cell-digit pairs. Merge identical effects and keep all their proofs. Partial overlaps count separately. Count a complementary naked and hidden set once if the effects match.
+3. Record the number of distinct effects as width `w`. Each nonempty round contributes `1/w` to pressure. Apply the union of the round's effects together, then repeat from step 1. Never feed an earlier deduction back into the same round.
+4. End with solved, stalled, invalid or interrupted status. A stall has remaining cells and no available effect. Keep the partial trace and omit a zero-width round. A stalled profile says nothing by itself about uniqueness, impossibility or a need for a particular harder technique.
+
+The first setter view should show the width sequence, free placements between rounds and a grid for each bottleneck. Tapping one effect should expose its proofs. Compare before and after a clue edit under the same profile, including alternative continuations that avoid the intended step. This simultaneous analysis is an optimistic summary. A claim that a step is necessary requires a separate check.
+
+Use the original analyzer’s fixtures as parity targets. Check intermediate effects as well as totals. The following are reference results awaiting reproduction in Pencilshire.
+
+| Example | Widths | What to check |
+| --- | --- | --- |
+| June 21, 2024 | 7 → 3 → 1 → 2 → 6 | With 53 cells left, only the Box 9 naked 2/3/9 triple advances the position. |
+| April 16, 2025 | 10 → 5 → 1 → 1 → 2 → 7 | Two successive rounds each have one effect with multiple proofs. The Row 1 quad later illustrates how a human stall can differ from the narrowest point. |
+| September 27, 2024 | 16 → 9 | A path using a quad and a simpler alternative can coexist. |
+
+### Teach the search
+
+Keep **How could I find this?** available both before a hint and after a player sees the solution to a step. Begin with an observable cue, then ask the player to perform a scan. Reveal the witnesses, proof and move progressively. A scan can produce a useful mark, a reason to switch focus or no progress. Accept a different sound discovery. Reuse the [hint and rehearsal workflow](README.md#guided-hints) to let setters rehearse the route and attach prompts.
+
+Keep the player's visible digits, actual pencilmarks, previous action and current focus separate from the solver's complete candidate masks. With partial notes, a missing pencilmark alone cannot prove an elimination. If a discovery depends on unwritten candidates, teach how to obtain them. A suggested scan must have a reason available **before** the target is known. For a retrospective explanation, say when the route is one possibility. Never infer where someone looked from a click alone.
+
+**A test of history dependence.** Use this classic grid with zero for a blank.
+
+```text
+530070000600195000098000060800060003400803001700020006060000280000419005000080079
+```
+
+- Before free placements, the current finder reports 24 single proofs for 16 placements. R5C3 = 6 has row, column and box proofs. This raw count is distinct from a pressure round.
+- Enter R5C5 = 5 and R7C6 = 7 in either order. The values and logical masks match. When 7 was just entered, one plausible prompt is “Keep following that digit. Which boxes did its column change?” A later prompt can focus on the center box. The 7s in C5 and C6 rule out those columns and the 7 in R6 rules out the bottom row. R5C4 is occupied. Only R4C4 survives.
+- If 5 came last, the coach should account for that different cue. Test both orders with no notes, selective notes and complete notes. Keep the structural profile unchanged. Confirm the opening scan, switch conditions, pencilmark conventions and restart rules against Rangsk’s teaching before treating any proposed route as his method.
+
+### Transfer to other puzzles
+
+Reuse the round structure and proof grouping. Each genre must define its own observable facts, meaningful effects, free actions and scan targets. For example, a Nonogram player might revisit a column after shading one square in a row. A color solver might inspect the last gap connecting two groups. Both can use the existing [layout moves](src/layout-rehearsal.ts). An explanation revealing several cells should retain its grouped effect. A UI that lets a player enter those cells separately must not inflate the width automatically.
+
+Report toolkit, flow, discoverability, rule interactions and observed tester stalls separately. Compare scan hypotheses against held-out human observations, grouping repeated grids together. Distinguish help-seeking, time spent and a request for a hint. No universal cross-genre score or unvalidated prediction of human solve time. Keep analysis optional and cancelable, outside True Candidates and the search loop.
+
 ## Measurement and open decisions
 
 - The [coverage and architecture audit](AUDIT.md) records the full eligible ISS comparison and design decisions from the private GM inventory. Continue measuring hard edits and checking the remaining GM cases privately. Keep GM data out of the repository and public reports.
