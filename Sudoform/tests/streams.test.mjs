@@ -5,6 +5,7 @@ import { standalone, newField } from "../dist/fields.js";
 import { blank, range, validate } from "../dist/model.js";
 import { readRuns, streamStrip, missingRuns, pictureRuns, setRunPreset, runPreset } from "../dist/streams.js";
 import { submittedShading } from "../dist/submitted-shading.js";
+import { linePatterns } from "../dist/run-logic.js";
 import { compareRuns } from "../dist/stream-survey.js";
 import { canBeStreams, penpaStreams } from "../dist/penpa-streams.js";
 import { scl } from "../dist/scene.js";
@@ -54,7 +55,15 @@ test("run propagation retains exactly both colors with witnesses, including omit
       for (let mask = 0; mask < (n === 6 ? 729 : 5); mask++) {
         const b = Uint16Array.from(cells, (i) => 3 - (Math.floor(mask / 3 ** i) % 3));
         const valid = words.filter((w) => cells.every((i) => b[i] & ((w >> i) & 1 ? 1 : 2)));
+        const proof = linePatterns(
+          clue,
+          Array.from(b, (m) => (m === 3 ? 0 : m)),
+        );
+        assert.equal(proof.count, valid.length, clue);
+        assert.equal(new Set(proof.patterns).size, Math.min(valid.length, 6));
+        assert.ok(proof.patterns.every((word) => valid.includes(word)));
         assert.equal(rule.filter(b), !!valid.length, clue);
+        if (valid.length) assert.deepEqual([...proof.support], [...b]);
         if (valid.length)
           for (const i of cells)
             assert.equal(

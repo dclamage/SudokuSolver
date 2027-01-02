@@ -252,23 +252,28 @@ export function checkTemplate(n: number, f: Template, height = n) {
     })
   )
     throw Error("Use one possible count or blank per anchor.");
+  checkTips(f.tips, (i) => f.counts[i] >= 0);
+}
+
+export function checkTips(tips: CountTip[], validAnchor: (i: number) => boolean, runs = false) {
   const seen = new Set<string>();
-  if (!Array.isArray(f.tips) || f.tips.length > 256) throw Error("Use at most 256 setter hints.");
-  for (const tip of f.tips) {
+  if (!Array.isArray(tips) || tips.length > 256) throw Error("Use at most 256 setter hints.");
+  for (const tip of tips) {
     if (
       !tip ||
       !validText(tip.text, 400) ||
       !Array.isArray(tip.anchors) ||
       (tip.basis !== undefined && !validText(tip.basis, 4096)) ||
+      (runs && !tip.basis) ||
       !(tip.basis ? [0, 1, 2] : [1, 2]).includes(tip.anchors.length) ||
       !tip.anchors.every(
-        (a, i) => Number.isInteger(a) && f.counts[a] >= 0 && (!i || a > tip.anchors[i - 1]),
+        (a, i) => Number.isInteger(a) && validAnchor(a) && (!i || a > tip.anchors[i - 1]),
       ) ||
       typeof tip.premises !== "string" ||
-      !/^[0-2]{1,32}$/.test(tip.premises) ||
+      !(runs ? /^[0-2]{1,256}$/ : /^[0-2]{1,32}$/).test(tip.premises) ||
       seen.has(tip.anchors.join() + ":" + tip.premises + ":" + (tip.basis ?? ""))
     )
-      throw Error("Attach one short hint to each count step.");
+      throw Error(runs ? "Attach one short hint to each run step." : "Attach one short hint to each count step.");
     seen.add(tip.anchors.join() + ":" + tip.premises + ":" + (tip.basis ?? ""));
   }
 }

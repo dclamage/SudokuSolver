@@ -14,7 +14,7 @@ import { mineBase } from "./mines.js";
 import { blankCircle, circleBase } from "./kurotto.js";
 import { tapaBase, tapaLabel, allTapaValues, tapaWildcards, parseTapa } from "./tapa.js";
 import { blank, type Puzzle } from "./model.js";
-import { checkTemplate, creek, linkDescription, newTemplate, templateRules, type Template } from "./puzzle-types.js";
+import { checkTemplate, checkTips, creek, linkDescription, newTemplate, templateRules, type Template, type CountTip } from "./puzzle-types.js";
 
 interface Layer {
   // 0 unknown, 1 occupied, 2 unoccupied. A snake endpoint is 3.
@@ -27,7 +27,7 @@ export type Field = Layer &
     | Template
     | { kind: "ships"; pieces: string[]; totals: number[]; allowed: number[] }
     | { kind: "park"; pieces: string[]; allowed: number[]; allowFull?: boolean }
-    | { kind: "streams"; runs: string[]; allowed: number[]; allowEmpty?: boolean; connected?: number; noSquare?: number }
+    | { kind: "streams"; runs: string[]; allowed: number[]; allowEmpty?: boolean; connected?: number; noSquare?: number; tips?: CountTip[] }
     | { kind: "aqre"; areas: number[]; counts: number[]; allowed: number[] }
     | { kind: "lits"; areas: number[]; allowed: number[] }
     | { kind: "snake"; sizes: number[] }
@@ -207,6 +207,7 @@ export function validateField(p: Puzzle, f: Field) {
   if (!Array.isArray(f.allowed) || !list(f.allowed, n) || new Set(f.allowed).size !== f.allowed.length)
     throw Error("Choose allowed digits.");
   if (f.kind === "streams") {
+    if (f.tips !== undefined) checkTips(f.tips, (i) => i >= 0 && i < 2 * n, true);
     for (const mask of [f.connected, f.noSquare])
       if (mask !== undefined && !within(mask, 0, 3)) throw Error("Choose a color rule for the run layout.");
     if (f.allowEmpty !== undefined && typeof f.allowEmpty !== "boolean")

@@ -318,6 +318,12 @@ Try shading two opposite corners on a 4×4. The counter shows two layouts becaus
 
 A **+** in a margin leaves the line undecided. **0** requires it to be light. **Set blanks to 0** commits every undecided line with one undo. In [player links](#open-a-puzzle-link) an empty Nonogram margin always means zero. Links need exact runs and no fixed paint. Keep wildcards, hybrid digit restrictions and custom color rules in the editable project.
 
+### Run hints
+
+Choose **Playtest → Hint** on a Nonogram or Cross the Streams. Pick a line from **Available steps**, then **Explain → Show move → Apply move**. Undo restores the previous marks. To leave your own prompt, choose **Write a setter nudge**. A line nudge returns when its clue and marks match. Parallel comparisons require the same margins and shading across the board. Nudges stay in the project and are omitted from player links.
+
+The hint shows up to six placements in reading order. It uses every compatible placement to prove the marks, including when only a sample is shown. If ordinary lines and solid-square checks stall, it can compare two parallel lines. Try the 6×6 Nonogram under `#puzzlink`. Four placements of Row 5 survive in isolation. Three leave no space for Row 6’s run of three once the column clues are applied. The comparison shows the failed placements with an ×.
+
 ### Cross the Streams
 
 Choose **Cross the Streams** under **New grid** or open `#streams`. Tap a row or column in the margin and type a sequence like `1 ? * 2`. Enter advances to the next line and Shift+Enter goes back. Under the [standard rules](https://www.gmpuzzles.com/blog/cross-the-streams-rules-and-info/), dark cells must be connected by shared sides and cannot cover an entire 2×2. Each run must be separated from the next by at least one light cell. A `?` stands for one positive run and a `*` stands for any number of runs, including none. Leave a line blank to keep it open or enter `0` to make it all light.

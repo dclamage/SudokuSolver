@@ -151,22 +151,24 @@ export function templateMoves(n: number, f: Template & { clues: number[] }) {
     (anchor) => layerFor(layers, anchor).tool.tone,
   );
 }
-export function tipFor(f: Template, move: CountMove) {
-  return f.tips.find(
+type HintSource = Partial<Pick<Template, "tips">>;
+export function tipFor(f: HintSource, move: CountMove) {
+  return f.tips?.find(
     (t) =>
       t.basis === move.derived?.basis &&
       t.premises === move.premises &&
       t.anchors.join() === move.anchors.join(),
   )?.text;
 }
-export function setTip(f: Template, move: CountMove, text: string) {
-  const next = f.tips.filter(
+export function setTip(f: HintSource, move: CountMove, text: string) {
+  const next = (f.tips ?? []).filter(
     (t) =>
       t.basis !== move.derived?.basis ||
       t.premises !== move.premises ||
       t.anchors.join() !== move.anchors.join(),
   );
   if (text.trim()) {
+    if (text.trim().length > 400) throw Error("Use up to 400 characters for the hint.");
     if (next.length >= 256) throw Error("Save at most 256 setter hints.");
     next.push({
       anchors: move.anchors.slice(),

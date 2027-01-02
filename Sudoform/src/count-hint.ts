@@ -6,6 +6,8 @@ import { countSteps } from "./hybrid-logic.js";
 import { countLayers, countMarks, layerFor } from "./puzzle-types.js";
 import { escapeHtml as esc } from "./icons.js";
 import { heading } from "./ui.js";
+import { lineName, runSteps, type RunMove } from "./run-logic.js";
+import { runBoard, runEvidence } from "./run-board.js";
 
 export function countHint(
   host: HTMLElement,
@@ -17,10 +19,12 @@ export function countHint(
   const f = framed ? gridField(q) : q.field,
     n = framed ? q.frame!.width : q.n;
   const digits = framed ? undefined : q.givens;
-  if (f?.kind !== "template") throw Error("Choose a counted puzzle.");
+  if (f?.kind !== "template" && f?.kind !== "streams") throw Error("Choose a counted puzzle or run clues.");
+  const runs = f.kind === "streams";
   const status = (text: string) =>
     (host.innerHTML =
-      heading("Count hint", "dismiss") + `<p class="help ct-result" role="status">${esc(text)}</p>`);
+      heading(runs ? "Run hint" : "Count hint", "dismiss") +
+      `<p class="help ct-result" role="status">${esc(text)}</p>`);
   status("Checking your marks…");
   tasks.run<boolean | undefined>(
     framed ? undefined : q,
@@ -29,8 +33,14 @@ export function countHint(
       if (ok === undefined)
         return status("Still unsure whether your marks fit. Try Check before asking for another hint.");
       if (!ok) return status("These clues and marks cannot all be true. Check your recent entries.");
-      const moves = framed ? templateMoves(n, f).moves : countSteps(q);
-      const open = countMarks(n, f).includes(0);
+      const moves: RunMove[] = runs ? runSteps(n, f) : framed ? templateMoves(n, f).moves : countSteps(q);
+      const open = (runs ? f.clues : countMarks(n, f)).includes(0);
+      if (!moves.length && runs && (open || (f.digits && digits?.includes(0))))
+        return status(
+          open
+            ? "No run, solid square or short parallel comparison forces a new mark."
+            : "All cells are marked. Continue with the digits.",
+        );
       if (!moves.length)
         return status(
           f.digits && (digits?.includes(0) || open)
@@ -40,15 +50,22 @@ export function countHint(
               : "All cells are marked and the puzzle is consistent.",
         );
       const guided = moves.findIndex((m) => tipFor(f, m));
-      const layers = countLayers(n, f.definition, f.clues.length / n);
+      const layers = runs ? [] : countLayers(n, f.definition, f.clues.length / n);
       const at = (anchor: number) => {
+        if (runs) return lineName(n, anchor);
         const { side, start } = layerFor(layers, anchor);
         const i = anchor - start;
         return `${side > n ? "V" : "R"}${Math.floor(i / side) + 1}${side > n ? "," : "C"}${(i % side) + 1}`;
       };
       let index = Math.max(0, guided),
         stage = 0;
-      const describe = (m: CountMove) => {
+      const describe = (m: RunMove) => {
+        if (m.proof) {
+          const { line, across } = m.proof;
+          const focus = across === undefined ? at(line) : at(line) + " → " + at(across);
+          const count = m.dark.length + m.light.length;
+          return focus + " · " + count + (count === 1 ? " mark" : " marks");
+        }
         const labels = m.anchors.map(at);
         if (m.derived) labels.push(m.derived.label);
         const count = m.dark.length + m.light.length;
@@ -60,7 +77,7 @@ export function countHint(
         const move = moves[index],
           pair = move.shared.length > 0;
         const tip = tipFor(f, move);
-        const tones = move.anchors.map((a) => layerFor(layers, a).tool.tone);
+        const tones = runs ? [] : move.anchors.map((a) => layerFor(layers, a).tool.tone);
         const color = tones[0] === 2 ? "light" : "dark";
         const nudge =
           move.derived?.nudge ??
@@ -73,7 +90,11 @@ export function countHint(
           cells.length
             ? name + " " + cells.map((i) => `R${Math.floor(i / n) + 1}C${(i % n) + 1}`).join(", ") + ". "
             : "";
-        const explanation = stage ? `<p>${esc(move.reason)}</p>` : "";
+        const evidence = stage && runs && move.proof ? runEvidence(n, f, move.proof) : "";
+        const explanation = stage ? `<p>${esc(move.reason)}</p>${evidence}` : "";
+        const board = runs
+          ? runBoard(n, f, move, stage === 2, f.digits ? digits : undefined)
+          : countBoard(n, f, move.anchors, move, stage === 2, f.digits ? digits : undefined);
         const reveal =
           stage === 2
             ? `<p><b>${move.place ? result([move.place.cell], "Place " + symbol(move.place.digit) + " at") : result(move.dark, "Shade") + result(move.light, "Mark light")}</b></p>`
@@ -81,8 +102,8 @@ export function countHint(
         host.innerHTML =
           heading(move.derived?.name ?? (pair ? "Overlapping counts" : "Complete a count"), "dismiss") +
           `<div class="lab-body">
-       <div class="lab-board ct-hint">${countBoard(n, f, move.anchors, move, stage === 2, f.digits ? digits : undefined)}
-       <small>${pair ? "Stripes show the overlap. " : ""}● Dark · ○ Light${stage === 2 ? " · Green outlines show the move." : ""}</small></div>
+       <div class="lab-board ct-hint">${board}
+       <small>${pair ? "Stripes show the overlap. " : ""}${runs ? "■" : "●"} Dark · ○ Light${stage === 2 ? " · Green outlines show the move." : ""}</small></div>
        <div class="lab-controls">
        ${moves.length > 1 ? `<label>Available steps<select id="ct-step">${moves.map((m, i) => `<option value="${i}" ${i === index ? "selected" : ""}>${tipFor(f, m) ? "★ " : ""}${describe(m)}</option>`).join("")}</select></label>` : ""}
        ${tip ? `<small>Setter’s nudge</small><p class="ct-nudge">${esc(tip)}</p>` : `<p>${nudge}</p>`}

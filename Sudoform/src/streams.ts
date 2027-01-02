@@ -92,8 +92,7 @@ export function streamMargin(f: Streams) {
 // the same gap on light. A trailing star needs no extra state.
 // At most n + 2 states for required runs and gaps plus ceil(n/2) extra
 // states fit in one word for the supported sizes (n <= 16).
-export function streamStrip(cells: number[], clue: string): Rule {
-  const n = cells.length;
+export function runTransitions(n: number, clue: string) {
   const text = readRuns(clue, n);
   const parts = !text ? ["*"] : text === "0" ? [] : text.split(" ");
   let gap = 1,
@@ -127,7 +126,12 @@ export function streamStrip(cells: number[], clue: string): Rule {
     whiteStay |= gap;
   }
   if (star) darkStay |= gap;
-  const accept = gap | end;
+  return { accept: gap | end, whiteStay, whiteNext, whiteBack, darkStay, darkNext, darkSkip };
+}
+
+export function streamStrip(cells: number[], clue: string): Rule {
+  const n = cells.length;
+  const { accept, whiteStay, whiteNext, whiteBack, darkStay, darkNext, darkSkip } = runTransitions(n, clue);
   const prefix = new Uint32Array(n);
   return {
     cells,

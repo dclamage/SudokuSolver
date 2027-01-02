@@ -569,7 +569,7 @@ function toolbar() {
       `${"pieces" in f ? `<div class="bank-strip">${bankSummary(f)}</div>` : ""}<div class="context-actions">${toggle(1, fieldName(f, 1))}${toggle(2, fieldName(f, 2))}${!play && f.kind === "snake" ? toggle(3, "End") : ""}${toggle(0, "Erase")}${toggle(-1, "Inspect")}</div>`;
     get("hint").innerHTML = play
       ? (f.digits ? button("layout-ink", "Digits", "given") : "") +
-        (f.kind === "template" && !visibleCells(p, [], []) ? button("count-hint", "Hint") : "") +
+        ((f.kind === "template" || f.kind === "streams") && !visibleCells(p, [], []) ? button("count-hint", "Hint") : "") +
         button("play-check", "Check") +
         (p.route ? button("route-notes", "Route") : button("restart", "Reset"))
       : button("tool:" + f.kind, f.kind === "tapa" ? "Edit Tapa clues" : "Clues & rules", f.kind) +
@@ -590,7 +590,7 @@ function toolbar() {
               : p.chaos || p.fill
                 ? button("region-notes", "Regions")
                 : p.field
-                  ? button("layout-ink", "Layout") + (p.field.kind === "template" && !visibleCells(p, [], []) ? button("count-hint", "Hint") : "")
+                  ? button("layout-ink", "Layout") + ((p.field.kind === "template" || p.field.kind === "streams") && !visibleCells(p, [], []) ? button("count-hint", "Hint") : "")
                   : canGuide() ? button("guide", "Hint") : button("restart", "Reset"))
           : button(
               "given-ink",
@@ -3038,7 +3038,7 @@ function act(action: string) {
       render();
       break;
     case "count-hint": {
-      if (!play || p.field?.kind !== "template" || visibleCells(p, [], [])) break;
+      if (!play || (p.field?.kind !== "template" && p.field?.kind !== "streams") || visibleCells(p, [], [])) break;
       dialog('<div id="type-studio" class="lab"></div>');
       closeEditor = countHint(get("type-studio"), playBoard(), (move) => {
         if (move.place) {
@@ -3060,7 +3060,7 @@ function act(action: string) {
       }, (move, text) => {
         // Only the nudge belongs to the puzzle. Preserve the playtest and its undo stack.
         const next = structuredClone(p);
-        if (next.field?.kind !== "template") return false;
+        if (next.field?.kind !== "template" && next.field?.kind !== "streams") return false;
         setTip(next.field, move, text);
         workspace.commit(next);
         p = workspace.puzzle;

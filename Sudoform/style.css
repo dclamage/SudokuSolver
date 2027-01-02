@@ -6156,6 +6156,14 @@ button.ec-line {
 #type-studio .spread {gap:.4rem}
 #ct-rules {border-top:1px solid var(--line);padding-top:.7rem}
 .ct-result {margin:1rem 0 1.5rem}
+.run-evidence {display:grid;grid-template-columns:minmax(0,1fr);gap:.25rem;align-items:center;max-width:22rem;font-size:.87rem}
+.run-evidence.parallel {grid-template-columns:minmax(0,1fr) 1rem minmax(0,1fr) 1rem}
+.run-strip {display:flex;min-width:0}
+.run-strip i {height:1.24rem;flex:1;display:grid;place-content:center;min-width:0;background:#fff;border:1px solid #b4b2c0;font:600 .7rem/1 sans-serif}
+.run-strip i + i {border-left:0}
+.run-strip .tone-1 {background:#17685f}
+.run-strip .tone-2 {background:#f7efdf;color:#755926}
+.ct-hint svg {display:block;width:100%;height:100%}
 .ct-nudge {white-space:pre-line;padding:.55rem .7rem;background:#f6f4ff;border-left:3px solid var(--accent)}
 @media(max-width:720px){
   #type-studio .lab-body {grid-template-columns:minmax(0,1fr)}

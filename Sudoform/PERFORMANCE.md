@@ -1,5 +1,16 @@
 # Variant search performance
 
+## Nonogram edits and run hints
+
+January 2, 2027 UTC, Apple M6 Mac mini, Node 24.22.2. Each measurement used 40 warmups and 500 timed calls on one fixed position. True Candidates includes a fresh `new Engine(p).trueCandidates(2)`. Hint discovery calls `runSteps(p.n, p.field)` separately. Times omit the consistency worker, transport and rendering. These are small repeatable cases, not a corpus estimate.
+
+| Position | True Candidates median / p95 (ms) | Hint discovery median / p95 (ms) |
+| --- | ---: | ---: |
+| 16×16 undecided | 0.490 / 0.552 | 0.023 / 0.032 |
+| 16×16 one run of 1 in each row and column | 7.477 / 8.356 | 0.110 / 0.269 |
+| 16×16 full first row, empty last column | 0.049 / 0.082 | 0.021 / 0.022 |
+| 6×6 Nonogram player example | 0.017 / 0.021 | 0.017 / 0.022 |
+
 ## Maps of possible edge clues
 
 Run `npm run build && node tests/bench-edges.mjs`. January 2, 2027 UTC on Apple silicon, Node 24.22.2. Each map tests difference 2 on all 144 interior edges of a 9×9 board. Four warm-ups precede 30 runs. Each trial distinguishes no answer, one answer, multiple answers and unfinished search. Times include compilation and exclude worker messaging and rendering.

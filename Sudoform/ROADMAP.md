@@ -42,7 +42,7 @@ Row 5 starts with a [technique library](README.md#technique-library) sharing the
 
 The [link preview](README.md#open-a-puzzle-link) supports 32 types, including four sharing room boundaries and three with Latin edge or margin clues. Search examples by name, rule or size. [Compare edge clues](README.md#compare-edge-clues) includes both inequality directions, numbered differences and ratios. It can keep a parallel clue or replace one and compare the resulting answer sets. Extend this workflow to reusable pair definitions.
 
-[Drawing a Nonogram](README.md#nonogram) shares line propagation, editing and comparisons with Cross the Streams. [Run tests](tests/streams.test.mjs) check private pictures, all 16 connectivity and square combinations and hybrid digit restrictions. Extend these steps to line hints and rectangular layouts.
+[Drawing a Nonogram](README.md#nonogram) shares line propagation, editing and comparisons with Cross the Streams. [Run tests](tests/streams.test.mjs) check private pictures, all 16 connectivity and square combinations and hybrid digit restrictions. [Run hints](README.md#run-hints) use all matching placements and can compare parallel lines when direct deductions stall. The [walkthrough checks](tests/run-logic.test.mjs) solve both example links and test 649 small pictures with full answer sets. Extend these tools to rectangular layouts.
 
 [Guide-based clue placement](README.md#paint-clues-from-an-answer) works on five numbered shading types and two piece inventories. It keeps one example or intended answer while applying and evaluating edits. A Nurikabe transfer is one action with two changed cells and a fresh search. Expand the same interaction to anchored tools and wildcard clues.
 
