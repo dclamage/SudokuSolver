@@ -64,7 +64,7 @@ Use explicit per-genre settings for empty colors and [Tapa wildcards](https://gi
 
 ## Delivery order
 
-This is the order within the source effort. The [overall roadmap](ROADMAP.md) starts with reusable authoring tools and their logical explanations. Use these types as tests of that system. A new catalog entry should rarely require a new editor.
+This is the order within the source effort. The [overall roadmap](ROADMAP.md#order-of-work) prioritizes reliable setting, live edit analysis and reusable authoring tools. Use these types as tests of that system. A new catalog entry should rarely require a new editor.
 
 1. **One paste workflow.** Put **Paste puzzle link** beside the existing [Penpa+ import](README.md#open-a-penpa-puzzle). Recognize the source and show the genre, dimensions, clue count and any rule differences above a preview. Open as a new project in the appropriate editor with its clue tool selected. Preserve the old project and undo history on cancel or failure. Provide an exact reason for a blocked link. Keep decoding local in the portable build too.
 2. **First round trip.** Support ordinary square number links for standard Sudoku with matching boxes, Minesweeper with no global total and Nurikabe with positive island sizes. Share the number reader and writer. Include zero mines, empty cells, extended numbers, a clue removed from a contradictory puzzle and a missing required clue. Test both puzzle states with many answers and those with none. Add **Copy puzz.link** only where a fresh player decodes the same public puzzle. An unresolved draft stays editable locally.

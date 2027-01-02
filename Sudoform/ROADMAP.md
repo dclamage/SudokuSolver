@@ -1,14 +1,44 @@
 # Pencilshire development plan
 
-**Aim.** A setter should be able to invent a genre, give it useful tools, solve it, explain its logic and share it without writing TypeScript. Start from a small personal library. Make an ordinary Sudoku quick to open and let unfamiliar genres explain themselves through a playable example.
+**Aim.** A setter should be able to take an idea from a blank grid to a tested, shareable puzzle on a desktop or phone. A creator should eventually be able to invent a genre, give it useful tools and explain its logic without writing TypeScript.
 
 [Current features](README.md) · [Design decisions](DESIGN.md) · [Coverage](AUDIT.md) · [245 puzz.link types](PUZZLINK.md) · [Measurements](PERFORMANCE.md)
 
 ## Order of work
 
-Use one real puzzle to test a change from creation through play. Each row is a development target. Record shipped capabilities separately from the next experiment.
+**January 2, 2027 UTC. The next milestone is a dependable setting session.** Prioritize problems that lose work, misstate answers or block publication. Then reduce time spent on repeated edits. Favor tools that work for built-in and custom rules together. Revisit the ranking after running the sessions below. New ideas go into the relevant design notes until they solve a demonstrated problem in the current milestone.
 
-| Order | Deliverable | Evidence to move on |
+| Priority | Deliverable | Evidence to move on |
+| --- | --- | --- |
+| 1 · Now | Open, set, save, playtest and export reliably | Run the three sessions below on desktop and touch. Resolve reproducible load failures, lost work, incorrect results and silent export changes first. Record gesture counts, detours and remaining limitations. |
+| 2 · Next | Keep True Candidates and clue comparisons responsive through edits | Measure first useful feedback and completion on the current build, including slow, multiple-answer and contradictory drafts. Cancel superseded work. Prove replacement counts, restored answers and private goal compatibility against fresh search. |
+| 3 | Give custom rules the same setting tools | Start with a saved pair rule using the built-in [edge comparison](README.md#compare-edge-clues) workflow, including negative exemptions. Reuse its gesture, linked artwork, edit preview, undo and sharing. Apply the same approach to an anchored tool on a second answer layer. |
+| 4 | Validate intended solve paths | Inventory outstanding C# solver options against real setting cases. Prioritize missing deductions, reliable intended-step bypass checks and variant interactions. Extend hint rehearsal to rectangular layouts and test a bypass through another valid layout move. Then reproduce the [classic difficulty reference](DESIGN.md#reproduce-frontier-pressure) for setters. |
+| 5 | Extend puzzle and source coverage selectively | Use outstanding GM cases privately, ISS examples and [puzz.link families](PUZZLINK.md#delivery-order) to expose reusable gaps. Demonstrate authoring, edit analysis and a faithful public output for each addition. |
+| 6 · Later | Independent solving and optional coaching | Start with non-erasing conflict feedback in Playtest. Test [scans](SCANNING.md), note interpretation, explicit claims, mistake history and [custom basics](COACHING.md) as separate choices. Existing Playtest correctness remains part of priority 1. |
+| 7 · Later | Accounts and community | First verify that local projects and shared definitions travel intact, with attribution, pinned versions and private data boundaries. Then add optional sync, submissions and moderation. |
+
+### First setting sessions
+
+**First task.** Reproduce the intermittent cold-start failures on the private site. Compare the normal entry with the single-file build under serial and simultaneous fresh browser loads. Record failed requests and time to the first usable edit. Check that the worker starts and the intended draft reopens. A successful HTML response alone does not test the editor.
+
+Start from the normal entry point without a deep link. Use a keyboard and mouse, then touch at phone width. Record actual device and browser coverage separately from emulation. Count gestures to find a tool, repeat a clue, change its parameters, fix a mistake and resume the previous brush. Compare with the familiar f-puzzles and Sudoku Maker workflows where available.
+
+| Session | What to verify |
+| --- | --- |
+| Everyday variant Sudoku | Set givens, an arrow, a cage, line art and a global rule. Use live candidates while changing clues. Reach a contradiction, undo, check uniqueness, save, reload and playtest. Open the exported puzzle in SudokuPad and compare geometry, text, cosmetics and answer behavior. Include a dynamic fog example. |
+| Custom or ambiguous Sudoku | Create and reuse a rule with one drawing and alternative meanings. Edit one instance, reopen with an empty local library and compare its answers. Check that public output preserves the intended presentation, states what the receiving player can enforce and omits private intentions. |
+| Non-digit puzzle | Move a Star Battle region boundary with an intended star layout. Use the [example where a unique answer is replaced](README.md#try-an-edit-that-changes-the-answer). Check restored and lost possibilities, undo, reopen and round-trip a supported player link. |
+
+Triage slow feedback during those sessions. The [pinned ISS comparison](AUDIT.md#full-comparison-on-january-1-2027-utc) matched 5,755 eligible answer sets through the developer adapter. It does not measure setting or publication. The [edited workload](PERFORMANCE.md#response-times-on-edits) still recorded 21 cap-two removal timeouts on that revision. Replay those edits, wrong givens and ordinary controls before choosing an optimization. Report browser latency separately from solver time. Keep counts labeled as capped, pending or proved. A slow proof should never block drawing the next clue.
+
+**Review point.** After these sessions, rank the observed issues by impact and frequency. Fix data loss, incorrect results and blockers wherever they occur. For repeated friction, record the before and after gesture count or delay on the same task. Broad new imports, a complete genre catalog, a universal knowledge model and a new difficulty scale can wait.
+
+## Delivery history
+
+These workstreams describe the original plan and the evidence collected so far. Their numbers identify the rows referenced below. The [current priorities](#order-of-work) govern what comes next.
+
+| Workstream | Deliverable | Original acceptance case |
 | --- | --- | --- |
 | 1 | Local puzzle definitions and configurable tools | Build Creek and a remix using the same editor and compiler. Move a count between a vertex and a cell without changing solver code. Reopen an embedded definition with an empty library. |
 | 2 | Edit analysis and human steps for these tools | Survey a missing or replaced number, including zero, with intentions and a cap. Find, explain and apply overlap logic after either side has been solved. Reject stale or inconsistent hints. |
@@ -18,7 +48,7 @@ Use one real puzzle to test a change from creation through play. Each row is a d
 | 6 | Source compatibility and coverage | Follow the [source plan](PUZZLINK.md#delivery-order) for player links and rectangles. Test the next genres through author-facing tools. Continue the private GM comparison, full ISS regression and slow-edit work in parallel with these increments. |
 | 7 | Optional accounts and community | Add synchronization, attribution, moderated submissions and discovery after the portable format and solving experience work locally. Preserve offline use and private projects. |
 
-### First delivery
+### Shipped capabilities and remaining gaps
 
 [Layout rehearsal](README.md#rehearse-layout-hints) previews moves in Set, saves prompts against their evidence and follows matching prompts to the next gap. The [rehearsal tests](tests/layout-rehearsal.test.mjs) exercise four paths including 25 hybrid steps, alternate choices and rewinding. [Shared shading deductions](tests/shade-logic.test.mjs) cover color connectivity, solid squares and noncrossing paths. Rectangular count puzzles have playtest hints. Extend rehearsal to those boards and add automated bypass checks for layout moves.
 
@@ -49,6 +79,8 @@ The [link preview](README.md#open-a-puzzle-link) supports 32 types, including fo
 [Guide-based clue placement](README.md#paint-clues-from-an-answer) works on five numbered shading types and two piece inventories. It keeps one example or intended answer while applying and evaluating edits. A Nurikabe transfer is one action with two changed cells and a fresh search. Expand the same interaction to anchored tools and wildcard clues.
 
 Row 6 starts with the [player link preview](README.md#open-a-puzzle-link). [Independent comparisons](PUZZLINK.md#application-checks) check public clue round trips and small solution sets. The shared tools now cover player Creek and a remixable Minesweeper alongside the dedicated mine editor. [Color requirements](tests/count-colors.test.mjs) test color existence independently of connectivity and printed numbers imposing a color. Rectangular loop and count links passed both orientations, including playtest hints for the two shading examples. The number reader handles Kuromasu, Cave and Kurotto with explicit rules for empty colors and unnumbered clues. Tapa now preserves wildcard behavior, typed order and print order through editing. Room links and Latin edges preserve their printed order. Fillomino accepts open segments, Yin-Yang shares the circle reader, and Cross the Streams distinguishes all light from requiring at least one dark cell. Simple Loop, Numberlink and Arukone preserve blocked cells, labels and coverage, including the optional partial rule. Battleships and Statue Park preserve bank counts and silhouettes. Paint specific parts and circles from a stable example with public impact counts. [Number rooms](README.md#number-rooms) now combine order and spacing, including Cojun, Ripple Effect and Meander. Setters can compare moving one cell, including regained answers and private goals. [Kakuro and Kakuru](README.md#kakuro-and-kakuru) share a total picker and bounded replacement analysis. Test the next families against the [puzz.link plan](PUZZLINK.md#next-12) alongside reusable guided logic.
+
+## Backlog by topic
 
 ### Library and authoring
 
@@ -82,7 +114,7 @@ Row 6 starts with the [player link preview](README.md#open-a-puzzle-link). [Inde
 
 ### Hints and solving
 
-- [Coaching across puzzle types](COACHING.md) is under discussion. Start by testing non-erasing conflict cues independently of automatic candidates, cleanup and answer checks. Test the same 234 notes as a complete list and as personal notes, including correction, undo and a delayed warning.
+- [Coaching across puzzle types](COACHING.md) is deferred. When evaluating it, test non-erasing conflict cues independently of automatic candidates, cleanup and answer checks. Test the same 234 notes as a complete list and as personal notes, including correction, undo and a delayed warning.
 - Let a player record a scoped claim without changing notation. Test the six-cell Renban example with and without the line, and the same common exclusion in Star Battle. Rehearse a mandatory two-edge loop cell alongside an optional cell and a possible endpoint.
 - Suggest basic deductions and scans when creating a puzzle type. Keep settings close to the choice between systematic practice, a productive hint and checking work. Preserve a way back to unguided solving.
 - Let a setter select a move in playtest, keep the proposed premises and highlights, edit the nudge, direction, explanation and reveal, and optionally offer one undoable apply action. Support author-supplied deductions and generalization into a shareable technique. Let players choose acceptable techniques.
