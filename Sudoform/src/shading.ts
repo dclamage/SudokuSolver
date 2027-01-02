@@ -37,7 +37,9 @@ export function shadeArea(
   outsideDark = false,
 ): Rule {
   const length = cells.length;
-  const required = s.requiredColors ?? s.connected;
+  // A connected exterior satisfies the default dark component. Only an
+  // explicit requirement asks for dark cells inside that frame as well.
+  const required = s.requiredColors ?? (outsideDark ? s.connected & 2 : s.connected);
   if (!Number.isInteger(width) || width < 1 || !length || length % width || new Set(cells).size !== length)
     throw Error("Choose a rectangular area of different cells.");
   const height = length / width;
@@ -114,6 +116,8 @@ export function shadeArea(
   function connected(v: number) {
     const start = color.indexOf(v);
     if (start < 0) return !(required & v) || color.includes(3);
+    // The rim joins wall components. It cannot supply a required wall on the board.
+    if (start === length && (required & v) && !color.includes(3)) return false;
     order.fill(0);
     time = 0;
     visit(start, -1, v);

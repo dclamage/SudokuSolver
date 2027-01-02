@@ -716,7 +716,7 @@ export function layoutArt(
       width: scale,
       height: scale,
       rounded: true,
-      text: fieldSymbol(f, v),
+      text: fieldSymbol(f, v, !!clue),
       color,
       fontSize: Math.round(scale * (v > 12 ? 38 : 56)),
       backgroundColor: f.digits || (f.kind !== "ships" && v > 3) ? "#ffffff" : undefined,

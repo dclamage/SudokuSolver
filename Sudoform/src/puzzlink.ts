@@ -1,5 +1,6 @@
 import { blank, enabled, rc, validate, type Puzzle } from "./model.js";
-import { standalone, fieldTitles } from "./fields.js";
+import { standalone, fieldTitles, numberColors } from "./fields.js";
+import { blankCircle, circleBase } from "./kurotto.js";
 import { mineBase } from "./mines.js";
 import { hasNotes } from "./marks.js";
 import { readLoopLink, writeLoopLink } from "./puzzlink-loops.js";
@@ -39,7 +40,15 @@ export function readPuzzLink(input: string) {
   const link = playerLink(input);
   const { id, width: n, height, body, flag } = link;
   if (id === "slither" || id === "mashu" || id === "yajilin") return readLoopLink(link);
-  if (id !== "sudoku" && id !== "mines" && id !== "nurikabe" && id !== "creek")
+  if (
+    id !== "sudoku" &&
+    id !== "mines" &&
+    id !== "nurikabe" &&
+    id !== "creek" &&
+    id !== "kurodoko" &&
+    id !== "cave" &&
+    id !== "kurotto"
+  )
     throw Error(`The ${id} puzzle type cannot be read here yet. Try one of the examples above.`);
   if (flag) throw Error(`The ${id} option “${flag}” is not supported.`);
   if ((id === "mines" || id === "creek") && (n !== height || n < 4)) {
@@ -91,23 +100,35 @@ export function readPuzzLink(input: string) {
   const { values, cursor } = readNumbers(body, n * n);
   if (cursor !== body.length)
     throw Error("Extra data after the last clue. Paste the puzzle URL without additional sections.");
-  const q = id === "sudoku" ? blank(n) : standalone(id, n);
-  const name = id === "sudoku" ? "Sudoku" : fieldTitles[id];
-  const min = id === "mines" ? 0 : 1;
-  const max = id === "mines" ? 8 : id === "sudoku" ? n : n * n;
+  const kind = id === "kurodoko" ? "kuromasu" : id;
+  const q = kind === "sudoku" ? blank(n) : standalone(kind, n);
+  const name = kind === "sudoku" ? "Sudoku" : fieldTitles[kind];
+  const sight = kind === "kuromasu" || kind === "cave";
+  const min = id === "mines" || id === "kurotto" ? 0 : 1;
+  const max = id === "mines" ? 8 : id === "sudoku" ? n : sight ? 2 * n - 1 : n * n - Number(id === "kurotto");
+  const base = id === "mines" ? mineBase : id === "kurotto" ? circleBase : 3;
   let clues = 0;
   values.forEach((v, i) => {
     if (v === absent) return;
+    if (v === question && (sight || id === "kurotto")) {
+      q.field!.clues[i] = sight ? 2 : blankCircle;
+      clues++;
+      return;
+    }
     if (v === question)
       throw Error(
         `The question mark at ${rc(i, n)} needs an unnumbered clue. It cannot be treated as a blank.`,
       );
     if (v < min || v > max) throw Error(`${name} needs a value from ${min} to ${max} at ${rc(i, n)}.`);
-    if (q.field) q.field.clues[i] = v + (id === "mines" ? mineBase : 3);
+    if (q.field) q.field.clues[i] = v + base;
     else q.givens[i] = v;
     clues++;
   });
   if (q.field?.kind === "nurikabe") q.field.emptySea = true;
+  if (q.field?.kind === "cave" || q.field?.kind === "kuromasu" || q.field?.kind === "kurotto") {
+    q.field.requiredColors = 1;
+    if (q.field.kind === "kuromasu") q.field.circled = true;
+  }
   q.title = `${name} · ${n}×${n}`;
   q.puzzLinkSource = numbersLink(id, n, values);
   return { kind: "puzzle" as const, puzzle: validate(q), name, clues, width: n, height };
@@ -168,7 +189,12 @@ export function writePuzzLink(q: Puzzle) {
   }
   if (new Set(q.regions).size !== 1) throw Error("The player link would omit region boundaries.");
   if (f.kind === "template") return writeCountLink(f, n, n);
-  if (f.kind !== "mines" && f.kind !== "nurikabe")
+  if (f.kind === "cave" || f.kind === "kuromasu" || f.kind === "kurotto") {
+    if (numberColors(f) !== 1) throw Error("Choose Dark (puzz.link) under Must appear in the clue editor.");
+    if (f.kind === "cave" && f.circled)
+      throw Error("Use plain numbers for Cave. Turn off Circle the numbers.");
+    if (f.kind === "kuromasu" && !f.circled) throw Error("Use Circle the numbers for Kuromasu.");
+  } else if (f.kind !== "mines" && f.kind !== "nurikabe")
     throw Error(`${fieldTitles[f.kind]} has no matching player export yet.`);
   if (f.kind === "mines" && f.total !== undefined)
     throw Error("Remove the global mine total to use puzz.link.");
@@ -176,10 +202,12 @@ export function writePuzzLink(q: Puzzle) {
     throw Error("The player allows an empty sea. To match it, enable Allow an empty sea in the clue editor.");
   const values = f.clues.map((v, i) => {
     if (!v) return absent;
+    if ((f.kind === "cave" || f.kind === "kuromasu") && v === 2) return question;
+    if (f.kind === "kurotto" && v >= blankCircle) return v === blankCircle ? question : v - circleBase;
     if (v <= 2) throw Error(`The fixed mark at ${rc(i, n)} cannot be encoded as a numbered clue.`);
     return v - (f.kind === "mines" ? mineBase : 3);
   });
-  return numbersLink(f.kind, n, values);
+  return numbersLink(f.kind === "kuromasu" ? "kurodoko" : f.kind, n, values);
 }
 
 export function writeGridLink(q: CustomGrid) {

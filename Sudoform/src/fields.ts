@@ -32,10 +32,10 @@ export type Field = Layer &
     | { kind: "lits"; areas: number[]; allowed: number[] }
     | { kind: "snake"; sizes: number[] }
     | { kind: "stars"; count: number; regions: boolean; allowed: number[] }
-    | { kind: "cave"; allowed: number[]; circled?: boolean }
-    | { kind: "kuromasu"; allowed: number[]; circled?: boolean }
+    | { kind: "cave"; allowed: number[]; circled?: boolean; requiredColors?: number }
+    | { kind: "kuromasu"; allowed: number[]; circled?: boolean; requiredColors?: number }
     | { kind: "mines"; total?: number; allowed: number[] }
-    | { kind: "kurotto"; allowed: number[] }
+    | { kind: "kurotto"; allowed: number[]; requiredColors?: number }
     | { kind: "nurikabe"; allowed: number[]; emptySea?: boolean }
     | { kind: "tapa"; allowed: number[] }
     | { kind: "yin"; connected: number; noSquare: number; allowed: number[] }
@@ -84,8 +84,9 @@ export function fieldName(f: Field, v: number) {
   if (f.kind === "tapa" && v >= tapaBase) return "Tapa " + tapaLabel(v);
   return v > 3 ? "Size " + (v - 3) : fieldNames[f.kind][v];
 }
-export function fieldSymbol(f: Field, v: number) {
+export function fieldSymbol(f: Field, v: number, printed = false) {
   if (!v) return "";
+  if (printed && v === 2 && f.kind === "cave" && !f.circled && numberColors(f) === 1) return "?";
   if (f.kind === "mines" && v >= mineBase) return String(v - mineBase);
   if (f.kind === "ships") return partMarks[v];
   if (f.kind === "kurotto" && v >= blankCircle) return v === blankCircle ? "" : String(v - circleBase);
@@ -172,6 +173,12 @@ export function validateField(p: Puzzle, f: Field) {
   if (f.kind === "nurikabe" && f.emptySea !== undefined && typeof f.emptySea !== "boolean")
     throw Error("Choose whether the sea may be empty.");
   if (
+    (f.kind === "cave" || f.kind === "kuromasu" || f.kind === "kurotto") &&
+    f.requiredColors !== undefined &&
+    !within(f.requiredColors, 0, 3)
+  )
+    throw Error("Choose which colors must appear.");
+  if (
     (f.kind === "cave" || f.kind === "kuromasu") &&
     f.circled !== undefined &&
     typeof f.circled !== "boolean"
@@ -255,6 +262,15 @@ export function validateField(p: Puzzle, f: Field) {
   throw Error("Invalid layout rules.");
 }
 
+export function numberColors(f: Field & { kind: "cave" | "kuromasu" | "kurotto" }) {
+  return f.requiredColors ?? (f.kind === "kurotto" ? 0 : 2);
+}
+const colorRule = [
+  "Neither color is required.",
+  "Shade at least one cell.",
+  "Leave at least one cell light.",
+  "Use both dark and light cells.",
+];
 export function fieldDescription(f: Field, n: number) {
   if (f.kind === "snake")
     return [
@@ -299,11 +315,14 @@ export function fieldDescription(f: Field, n: number) {
     return `Place ${f.count} star${f.count === 1 ? "" : "s"} per row and column${f.regions ? " and in each outlined region" : ""}. Stars cannot touch, even diagonally. A cross excludes a star. ${link}`.trim();
   if (f.kind === "cave" || f.kind === "kuromasu")
     return [
-      "Keep the light cells connected through shared sides. Each number counts itself and all light cells visible straight up, down, left and right. Dark cells block the view.",
+      colorRule[numberColors(f)],
+      "Keep any light cells connected through shared sides. Each number counts itself and all light cells visible straight up, down, left and right. Dark cells block the view.",
       f.kind === "cave"
         ? "Every dark wall must reach the edge through dark cells joined by sides."
         : "Dark cells cannot share a side.",
-      "Filled dots mark dark cells and hollow dots mark light cells.",
+      f.kind === "cave" && !f.circled && numberColors(f) === 1
+        ? "Filled dots mark dark cells. A question mark is a light cell without a count."
+        : "Filled dots mark dark cells and hollow dots mark light cells.",
       link,
     ]
       .join(" ")
@@ -331,6 +350,7 @@ export function fieldDescription(f: Field, n: number) {
     ).trim();
   if (f.kind === "kurotto")
     return (
+      (numberColors(f) ? colorRule[numberColors(f)] + " " : "") +
       "Keep circles light. Each number counts all cells in the orthogonally connected dark groups touching its circle on a side. Count each group once. Blank circles have no count. Filled dots mark dark cells and hollow dots mark light cells. " +
       link
     ).trim();

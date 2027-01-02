@@ -18,6 +18,18 @@ export function isPenpaLink(raw: string) {
   );
 }
 
+const previewNotes: Partial<Record<NonNullable<Puzzle["field"]>["kind"], string>> = {
+  template:
+    "Count dark cells touching each vertex. At least one cell must be dark. Light cells must connect if present.",
+  nurikabe: "The player allows an empty sea. This option stays on when you edit the puzzle.",
+  mines: "Numbered cells are safe. There is no global mine total.",
+  kuromasu:
+    "Circled numbers count visible light cells, including themselves. Dark cells cannot share a side.",
+  cave: "Numbers count visible cave cells, including themselves. Every wall must reach the edge.",
+  kurotto:
+    "Circles stay light. Count each dark group touching a circle by a side once. A blank circle has no count.",
+};
+
 export function puzzlePaste(
   host: HTMLElement,
   open: (p: Puzzle) => void,
@@ -35,6 +47,9 @@ export function puzzlePaste(
     Creek: "creek/4/4/l6b1d61dj",
     "5×3 Mines": "mines/5/3/g3g3h314g1102g",
     "3×5 Creek": "creek/3/5/6ci522ai372c",
+    Kuromasu: "kurodoko/5/5/i7g5l2l2g4i",
+    Cave: "cave/6/6/g3q2h3jbj3i3i2g",
+    Kurotto: "kurotto/5/5/30m4h6h4m02",
   };
   host.innerHTML =
     heading("Paste puzzle link", "dismiss") +
@@ -108,14 +123,9 @@ export function puzzlePaste(
         const margin = q.field?.kind === "template" ? 0.33 : 0.05;
         el("grid").innerHTML =
           `<svg viewBox="${-margin} ${-margin} ${n + 2 * margin} ${n + 2 * margin}" role="img" aria-label="Puzzle preview">${board(q, { selected: [], hidden: new Set() })}</svg>`;
-        el("note").textContent =
-          q.field?.kind === "template"
-            ? "Count dark cells touching each vertex. At least one cell must be dark. Light cells must connect if present."
-            : q.field?.kind === "nurikabe"
-              ? "The player allows an empty sea. This option stays on when you edit the puzzle."
-              : q.field?.kind === "mines"
-                ? "Numbered cells are safe. There is no global mine total."
-                : "Standard rows, columns and boxes. Only the givens come from the link.";
+        el("note").textContent = q.field
+          ? (previewNotes[q.field.kind] ?? "Open a copy to edit the clues.")
+          : "Standard rows, columns and boxes. Only the givens come from the link.";
         el("rules").textContent = rulesText(q);
       }
       el("preview").hidden = false;

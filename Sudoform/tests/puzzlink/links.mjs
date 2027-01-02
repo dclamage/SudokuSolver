@@ -11,7 +11,13 @@ import { typePuzzle } from "../../dist/type-library.js";
 import { playerCreek } from "../../dist/puzzle-types.js";
 import { readPuzzLink, writePuzzLink } from "../../dist/puzzlink.js";
 
-let checks = 0;
+let checks = 0,
+  accepted = 0;
+function playerNumber(f, v) {
+  if (!v) return -1;
+  if (v === 2 || (f.kind === "kurotto" && v === 4)) return -2;
+  return v - (f.kind === "mines" ? 4 : f.kind === "kurotto" ? 5 : 3);
+}
 function roundTrip(url) {
   const source = open(url);
   const { puzzle: q } = readPuzzLink(url);
@@ -23,7 +29,7 @@ function roundTrip(url) {
   const values = corners
     ? q.field.counts
     : q.field
-      ? q.field.clues.map((v) => (v ? v - (q.field.kind === "mines" ? 4 : 3) : -1))
+      ? q.field.clues.map((v) => playerNumber(q.field, v))
       : q.givens.map((d) => d || -1);
   assert.deepEqual(
     Array.from(corners ? source.board.cross : source.board.cell, (c) => c.qnum),
@@ -40,6 +46,7 @@ function roundTrip(url) {
 }
 
 function checkUnique(url) {
+  accepted++;
   const q = roundTrip(url);
   const answer = new Engine(q).search(2);
   assert.equal(answer.count, 1);
@@ -57,7 +64,7 @@ function checkUnique(url) {
   }
 }
 
-for (const id of ["sudoku", "mines", "nurikabe", "creek"]) {
+for (const id of ["sudoku", "mines", "nurikabe", "creek", "kurodoko", "cave", "kurotto"]) {
   const path = join(root, "test/script", id + ".js");
   const payload = readFileSync(path, "utf8").match(/url:\s*"([^"]+)"/)[1];
   checkUnique("https://puzz.link/p?" + id + "/" + payload);
@@ -72,6 +79,21 @@ for (const id of ["sudoku", "mines", "nurikabe", "creek"]) {
       roundTrip(writePuzzLink(q));
       v.fill(-1);
       v[n * (n + 1)] = 0;
+      roundTrip(writePuzzLink(q));
+      continue;
+    }
+    if (id === "kurodoko" || id === "cave" || id === "kurotto") {
+      const q = standalone(id === "kurodoko" ? "kuromasu" : id, n);
+      q.field.requiredColors = 1;
+      if (id === "kurodoko") q.field.circled = true;
+      roundTrip(writePuzzLink(q));
+      const v = q.field.clues;
+      const base = id === "kurotto" ? 5 : 4;
+      for (let i = 0; i < v.length; i += 11) v[i] = base + (i % n);
+      v[v.length - 1] = id === "kurotto" ? base + n * n - 1 : 3 + 2 * n - 1;
+      roundTrip(writePuzzLink(q));
+      v.fill(0);
+      v[0] = v[v.length - 1] = id === "kurotto" ? 4 : 2;
       roundTrip(writePuzzLink(q));
       continue;
     }
@@ -97,7 +119,11 @@ for (const data of [
   checkUnique("https://puzz.link/p?" + data);
 console.log(
   checks,
-  "reference player round trips. Eight solved examples and eight damaged controls checked.",
+  "reference player round trips.",
+  accepted,
+  "solved examples and",
+  accepted,
+  "damaged controls checked.",
 );
 
 if (process.argv.includes("--sets")) {
@@ -112,6 +138,9 @@ if (process.argv.includes("--sets")) {
     "creek/4/4/zk",
     "creek/4/4/ezh",
     "creek/4/4/l6b1d61dj",
+    ...["cave", "kurodoko", "kurotto"].flatMap((id) =>
+      ["v", "k.p", ...(id === "kurotto" ? ["k0p", "k3p"] : ["k4p", "k7p"])].map((s) => id + "/4/4/" + s),
+    ),
   ]) {
     const q = readPuzzLink("https://puzz.link/p?" + data).puzzle;
     const { samples, complete } = new Engine(q).sampleSpace(65536, 65536);

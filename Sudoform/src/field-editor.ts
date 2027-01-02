@@ -14,6 +14,7 @@ import { type Puzzle, range, rc, symbol, validate } from "./model.js";
 import {
   standalone,
   fieldDescription,
+  numberColors,
   fieldName,
   fieldSymbol,
   fieldTitles,
@@ -55,6 +56,8 @@ export function fieldEditor(
     pieces?: string[];
     totals?: number[];
     total?: number;
+    requiredColors?: number;
+    circled?: boolean;
   }[] = [];
   let runEditor: ReturnType<typeof streamControls> | undefined;
   let roomEditor: ReturnType<typeof litsControls> | undefined;
@@ -118,6 +121,7 @@ export function fieldEditor(
       `<button class="btn" data-paint="${v}" aria-pressed="${brush === v}">${v ? fieldName(f, v) : "Erase"}</button>`;
     const modes = (id: string, label: string, selected: number) =>
       `<label>${label}<select id="${id}">${[3, 1, 2, 0].map((i) => `<option value="${i}" ${i === selected ? "selected" : ""}>${["Off", "Dark only", "Light only", "Both colors"][i]}</option>`).join("")}</select></label>`;
+    const colorField = f.kind === "cave" || f.kind === "kuromasu" || f.kind === "kurotto" ? f : undefined;
     const rules =
       f.kind === "snake"
         ? `<div class="lab-line"><label>Egg sizes · one per egg<input id="egg-sizes" value="${f.sizes.join(", ")}" autocomplete="off"></label><label>Size clue<select id="egg-brush"></select></label></div>
@@ -167,6 +171,7 @@ export function fieldEditor(
             }</div>`
       }
       ${rules}
+      ${colorField ? `<label>Must appear<select id="field-required">${["Neither required", "Dark (puzz.link)", "Light", "Both colors"].map((text, k) => `<option value="${k}" ${numberColors(colorField) === k ? "selected" : ""}>${text}</option>`).join("")}</select></label>` : ""}
       ${f.kind==="nurikabe" ? `<label class="flex"><input type="checkbox" id="empty-sea" ${f.emptySea ? "checked" : ""}>Allow an empty sea (puzz.link)</label>` : ""}
       ${mines ? `<label class="flex">Total mines<input type="number" id="mine-total" inputmode="numeric" min="0" max="${n * n}" placeholder="Optional" value="${f.total ?? ""}"></label>` : ""}
       ${f.kind === "cave" || f.kind === "kuromasu" ? `<label class="flex"><input type="checkbox" id="field-circled" ${f.circled ? "checked" : ""}>Circle the numbers</label>` : ""}
@@ -215,6 +220,8 @@ export function fieldEditor(
     const saveStroke = () =>
       history.push({
         clues: f.clues.slice(),
+        requiredColors: colorField?.requiredColors,
+        circled: "circled" in f ? f.circled : undefined,
         areas: "areas" in f ? f.areas.slice() : undefined,
         runs: f.kind === "streams" ? f.runs.slice() : undefined,
         counts: f.kind === "aqre" ? f.counts.slice() : undefined,
@@ -374,7 +381,8 @@ export function fieldEditor(
           (rings && v >= circleBase + 100 ? " long-count" : "") +
           (comparing && i === anchor ? " comparing" : "") +
           (f.digits ? " hybrid" : "");
-        b.innerHTML = (v ? `<b>${fieldSymbol(f, v)}</b>` : "") + (digit ? `<strong>${digit}</strong>` : "");
+        const mark = fieldSymbol(f, v, !!f.clues[i]);
+        b.innerHTML = (v ? `<b>${mark}</b>` : "") + (digit ? `<strong>${digit}</strong>` : "");
         b.title = comparing && i === anchor ? "Comparing" : "";
         if (impact) {
           const k = impact.cells[i];
@@ -383,7 +391,7 @@ export function fieldEditor(
             b.setAttribute("aria-label", rc(i, n) + " · No clue to erase");
             return;
           }
-          if (digit) b.innerHTML = `<b>${fieldSymbol(f, v)}</b><em>${digit}</em>`;
+          if (digit) b.innerHTML = `<b>${mark}</b><em>${digit}</em>`;
           b.classList.add(
             "survey",
             k === 0
@@ -579,8 +587,11 @@ export function fieldEditor(
     button("field-impact").onclick = () => inspect();
     capInput.onchange = () => (mode === "compare" ? compare() : inspect());
     if (numbered) {
-      button("field-compare").onclick = () =>
-        mode === "compare" ? button("field-clues").click() : compare();
+      button("field-compare").onclick = () => {
+        if (mode === "compare") return button("field-clues").click();
+        compare();
+        if (!panel.hidden) get("island-pager").scrollIntoView({ block: "nearest" });
+      };
       showAll.onchange = paint;
       if (sight) {
         panel.onpointerover = (e) => {
@@ -669,9 +680,18 @@ export function fieldEditor(
         check();
       };
     }
+    if (colorField) {
+      const required = get("field-required") as HTMLSelectElement;
+      required.onchange = () => {
+        saveStroke();
+        colorField.requiredColors = +required.value;
+        check();
+      };
+    }
     if (f.kind === "cave" || f.kind === "kuromasu") {
       const circles = get("field-circled") as HTMLInputElement;
       circles.onchange = () => {
+        saveStroke();
         f.circled = circles.checked;
         paint();
       };
@@ -770,6 +790,16 @@ export function fieldEditor(
       roomEditor?.close();
       const prev = history.pop()!;
       f.clues = prev.clues;
+      if (colorField) {
+        if (prev.requiredColors === undefined) delete colorField.requiredColors;
+        else colorField.requiredColors = prev.requiredColors;
+        (get("field-required") as HTMLSelectElement).value = String(numberColors(colorField));
+        if (colorField.kind !== "kurotto") {
+          if (prev.circled === undefined) delete colorField.circled;
+          else colorField.circled = prev.circled;
+          (get("field-circled") as HTMLInputElement).checked = !!colorField.circled;
+        }
+      }
       if (mines) {
         if (prev.total === undefined) delete f.total;
         else f.total = prev.total;

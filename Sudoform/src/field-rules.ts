@@ -2,14 +2,14 @@ import { streamRules } from "./streams.js";
 import { aqreRules } from "./aqre.js";
 import { mineRules } from "./mines.js";
 import { inventoryRule } from "./inventory.js";
-import { hasSight, sightRule, separateDark } from "./sight-lines.js";
+import { sightRule, separateDark } from "./sight-lines.js";
 import { kurottoRule, kurottoOverlap, circleBase } from "./kurotto.js";
 import { nurikabeRule } from "./nurikabe.js";
 import { tapaBase, tapaRule } from "./tapa.js";
 import { starStrip } from "./star-lines.js";
 import { starPacking } from "./star-packing.js";
 import { litsRule } from "./lits.js";
-import type { Field } from "./fields.js";
+import { numberColors, type Field } from "./fields.js";
 import { type Puzzle, enabled, geometry, groups, range } from "./model.js";
 import { type Board, type Rule, bit, size } from "./rules.js";
 import { shadeArea } from "./shading.js";
@@ -358,7 +358,7 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
       );
     return rules;
   }
-  if (hasSight(f.kind)) {
+  if (f.kind === "cave" || f.kind === "kuromasu") {
     const cave = f.kind === "cave";
     if (!cave) rules.push(separateDark(p.n, offset));
     for (let i = 0; i < f.clues.length; i++)
@@ -370,6 +370,7 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
         {
           clues: f.clues.map((v) => (v > 2 ? 2 : v)),
           connected: cave ? 3 : 2,
+          requiredColors: numberColors(f),
           noSquare: 0,
         },
         1,
@@ -388,6 +389,25 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
     return rules.concat(mineRules(p.n, f.clues, offset));
   }
   if (f.kind === "kurotto") {
+    const required = numberColors(f);
+    for (let color = 1; color <= 2; color++) {
+      if (!(required & color)) continue;
+      const cells = range(f.clues.length).map((i) => offset + i);
+      rules.push({
+        cells,
+        filter(b) {
+          let last = -1;
+          for (const i of cells) {
+            if (!(b[i] & color)) continue;
+            if (last >= 0 || b[i] === color) return true;
+            last = i;
+          }
+          if (last < 0) return false;
+          b[last] = color;
+          return true;
+        },
+      });
+    }
     rules.push(kurottoOverlap(p.n, f.clues, offset));
     f.clues.forEach((v, i) => {
       if (v >= circleBase) rules.push(kurottoRule(p.n, f.clues, i, offset));
