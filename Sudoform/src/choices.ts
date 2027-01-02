@@ -3,7 +3,7 @@ import { distinctSubtotals } from "./house-sums.js";
 import { houseBundle } from "./house-bundles.js";
 import { segmentCounts } from "./segment-counts.js";
 import { combineMultisets } from "./multiset.js";
-import { equalTotals } from "./sum-support.js";
+import { equalTotals, sharedHouse } from "./sum-support.js";
 import { acceptsCount } from "./blocks.js";
 import { reduceGroup } from "./branch-truth.js";
 import { ruleGroup, type Puzzle, type ElementSpec } from "./model.js";
@@ -164,6 +164,49 @@ function thresholdChoice(group: NonNullable<ElementSpec["group"]>) {
   };
 }
 
+// X = Y + D or Y = X + D. A single shift finds every supporting
+// pair for a given D. Only the smaller endpoint can equal D.
+function difference(p: Puzzle, cells: number[], options: Rule[][], withHouses: boolean): Rule | undefined {
+  if (cells.length !== 3 || options.length !== 2) return;
+  const targets = [];
+  for (const branch of options) {
+    if (branch.length !== 1) return;
+    const { runs, cells } = branch[0];
+    if (runs?.length !== 2 || cells.length !== 3 || new Set(cells).size !== 3) return;
+    const single = runs.find((run) => run.length === 1);
+    if (!single) return;
+    targets.push(single[0]);
+  }
+  const [x, y] = targets;
+  if (x === y) return;
+  const z = cells.find((i) => i !== x && i !== y)!;
+  const distinctX = withHouses && sharedHouse(p, [x, z]);
+  const distinctY = withHouses && sharedHouse(p, [y, z]);
+  return {
+    cells,
+    filter(b) {
+      let xs = 0,
+        ys = 0,
+        zs = 0;
+      for (let m = b[z]; m; m &= m - 1) {
+        const at = low(m),
+          d = digit(at);
+        const smallX = b[x] & (b[y] >>> d) & (distinctX ? ~at : -1);
+        const smallY = b[y] & (b[x] >>> d) & (distinctY ? ~at : -1);
+        if (!(smallX | smallY)) continue;
+        xs |= smallX | (smallY << d);
+        ys |= smallY | (smallX << d);
+        zs |= at;
+      }
+      if (!zs) return false;
+      b[x] = xs;
+      b[y] = ys;
+      b[z] = zs;
+      return true;
+    },
+  };
+}
+
 // A branch can expand to several propagators. They must succeed together,
 // and no tentative eliminations may escape into another branch.
 export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>, withHouses = false): Rule[] {
@@ -275,9 +318,16 @@ export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>,
     const flat = valueAlternatives(group, cells);
     if (flat) return [flat];
     const options = branches.map((b) => b.rules);
+    const gap = difference(p, cells, options, withHouses);
+    if (gap) return [gap];
     const rule = anyBranch(cells, options, scratch);
     if (p.n <= 10 && options.some((br) => br.some((r) => r.signed || r.source?.kind === "sum")))
       rule.sumChoices = options;
+    if (
+      options.length &&
+      options.every((br) => br.length === 1 && br[0].runs?.length === 2 && br[0].cells.length >= 4)
+    )
+      rule.runChoices = options.map(([r]) => r.runs!);
     // In a single wide choice, independent checks can eliminate whole
     // layouts. For small nested choices keep only the contradiction probe.
     if (

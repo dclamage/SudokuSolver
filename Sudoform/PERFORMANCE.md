@@ -144,6 +144,23 @@ Then reload to discard cached counts, re-enable the overlay, erase the 5 and put
 - For wrong givens at caps one and eight, start profiling with `_u1SXY_VatM` and `4bri-zC18Ps`. Both have Yin-Yang and branch constraints. ISS proved the contradiction in 121/115 ms and 597/623 ms respectively. Pencilshire timed out on both at both caps. The cases share features, but these timings alone do not identify the cause.
 - The other two wrong givens, `7BiyQxa-BiQ` and `W8jyEch7baE`, exceeded the limit in both engines at both caps. The original solution for `W8jyEch7baE` also took longer than the 15-second setup budget in the first attempt. Raising the setup allowance to 90 seconds let the test generate the wrong given. The two-second candidate deadline was unchanged.
 
+### Alternative equal sums · January 2, 2027 UTC
+
+Two ways of adding the same digit to opposite sides of an equality encode an absolute difference. With [three positions](src/choices.ts), a bit shift per candidate difference finds support in both directions. For [longer runs](src/selected-sums.ts), bound each side using its unconditional no-repeat groups. Subtracting a whole house can also turn a long sum into a shorter one. Keep both bounds, since they can rule out different digits.
+
+In the pinned index, 24 of 965 validated cases tagged Or used either path on the original or alternating removal. All 24 original answers matched the reference. Compare against `7993abd` on these cases, with one warm-up, three timed trials and a 30-second budget per trial. Of 93 tasks, 90 completed on both builds and agreed. Three cases offered no wrong given and are excluded. The times below are medians across paired completions in milliseconds on the Apple M6 with other jobs running.
+
+| Task | Both finished | Before | After |
+| --- | ---: | ---: | ---: |
+| Original uniqueness | 23/24 | 5.2 | 3.0 |
+| Alternating removal, cap 2 | 23/24 | 17.8 | 9.4 |
+| Alternating removal, cap 8 | 23/24 | 20.3 | 9.1 |
+| Same wrong given, cap 8 | 21/21 | 2.7 | 1.5 |
+
+One regression on the cap-two removal of `UudquRlUfvA` was 10.5 to 13.7 ms. All three timeouts were on `SiMG6L3vkhg` before the change. Its cages share an unknown difference. The new build finished the original in 21 ms and the removals at caps two and eight in 326 and 534 ms. [Replaying](#variant-edits-against-iss) `1 5000 contradict 8 4612 R1C1_1` brought the rejection from 2,055 to 1.4 ms.
+
+A separate 90-second comparison on that same puzzle used one warm-up and three passes. All results agreed with ISS. Pencilshire and ISS took 20.9 and 187.7 ms for uniqueness, 281.5 and 26,767 ms for cap two, 457.3 and 71,487 ms for cap eight and 1.7 and 1.6 ms for the wrong given. These figures describe this particular rule combination.
+
 ### A sum paired with a frequency · January 2, 2027 UTC
 
 The Look-and-Say case `qJhYQxSdffI` surfaced in a wider wrong-given sample. Each alternative checks a total and a digit frequency over the same positions. [Frequency sums](src/frequency-sums.ts) recognizes the behavior of each state machine and tabulates the accepted multisets at compilation. During search, the count of placed copies and a [capacity table](src/choice-counts.ts) bound how many times each digit can appear. The inner loop intersects those bounds with the table and leaves exact placement to search.

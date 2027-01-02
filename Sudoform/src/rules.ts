@@ -56,6 +56,8 @@ export interface Rule {
   connection?: { mask: number; target?: number; separateLayer?: boolean; width?: number };
   // Reuse the actual compiled branches to apply unconditional exclusions.
   sumChoices?: Rule[][];
+  // Each alternative equates the totals of two disjoint runs.
+  runChoices?: number[][][];
   // Compiled alternatives of an inclusive OR. The branches can overlap.
   alternatives?: { branches: Rule[][]; layouts: boolean };
   derivedSums?: { count: number; expand: (offset: number) => Rule[] };

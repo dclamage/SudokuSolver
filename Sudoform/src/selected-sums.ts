@@ -4,10 +4,17 @@ import { bit, digit, low, size, type Board, type Rule } from "./rules.js";
 import { cancelHouses } from "./signed-houses.js";
 import { signedSum } from "./signed-sum.js";
 
+// A house complement may read positions outside the drawn clue.
+// Revisit the choice when any of those positions changes.
+function withComplements(rule: Rule, branches: Rule[][], length: number) {
+  const cells = [...new Set([...rule.cells, ...branches.flatMap((br) => br.flatMap((r) => r.cells))])];
+  return { ...rule, cells, filter: anyBranch(cells, branches, new Uint16Array(length)).filter };
+}
+
 // Derive constants only from unconditional exclusions and the permanent
 // domains. A selector can be outside the grid or use a different alphabet.
-export function selectedSums(rules: Rule[], domains: Board) {
-  if (!rules.some((r) => r.source?.group?.join === "any")) return rules;
+export function selectedSums(rules: Rule[], domains: Board, explicitBoard: boolean) {
+  if (!rules.some((r) => r.runChoices || (explicitBoard && r.source?.group?.join === "any"))) return rules;
   const units = rules.filter((r) => r.distinct);
   const houses: { cells: number[]; total: number }[] = [];
   for (const { cells } of units) {
@@ -21,6 +28,31 @@ export function selectedSums(rules: Rule[], domains: Board) {
   return rules.map((rule): Rule => {
     const group = rule.source?.group;
     if (group?.join !== "any" || !group.children.length) return rule;
+    // A long equality can have a different set of distinct terms on
+    // each side. Check the original groups and their shorter complements
+    // together, before combining the candidates from alternative readings.
+    if (rule.runChoices) {
+      const branches = [];
+      for (const [left, right] of rule.runChoices) {
+        const cells = left.concat(right);
+        if (new Set(cells).size !== cells.length) return rule;
+        const raw = signedSum(
+          cells,
+          cells.map((_, j) => (j < left.length ? 1 : -1)),
+          0,
+        );
+        const short = cancelHouses(raw, houses, 16);
+        const bound = signedPartitions([...units, raw]).at(-1)!;
+        if (bound === raw && short === raw) return rule;
+        branches.push(short === raw ? [bound] : [bound, signedPartitions([...units, short]).at(-1)!]);
+      }
+      // Rank decisions using the clue the setter drew.
+      return {
+        ...withComplements(rule, branches, domains.length),
+        decisionCells: rule.decisionCells ?? rule.cells,
+      };
+    }
+    if (!explicitBoard) return rule;
     if (rule.sumChoices) {
       const branches = rule.sumChoices.map((br) => distinctSubtotals(br, units));
       if (branches.some((br, j) => br.some((r, k) => r !== rule.sumChoices![j][k])))
@@ -66,14 +98,6 @@ export function selectedSums(rules: Rule[], domains: Board) {
       const bound = signedPartitions([...units, short]).at(-1)!;
       return [gate, bound];
     });
-    // Untouched cells keep their full support on each alternative. Watch
-    // the new cells too so a change outside the drawn clue wakes the OR.
-    const cells = [...new Set([...rule.cells, ...branches.flatMap((br) => br.flatMap((r) => r.cells))])];
-    return {
-      ...rule,
-      cells,
-      variableSum,
-      filter: anyBranch(cells, branches, new Uint16Array(domains.length)).filter,
-    };
+    return { ...withComplements(rule, branches, domains.length), variableSum };
   });
 }

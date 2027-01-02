@@ -241,7 +241,8 @@ export class Engine {
     }
     rules = shortTotals(rules);
     rules = choiceCounts("domains" in input ? input.symbols : input.n, rules);
-    if (this.explicitBoard) rules = selectedSums(signedPartitions(rules), this.root);
+    if (this.explicitBoard) rules = signedPartitions(rules);
+    rules = selectedSums(rules, this.root, this.explicitBoard);
     rules = choiceQuotas(this.root, rules);
     this.schedule = rules;
     const length = this.root.length + (this.sums?.length ?? 0);
