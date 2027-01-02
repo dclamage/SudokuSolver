@@ -110,6 +110,19 @@ The [original 17 difficult uniqueness checks](tests/iss/replay.mjs) all matched 
 
 To repeat, use the [edited workload commands](#variant-edits-against-iss) and the pinned corpus. Choose **Median within** in the report to change the response threshold.
 
+### January 2, 2027 UTC · Live edits and slow cases
+
+**Hosted editor.** On build `af7681d`, enable True Candidates with a count cap of eight on a nonconsecutive Sudoku with r1c2 = 4, r2c1 = 6 and r3c6 = 3. The completed board has 598 marks including givens. Place a 5 at r5c5. In one Chromium run the first frame with confirmed candidates arrived after 46 ms on desktop and 51 ms on an emulated phone. Both showed 81 non-gray digits at that point. Completion took 264 and 267 ms respectively, with 534 marks including givens. These are browser times on the host Mac, measured from keydown or keypad click to an animation frame. A Node replay was running concurrently.
+
+Then reload to discard cached counts, re-enable the overlay, erase the 5 and put a second 4 at r1c3 while the search is busy. On both layouts the slower request showed partial results before the next input. The replacement reached an idle board with only the four givens by the 66 ms observation in both runs. The contradiction stayed visible for at least 3.1 seconds, with no stale candidate repaint. The probe waited at least 40 ms before accepting an idle frame.
+
+**Selected replay.** The December 25 snapshot, [pinned solver](README.md#comparing-with-interactive-sudoku-solver) and [benchmark worker](tests/iss/worker.mjs) were the same as in the January 1 comparison. For each task, take the rows with no completed Pencilshire timing and the first five matched controls with all three previous Pencilshire times under 40 ms. Replay each selected edit once per engine with a two-second deadline, excluding setup. This is a check for persistent delays on specific cases. It cannot estimate their frequency in new puzzles or establish overall speed.
+
+- All 15 control pairs finished and matched the complete capped candidate arrays.
+- All 21 cap-two removals exceeded two seconds in both engines. These cases are useful for testing progress and cancellation. A timeout gives no answer count or evidence of agreement.
+- For wrong givens at caps one and eight, start profiling with `_u1SXY_VatM` and `4bri-zC18Ps`. Both have Yin-Yang and branch constraints. ISS proved the contradiction in 121/115 ms and 597/623 ms respectively. Pencilshire timed out on both at both caps. The cases share features, but these timings alone do not identify the cause.
+- The other two wrong givens, `7BiyQxa-BiQ` and `W8jyEch7baE`, exceeded the limit in both engines at both caps. The original solution for `W8jyEch7baE` also took longer than the 15-second setup budget in the first attempt. Raising the setup allowance to 90 seconds let the test generate the wrong given. The two-second candidate deadline was unchanged.
+
 ## Repeated sums and short arrows · January 1, 2027
 
 When two groups contain matching values, mutually exclusive positions on either side set a minimum number of different digits. A greedy scan at compilation finds a lower bound. In search, reject excess repeats and force any required value with a single remaining position. In `d4OxH2XyzrE` (*Broken Arrows*), eight loose circles share a box. The nine matching arrow sums therefore need at least eight different digits. The three-run median was 184 ms versus 902 ms for ISS. Before the change, our search took about 19 s. The repeat bound alone captured most of the gain.

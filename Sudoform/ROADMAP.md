@@ -6,12 +6,12 @@
 
 ## Order of work
 
-**January 2, 2027 UTC. The next milestone is a dependable setting session.** Prioritize problems that lose work, misstate answers or block publication. Then reduce time spent on repeated edits. Favor tools that work for built-in and custom rules together. Revisit the ranking after running the sessions below. New ideas go into the relevant design notes until they solve a demonstrated problem in the current milestone.
+**January 2, 2027 UTC. The first setting sessions passed on the private site. Next, keep live feedback useful during slow edits.** Prioritize problems that lose work, misstate answers or block publication. Then reduce time spent on repeated edits. Favor tools that work for built-in and custom rules together. Revisit the ranking after running the sessions below. New ideas go into the relevant design notes until they solve a demonstrated problem in the current milestone.
 
 | Priority | Deliverable | Evidence to move on |
 | --- | --- | --- |
-| 1 · Now | Open, set, save, playtest and export reliably | Run the three sessions below on desktop and touch. Resolve reproducible load failures, lost work, incorrect results and silent export changes first. Record gesture counts, detours and remaining limitations. |
-| 2 · Next | Keep True Candidates and clue comparisons responsive through edits | Measure first useful feedback and completion on the current build, including slow, multiple-answer and contradictory drafts. Cancel superseded work. Prove replacement counts, restored answers and private goal compatibility against fresh search. |
+| 1 · Ongoing | Open, set, save, playtest and export reliably | Repeat the [three sessions](#first-setting-sessions) on releases that change these workflows. Address lost work, wrong answers and silent export changes immediately. Check real phone keyboards and touch targets when hardware is available. |
+| 2 · Now | Keep True Candidates and clue comparisons responsive through edits | Measure first useful feedback and completion on the current build, including slow, multiple-answer and contradictory drafts. Cancel superseded work. Prove replacement counts, restored answers and private goal compatibility against fresh search. |
 | 3 | Give custom rules the same setting tools | Start with a saved pair rule using the built-in [edge comparison](README.md#compare-edge-clues) workflow, including negative exemptions. Reuse its gesture, linked artwork, edit preview, undo and sharing. Apply the same approach to an anchored tool on a second answer layer. |
 | 4 | Validate intended solve paths | Inventory outstanding C# solver options against real setting cases. Prioritize missing deductions, reliable intended-step bypass checks and variant interactions. Extend hint rehearsal to rectangular layouts and test a bypass through another valid layout move. Then reproduce the [classic difficulty reference](DESIGN.md#reproduce-frontier-pressure) for setters. |
 | 5 | Extend puzzle and source coverage selectively | Use outstanding GM cases privately, ISS examples and [puzz.link families](PUZZLINK.md#delivery-order) to expose reusable gaps. Demonstrate authoring, edit analysis and a faithful public output for each addition. |
@@ -20,7 +20,7 @@
 
 ### First setting sessions
 
-**First task.** Reproduce the intermittent cold-start failures on the private site. Compare the normal entry with the single-file build under serial and simultaneous fresh browser loads. Record failed requests and time to the first usable edit. Check that the worker starts and the intended draft reopens. A successful HTML response alone does not test the editor.
+**Startup check.** Test cold starts on the private site. Compare the normal entry with the single-file build under serial and simultaneous fresh browser loads. Record failed requests and time to the first usable edit. Check that the worker starts and the intended draft reopens. A successful HTML response alone does not test the editor.
 
 Start from the normal entry point without a deep link. Use a keyboard and mouse, then touch at phone width. Record actual device and browser coverage separately from emulation. Count gestures to find a tool, repeat a clue, change its parameters, fix a mistake and resume the previous brush. Compare with the familiar f-puzzles and Sudoku Maker workflows where available.
 
@@ -30,9 +30,32 @@ Start from the normal entry point without a deep link. Use a keyboard and mouse,
 | Custom or ambiguous Sudoku | Create and reuse a rule with one drawing and alternative meanings. Edit one instance, reopen with an empty local library and compare its answers. Check that public output preserves the intended presentation, states what the receiving player can enforce and omits private intentions. |
 | Non-digit puzzle | Move a Star Battle region boundary with an intended star layout. Use the [example where a unique answer is replaced](README.md#try-an-edit-that-changes-the-answer). Check restored and lost possibilities, undo, reopen and round-trip a supported player link. |
 
-Triage slow feedback during those sessions. The [pinned ISS comparison](AUDIT.md#full-comparison-on-january-1-2027-utc) matched 5,755 eligible answer sets through the developer adapter. It does not measure setting or publication. The [edited workload](PERFORMANCE.md#response-times-on-edits) still recorded 21 cap-two removal timeouts on that revision. Replay those edits, wrong givens and ordinary controls before choosing an optimization. Report browser latency separately from solver time. Keep counts labeled as capped, pending or proved. A slow proof should never block drawing the next clue.
+### January 2 setting review
 
-**Review point.** After these sessions, rank the observed issues by impact and frequency. Fix data loss, incorrect results and blockers wherever they occur. For repeated friction, record the before and after gesture count or delay on the same task. Broad new imports, a complete genre catalog, a universal knowledge model and a new difficulty scale can wait.
+Build `af7681d` passed all three sessions on the private site in Chromium and WebKit. The desktop used keyboard and mouse at 1440×960. Phone tests used a 390×844 touch viewport, with Chromium drags and WebKit tap-by-tap selection plus Apply. These are browser simulations on the host Mac. A physical phone, a remote connection and a real soft keyboard remain untested.
+
+**Publication and recovery came first.** The old homepage failed four of four concurrent cold starts with 502 responses on different modules. The portable entry passed all four. The new homepage serves the same self-contained file at the original URL. All 16 Chromium starts passed, four serial and three batches of four. From navigation through a saved edit, serial trials took 242–338 ms and concurrent trials 272–633 ms. All got a contradiction from the worker and repeated it on reload within 814 ms of the initial navigation. A workspace saved by the previous build reopened unchanged.
+
+An export opened during a live check could keep a clues-only URL even after the JSON included the answer. Both now share one result. A delayed check verified waiting, opting out, reopening and requiring an answer for fog. SudokuPad rendered the synthetic exports in its actual player with a local response supplying the puzzle payload. No short link was created.
+
+**Repeated actions.** Counts below include taps, clicks, strokes, individual keys or one field replacement. They exclude scrolling, waiting and automatic saves. The phone column uses Chromium drags. Other paths may be shorter.
+
+| Action | Desktop | Phone | Observation |
+| --- | ---: | ---: | --- |
+| Select Arrow and draw it | 2 | 2 | The phone shortcut avoids opening Tools. |
+| Select Killer cage | 1 | 1 | The brush stays active. |
+| Draw a cage and choose a suggested sum | 3 → 2 | 3 → 2 | One save per cage, with no confirmation tap. |
+| Tap a cage, preview a suggestion, type a different sum and save | 4 | 4 | Skip the preview to save one tap. Undo takes one action. |
+| Create the first shared line from Rule group, require a crossing and choose Save & draw more | 5 | 7 | Tools and Cells add two phone taps. Each repeat takes one stroke. |
+| Change just one copy through Elements | 4 | 5 | Open Solver first on a phone. |
+| Open Star Battle from Examples | 3 | 3 | The example starts in Region impact. |
+| Add a star intention and return to Region impact | 8 | 9 | Closing the preview and returning through the main editor is the longest remaining detour. |
+
+- **Everyday Sudoku.** With True Candidates active, changing a cage to an impossible sum and undoing it took 63/43 ms on desktop and 78/60 ms on phone, measured from the button action to the rendered verdict in one hosted run. The second cage could start immediately after typing the first sum, as observed in Sudoku Maker and stock f-puzzles. Press Enter for the last typed clue. The comparison excluded optional user scripts. In both Playtest and SudokuPad, a wrong digit left r9c8 covered and the correct r1c1 revealed it.
+- **Custom lines.** The first two strokes reduced 20 answers to six and then one. A third line placed from a saved definition was changed to Exactly one. SudokuPad showed all three strokes and associated each rule with its cells. An editable file reopened with the same answer and public URL in an empty library. The private intention remained only in the project.
+- **Star Battle.** The orange **!** identifies the blocked r2c2 edit. Disabling protection and trying it replaced one unique layout with another in 52/88 ms on desktop/phone in one run. Two stars became impossible and two became forced. Both levels of undo and redo worked. Reopening the puzz.link URL preserved the new layout and omitted the intention.
+
+**Next.** Profile the two wrong givens where ISS proved a contradiction within the time budget and Pencilshire did not. Both solvers exceeded two seconds on all 21 difficult cap-two removals in the [targeted replay](PERFORMANCE.md#january-2-2027-utc--live-edits-and-slow-cases). Use those to test early feedback and cancellation. Keep the ordinary interactive controls in every performance comparison. Then shorten the trip from a region preview to Intentions without losing unsaved changes.
 
 ## Delivery history
 
