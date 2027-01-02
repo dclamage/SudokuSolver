@@ -191,6 +191,20 @@ Select the 153 original IDs that exercised either prototype on the original or i
 
 On the fixed wrong givens, `iG9dyK8RoD0` dropped from 24.55 seconds to 1.15 seconds and `RReBoAtHyTQ` from a timeout to 199 ms. Some smaller cases cost more. For example, `23jE9PBUmQI` rose from 714 to 961 ms. No timed-out answer is counted as an agreement.
 
+### Counting different digits on a path · January 2, 2027 UTC
+
+A standalone linked check such as `countDistinct(A) == B` can use unconditional all-different groups. In `nP7somL53Wk` after clue removal, seven cells of a path are in column 7. Its other two cells see both uncounted positions of that column. They can only repeat digits from the seven counted cells, so the result is exactly seven. The shortcut checks the actual houses and symbol pools on this board. Removing box uniqueness can change the result.
+
+Take all 46 reference puzzles using CountDistinct. Compare `c30c142` with these bounds on the same Mac, with one warm-up, three alternating trials and a 25-second budget. All 46 reference assignments matched. Capped frequencies agreed in every completed pair.
+
+| Task | Completions before → after | Matched pairs | Paired median (ms) | Paired p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Original uniqueness | 46 → 46 | 46 | 1.94 → 1.19 | 236 → 195 |
+| Alternating removal, cap two | 41 → 42 | 41 | 9.00 → 5.34 | 345 → 108 |
+| Fixed wrong given, cap eight | 42 → 42 | 42 | 0.78 → 0.45 | 42 → 33 |
+
+The removal on `nP7somL53Wk` took 36 ms after previously exceeding 25 seconds. A separate replay agreed with the full ISS count array. The removal on `sUpfZ8ybXE4` slowed from 1.18 to 1.72 seconds. Four other removals exceeded the budget on both builds.
+
 ### Alternative equal sums · January 2, 2027 UTC
 
 Two ways of adding the same digit to opposite sides of an equality encode an absolute difference. With [three positions](src/choices.ts), a bit shift per candidate difference finds support in both directions. For [longer runs](src/selected-sums.ts), bound each side using its unconditional no-repeat groups. Subtracting a whole house can also turn a long sum into a shorter one. Keep both bounds, since they can rule out different digits.

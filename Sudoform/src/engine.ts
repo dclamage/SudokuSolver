@@ -6,6 +6,7 @@ import { selectedDigits } from "./selected-digits.js";
 import { selectedSums } from "./selected-sums.js";
 import { cageComplements, signedPartitions } from "./house-sums.js";
 import { choiceCounts } from "./choice-counts.js";
+import { bindDistinctCounts } from "./sequence-rules.js";
 import { hasSight } from "./sight-lines.js";
 import { PatternPool } from "./pattern-pool.js";
 import { answerProjection, puzzleGroups, type VariableGroup, type AnswerSelection } from "./answer-groups.js";
@@ -244,6 +245,7 @@ export class Engine {
     if (this.explicitBoard) rules = cageComplements(this.root, signedPartitions(rules), this.digitSize);
     rules = selectedSums(rules, this.root, this.explicitBoard);
     rules = choiceQuotas(this.root, rules);
+    rules = bindDistinctCounts(this.root, rules);
     this.schedule = rules;
     const length = this.root.length + (this.sums?.length ?? 0);
     if (

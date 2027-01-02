@@ -80,6 +80,8 @@ export interface Rule {
   shadeWidth?: number;
   // A branch can select which subset of cells contributes to a total.
   variableSum?: boolean;
+  // Bind a standalone count to the unconditional groups in this search.
+  distinctCount?: { out: number; positions: number[]; offset: number };
   // Optional dynamic tie breaker for standalone two-color fields.
   shadingWeight?: Float64Array;
   rankShading?: (b: Board, priority: Uint32Array) => number;
