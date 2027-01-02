@@ -65,6 +65,13 @@ export function puzzlePaste(
       "factors/5/5/rvvcm9jf54653-28ca2833-14",
       "latin rooms products multiplication cages tomtom digits",
     ],
+    [
+      "Kropki",
+      "kropki/4/4/aa7fioco",
+      "latin dots white black ratio difference negative all given edges consecutive",
+    ],
+    ["Minarism", "minarism/4/4/hhhq21pgi", "latin inequality inequalities difference edges greater less"],
+    ["Skyscrapers", "skyscrapers/4/4/k13h4j3g", "latin outside margins visibility heights building sight"],
   ];
   const samples = examples.map(([name, code, tags]) => {
     const url = "https://puzz.link/p?" + code;
@@ -152,14 +159,28 @@ export function puzzlePaste(
       } else {
         const q = parsed.puzzle,
           n = q.n;
-        const margin = q.field?.kind === "template" ? 0.33 : 0.05;
+        const margin =
+          "latin" in parsed && parsed.latin === "skyscrapers"
+            ? 0.83
+            : q.field?.kind === "template"
+              ? 0.33
+              : 0.05;
         el("grid").innerHTML =
           `<svg viewBox="${-margin} ${-margin} ${n + 2 * margin} ${n + 2 * margin}" role="img" aria-label="Puzzle preview">${board(q, { selected: [], hidden: new Set() })}</svg>`;
         el("note").textContent = q.field
           ? (previewNotes[q.field.kind] ?? "Open a copy to edit the clues.")
-          : q.elements.length
-            ? "Rows and columns use each digit once. Products open as editable multiplication cages."
-            : "Standard rows, columns and boxes. Only the givens come from the link.";
+          : "latin" in parsed
+            ? {
+                kropki:
+                  "All dots are given. Either color is legal on 1–2. Use Draft markers to reopen blank edges.",
+                minarism:
+                  "Numbers show differences. The narrow end of each inequality points to the smaller digit.",
+                skyscrapers:
+                  "Each clue counts buildings visible from that side. Tap a margin to compare heights.",
+              }[parsed.latin]
+            : q.elements.length
+              ? "Rows and columns use each digit once. Products open as editable multiplication cages."
+              : "Standard rows, columns and boxes. Only the givens come from the link.";
         el("rules").textContent = rulesText(q);
       }
       el("preview").hidden = false;
@@ -243,8 +264,9 @@ export function playerExportControls(p: Puzzle | CustomGrid) {
     if (moved)
       detail = `The player moves ${moved} ${moved === 1 ? "count" : "counts"} to the top of each room’s leftmost column. `;
   }
-  if (!("format" in p) && !p.field && p.elements.length)
+  if (!("format" in p) && p.elements[0]?.kind === "tomtom")
     detail = "The player shows the cages as room walls and omits the multiplication signs. ";
+  if (option.url.includes("?kropki/")) detail = "All dots are given. Either color is legal on 1–2. ";
   return `<div class="pl-export">
     <label>puzz.link<input id="pl-url" readonly value="${esc(option.url)}"></label>
     <div class="pair">${"format" in p ? '<button id="cg-copy-player" class="btn" type="button">Copy puzz.link</button>' : button("copy-player", "Copy puzz.link")}<a class="btn" href="${esc(option.url)}" target="_blank" rel="noopener noreferrer">Open player</a></div>

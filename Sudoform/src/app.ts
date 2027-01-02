@@ -2236,6 +2236,9 @@ function pastePuzzle(value = "") {
     if (starBorders(q)) selectTool("star-regions");
     else if (q.field) selectTool(q.field.kind);
     else if (q.elements[0]?.kind === "tomtom") selectTool("tomtom");
+    else if (q.puzzLinkSource?.includes("?skyscrapers/")) changeTool("sky");
+    else if (q.puzzLinkSource?.includes("?kropki/")) selectTool("white");
+    else if (q.puzzLinkSource?.includes("?minarism/")) changeTool("less");
     else changeTool("given");
   }, importPenpa, (grid) => openCustomGrid(undefined, undefined, undefined, grid));
   if (value) {

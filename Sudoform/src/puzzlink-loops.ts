@@ -6,6 +6,8 @@ import {
   readCounts,
   writeCounts,
   writeSparse,
+  readCircles,
+  writeCircles,
   writeLink,
   type PlayerLink,
 } from "./puzzlink-codec.js";
@@ -61,27 +63,9 @@ function writeArrows(arrows: Record<number, Arrow>, width: number, height: numbe
 }
 
 function readPearls({ body, width, height }: PlayerLink, grid: CustomGrid) {
-  const size = width * height;
-  if (!/^[0-9a-q]+$/.test(body) || body.length !== Math.ceil(size / 3))
-    throw Error("The Masyu pearl data does not match the grid size.");
-  let i = 0;
-  for (const c of body) {
-    const group = parseInt(c, 27);
-    for (const weight of [9, 3, 1]) {
-      const value = Math.floor(group / weight) % 3;
-      if (value) {
-        if (i >= size) throw Error("There is a pearl past the last cell.");
-        grid.loops!.pearls![key(i, width)] = value === 1 ? "white" : "black";
-      }
-      i++;
-    }
-  }
-}
-function writePearls(values: number[]) {
-  let body = "";
-  for (let i = 0; i < values.length; i += 3)
-    body += (values[i] * 9 + (values[i + 1] ?? 0) * 3 + (values[i + 2] ?? 0)).toString(27);
-  return body;
+  readCircles(body, width * height, "Masyu pearl").forEach((v, i) => {
+    if (v) grid.loops!.pearls![key(i, width)] = v === 1 ? "white" : "black";
+  });
 }
 
 // The player accepts zero loops if every non-clue cell can be shaded.
@@ -129,7 +113,7 @@ export function writeLoopLink(grid: CustomGrid) {
       const color = pearls[key(i, width)];
       return !color ? 0 : color === "white" ? 1 : 2;
     });
-    return writeLink({ ...link, id: "mashu", body: writePearls(values) });
+    return writeLink({ ...link, id: "mashu", body: writeCircles(values) });
   }
   const values = Array.from({ length: width * height }, (_, i) => game.numbers[key(i, width)] ?? absent);
   return writeLink({ ...link, id: "slither", body: writeCounts(values) });

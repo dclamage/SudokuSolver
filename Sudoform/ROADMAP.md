@@ -38,7 +38,7 @@ Row 5 starts with a [technique library](README.md#technique-library) sharing the
 
 [Hybrid templates](README.md#combine-shading-with-digits) add independently editable digit permissions to either color. Setters can compare replacement counts across full answers, layouts or digit grids and write hints for overlaps between clues and house quotas. [Hybrid checks](tests/hybrid-counts.test.mjs) enumerate every 4×4 Sudoku and test projected counts, entry-to-color and color-to-entry moves.
 
-The [link preview](README.md#open-a-puzzle-link) supports 15 types, including four sharing room boundaries. Search examples by name, rule or size. Next, reuse edge and outside clues on Latin boards. Preserve their meaning through edits, especially on unmarked edges.
+The [link preview](README.md#open-a-puzzle-link) supports 18 types, including four sharing room boundaries and three with Latin edge or margin clues. Search examples by name, rule or size. Next, compare inequalities, differences and ratios with the same controls used for dots. Keep the direction, any parallel clues and the effect of negative rules visible.
 
 [Guide-based clue placement](README.md#paint-clues-from-an-answer) works on five numbered shading types. It keeps one example or intended answer while applying and evaluating edits. A Nurikabe transfer is one action with two changed cells and a fresh search. Expand the same interaction to anchored tools and wildcard clues.
 

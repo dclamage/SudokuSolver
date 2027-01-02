@@ -4,6 +4,7 @@ import { blankCircle, circleBase } from "./kurotto.js";
 import { mineBase } from "./mines.js";
 import { hasNotes } from "./marks.js";
 import { readLoopLink, writeLoopLink } from "./puzzlink-loops.js";
+import { latinBoard, latinGenre, readLatinLink, writeLatinLink } from "./puzzlink-latin.js";
 import { readTapa, writeTapa } from "./puzzlink-tapa.js";
 import { roomGenre, readRoomLink, writeRoomLink, writeFactors } from "./puzzlink-rooms.js";
 import { checkGrid, countGrid, gridField, type CustomGrid } from "./custom-grid.js";
@@ -41,6 +42,8 @@ function numbersLink(id: string, n: number, values: number[]) {
 export function readPuzzLink(input: string) {
   const link = playerLink(input);
   const { id, width: n, height, body, flag } = link;
+  const latin = latinGenre(id);
+  if (latin) return readLatinLink(link, latin);
   if (id === "slither" || id === "mashu" || id === "yajilin") return readLoopLink(link);
   if (roomGenre(id)) {
     if (flag) throw Error(`The ${id} option “${flag}” is not supported.`);
@@ -155,11 +158,11 @@ export function readPuzzLink(input: string) {
   return { kind: "puzzle" as const, puzzle: validate(q), name, clues, width: n, height };
 }
 
-function checkPublicRules(q: Puzzle, cages = false) {
+function checkPublicRules(q: Puzzle, acceptsElements = false) {
   if (q.field?.digits) throw Error("This hybrid needs both the digit grid and the layout.");
   if (q.fill || q.chaos || q.oneUp || q.exterior || q.route)
     throw Error("This puzzle uses an unsupported answer layer.");
-  if ((!cages && q.elements.length) || q.perimeterFog || q.trimFog || q.undecided?.length)
+  if ((!acceptsElements && q.elements.length) || q.perimeterFog || q.trimFog || q.undecided?.length)
     throw Error("The link would omit constraints, artwork or unfinished clues.");
   if (q.rules.trim()) throw Error("The player link cannot include additional written rules.");
   if (q.givens.some((_, i) => hasNotes(q.givenMarks, i)))
@@ -196,8 +199,10 @@ export function writeCountLink(f: Template & { clues: number[] }, width: number,
 export function writePuzzLink(q: Puzzle) {
   validate(q);
   const factors = !q.field && !!q.elements.length && q.elements.every((e) => e.kind === "tomtom");
-  checkPublicRules(q, factors);
+  const latin = latinBoard(q);
+  checkPublicRules(q, factors || latin);
   if (factors) return writeFactors(q);
+  if (latin) return writeLatinLink(q);
   const { field: f, n } = q;
   if (!f) {
     standardSize(n);

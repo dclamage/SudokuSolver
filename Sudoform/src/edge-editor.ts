@@ -69,7 +69,7 @@ export function edgeEditor(
           ${joint ? '<label class="flex"><input type="checkbox" id="ec-protect" checked>Map only edits compatible with all intentions</label>' : ""}
           <small id="ec-legend"></small>
         </div>
-        <div class="spread"><small id="ec-negative"></small><button id="ec-draft" data-do="draft-markers" class="link">Draft markers</button></div>
+        <div class="spread ec-rules"><details id="ec-rules"><summary>Negative rules</summary><small id="ec-negative"></small></details><button id="ec-draft" data-do="draft-markers" class="link">Draft markers</button></div>
       </section>
     </div>
     <div class="lab-foot"><small id="ec-summary"></small><button class="outline" id="ec-find"></button><button class="btn" id="ec-cancel">Cancel</button><button class="primary" id="ec-apply">Apply</button></div></div>
@@ -239,6 +239,7 @@ export function edgeEditor(
         : e.kind === "negativeXV",
     );
     get("negative").innerHTML = rules.map((e) => esc(ruleFor(e, p))).join(" ");
+    get("rules").hidden = !rules.length;
     btn("draft").dataset.do = "draft-markers:" + kind;
     btn("draft").hidden = !rules.some((e) => p.elements.includes(e));
     btn("complete").hidden = !canComplete(p, kind);

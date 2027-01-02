@@ -4457,6 +4457,11 @@ dialog:has(#custom-grid) { width:min(96vw,1140px); }
   margin: 0;
   gap: .4rem;
 }
+#edge-editor .ec-rules {flex-wrap:wrap;align-items:start}
+#edge-editor .ec-rules:has(details[hidden]):has(button[hidden]) {display:none}
+#edge-editor .ec-rules summary,#ec-draft {padding:.45rem 0;min-height:2.7rem;font-size:.94rem}
+#edge-editor .ec-rules details[open] {flex:1 0 100%;order:1}
+#edge-editor .ec-rules:has(details[open]) #ec-draft {margin-left:auto}
 #ec-location {
   color: var(--ink);
   font-size: .92rem;

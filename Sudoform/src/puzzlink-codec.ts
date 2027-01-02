@@ -183,3 +183,31 @@ export function writeCounts(values: number[]) {
     step,
   );
 }
+
+// Three marks per base-27 character. Masyu and Yin-Yang use cells,
+// Kropki uses the same format over interior edges.
+export function readCircles(body: string, size: number, what: string) {
+  validLength(size);
+  if (!/^[0-9a-q]+$/.test(body) || body.length !== Math.ceil(size / 3))
+    throw Error(`The ${what} data does not match the grid size.`);
+  const values = new Array<number>(size);
+  let i = 0;
+  for (const c of body) {
+    const group = parseInt(c, 27);
+    for (const weight of [9, 3, 1]) {
+      const v = Math.floor(group / weight) % 3;
+      if (i < size) values[i++] = v;
+      else if (v) throw Error(`There is a ${what} mark past the last position.`);
+    }
+  }
+  return values;
+}
+export function writeCircles(values: number[]) {
+  validLength(values.length);
+  if (!values.every((v) => v === 0 || v === 1 || v === 2))
+    throw Error("Use only blank, white or black circles.");
+  let body = "";
+  for (let i = 0; i < values.length; i += 3)
+    body += (values[i] * 9 + (values[i + 1] ?? 0) * 3 + (values[i + 2] ?? 0)).toString(27);
+  return body;
+}
