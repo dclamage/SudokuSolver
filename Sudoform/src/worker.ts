@@ -318,11 +318,11 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" | 
       const engine = new Engine(p, undefined, groups);
       if (p.oneUp) prepareWallDigits(p, engine);
       const first = job.exteriorOnly ? afterRoute(p) : job.layoutOnly && p.field?.digits ? p.n * p.n : 0;
-      // Binary layouts and paths have their own forced-state visuals.
-      // Only digit grids can display a separate pending mark per value.
-      if (job.groups || !job.preview || p.field || p.route || p.chaos || p.exterior)
-        return engine.trueCandidates(job.cap, first);
-      const reuse = job.reuse !== false && p.n <= 9 && !first;
+      if (!job.preview || job.layoutOnly || job.exteriorOnly) return engine.trueCandidates(job.cap, first);
+      // Only plain digit searches share their answer index and uniqueness
+      // proof. Other layers can still report progress on individual slots.
+      const plain = !job.groups && !p.field && !p.route && !p.chaos && !p.exterior;
+      const reuse = plain && job.reuse !== false && p.n <= 9;
       const indexed = reuse && previousCandidates?.restrict(p, engine, job.cap);
       if (indexed) {
         const { masks, frequency, result } = indexed;
@@ -342,7 +342,7 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" | 
               complete = new CandidateIndex(p, solutions);
             }
           : undefined,
-        checked: job.check
+        checked: plain && job.check
           ? (result) => {
               check = { result, ms: performance.now() - start };
             }

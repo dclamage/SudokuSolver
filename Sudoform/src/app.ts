@@ -2498,13 +2498,15 @@ function renderCounts() {
   if (shortcut) shortcut.hidden = selected.length < 2;
   const pending = showCandidates && candidateData?.pending;
   svg.setAttribute("aria-busy", String(showCandidates && tasks.pending));
-  const key = candidateData?.fillPending
-    ? "Checking sizes…"
-    : pending
-      ? pending.some(Boolean)
-        ? "Gray = pending"
-        : "Counting…"
-      : "";
+  let key = "";
+  if (candidateData?.fillPending) key = "Checking sizes…";
+  else if (pending) {
+    const digits = pure() ? 0 : p.n * p.n;
+    const outside = pending.length - (p.exterior?.cells.length ?? 0);
+    key = pending.some((m, i) => m && (i < digits || i >= outside))
+      ? "Gray = pending"
+      : pending.some(Boolean) ? "Checking layout…" : "Counting…";
+  }
   for (const label of document.querySelectorAll<HTMLElement>(".pending-key")) {
     if (label.textContent !== key) label.textContent = key;
     label.hidden = !key;

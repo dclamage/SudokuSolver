@@ -199,15 +199,17 @@ function exteriorInk(p: Puzzle, v: View) {
       const rows = Math.ceil(n / cols);
       if (mask)
         for (const digit of digits(mask)) {
-          const count = v.frequency?.[idx * 16 + digit - 1];
+          const pending = (v.pending?.[idx] ?? 0) & bit(digit);
+          const counting = (v.counting?.[idx] ?? 0) & bit(digit);
+          const count = counting ? undefined : v.frequency?.[idx * 16 + digit - 1];
           const removed = (v.eliminate?.find(([i]) => i === id)?.[1] ?? 0) & bit(digit);
           contents += label(
             c + 0.09 + ((((digit - 1) % cols) + 0.5) * 0.82) / cols,
             r + 0.29 + ((Math.floor((digit - 1) / cols) + 0.5) * 0.62) / rows,
             symbol(digit),
             0.58 / cols,
-            removed ? "#d21a48" : count === 1 ? "#086739" : "#38335d",
-            600,
+            pending ? "#9293a5" : removed ? "#d21a48" : count === 1 ? "#086739" : "#38335d",
+            pending ? 400 : 600,
           );
         }
       else {
@@ -290,9 +292,14 @@ export function board(p: Puzzle, v: View) {
   // Border and selection strokes otherwise cut directly through vertex numbers.
   // When fog is active keep all clues under its mask.
   const badges = p.field?.kind === "template" && !v.visible ? [] as Shape[] : undefined;
-  if (p.field) layoutArt(s, n, p.field, v.solution, v.layoutEntries, v.mask, totalMargin(p), badges);
+  // A binary symbol describes the whole slot. A single witness for a
+  // star does not force it, and a faint edge promises both choices work.
+  const layouts = (p.field || p.route) && v.pending
+    ? v.mask?.map((m, i) => v.pending![i] ? 0 : m)
+    : v.mask;
+  if (p.field) layoutArt(s, n, p.field, v.solution, v.layoutEntries, layouts, totalMargin(p), badges);
   if (v.inventory) s.overlays.push(...v.inventory);
-  routeArt(s, p, v.solution, v.mask, v.routeNotes);
+  routeArt(s, p, v.solution, layouts, v.routeNotes);
   if (v.visible && p.trimFog !== false) trimCorners(s);
   let contents = `<rect width="${n}" height="${n}" fill="white"/>${bg}${s.underlays.map(drawShape).join("")}${colors}
     <path d="${thin}" stroke="#9595a5" stroke-width=".014"/>
