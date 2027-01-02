@@ -49,13 +49,15 @@ An export opened during a live check could keep a clues-only URL even after the 
 | Create the first shared line from Rule group, require a crossing and choose Save & draw more | 5 | 7 | Tools and Cells add two phone taps. Each repeat takes one stroke. |
 | Change just one copy through Elements | 4 | 5 | Open Solver first on a phone. |
 | Open Star Battle from Examples | 3 | 3 | The example starts in Region impact. |
-| Add a star intention and return to Region impact | 8 | 9 | Closing the preview and returning through the main editor is the longest remaining detour. |
+| Add a star intention and return to Region impact | 8 → 3 | 9 → 3 | Choose Intentions, tap a cell, then Add & return. The original measurements include clearing the old selection, explicitly choosing Star and checking the intention before saving. |
 
 - **Everyday Sudoku.** With True Candidates active, changing a cage to an impossible sum and undoing it took 63/43 ms on desktop and 78/60 ms on phone, measured from the button action to the rendered verdict in one hosted run. The second cage could start immediately after typing the first sum, as observed in Sudoku Maker and stock f-puzzles. Press Enter for the last typed clue. The comparison excluded optional user scripts. In both Playtest and SudokuPad, a wrong digit left r9c8 covered and the correct r1c1 revealed it.
 - **Custom lines.** The first two strokes reduced 20 answers to six and then one. A third line placed from a saved definition was changed to Exactly one. SudokuPad showed all three strokes and associated each rule with its cells. An editable file reopened with the same answer and public URL in an empty library. The private intention remained only in the project.
 - **Star Battle.** The orange **!** identifies the blocked r2c2 edit. Disabling protection and trying it replaced one unique layout with another in 52/88 ms on desktop/phone in one run. Two stars became impossible and two became forced. Both levels of undo and redo worked. Reopening the puzz.link URL preserved the new layout and omitted the intention.
 
-**Next.** Profile the two wrong givens where ISS proved a contradiction within the time budget and Pencilshire did not. Both solvers exceeded two seconds on all 21 difficult cap-two removals in the [targeted replay](PERFORMANCE.md#january-2-2027-utc--live-edits-and-slow-cases). Use those to test early feedback and cancellation. Keep the ordinary interactive controls in every performance comparison. Then shorten the trip from a region preview to Intentions without losing unsaved changes.
+**Follow-up on Star Battle.** The three-action path passed locally in Chromium and WebKit at both widths. Moving the border first made the old r1c4 goal impossible and the new r1c5 goal forced in the Intentions screen. Returning kept the selected region or the four highlighted candidate changes. Cancel and Escape discarded just the intention edit. Saving the preview combined both changes in one workspace undo. A hybrid check at 1440, 390 and 320 pixels moved a public rule into Intentions and back and recovered the original project.
+
+**Next.** Both solvers exceeded two seconds on all 21 difficult cap-two removals in the [targeted replay](PERFORMANCE.md#january-2-2027-utc--live-edits-and-slow-cases). Use those to test early feedback and cancellation. Keep the ordinary interactive controls in every performance comparison.
 
 ## Delivery history
 

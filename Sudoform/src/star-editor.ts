@@ -1,5 +1,6 @@
 import { board } from "./board.js";
 import type { Tally, Turnover } from "./edit-outcomes.js";
+import { previewIntentions } from "./intention-editor.js";
 import { enabled, rc, type Puzzle } from "./model.js";
 import { gridKeys, paintGrid } from "./paint-grid.js";
 import { Tasks } from "./session.js";
@@ -22,17 +23,17 @@ function difference(t?: Turnover) {
 
 export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: Puzzle) => void) {
   const { n } = p,
-    fixed = enabled(p).regions,
-    privateGoals = !!p.intentions?.length;
+    fixed = enabled(p).regions;
   const hybrid = p.field!.digits;
   const tasks = new Tasks();
   const candidates = new Tasks();
   const get = (k: string) => host.querySelector<HTMLElement>("#sr-" + k)!;
   const btn = (k: string) => get(k) as HTMLButtonElement;
   const input = (k: string) => get(k) as HTMLInputElement;
-  type History = { p: Puzzle; change?: string };
+  type History = { p: Puzzle; change?: string; before?: Puzzle };
   const undo: History[] = [],
     redo: History[] = [];
+  let closeIntentions: (() => void) | undefined;
   let draft: History = { p },
     report: StarReport | undefined;
   let tool: "grow" | "swap" = fixed ? "swap" : "grow";
@@ -65,7 +66,9 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
    <div class="paint-grid" id="sr-grid"></div>
    <div class="spread"><b id="sr-title"></b><button id="sr-undo" class="link">Undo</button><button id="sr-redo" class="link">Redo</button></div>
    <small id="sr-hint"></small>
-   ${privateGoals ? '<label class="flex"><input type="checkbox" id="sr-protect" checked>Protect intentions</label>' : ""}
+   <div class="spread"><button class="btn" id="sr-goals">Intentions</button>
+     <label class="flex" id="sr-guard"><input type="checkbox" id="sr-protect" checked>Protect intentions</label>
+   </div>
    <div class="brushes"><button class="btn" id="sr-map">Borders</button><button class="btn" id="sr-stars">Candidates</button><button class="btn" id="sr-example">Example</button></div>
    <small id="sr-caption"></small>
    <label class="flex" id="sr-changes"><input type="checkbox" id="sr-overlay" checked><span></span></label>
@@ -82,7 +85,7 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
   <details><summary>What can change?</summary><p class="help">Moving a single cell between regions keeps every star layout where that cell is empty. It can also bring back placements that put a star there. Swapping two cells keeps a layout when both have the same state.</p>
    <small>${hybrid ? "In a hybrid, digit rules can change too. Counts include digits and stars together. " : ""}The map tests the edited puzzle. A question mark means the proof is incomplete. Arrow keys move focus. Press Enter to choose.</small>
   </details>
- </section></div><div class="lab-foot"><small>${n}×${n} · ${n} regions</small><button class="btn" id="sr-close">Cancel</button><button class="primary" id="sr-save">Save regions</button></div>`;
+ </section></div><div class="lab-foot"><small>${n}×${n}<span> · ${n} regions</span></small><button class="btn" id="sr-close">Cancel</button><button class="primary" id="sr-save">Save regions</button></div>`;
   const grid = get("grid"),
     buttons = paintGrid(
       grid,
@@ -101,7 +104,7 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
       view === "example" ? (current?.jointAnswer?.length ? current.jointAnswer : current?.answer) : undefined;
     const selected = map && anchor !== undefined ? [anchor] : [];
     const svg = board(trial, { selected, hidden: new Set(), regions: map, mask, solution: answer });
-    const previous = undo.length ? prior.get(undo.at(-1)!.p) : undefined;
+    const previous = draft.before && prior.get(draft.before);
     const offset = hybrid ? n * n : 0;
     let overlay = "",
       changed = 0;
@@ -160,6 +163,11 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
           : "";
   }
   function render() {
+    const goals = draft.p.intentions?.length ?? 0;
+    const privateGoals = goals > 0;
+    get("guard").hidden = !privateGoals;
+    btn("goals").textContent = privateGoals ? "Intentions · " + goals : "Intentions";
+    btn("save").textContent = privateGoals || p.intentions?.length ? "Save changes" : "Save regions";
     const rows = report?.options ?? [],
       current = report?.current,
       total = current?.public;
@@ -254,7 +262,7 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
     candidates.cancel();
     busy = loading = false;
   }
-  function run(prove = false) {
+  function run(prove = false, resume: typeof view = "map") {
     stop();
     busy = true;
     message = "";
@@ -278,13 +286,14 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
           region,
           anchor,
           connected: input("connected").checked,
-          protect: privateGoals && input("protect").checked,
+          protect: !!draft.p.intentions?.length && input("protect").checked,
           prove,
         },
       },
       (r) => {
         busy = false;
         update(r);
+        if (resume !== "map" && view === "map" && !btn(resume).disabled) showView(resume);
       },
       (err) => {
         busy = false;
@@ -297,6 +306,12 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
   function reset() {
     region = anchor = undefined;
     run();
+  }
+  function record(next: History) {
+    undo.push(draft);
+    if (undo.length > 150) undo.shift();
+    redo.length = 0;
+    draft = next;
   }
   function choose(i: number) {
     if (view !== "map") return;
@@ -325,10 +340,7 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
       render();
       return;
     }
-    undo.push(draft);
-    if (undo.length > 150) undo.shift();
-    redo.length = 0;
-    draft = { p: changeRegion(draft.p, row), change: identity(row) + " · " + difference(row.turnover) };
+    record({ p: changeRegion(draft.p, row), before: draft.p, change: identity(row) + " · " + difference(row.turnover) });
     anchor = undefined;
     run();
   }
@@ -363,34 +375,34 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
       reset();
     };
   btn("reset").onclick = reset;
-  for (const k of ["map", "stars", "example"] as const)
-    btn(k).onclick = () => {
-      view = k;
-      active = -1;
-      message = "";
-      candidates.cancel();
-      loading = false;
-      const current = report?.current;
-      if (view === "stars" && current && !current.masks) {
-        loading = true;
-        candidates.run<CandidateUpdate>(
-          draft.p,
-          { op: "candidates", cap: 1, layoutOnly: true },
-          (result) => {
-            loading = false;
-            prior.set(draft.p, result.masks);
-            if (report) report.current.masks = result.masks;
-            render();
-          },
-          (err) => {
-            loading = false;
-            message = err;
-            render();
-          },
-        );
-      }
-      render();
-    };
+  for (const k of ["map", "stars", "example"] as const) btn(k).onclick = () => showView(k);
+  function showView(k: typeof view) {
+    view = k;
+    active = -1;
+    message = "";
+    candidates.cancel();
+    loading = false;
+    const current = report?.current;
+    if (view === "stars" && current && !current.masks) {
+      loading = true;
+      candidates.run<CandidateUpdate>(
+        draft.p,
+        { op: "candidates", cap: 1, layoutOnly: true },
+        (result) => {
+          loading = false;
+          prior.set(draft.p, result.masks);
+          if (report) report.current.masks = result.masks;
+          render();
+        },
+        (err) => {
+          loading = false;
+          message = err;
+          render();
+        },
+      );
+    }
+    render();
+  }
   input("overlay").onchange = draw;
   btn("undo").onclick = () => {
     const entry = undo.pop();
@@ -409,7 +421,18 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
     }
   };
   input("connected").onchange = () => run();
-  if (privateGoals) input("protect").onchange = () => run();
+  input("protect").onchange = () => run();
+  btn("goals").onclick = () => {
+    closeIntentions = previewIntentions(host, btn("goals"), draft.p, (next, sameClues) => {
+      // Only a public clue change invalidates the last region comparison.
+      if (sameClues) {
+        const masks = prior.get(draft.p);
+        if (masks) prior.set(next, masks);
+        record({ ...draft, p: next });
+      } else record({ p: next });
+      run(false, view);
+    });
+  };
   input("cap").onchange = () => run();
   btn("more").onclick = () => {
     if (!busy && !loading) {
@@ -425,5 +448,8 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
   btn("close").onclick = () => host.closest("dialog")?.close();
   btn("save").onclick = () => save(draft.p);
   run();
-  return stop;
+  return () => {
+    closeIntentions?.();
+    stop();
+  };
 }

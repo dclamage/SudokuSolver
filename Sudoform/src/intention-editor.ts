@@ -11,7 +11,7 @@ import type { IntentionCheck } from "./intentions.js";
 import { fieldName, fieldSymbol, fieldTitle } from "./fields.js";
 import { heading } from "./ui.js";
 import { clueOverlay } from "./board.js";
-import { paintGrid } from "./paint-grid.js";
+import { gridKeys, paintGrid } from "./paint-grid.js";
 import { Tasks } from "./session.js";
 
 const modes = {
@@ -29,8 +29,11 @@ export function intentionEditor(
   p: Puzzle,
   selected: number[],
   save: (list: Intention[], elements: ElementSpec[], find?: number) => void,
-  privateIndex = -1,
-  initialGoal?: Intention,
+  { privateIndex = -1, initialGoal, preview }: {
+    privateIndex?: number;
+    initialGoal?: Intention;
+    preview?: { cancel: () => void; startOnLayout: boolean };
+  } = {},
 ) {
   p = { ...p, elements: p.elements.slice() };
   const tasks = new Tasks(),
@@ -41,9 +44,10 @@ export function intentionEditor(
   const symbol = (d: number) => valueText(p, d);
   const targets = range(Math.min(valueCount(p), 16)).map((i) => i + 1);
   let largeSizes = new Set<number>();
+  const layout = pure || preview?.startOnLayout;
   let cells = new Set(selected),
-    mask = pure ? 1 : 0,
-    layer: Intention["layer"] = pure ? (p.field ? "layout" : "route") : "digits";
+    mask = layout ? 1 : 0,
+    layer: Intention["layer"] = layout ? (p.field ? "layout" : "route") : "digits";
   let anchor = selected[0] ?? 0,
     choosing = false;
   const layers = [
@@ -58,7 +62,9 @@ export function intentionEditor(
     answer: number[] | undefined,
     check: IntentionCheck | undefined;
   host.innerHTML =
-    heading("Intentions", "dismiss") +
+    (preview
+      ? '<div class="spread panel-heading"><h2>Intentions</h2><button id="intent-cancel" class="btn">Cancel</button></div>'
+      : heading("Intentions", "dismiss")) +
     `<div class="lab-body">
     <section class="lab-board">
       <div class="spread"><b id="intent-area"></b><button class="link" id="intent-all">All cells</button><button class="link" id="intent-clear">Clear area</button></div>
@@ -85,7 +91,8 @@ export function intentionEditor(
       <div class="brushes"><button id="intent-new" class="btn">New area</button><button id="intent-add" class="primary">Add intention</button></div>
       </div><div id="intent-list"></div>
     </section>
-    </div><div class="lab-foot"><small>Private to this editable file. Counts and exports to SudokuPad use public clues only.</small><button class="primary" id="intent-save">Save intentions</button></div>`;
+    </div><div class="lab-foot"><small>${preview ? "Private. Save the preview to keep your changes." : "Private to this editable file. Counts and exports to SudokuPad use public clues only."}</small><button class="primary" id="intent-save">Save intentions</button></div>`;
+  if (preview) button("intent-cancel").onclick = preview.cancel;
   const mode = get("intent-mode") as HTMLSelectElement,
     qty = get("intent-count") as HTMLInputElement;
   const message = get("intent-status");
@@ -103,6 +110,7 @@ export function intentionEditor(
     else cells.delete(i);
     paint();
   });
+  gridKeys(get("intent-grid"), grid, p.n, () => false);
   get("intent-grid").insertAdjacentHTML("beforeend", clueOverlay(p));
   function choose(d: number) {
     dirty = true;
@@ -211,10 +219,8 @@ export function intentionEditor(
     button("intent-add").textContent = editing < 0 ? "Add intention" : "Update intention";
     const pending = dirty && cells.size > 0;
     button("intent-save").textContent = pending
-      ? editing < 0
-        ? "Add & save"
-        : "Update & save"
-      : "Save intentions";
+      ? (editing < 0 ? "Add" : "Update") + (preview ? " & return" : " & save")
+      : preview ? "Apply & return" : "Save intentions";
     button("intent-save").disabled = pending && button("intent-add").disabled;
     button("intent-anchor").hidden = layer !== "region";
     button("intent-anchor").textContent = choosing
@@ -329,7 +335,7 @@ export function intentionEditor(
           const area = t.cells.map((c) => squareName(p.n, c)).join(", ");
           return `<div class="intent-row"><button class="choice ${editing === i ? "active" : ""}" data-intent="${i}" title="${area}">${label(t)}<small>${area || "Global"}</small></button>
         <button class="link danger" data-drop="${i}" aria-label="Remove intention ${i + 1}">Remove</button>
-        ${test ? `<div class="spread"><b class="${test.verdict === "forced" ? "lab-ok" : test.verdict === "impossible" ? "danger" : ""}">${{ open: "Still open", forced: "Forced", impossible: "Impossible" }[test.verdict]}</b>${test.verdict === "open" && check?.possible.length ? `<button class="link" data-find="${i}">Save & find clues</button>` : ""}${test.counterexample.length ? `<button class="link" data-counter="${i}">Counterexample</button>` : ""}</div>` : ""}</div>`;
+        ${test ? `<div class="spread"><b class="${test.verdict === "forced" ? "lab-ok" : test.verdict === "impossible" ? "danger" : ""}">${{ open: "Still open", forced: "Forced", impossible: "Impossible" }[test.verdict]}</b>${!preview && test.verdict === "open" && check?.possible.length ? `<button class="link" data-find="${i}">Save & find clues</button>` : ""}${test.counterexample.length ? `<button class="link" data-counter="${i}">Counterexample</button>` : ""}</div>` : ""}</div>`;
         })
         .join("") || "<small>No intentions yet. Add one to test it against the public puzzle.</small>";
   }
@@ -509,4 +515,53 @@ export function intentionEditor(
     paint();
   }
   return () => tasks.cancel();
+}
+
+// A layout preview owns its own undo stack. Keep that editor mounted while
+// testing goals on its unsaved puzzle, and return a single edit on Apply.
+export function previewIntentions(
+  host: HTMLElement,
+  trigger: HTMLButtonElement,
+  p: Puzzle,
+  apply: (next: Puzzle, sameClues: boolean) => void,
+) {
+  const dialog = host.closest("dialog")!;
+  const top = dialog.scrollTop;
+  const panel = document.createElement("div");
+  panel.id = "intentions";
+  panel.className = "lab";
+  function close() {
+    if (!panel.parentNode) return;
+    dispose();
+    dialog.removeEventListener("cancel", cancel);
+    panel.remove();
+    host.hidden = false;
+    trigger.focus({ preventScroll: true });
+    dialog.scrollTop = top;
+  }
+  function cancel(ev?: Event) {
+    ev?.preventDefault();
+    close();
+  }
+  const dispose = intentionEditor(
+    panel,
+    p,
+    [],
+    (list, elements) => {
+      close();
+      const sameClues = elements.length === p.elements.length && elements.every((e, i) => e === p.elements[i]);
+      if (sameClues && JSON.stringify(list) === JSON.stringify(p.intentions ?? [])) return;
+      const next = editedElements(p, elements);
+      if (list.length) next.intentions = list;
+      else delete next.intentions;
+      apply(next, sameClues);
+    },
+    { preview: { cancel, startOnLayout: !!p.field } },
+  );
+  dialog.addEventListener("cancel", cancel);
+  host.hidden = true;
+  host.after(panel);
+  dialog.scrollTop = 0;
+  panel.querySelector<HTMLElement>("#intent-cancel")!.focus({ preventScroll: true });
+  return close;
 }

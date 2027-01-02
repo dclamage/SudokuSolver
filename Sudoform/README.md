@@ -382,9 +382,10 @@ Choose **Battleships** or **Statue Park** under **New grid**, or open `#ships` o
 Enable **Same count in each region** in Star Battle. Open **Region impact** on the editor or Analyze panel. Use **Paint regions** on desktop to rough in a new design.
 
 - **Grow** a region by tapping anywhere inside it, then one of the suggested cells. Keep tapping to continue growing. **Swap** takes a first cell and marks possible exchange partners. Sudoku regions with the all-different rule require swaps to keep their sizes fixed.
+- To keep a star in a specific cell, choose **Intentions**, tap the cell and choose **Add & return**. **Star** is selected even on a hybrid. Choose **No star** for an empty cell. You can also select an area and specify how many stars you want. The check uses your unsaved borders. **Cancel** or Escape returns to the preview without changing the intentions.
 - Both changed regions stay connected by default. Clear the checkbox to allow separate pieces. With **Protect intentions** on, an orange **!** marks a change that has public solutions but conflicts with your intentions. Turn off protection to try it. The public count always describes the puzzle as a solver sees it.
 - A **1** means a unique answer after the change. **+** means multiple answers. The list compares how many old answers survive, how many disappear and how many new answers become possible. Two unique puzzles can have entirely different solutions. An impossible draft can have a viable repair.
-- **Candidates** shows forced and forbidden stars. **Example** shows a possible layout. Return to **Borders** to keep editing. Undo and redo work within the preview. **Save regions** applies the changes together.
+- **Candidates** shows forced and forbidden stars. **Example** shows a possible layout. Return to **Borders** to keep editing. Undo and redo cover both intentions and region changes within the preview. **Save changes** (**Save regions** if there are no intentions) applies them together as one edit. Intentions stay private in your editable file.
 
 Region impact counts in a hybrid cover both digits and stars. A **?** means a check was interrupted or exceeded its work budget. Use **Finish check** to continue the analysis. If the count limit prevents an exact comparison, overlap can remain unknown. Raise the limit up to 1,000 to compare more answers.
 

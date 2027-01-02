@@ -4877,6 +4877,11 @@ button.ec-line {
 #sr-change { padding: .7rem; font-size: .89rem; background: var(--lavender); border-radius: .65rem }
 #sr-change:empty { display: none }
 #sr-hint { min-height: 2.75em }
+#sr-guard { margin-left: .35rem; flex: none }
+@media (max-width: 380px) {
+  #star-editor .lab-foot small span { display: none }
+  #sr-guard { flex: 1; line-height: 1.15 }
+}
 #sr-changes { flex: none; gap: .4rem }
 #sr-title { font-size: .95rem }
 #star-editor .lab-controls > label { flex: none }

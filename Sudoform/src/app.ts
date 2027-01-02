@@ -1456,8 +1456,7 @@ function editIntentions(privateIndex = -1, initialGoal?: Intention) {
       modal.close();
       drawer();
     },
-    privateIndex,
-    initialGoal,
+    { privateIndex, initialGoal },
   );
 }
 function openQuickRule(kind: "connect" | "signed", index = -1) {
@@ -1636,7 +1635,12 @@ function selectTool(k: string) {
   if (k === "star-regions" && starBorders(p)) {
     dialog('<div id="star-editor" class="lab"></div>');
     closeEditor = starEditor(get("star-editor"), p, candidateCap, (next) => {
-      if (p !== next) commit((q) => (q.regions = next.regions));
+      if (p !== next) commit((q) => {
+        q.regions = next.regions;
+        q.elements = next.elements;
+        if (next.intentions?.length) q.intentions = next.intentions;
+        else delete q.intentions;
+      });
       modal.close();
       drawer();
     });
