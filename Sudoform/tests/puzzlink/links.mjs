@@ -114,6 +114,7 @@ for (const data of [
   "sudoku/4/4/1h4g4l3h1",
   "mines/4/4/h10g32g4k20",
   "nurikabe/4/4/1h1k2k2",
+  "nurikabe/4/4/4g2q4g",
   "creek/4/4/l6b1d61dj",
 ])
   checkUnique("https://puzz.link/p?" + data);

@@ -3409,6 +3409,20 @@ dialog:has(.lab) {
 #field-grid .clue b {
   color: #19243c;
 }
+#guide-tools {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: .25rem;
+}
+#guide-tools small {
+  grid-column: 1 / -1;
+  color: var(--muted);
+}
+#field-grid .guide-option { background: #f3f6ff; }
+#field-grid .guide-option b { color: #3864ac; font-weight: 500; }
+#field-grid .guide-fixed { cursor: default; }
+#field-grid .guide-fixed:not(.clue) b { color: #497675; }
 #field-grid .hybrid b {
   position: absolute;
   right: 3%;

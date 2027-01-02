@@ -284,6 +284,17 @@ Choose **Aqre** under **New grid** or open `#aqre`. Draw with **New room** or dr
 
 Select **Count** and tap a room. Each total shows how many answers remain after replacing the existing count. **Blank** removes the count and **0** keeps the whole room light. To move a label within its room, tap the new location and choose the same total. Type a single digit on a focused cell, or use Delete to remove a count. **Example** can fill all missing room counts in one undoable step. **Clear** keeps the room outlines. **Reset rooms** restores the initial outlines and removes their counts.
 
+### Paint clues from an answer
+
+Open Cave, Kuromasu, Kurotto, Minesweeper or Nurikabe in the square layout editor. **Example** cycles through possible answers. On sparse boards it looks for several distinct shadings with room for new clues. With private intentions, **Use intended answer** goes straight to a compatible guide or reports a conflict.
+
+- **Paint counts from example** shows the suggested numbers in blue. Drag over them to place several or start on a printed number to erase. A fixed mark or unnumbered circle stays in place.
+- In Nurikabe, **Move island numbers** moves the existing number within its island. Tap a blue number. One undo restores both cells.
+- **Impact** keeps the guide visible. The corner number is the clue. The center shows how many public answers remain after tapping, including any answers an erasure or move brings back. Green means exactly one. `>1` means more than one and `…` means the check needs more time. Adjust **Count cap** or choose **Finish check**. With digits, the count covers joint answers.
+- **Done** returns to ordinary brushes. **Undo stroke** restores the previous placement. Only actual clues are saved. The example and blue suggestions stay out of the file.
+
+Try **Paste puzzle link → Nurikabe → Open a copy → Example → Move island numbers → Impact**. Move the 2 one step right. The same island still fits, and a second layout becomes possible. Undo, then move a 4. Each destination keeps the answer unique.
+
 ### Minesweeper
 
 Open `#mines` or choose **Minesweeper** under **New grid**. The [standard rules](https://www.gmpuzzles.com/blog/minesweeper-rules-and-info/) count mines in all eight neighboring cells. Tap 0–8 or type a number on a focused cell. Zero means every neighbor is safe. Tap a matching clue again to erase it. Leave **Total mines** blank for unrestricted counts. A total of zero rules out every mine.

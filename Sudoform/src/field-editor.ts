@@ -3,6 +3,8 @@ import { fleetBoard, inventoryControls, inventoryPanel } from "./inventory-contr
 import { partMarks, partNames } from "./pieces.js";
 import { aqreTools, aqreControls } from "./aqre-controls.js";
 import { missingCounts } from "./aqre.js";
+import { applyClueEdit, exampleClues } from "./example-clues.js";
+import type { ClueImpact } from "./example-survey.js";
 import { clueMineSketch, clueSafeCells, mineBase, mineRing } from "./mines.js";
 import { hasSight } from "./sight-lines.js";
 import { islandOptions, islandLabel, unfinished } from "./island-options.js";
@@ -122,6 +124,8 @@ export function fieldEditor(
     const modes = (id: string, label: string, selected: number) =>
       `<label>${label}<select id="${id}">${[3, 1, 2, 0].map((i) => `<option value="${i}" ${i === selected ? "selected" : ""}>${["Off", "Dark only", "Light only", "Both colors"][i]}</option>`).join("")}</select></label>`;
     const colorField = f.kind === "cave" || f.kind === "kuromasu" || f.kind === "kurotto" ? f : undefined;
+    const canGuide = numbered && !bank;
+    const goals = !!draft.intentions?.length;
     const rules =
       f.kind === "snake"
         ? `<div class="lab-line"><label>Egg sizes · one per egg<input id="egg-sizes" value="${f.sizes.join(", ")}" autocomplete="off"></label><label>Size clue<select id="egg-brush"></select></label></div>
@@ -137,6 +141,7 @@ export function fieldEditor(
       heading(title, "dismiss") +
       `<div class="lab-body">
       <section class="lab-board">
+      ${canGuide ? `<div id="guide-tools" hidden><b id="guide-source"></b><button class="btn" id="guide-exit">Done</button><small id="guide-tip"></small></div>` : ""}
       ${
         numbered
           ? `<div id="island-pager" hidden><strong></strong>
@@ -181,6 +186,7 @@ export function fieldEditor(
         <div class="lab-actions"><button id="field-clues">Clues</button><button id="field-forced">Forced</button><button id="field-example">Example</button><button id="field-impact">Impact</button></div>
         <div id="impact-tools" hidden><label>Count cap <input type="number" id="impact-cap" min="1" max="10000" value="${n < 8 ? 100 : 5}"></label><span id="impact-key"></span>${numbered ? '<label id="island-filter" hidden><input type="checkbox" id="island-all"> Show ×</label>' : ""}</div>
         <small id="field-note"></small>
+        ${canGuide ? `<button id="guide-start" hidden>${f.kind === "nurikabe" ? "Move island numbers" : "Paint counts from example"}</button>${goals ? '<button id="guide-intended">Use intended answer</button>' : ""}` : ""}
         ${kind === "aqre" ? '<button id="aq-fill" hidden>Fill missing room counts</button>' : ""}
         ${mines ? '<button id="mine-example" hidden>Clue empty safe cells from example</button><button id="mine-sketch" hidden>Hide marked mines and fill counts</button>' : ""}
         ${numbered ? '<button class="link" id="island-finish" hidden>Finish check</button>' : ""}
@@ -194,8 +200,11 @@ export function fieldEditor(
     let result: Search | undefined,
       forced: number[] | undefined,
       sample = 0;
-    let mode: "clues" | "forced" | "example" | "impact" | "compare" = "clues";
-    const goals = !!draft.intentions?.length;
+    let mode: "clues" | "forced" | "example" | "impact" | "compare" | "guide" = "clues";
+    let guide: ReturnType<typeof exampleClues> | undefined;
+    let guideCounts: ClueImpact[] | undefined;
+    let examples: number[][] | undefined;
+    let guideStart = 0;
     let anchor = Math.max(0, f.clues.findIndex(Boolean)),
       rows: IslandOption[] = [];
     const showAll = get("island-all") as HTMLInputElement;
@@ -239,6 +248,16 @@ export function fieldEditor(
         if (roomEditor?.touch(i, start)) return;
         if (mode === "compare" && !capInput.reportValidity()) return;
         if (numbered && start) anchor = i;
+        if (mode === "guide" && guide) {
+          if (guideCounts && start && !capInput.reportValidity()) return;
+          const change = guide.edit(f.clues, i);
+          if (start) stroke = change ? Number(!!change.after) : -1;
+          if (!change || stroke !== Number(!!change.after) || (!start && guide.islands)) return;
+          if (start) saveStroke();
+          applyClueEdit(f.clues, i, change);
+          check(true);
+          return;
+        }
         if (mode === "compare") {
           if (start) compare();
           return;
@@ -297,18 +316,26 @@ export function fieldEditor(
         (f.kind === "aqre" && f.counts.some((v) => v >= 0));
       button("field-clear").disabled = !f.clues.some(Boolean) && !hasLabels;
       const comparing = mode === "compare";
-      get("impact-tools").hidden = mode !== "impact" && !comparing;
-      button("field-impact").disabled = numbered ? !result && !comparing : !result?.count || !brush;
+      const active = mode === "guide" ? guide : undefined;
+      const impacts = active && guideCounts;
+      if (canGuide) {
+        get("guide-tools").hidden = !active;
+        get("guide-start").hidden = mode !== "example";
+        if (goals) get("guide-intended").hidden = !!active || comparing;
+      }
+      get("impact-tools").hidden = mode !== "impact" && !comparing && !impacts;
+      button("field-impact").setAttribute("aria-pressed", String(mode === "impact" || !!impacts));
+      button("field-impact").disabled = numbered ? !result && !comparing && !active : !result?.count || !brush;
       if (numbered) {
         button("field-compare").setAttribute("aria-pressed", String(comparing));
         panel.hidden = !comparing;
         get("island-pager").hidden = !comparing;
-        host.querySelector<HTMLElement>(".island-sizes")!.hidden = comparing || bank;
+        host.querySelector<HTMLElement>(".island-sizes")!.hidden = comparing || bank || !!active;
         if (kind === "ships") host.querySelector<HTMLElement>(".ship-parts")!.hidden = comparing;
-        host.querySelector<HTMLElement>(".field-brushes")!.hidden = comparing;
+        host.querySelector<HTMLElement>(".field-brushes")!.hidden = comparing || !!active;
         get("island-filter").hidden = !comparing;
-        get("impact-key").hidden = comparing;
-        const pending = comparing
+        get("impact-key").hidden = comparing || !!active;
+        const pending = impacts ? impacts.some(row => row && row.count === undefined) : comparing
           ? rows.some((t) => unfinished(t, goals))
           : mode === "impact" &&
             survey?.edits?.some((t, i) => (t.after || f.clues[i]) && unfinished(t, goals));
@@ -330,14 +357,19 @@ export function fieldEditor(
           ? `${sizes.length} island${sizes.length === 1 ? "" : "s"} · ${area} land · ${area > n * n ? `${area - n * n} over` : `${n * n - area} sea`}`
           : "Choose a size and tap a cell";
       }
-      const sol = mode === "example" ? result?.samples[sample] : undefined;
+      const shown = examples ?? result?.samples;
+      const sol = mode === "example" ? shown?.[sample] : active?.answer;
       if (f.kind === "aqre") button("aq-fill").hidden = !sol;
       if (mines) {
-        button("mine-example").hidden = !sol;
+        button("mine-example").hidden = !sol || !!active;
         button("mine-sketch").hidden = mode !== "clues" || !f.clues.includes(1);
       }
-      get("field-note").textContent = sol
-        ? `Example ${sample + 1} of ${result!.samples.length}. ${result!.samples.length > 1 ? "Tap Example again to cycle. " : ""}Only clues are saved.`
+      get("field-note").textContent = impacts
+        ? "Center numbers show public answers after a tap. Green means unique. … means unfinished."
+        : active
+        ? "Impact counts public answers after each tap. Only placed clues are saved."
+        : sol
+        ? `Example ${sample + 1} of ${shown!.length}. ${shown!.length > 1 ? "Tap Example again to cycle. " : ""}Only clues are saved.`
         : mode === "forced"
           ? forced
             ? "Colored cells agree in every completion. Blank cells can go either way."
@@ -372,11 +404,13 @@ export function fieldEditor(
       }
       tiles.forEach((b, i) => {
         const preview = sol?.[i + offset] ?? (mode === "forced" ? forced?.[i + offset] : 0);
-        const v = f.clues[i] || (preview === 3 ? 0 : (preview ?? 0));
+        const change = active?.edit(f.clues, i);
+        const v = f.clues[i] || change?.after || (preview === 3 ? 0 : (preview ?? 0));
         const digit = f.digits ? symbol(sol?.[i] ?? draft.givens[i]) : "";
         b.className =
           (v === 1 || v === 3 || (f.kind === "ships" && v > 3) ? "on" : v ? "off" : "") +
           (f.clues[i] ? " clue" : "") +
+          (active && !change ? " guide-fixed" : change?.after ? " guide-option" : "") +
           ((rings || ("circled" in f && f.circled)) && v >= blankCircle ? " ring" : "") +
           (rings && v >= circleBase + 100 ? " long-count" : "") +
           (comparing && i === anchor ? " comparing" : "") +
@@ -384,6 +418,18 @@ export function fieldEditor(
         const mark = fieldSymbol(f, v, !!f.clues[i]);
         b.innerHTML = (v ? `<b>${mark}</b>` : "") + (digit ? `<strong>${digit}</strong>` : "");
         b.title = comparing && i === anchor ? "Comparing" : "";
+        if (active) b.title = !change ? "Fixed in this example"
+          : change.remove !== undefined ? "Move here from " + rc(change.remove, n)
+          : change.after ? "Tap to place" : "Tap to erase";
+        if (impacts && change) {
+          const row = impacts[i] ?? {};
+          const label = islandLabel({ ...row, after: change.after }, false);
+          const unique = row.count === 1 && !row.capped;
+          if (digit) b.innerHTML = `<b>${mark}</b><em>${digit}</em>`;
+          b.classList.add("survey", unique ? "single" : "possible");
+          b.innerHTML += `<span>${label}</span>`;
+          b.title += " · " + (row.count === undefined ? "Pending" : unique ? "Unique" : label + " answers left");
+        }
         if (impact) {
           const k = impact.cells[i];
           const edit = impact.edits?.[i];
@@ -469,7 +515,8 @@ export function fieldEditor(
           result.count || (f.kind === "nurikabe" && !f.clues.some((v) => v > 3)) ? "lab-ok" : "danger",
         );
     }
-    function check() {
+    function check(keepGuide = false) {
+      examples = undefined;
       runEditor?.edited();
       roomEditor?.edited();
       stop();
@@ -477,7 +524,8 @@ export function fieldEditor(
       forced = undefined;
       sample = 0;
       survey = undefined;
-      if (mode !== "impact" && mode !== "compare") mode = "clues";
+      if (mode !== "impact" && mode !== "compare" && !(keepGuide && mode === "guide")) mode = "clues";
+      if (mode === "guide" && guideCounts) guideCounts = [];
       if (mines && (get("mine-total") as HTMLInputElement).validity.badInput) {
         paint();
         button("field-save").disabled = true;
@@ -507,18 +555,23 @@ export function fieldEditor(
         compare();
         return;
       }
+      if (mode === "guide" && guideCounts) {
+        message("Checking edits…", "", true);
+        timer = window.setTimeout(() => inspectGuide(), 110);
+        return;
+      }
       message("Checking…", "", true);
       timer = window.setTimeout(
         () =>
           tasks.run<Search>(
             draft,
-            { op: "count", cap: n >= 8 ? 3 : 100 },
+            { op: "count", cap: n >= 8 ? 3 : 100, near: guide?.answer },
             (r) => {
               result = r;
               describe();
               if (mode === "impact" && (numbered || r.count)) inspect();
               else {
-                mode = "clues";
+                if (mode !== "guide") mode = "clues";
                 paint();
               }
             },
@@ -584,8 +637,33 @@ export function fieldEditor(
         },
       );
     }
-    button("field-impact").onclick = () => inspect();
-    capInput.onchange = () => (mode === "compare" ? compare() : inspect());
+    function inspectGuide(prove = false) {
+      if (mode !== "guide" || !guide || !capInput.reportValidity()) return;
+      stop();
+      if (!prove) guideCounts = [];
+      paint();
+      message("Checking edits…", "", true);
+      const display = (answer: ClueImpact[], busy = false) => {
+        guideCounts = answer;
+        paint();
+        if (busy) {
+          get("island-finish").hidden = true;
+          return;
+        }
+        const unique = answer.filter(row => row?.count === 1 && !row.capped).length;
+        const pending = answer.filter(row => row && row.count === undefined).length;
+        message(`${unique} unique${pending ? ` · ${pending} pending` : ""}`);
+      };
+      tasks.run<ClueImpact[]>(draft, {op:"example-survey",answer:guide.answer,cap:+capInput.value,prove},
+        rows => display(rows), err => message(err, "danger"), rows => display(rows,true));
+    }
+    button("field-impact").onclick = () => {
+      if (mode !== "guide") return inspect();
+      if (!guideCounts) return inspectGuide();
+      guideCounts = undefined;
+      check(true);
+    };
+    capInput.onchange = () => (mode === "guide" ? inspectGuide() : mode === "compare" ? compare() : inspect());
     if (numbered) {
       button("field-compare").onclick = () => {
         if (mode === "compare") return button("field-clues").click();
@@ -601,7 +679,7 @@ export function fieldEditor(
         panel.addEventListener("focusin", (e) => previewSight(e.target));
         panel.addEventListener("focusout", () => previewSight());
       }
-      button("island-finish").onclick = () => (mode === "compare" ? compare(true) : inspect(true));
+      button("island-finish").onclick = () => (mode === "guide" ? inspectGuide(true) : mode === "compare" ? compare(true) : inspect(true));
       inputSize.oninput = () => {
         if (!inputSize.value || !inputSize.validity.valid) return;
         brush = sizeBase + inputSize.valueAsNumber;
@@ -613,8 +691,13 @@ export function fieldEditor(
           inputSize.value = brush > lastQuick ? String(brush - sizeBase) : "";
       };
       const grid = get("field-grid");
-      gridKeys(grid, tiles, n, () => false);
+      gridKeys(grid, tiles, n, () => {
+        if (mode !== "guide") return false;
+        button("guide-exit").click();
+        return true;
+      });
       grid.addEventListener("keydown", (ev) => {
+        if (mode === "guide") return;
         const i = tiles.indexOf(ev.target as HTMLButtonElement);
         if (i < 0 || ev.ctrlKey || ev.metaKey || ev.altKey) return;
         const value =
@@ -779,7 +862,7 @@ export function fieldEditor(
         }
       };
       button("mine-example").onclick = () => {
-        const sampleBoard = result?.samples[sample];
+        const sampleBoard = (examples ?? result?.samples)?.[sample];
         if (!sampleBoard || mode !== "example") return;
         saveStroke();
         f.clues = clueSafeCells(n, f.clues, sampleBoard, offset);
@@ -810,8 +893,36 @@ export function fieldEditor(
       if (f.kind === "aqre") f.counts = prev.counts!;
       if ("pieces" in f) f.pieces = prev.pieces!;
       if (f.kind === "ships") f.totals = prev.totals!;
-      check();
+      check(mode === "guide" && history.length >= guideStart);
     };
+    if (canGuide) {
+      const start = (answer: number[], label: string) => {
+        guide = exampleClues(n, f, answer);
+        guideCounts = undefined;
+        guideStart = history.length;
+        mode = "guide";
+        get("guide-source").textContent = label;
+        get("guide-tip").textContent = guide.islands
+          ? "Tap a blue number to move the clue within its island."
+          : "Drag over blue numbers to place them. Start on a black number to erase.";
+        paint();
+        get("guide-tools").scrollIntoView({ block: "nearest" });
+      };
+      button("guide-start").onclick = () => {
+        if (mode === "example" && result) start((examples ?? result.samples)[sample], `Example ${sample+1}`);
+      };
+      button("guide-exit").onclick = () => button("field-clues").click();
+      if (goals) button("guide-intended").onclick = () => {
+        stop();
+        message("Checking intentions…", "", true);
+        tasks.run<number[][]>(draft, { op: "guide-examples" }, (answers) => {
+          if (!answers.length) return message("No answer fits every intention.", "danger");
+          message("Intended answer");
+          if (result) describe();
+          start(answers[0], "Intended answer");
+        }, err => message(err,"danger"));
+      };
+    }
     button("field-cancel").onclick = () => {
       stop();
       mode = "clues";
@@ -836,8 +947,19 @@ export function fieldEditor(
     button("field-example").onclick = () => {
       roomEditor?.close();
       stop();
+      if (canGuide && !examples && result && (result.capped || result.count > result.samples.length)) {
+        message("Finding examples…", "", true);
+        tasks.run<number[][]>(draft, { op: "guide-examples", publicSamples: result.samples }, (answers) => {
+          examples = answers;
+          sample = 0;
+          mode = "example";
+          describe();
+          paint();
+        }, err => message(err,"danger"));
+        return;
+      }
       describe();
-      sample = mode === "example" ? (sample + 1) % result!.samples.length : 0;
+      sample = mode === "example" ? (sample + 1) % (examples ?? result!.samples).length : 0;
       mode = "example";
       paint();
     };

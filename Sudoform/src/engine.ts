@@ -702,7 +702,7 @@ export class Engine {
     return this.searchCore(limit, sampleLimit, start);
   }
 
-  private searchCore(limit: number, sampleLimit: number, start: Board, spent = 0): Search {
+  private searchCore(limit: number, sampleLimit: number, start: Board, spent = 0, near?: readonly number[]): Search {
     const b = this.expand(start),
       samples: number[][] = [];
     this.visits = spent;
@@ -722,6 +722,7 @@ export class Engine {
                 if (samples.length < sampleLimit) samples.push(this.sample(solution));
               }
             : undefined,
+          near && Uint16Array.from(near, d => ~bit(d)),
         )
       : 0;
     return {
@@ -754,11 +755,12 @@ export class Engine {
     return { count: Math.min(limit, count), capped: count > limit };
   }
 
-  // Optional budgets for bulk what-if probes only. An incomplete proof
+  // Optional budgets for what-if probes and quick recounts. An incomplete proof
   // has no count and must never be read as a contradiction or uniqueness.
-  boundedSearch(limit: number, sampleLimit: number, budget: number, start = this.root): Search | undefined {
+  boundedSearch(limit: number, sampleLimit: number, budget: number, start = this.root, near?: readonly number[]): Search | undefined {
     this.maxVisits = budget;
     try {
+      if (near) return this.searchCore(limit, sampleLimit, start, 0, near);
       return this.search(limit, sampleLimit, start);
     } catch (error) {
       if (error !== exhausted) throw error;
@@ -773,7 +775,7 @@ export class Engine {
   // another search of comparable cost to finish a nearly exhausted tree.
   // A survey can budget even the first answers. Keep any witnesses
   // already found if the search runs out of visits.
-  sampleSpace(cap: number, limit: number, budget = Infinity) {
+  sampleSpace(cap: number, limit: number, budget = Infinity, near?: readonly number[]) {
     limit = Math.max(limit, cap);
     const samples: number[][] = [];
     const b = this.expand(this.root);
@@ -782,11 +784,14 @@ export class Engine {
     if (!this.propagate(b)) return { samples, complete: true };
     try {
       this.maxVisits = budget;
+      // A preferred answer changes traversal order only. A nearby solution
+      // often retains most numbers a setter could add to that answer.
+      const covered = near && Uint16Array.from(near, d => ~bit(d));
       const found = this.walk(b, 0, limit + 1, (solution) => {
         samples.push(this.sample(solution));
         if (samples.length === cap + 1)
           this.maxVisits = Math.min(budget, this.visits + Math.max(8192, this.visits));
-      });
+      }, covered);
       return { samples, complete: found <= limit };
     } catch (error) {
       if (error !== exhausted) throw error;
@@ -799,12 +804,12 @@ export class Engine {
   // The first answers in depth-first order often agree on most of the
   // grid. Sample disjoint subtrees with different, deterministic value
   // preferences. Each returned answer is distinct, even on a budget hit.
-  variedSamples(cap: number) {
+  variedSamples(cap: number, branches = 96) {
     const samples: number[][] = [];
     const preferences = new Uint16Array(this.root.length);
     const take = this.fullSymmetry ? 4 : Math.min(100, cap);
     let seed = 7505;
-    for (const b of this.frontier(96, true, 192)) {
+    for (const b of this.frontier(branches, true, 192)) {
       for (let j = 0; j < preferences.length; j++) {
         seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
         preferences[j] = seed >>> 16;

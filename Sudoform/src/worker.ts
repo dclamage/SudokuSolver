@@ -46,6 +46,7 @@ import { compareRuns } from "./stream-survey.js";
 import { compareGridCount, compareRoom, type CountIdentity } from "./room-survey.js";
 import { gridEngine, type CustomGrid } from "./custom-grid.js";
 import { compareIslands } from "./island-survey.js";
+import { exampleSurvey, guideExamples } from "./example-survey.js";
 import { survey, alternatives } from "./layout-analysis.js";
 import { checkIntentions, intendedAnswer } from "./intentions.js";
 import { analyzeRegions, type RegionRequest } from "./region-analysis.js";
@@ -95,6 +96,8 @@ export type Job =
   | { op: "stream-compare"; line: number; cap: number; prove?: boolean }
   | { op: "room-compare"; cell: number; cap: number; prove?: boolean; identity?: CountIdentity }
   | { op: "island-compare"; cell: number; cap: number; prove?: boolean }
+  | { op: "example-survey"; answer: number[]; cap: number; prove?: boolean }
+  | { op: "guide-examples"; publicSamples?: number[][] }
   | { op: "survey"; brush: number; cap: number; prove?: boolean }
   | { op: "intentions" | "intended" }
   | { op: "alternatives" }
@@ -107,7 +110,7 @@ export type Job =
   | { op: "methods"; position: Position }
   | { op: "unique" }
   | { op: "estimate"; groups?: AnswerSelection }
-  | { op: "count"; cap: number; groups?: AnswerSelection }
+  | { op: "count"; cap: number; groups?: AnswerSelection; near?: number[] }
   | {
       op: "candidates";
       groups?: AnswerSelection;
@@ -206,6 +209,12 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" | 
     case "room-compare":
       return compareRoom(p, job.cell, job.cap, job.prove,
         (result) => self.postMessage({ id, result, progress: true }), job.identity);
+    case "guide-examples":
+      return guideExamples(p,job.publicSamples);
+    case "example-survey":
+      return exampleSurvey(p, job.answer, job.cap, job.prove, (result) =>
+        self.postMessage({ id, result, progress: true }),
+      );
     case "island-compare":
       return compareIslands(p, job.cell, job.cap, job.prove, (result) =>
         self.postMessage({ id, result, progress: true }),
@@ -260,6 +269,10 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" | 
       if (fast) return fast;
       const engine = new Engine(p, undefined, groups);
       if (p.oneUp) prepareWallDigits(p, engine);
+      if (job.op === "count" && job.near) {
+        const quick = engine.boundedSearch(limit, samples, 2000, engine.root, job.near);
+        if (quick) return quick;
+      }
       if (!groups && p.field?.kind === "stars" && !p.field.digits && p.n >= 9) {
         const early = engine.boundedSearch(limit, samples, 3000) ?? starSearch(p, limit, samples, true);
         if (early) return early;

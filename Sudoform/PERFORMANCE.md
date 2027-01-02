@@ -1,5 +1,20 @@
 # Variant search performance
 
+## Clue placement from a selected answer
+
+Run `npm run build && node tests/bench-example-clues.mjs`. January 2, 2027 UTC, Node 24.22.2 on Apple silicon. Each row is a full map of proposed edits to a 9×9 with one fixed light cell and a cap of eight. Eight warm-ups precede 40 measured runs. The times include rule compilation. They exclude initial example selection, messaging and rendering. All returned a count or a proven lower bound for every position.
+
+| Type | Edits | Median ms | p95 ms |
+| --- | ---: | ---: | ---: |
+| Minesweeper | 34 | 0.094 | 0.149 |
+| Kuromasu | 54 | 0.418 | 0.481 |
+| Cave | 44 | 0.517 | 0.558 |
+| Kurotto | 34 | 0.155 | 0.243 |
+
+The [survey](src/example-survey.ts) scores counts on nearby solutions first. An ordinary traversal of the same sparse Cave needed 9.88 ms median. Preferring the selected answer reduced that to 3.36 ms. Testing distinct single-cell flips against the entire public rule set supplied most remaining proofs that more than eight answers survived. The two sets of witnesses are counted separately because they may overlap. A complete enumeration or a fresh edit search is still required for exact counts. Erasures and island transfers get fresh searches because their solution sets can expand. Sparse-board timings cannot predict the cost of proving uniqueness on a hard draft.
+
+[Regression tests](tests/example-clues.test.mjs) compare each edit against a direct search and check the guide remains a valid answer. For slow Kurotto branches they require distinct solutions of the edited puzzle itself to exceed the cap. An incompatible preference also has to preserve the entire answer set on a small Cave.
+
 ## Reusing local proofs
 
 Run `npm run build && node tests/bench-methods.mjs`. On January 1, 2027 UTC, Node 24.22.2 on Apple silicon ran 60 warm-ups and 100 measurements. Times are median / p95 milliseconds for the two-arrow example. The contradiction adds an even marker on the first bulb. The inspector checks the arrow and dot locally and the whole puzzle independently. The logical move list excludes chains. Timings exclude worker startup, transfer and rendering.

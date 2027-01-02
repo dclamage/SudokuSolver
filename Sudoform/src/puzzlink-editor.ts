@@ -40,7 +40,7 @@ export function puzzlePaste(
   const examples = {
     Sudoku: "sudoku/4/4/1h4g4l3h1",
     Minesweeper: "mines/4/4/h10g32g4k20",
-    Nurikabe: "nurikabe/4/4/1h1k2k2",
+    Nurikabe: "nurikabe/4/4/4g2q4g",
     Slitherlink: "slither/5/4/gdg6635bh8d",
     Masyu: "mashu/5/4/0130050",
     Yajilin: "yajilin/b/5/4/k4111f30",
