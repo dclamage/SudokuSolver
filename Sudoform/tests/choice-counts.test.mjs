@@ -94,3 +94,62 @@ test("Incomplete counts, different selectors and position scopes retain ordinary
     assert.equal(choiceCounts(4, [r])[0], r);
   }
 });
+
+test("a disjunction of totals and frequencies keeps every witness on partial domains", () => {
+  const cells = [0, 1, 2], reversed = [2, 1, 0];
+  const total = (value) => ({ kind: "sum", cells, value });
+  const generic = choice(4, [
+    [total(6), frequency(4, reversed, 2, 1)],
+    [frequency(4, cells, 3, 2), total(8)],
+    [total(6), frequency(4, cells, 1, 2)],
+    [total(8), frequency(4, cells, 4, 0)],
+  ]);
+  for (const units of [[], [distinct([0, 1], 4)], [distinct(cells, 4)]]) {
+    const [fast] = choiceCounts(4, [generic, ...units]);
+    assert.notEqual(fast, generic);
+    const answers = [];
+    for (let k = 0; k < 64; k++) {
+      const ds = cells.map((j) => 1 + ((k >> (2 * j)) & 3));
+      const sum = ds[0] + ds[1] + ds[2];
+      const times = (d) => ds.filter((v) => v === d).length;
+      const valid =
+        (sum === 6 && (times(2) === 1 || times(1) === 2)) ||
+        (sum === 8 && (times(3) === 2 || !times(4)));
+      const board = Uint16Array.from(ds, bit);
+      if (!units.every((unit) => unit.filter(board.slice()))) continue;
+      assert.equal(fast.filter(board.slice()), valid, ds.join());
+      assert.equal(generic.filter(board.slice()), valid, ds.join());
+      if (valid) answers.push(board);
+    }
+    assert.ok(answers.length);
+    for (let a = 1; a < 16; a++) for (let b = 1; b < 16; b++) for (let c = 1; c < 16; c++) {
+      const input = Uint16Array.of(a, b, c), output = input.slice();
+      const ok = fast.filter(output);
+      for (const solution of answers) {
+        if (!solution.every((mask, i) => mask & input[i])) continue;
+        assert.ok(ok && solution.every((mask, i) => mask & output[i]), [a, b, c, solution].join());
+      }
+    }
+  }
+});
+
+test("frequency sums require matching scopes, simple sums and verified single-digit machines", () => {
+  const n = 4, cells = [0, 1, 2];
+  const sum = { kind: "sum", cells, value: 6 };
+  const count = frequency(n, cells, 2, 1);
+  const ordered = generateMachine({ start: "0", next: "d", accept: "s==1" }, n);
+  for (const other of [
+    [{ ...sum, cells: [0, 1, 1] }, count],
+    [sum, { ...count, cells: [0, 2, 3] }],
+    [sum, { ...count, machine: ordered }],
+    [sum, count, marker(0, 1)],
+    [{ ...sum, kind: "killer" }, count],
+  ]) {
+    const generic = choice(n, [[sum, count], other]);
+    assert.equal(choiceCounts(n, [generic])[0], generic);
+  }
+  const wide = range(6), branch = (d) => [{ kind: "sum", cells: wide, value: 24 }, frequency(9, wide, d, 2)];
+  const generic = choice(9, [branch(2), branch(7)]);
+  assert.equal(choiceCounts(9, [generic])[0], generic);
+  assert.notEqual(choiceCounts(9, [generic, distinct(wide, 9)])[0], generic);
+});

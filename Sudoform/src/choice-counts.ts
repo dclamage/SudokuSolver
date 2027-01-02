@@ -1,3 +1,4 @@
+import { frequencySums } from "./frequency-sums.js";
 import { repetition } from "./machine-search.js";
 import { bit, digit, low, size, type Rule } from "./rules.js";
 
@@ -44,10 +45,7 @@ function choices(n: number, rule: Rule) {
   return { cells, selector, rows };
 }
 
-function compile(n: number, rule: Rule, units: Rule[]) {
-  const plan = choices(n, rule);
-  if (!plan) return rule;
-  const { cells, selector } = plan;
+function bounds(cells: number[], units: Rule[]) {
   const full = (1 << cells.length) - 1;
   const conflicts = new Uint16Array(cells.length);
   for (const u of units) {
@@ -62,6 +60,14 @@ function compile(n: number, rule: Rule, units: Rule[]) {
     const rest = m & (m - 1);
     capacity[m] = Math.max(capacity[rest], 1 + capacity[rest & ~conflicts[digit(low(m)) - 1]]);
   }
+  return { full, conflicts, capacity };
+}
+
+function compile(n: number, rule: Rule, units: Rule[]) {
+  const plan = choices(n, rule);
+  if (!plan) return frequencySums(n, rule, (cells) => bounds(cells, units).capacity) ?? rule;
+  const { cells, selector } = plan;
+  const { full, conflicts, capacity } = bounds(cells, units);
   const rows = plan.rows.filter((r) => r.needs.every((x) => x.count <= capacity[full]));
   const possible = new Uint16Array(n),
     fixed = new Uint16Array(n),

@@ -144,6 +144,22 @@ Then reload to discard cached counts, re-enable the overlay, erase the 5 and put
 - For wrong givens at caps one and eight, start profiling with `_u1SXY_VatM` and `4bri-zC18Ps`. Both have Yin-Yang and branch constraints. ISS proved the contradiction in 121/115 ms and 597/623 ms respectively. Pencilshire timed out on both at both caps. The cases share features, but these timings alone do not identify the cause.
 - The other two wrong givens, `7BiyQxa-BiQ` and `W8jyEch7baE`, exceeded the limit in both engines at both caps. The original solution for `W8jyEch7baE` also took longer than the 15-second setup budget in the first attempt. Raising the setup allowance to 90 seconds let the test generate the wrong given. The two-second candidate deadline was unchanged.
 
+### A sum paired with a frequency · January 2, 2027 UTC
+
+The Look-and-Say case `qJhYQxSdffI` surfaced in a wider wrong-given sample. Each alternative checks a total and a digit frequency over the same positions. [Frequency sums](src/frequency-sums.ts) recognizes the behavior of each state machine and tabulates the accepted multisets at compilation. During search, the count of placed copies and a [capacity table](src/choice-counts.ts) bound how many times each digit can appear. The inner loop intersects those bounds with the table and leaves exact placement to search.
+
+This was the only match in an instrumented pass over the original and alternating-removal forms of 965 validated cases tagged Or. Timings below are specific to that puzzle on an Apple M6 with Node 24.22.2. Each cell is the median of three timed trials after one warm-up with other work running. A timeout stops further trials for that engine. The original was checked against the pinned reference separately. Completed trials of the same edit agreed on their candidate counts.
+
+| Check | Before (ms) | With table (ms) | ISS (ms) |
+| --- | ---: | ---: | ---: |
+| Original uniqueness | >30,000 | 407 | 1,357 |
+| Alternating removal, cap 2 | 514 | 11.0 | 13,737 |
+| Alternating removal, cap 8 | 6,341 | 12.4 | 2,504 |
+| Wrong r1c1 = 1, cap 8 | 2,195 | 2.4 | 2.7 |
+| Wrong r1c1 = 5, cap 8 | 48.4 | 3.9 | 4.0 |
+
+The automatic wrong-given selector switched from 1 to 5 because propagation now rules out 1 immediately. Both rows above used the same fixed digit in all engines. The [unit tests](tests/choice-counts.test.mjs) compare every partial domain on three 4-symbol positions with independent assignments and exercise fallback when a branch changes its meaning.
+
 ## Repeated sums and short arrows · January 1, 2027
 
 When two groups contain matching values, mutually exclusive positions on either side set a minimum number of different digits. A greedy scan at compilation finds a lower bound. In search, reject excess repeats and force any required value with a single remaining position. In `d4OxH2XyzrE` (*Broken Arrows*), eight loose circles share a box. The nine matching arrow sums therefore need at least eight different digits. The three-run median was 184 ms versus 902 ms for ISS. Before the change, our search took about 19 s. The repeat bound alone captured most of the gain.
