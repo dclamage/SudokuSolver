@@ -34,7 +34,7 @@ import { growRegion, type GrowRequest } from "./grow-region.js";
 import { variable } from "./exterior.js";
 import { combinations } from "./branch-analysis.js";
 import { review } from "./review.js";
-import { compareEdge, surveyEdges, type EdgeRequest, type MarkerKind } from "./edge-analysis.js";
+import { compareEdge, surveyEdges, type EdgeRequest, type EdgeClue } from "./edge-analysis.js";
 import { completeMarkers, type MarkerRequest } from "./marker-completion.js";
 import { suggest, type Request } from "./suggest.js";
 import { tileSurvey } from "./tile-survey.js";
@@ -87,7 +87,7 @@ export type Job =
   | { op: "draft-edge"; budget?: MarkerBudget; family: string; cells: [number, number] }
   | { op: "draft-markers"; budget?: MarkerBudget; family: string; protect: boolean }
   | { op: "complete-markers"; request: MarkerRequest }
-  | { op: "survey-edges"; kind: MarkerKind; value: number; protect: boolean }
+  | { op: "survey-edges"; kind: EdgeClue; value: number; protect: boolean; replace?: EdgeClue }
   | { op: "suggest"; request: Request }
   | { op: "tiles"; cell: number; cap: number }
   | { op: "route"; cap: number; prove: boolean }
@@ -187,8 +187,10 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" | 
     case "complete-markers":
       return completeMarkers(p, job.request);
     case "survey-edges":
-      return surveyEdges(p, job.kind, job.value, job.protect, (result) =>
-        self.postMessage({ id, result, progress: true }),
+      return surveyEdges(
+        p, job.kind, job.value, job.protect,
+        (result) => self.postMessage({ id, result, progress: true }),
+        job.replace,
       );
     case "suggest":
       return suggest(p, job.request, (result) => self.postMessage({ id, result, progress: true }));

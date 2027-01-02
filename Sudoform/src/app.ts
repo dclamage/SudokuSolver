@@ -52,6 +52,7 @@ import { libraryEditor } from "./library-editor.js";
 import { reviewEditor } from "./review-editor.js";
 import { suggestionEditor } from "./suggestion-editor.js";
 import { edgeEditor } from "./edge-editor.js";
+import { edgeValue, editEdge } from "./edge-analysis.js";
 import { draftEditor } from "./draft-editor.js";
 import { draftFamilies, editedElements, isUndecided, markerFamily, openCount, settleEdge } from "./undecided.js";
 import { intentionEditor } from "./intention-editor.js";
@@ -616,6 +617,11 @@ function toolbar() {
             .map((key) => button("tool:" + key, `<span>${markers[key].title}</span>`, key,
               key === activeKey() ? "picked" : "", `aria-label="${markers[key].title}"`))
             .join("")}</div>` + button("compare-markers", "Compare", "", "btn")
+        : tool === "less" || tool === "difference" || tool === "ratio"
+          ? `<div class="flex marker-switch">${["less", "difference", "ratio"]
+              .map((k) => button("tool:" + k, `<span>${titleFor(k)}</span>`, k,
+                k === tool ? "picked" : "", `aria-label="${titleFor(k)}" title="${titleFor(k)}"`))
+              .join("")}</div>` + button("compare-markers", "Compare", "", "btn")
         : tool === "machine"
           ? `<b class="machine-title">State machine</b>` + ib("undo-visit", "Undo last visit (Backspace)", "undo")
           : `<b>${tool === "recipe" || tool === "group" ? esc(template?.label || titleFor(tool)) : titleFor(tool)}</b>`) +
@@ -1383,8 +1389,10 @@ function editDrafts(start?: string, preferred?: string) {
 function compareMarkers(cells = selected) {
   const xvOnly = p.elements.some((e) => e.kind === "negativeXV") &&
     !p.elements.some((e) => e.kind === "negativeRatio" || e.kind === "negativeDifference");
-  const kind = tool === "xv" || (tool !== "dot" && xvOnly) ? "xv" : "dot";
-  const choice = tool === kind ? template?.value ?? (kind === "dot" ? 1 : 10) : undefined;
+  const kind = tool === "less" || tool === "difference" || tool === "ratio" ? tool :
+    tool === "xv" || (tool !== "dot" && xvOnly) ? "xv" : "dot";
+  const choice = tool === kind && (kind === "dot" || kind === "xv")
+    ? template?.value ?? (kind === "dot" ? 1 : 10) : undefined;
   closeEditor?.();
   dialog('<div class="lab" id="edge-editor"></div>');
   closeEditor = edgeEditor(get("edge-editor"), p, kind, cells, choice, candidateCap, (next) => {
@@ -1864,6 +1872,14 @@ function finish(cells = selected) {
     }
   }
   const e = { ...template, kind: tool, cells: [...cells] };
+  if (!e.library && (tool === "less" || tool === "difference" || tool === "ratio")) {
+    const index = markerIndex(p.elements, tool, cells);
+    if (index >= 0) {
+      const old = p.elements[index];
+      if (tool === "less") return addElement({ ...old, cells: e.cells }, index);
+      return editElement(old, index);
+    }
+  }
   const sum = sumPath();
   if (sum) {
     if (cells.length >= 4 && cells[0] === cells.at(-1)) {
@@ -3747,6 +3763,7 @@ function markerTool() {
     (isStamp(template?.recipe) ||
       tool === "dot" ||
       tool === "xv" ||
+      tool === "less" ||
       tool === "difference" ||
       tool === "ratio")
   );
@@ -3903,6 +3920,7 @@ svg.addEventListener("pointermove", (e) => {
 svg.addEventListener("pointerup", (e) => {
   if (e.pointerId !== pointer) return;
   const cells = pressedEdge ?? drag;
+  const cycle = pressedEdge && tool === "less" && !template?.library;
   pressedEdge = hoverEdge = undefined;
   pointer = undefined;
   drag = [];
@@ -3912,6 +3930,12 @@ svg.addEventListener("pointerup", (e) => {
     return;
   }
   try {
+    if (cycle) {
+      const edge: Edge = [cells[0], cells[1]];
+      const next = (edgeValue(p, "less", edge) + 1) % 3;
+      commit((q) => { q.elements = editEdge(q, "less", edge, next).elements; });
+      return;
+    }
     const { x, y } = gridPoint(e);
     pick(cells, edgeAt(p.n, x, y));
   } catch (err) {

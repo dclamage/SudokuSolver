@@ -207,6 +207,8 @@ export function toolHint(tool: Tool, template?: ElementSpec) {
   }
   if (tool === "difference" || tool === "ratio")
     return "Tap a border to enter its value, or drag across two cells.";
+  if (tool === "less")
+    return "Tap a border to place, reverse or clear. Drag from smaller to larger.";
   if (tool === "little") return "Start on the outer edge and drag diagonally inward.";
   if (outside.includes(tool as Kind)) return "Tap just outside a row or column, or drag inward from its edge.";
   if (tool === "quad") return "Tap the top left cell of a 2×2 block.";

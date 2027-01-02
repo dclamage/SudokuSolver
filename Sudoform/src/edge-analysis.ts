@@ -12,14 +12,17 @@ import {
   type Turnover,
 } from "./edit-outcomes.js";
 import { Engine } from "./engine.js";
-import { leaves, negatives, type ElementSpec, type Puzzle } from "./model.js";
+import { coversNegative, edges, leaves, negatives, type ElementSpec, type Puzzle } from "./model.js";
+import { placementTable } from "./placement-table.js";
 import { hasDigits } from "./route.js";
 import { binary, bit } from "./rules.js";
-import { isUndecided, settleEdge } from "./undecided.js";
+import { isUndecided, negativeFamily, settleEdge } from "./undecided.js";
 
 export type MarkerKind = "dot" | "xv";
+export type EdgeClue = MarkerKind | "less" | "difference" | "ratio";
 export interface EdgeRequest {
-  kind: MarkerKind;
+  kind: EdgeClue;
+  replace?: EdgeClue;
   cells: Edge;
   cap: number;
   prove?: boolean;
@@ -38,28 +41,64 @@ export interface EdgeResult {
 }
 export const markerValues = (kind: MarkerKind) => (kind === "dot" ? [0, 1, 2] : [0, 10, 5]);
 
-export function edgeValue(p: Puzzle, kind: MarkerKind, cells: Edge) {
+export function edgeValues(kind: EdgeClue, n: number) {
+  if (kind === "less") return [0, 1, 2];
+  if (kind === "difference" || kind === "ratio")
+    return [0, ...Array.from({ length: n - 1 }, (_, i) => i + (kind === "ratio" ? 2 : 1))];
+  return markerValues(kind);
+}
+
+export function edgeFamily(kind: EdgeClue) {
+  return kind === "ratio" || kind === "difference" ? "dot" : kind;
+}
+
+// Only an unambiguous, standalone clue can be replaced across types.
+export function otherClue(p: Puzzle, kind: EdgeClue, cells: Edge) {
+  let match: ElementSpec | undefined;
+  for (const e of p.elements) {
+    if (!edges.includes(e.kind) || !cells.every((i) => e.cells.includes(i))) continue;
+    if (match || e.kind === kind || e.linked || e.library) return;
+    match = e;
+  }
+  return match?.kind as EdgeClue | undefined;
+}
+
+export const replacing = -2;
+// For inequalities, 1 means the left or upper digit is smaller and 2
+// means the right or lower digit is smaller, regardless of gesture order.
+export function edgeValue(p: Puzzle, kind: EdgeClue, cells: Edge, replace?: EdgeClue) {
+  if (replace && replace === otherClue(p, kind, cells)) return replacing;
   const e = p.elements[markerIndex(p.elements, kind, cells)];
-  if (!e) return isUndecided(p, kind, cells) ? -1 : 0;
+  if (!e) return isUndecided(p, edgeFamily(kind), cells) ? -1 : 0;
+  if (kind === "less") return e.cells[0] < e.cells[1] ? 1 : 2;
+  if (kind === "difference" || kind === "ratio") return e.value!;
   return kind === "dot" ? (e.value === 2 ? 2 : 1) : e.value === 5 ? 5 : 10;
 }
 
 // Match the palette's replacement behavior. Keep parallel clues, including
 // the other marker family and marks inside a custom group, intact.
-export function editEdge(p: Puzzle, kind: MarkerKind, cells: Edge, value: number): Puzzle {
+export function editEdge(p: Puzzle, kind: EdgeClue, cells: Edge, value: number, replace?: EdgeClue): Puzzle {
   if (!hasDigits(p) || p.fill) throw Error("Choose a grid with digits.");
   if (
     !cells.every((i) => Number.isInteger(i) && i >= 0 && i < p.n * p.n) ||
     !orthogonal(p.n, cells[0]).includes(cells[1])
   )
     throw Error("Choose two adjacent cells.");
+  const current = edgeValue(p, kind, cells, replace);
+  if (current === value) return p;
+  if (replace) {
+    if (current !== replacing) throw Error("Choose one existing edge clue to replace.");
+    p = editEdge(p, replace, cells, 0);
+  }
   const index = markerIndex(p.elements, kind, cells);
-  if (edgeValue(p, kind, cells) === value) return p;
-  if (!markerValues(kind).includes(value)) throw Error("Choose a valid marker.");
-  p = settleEdge(p, kind, cells);
+  if (!edgeValues(kind, p.n).includes(value)) throw Error("Choose a valid marker.");
+  p = settleEdge(p, edgeFamily(kind), cells);
   if (!value && index < 0) return p;
   const elements = p.elements.slice();
-  const mark: ElementSpec = { ...elements[index], kind, cells: cells.slice(), value };
+  const mark: ElementSpec = { ...elements[index], kind, cells: cells.slice() };
+  if (kind === "less") {
+    if (cells[0] < cells[1] !== (value === 1)) mark.cells.reverse();
+  } else mark.value = value;
   if (index < 0) elements.push(mark);
   else if (value) elements[index] = mark;
   else elements.splice(index, 1);
@@ -120,34 +159,73 @@ function edgeChanges(a: Trial, b: Trial, cells: Edge, cap: number, budget: numbe
 }
 
 export function compareEdge(p: Puzzle, req: EdgeRequest, progress?: (r: EdgeReport) => void): EdgeReport {
-  const { kind, cells, cap } = req;
+  const { kind, cells, cap, replace } = req;
   const budget = req.prove ? Infinity : 12000;
-  const current = edgeValue(p, kind, cells);
-  const base = measureEdit(editEdge(p, kind, cells, current), cap, budget);
+  const current = edgeValue(p, kind, cells, replace);
+  const base = measureEdit(editEdge(p, kind, cells, current, replace), cap, budget);
   const report: EdgeReport = { current, options: [{ value: current, ...base.outcome }] };
-  for (const value of markerValues(kind)) {
+  for (const value of edgeValues(kind, p.n)) {
     if (current === value) continue;
     progress?.(report);
-    const next = measureEdit(editEdge(p, kind, cells, value), cap, budget);
+    const next = measureEdit(editEdge(p, kind, cells, value, replace), cap, budget);
     report.options.push({ value, ...next.outcome, change: edgeChanges(base, next, cells, cap, budget) });
   }
   return report;
 }
 
+// A new clue can only filter old answers when its edge keeps exactly
+// the same negative tests. Count two witnesses or use a complete set.
+// Removals, replacements and changes to the negative tests need a fresh
+// search even when the original puzzle has no answers.
+function placementCheck(p: Puzzle, kind: EdgeClue, value: number, protect: boolean) {
+  if (!value || p.chaos || p.fill || !hasDigits(p) || p.n > 9 || (protect && p.intentions?.length)) return;
+  const family = edgeFamily(kind);
+  const mark: ElementSpec = { kind, cells: [], value };
+  const rules = leaves(p.elements).filter((e) => negativeFamily(e) === family);
+  const blank = !rules.some((e) => coversNegative(p, e.kind, mark));
+  const open = rules.every((e) => coversNegative(p, e.kind, mark));
+  if (!blank && (!open || !p.undecided?.length)) return;
+  const engine = new Engine(p);
+  const free = engine.permutableDigits;
+  const table = placementTable(p, mark, 2, free);
+  if (!table) return;
+  const space = engine.sampleSpace(1, free ? 1 : 32, 1024);
+  const samples =
+    !space.complete && !free && space.samples.length > 1 ? engine.variedSamples(2, 32) : space.samples;
+  return (cells: Edge, current: number): EditStatus | undefined => {
+    if (!((current === 0 && blank) || (current === -1 && open))) return;
+    let found = 0;
+    const path = kind === "less" && value === 2 ? [cells[1], cells[0]] : cells;
+    for (const sample of samples) {
+      const code = table.code(sample, path);
+      if (table.copies[code] > 1 || (table.legal[code] && ++found > 1)) return "multiple";
+    }
+    if (space.complete) return found ? "unique" : "none";
+  };
+}
+
 export function surveyEdges(
   p: Puzzle,
-  kind: MarkerKind,
+  kind: EdgeClue,
   value: number,
   protect: boolean,
   progress?: (rows: EdgeResult[]) => void,
+  replace?: EdgeClue,
 ) {
   const rows: EdgeResult[] = [];
+  if (!edgeValues(kind, p.n).includes(value)) throw Error("Choose a valid marker.");
+  const placement = !replace ? placementCheck(p, kind, value, protect) : undefined;
   for (const cells of edgesOf(p.n)) {
-    if (edgeValue(p, kind, cells) === value) continue;
-    const q = editEdge(p, kind, cells, value);
-    const check = protect ? q : { ...q, intentions: undefined };
-    const { outcome } = measureEdit(check, 1, 1500, false);
-    const status = classifyEdit(outcome, !!check.intentions?.length);
+    const current = edgeValue(p, kind, cells, replace);
+    if (replace && current !== replacing) continue;
+    if (current === value) continue;
+    let status = placement?.(cells, current);
+    if (!status) {
+      const q = editEdge(p, kind, cells, value, replace);
+      const check = protect ? q : { ...q, intentions: undefined };
+      const { outcome } = measureEdit(check, 1, 1500, false);
+      status = classifyEdit(outcome, !!check.intentions?.length);
+    }
     rows.push({ cells, status });
     if (rows.length % 8 === 0) progress?.(rows);
   }

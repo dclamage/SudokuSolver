@@ -766,11 +766,15 @@ Tap a total to try that exact count. **Possible** lists all attainable totals. *
 
 Budgets support fixed regions and ungrouped Kropki, XV and custom pair families with up to 15 marker types plus blank.
 
-## Compare dots and XV
+## Compare edge clues
 
-Select **White dot**, **Black dot**, **X** or **V**, then **Compare**. You can also open **Analyze → Compare dots and XV**. Tap an edge, drag across it, or pick its two cells. On a keyboard, focus the grid and use an arrow key. Shift with an arrow moves focus without choosing an edge.
+Select a dot, X, V, inequality, difference or ratio, then **Compare**. You can also open **Analyze → Compare edge clues**. Tap an edge, drag across it, or pick its two cells. On a keyboard, focus the grid and use an arrow key. Shift with an arrow moves focus without choosing an edge.
+
+With **Less than** active on the main board, tap a border to place, reverse or clear the sign. A drag goes from smaller to larger. Switch to **Difference** or **Ratio** beside it. Tap an existing number with the same tool to edit it.
 
 - Choose a row to preview removing, adding or replacing the marker. **Now** marks the existing choice. **Apply** makes one undoable edit.
+- **< >** compares both directions. On a map, the first cell is the left or upper one. **Diff.** and **Ratio** show the legal clue values with solution counts underneath. If goals are present the public count comes first.
+- Other clue types stay on the same edge by default. When there is a single ordinary clue, check **Replace** to swap it for the new type. The map then tests swaps on every edge with just that kind of clue. For example, on Minarism swap an inequality for a difference while keeping the other five clues.
 - **Solutions** counts public answers. **With goals** counts answers meeting every private intention together. **Kept**, **Gained** and **Lost** compare the public answer sets. A dot can lift a negative rule and bring answers back, even if the current puzzle has none.
 - **Candidates** shows what the preview allows. Amber cells have changed candidate sets. **Example** prefers an answer that meets all intentions when one is available.
 - **Find white dots**, **Find black dots** and the corresponding XV actions test that edit across the whole grid. A green 1 means unique, a purple + means multiple and ? means unfinished. Tap a position to investigate. When testing with intentions, the map can hide edits that break them.
@@ -778,7 +782,7 @@ Select **White dot**, **Black dot**, **X** or **V**, then **Compare**. You can a
 
 ### Complete dots or XV
 
-With an all-given rule enabled, open **Analyze → Compare dots and XV** and choose **Complete dots** or **Complete XV** beside the count limit. This works even if every single marker you try leaves the puzzle impossible.
+With an all-given rule enabled, open **Analyze → Compare edge clues** and choose **Complete dots** or **Complete XV** beside the count limit. This works even if every single marker you try leaves the puzzle impossible.
 
 - **Changes** circles the proposed additions. Switch to **Original** or **Example** to compare the draft and a working answer. Expand **Markers to add** for locations. Apply the whole set in one undoable edit.
 - **Meet all intentions together** requires one example that meets all private goals. The solution count always uses public clues alone.

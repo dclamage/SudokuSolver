@@ -4474,6 +4474,19 @@ dialog:has(#custom-grid) { width:min(96vw,1140px); }
   display: grid;
   gap: .28rem;
 }
+#edge-editor #ec-types {gap:.25rem}
+#edge-editor #ec-types button {min-width:0;padding-inline:.12rem;font-size:.9rem}
+#edge-editor #ec-swap {cursor:pointer;min-height:2.3rem;margin:0;color:var(--ink)}
+#ec-swap input {height:1.15rem;width:1.15rem}
+#ec-options.ec-numbers {grid-template-columns:repeat(var(--columns), minmax(0,1fr))}
+.ec-numbers > div {grid-column:1/-1}
+.ec-numbers button.ec-line {display:flex;gap:0 .16rem;flex-wrap:wrap;min-width:0;justify-content:center;padding:.24rem .1rem;min-height:44px}
+.ec-numbers button.ec-line > span {width:100%;justify-content:center;font-weight:700;gap:.22rem}
+.ec-numbers button.ec-line > b {font-weight:500;font-size:.86rem;color:var(--muted)}
+.ec-numbers button.ec-line > b + b::before {content:"/ ";color:var(--border)}
+.ec-numbers button.ec-line small {font-weight:500;font-size:.72rem}
+.ec-numbers.with-goals {--columns:3!important}
+#edge-editor .lab-foot #ec-find {white-space:normal;line-height:1.15}
 .ec-line {
   display: grid;
   grid-template-columns: 1fr 5.5rem;

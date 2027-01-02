@@ -1,5 +1,18 @@
 # Variant search performance
 
+## Maps of possible edge clues
+
+Run `npm run build && node tests/bench-edges.mjs`. January 2, 2027 UTC on Apple silicon, Node 24.22.2. Each map tests difference 2 on all 144 interior edges of a 9×9 board. Four warm-ups precede 30 runs. Each trial distinguishes no answer, one answer, multiple answers and unfinished search. Times include compilation and exclude worker messaging and rendering.
+
+| Board | Separate searches p95 ms | Shared answers p95 ms |
+| --- | ---: | ---: |
+| Open | 18.844 | 0.104 |
+| Unique with givens | 3.010 | 0.041 |
+| Repeated given in a row | 1.294 | 0.032 |
+| Both negative dot rules with every edge undecided | 20.743 | 0.223 |
+
+The [edge map](src/edge-analysis.ts) reuses [placement tables](src/placement-table.ts) when an edit only filters existing answers. Two distinct witnesses prove multiplicity. Exclusion or uniqueness needs either a complete set or a fresh search. A swap, an active intention filter, or a changed negative test gets a separate search. [Checks](tests/edge-values.test.mjs) compare the map with rebuilt boards for five clue types, including both settings for 1–2. Single-edge previews also compare answer sets, compute counts to a limit and offer example answers. On the open board, comparing all eight differences with blank took 2.54 ms at p95 across 80 previews with a cap of eight.
+
 ## Clue placement from a selected answer
 
 Run `npm run build && node tests/bench-example-clues.mjs`. January 2, 2027 UTC, Node 24.22.2 on Apple silicon. Each row is a full map of proposed edits to a 9×9 with one fixed light cell and a cap of eight. Eight warm-ups precede 40 measured runs. The times include rule compilation. They exclude initial example selection, messaging and rendering. All returned a count or a proven lower bound for every position.

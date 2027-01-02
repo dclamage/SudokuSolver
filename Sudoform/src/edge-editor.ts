@@ -2,16 +2,19 @@ import { edgesOf } from "./chaos.js";
 import {
   edgeValue,
   editEdge,
-  markerValues,
+  edgeValues,
+  edgeFamily,
+  otherClue,
+  replacing,
   type EdgeOption,
   type EdgeReport,
   type EdgeResult,
-  type MarkerKind,
+  type EdgeClue,
 } from "./edge-analysis.js";
 import { edgeBoard, mapArt, candidateChanges } from "./edge-board.js";
 import type { Tally } from "./edit-outcomes.js";
 import { icon, escapeHtml as esc } from "./icons.js";
-import { leaves, rc, ruleFor, type Puzzle } from "./model.js";
+import { edges, leaves, rc, ruleFor, tools, type Puzzle } from "./model.js";
 import { canComplete } from "./marker-completion.js";
 import { markerEditor } from "./marker-editor.js";
 import { Tasks } from "./session.js";
@@ -20,12 +23,20 @@ import type { CandidateUpdate } from "./worker.js";
 
 const names: Record<number, string> = { 1: "White dot", 2: "Black dot", 5: "V · Sum 5", 10: "X · Sum 10" };
 const glyphs: Record<number, string> = { 0: "erase", 1: "white", 2: "black", 5: "v", 10: "x" };
+const kinds = ["dot", "xv", "less", "difference", "ratio"] as const;
+const labels: Record<EdgeClue, string> = {
+  dot: "Dots",
+  xv: "XV",
+  less: "< >",
+  difference: "Diff.",
+  ratio: "Ratio",
+};
 const count = (v?: Tally) => (v ? (v.capped ? ">" : "") + v.count.toLocaleString("en-US") : "?");
 
 export function edgeEditor(
   host: HTMLElement,
   p: Puzzle,
-  kind: MarkerKind,
+  kind: EdgeClue,
   selected: number[],
   preset: number | undefined,
   candidateCap: number,
@@ -41,7 +52,10 @@ export function edgeEditor(
     choices.find((e) => edgeValue(p, kind, e)) ??
     choices.find((e) => e.includes(selected[0])) ??
     choices[0];
-  let value = preset ?? (Math.max(0, edgeValue(p, kind, cells)) || markerValues(kind)[1]);
+  const choice = () => Math.max(0, edgeValue(p, kind, cells)) || edgeValues(kind, p.n)[1];
+  let value = preset ?? choice();
+  let replace: EdgeClue | undefined;
+  const currentValue = () => edgeValue(p, kind, cells, replace);
   let report: EdgeReport | undefined;
   let rows: EdgeResult[] | undefined;
   let mode = "clues";
@@ -54,11 +68,13 @@ export function edgeEditor(
     heading("Compare markers", "dismiss") +
     `<div id="ec-single"><div class="lab-body">
       <section class="lab-board">
-        <div class="brushes"><button type="button" class="btn" id="ec-dot">Kropki dots</button><button type="button" class="btn" id="ec-xv">XV</button></div>
+        <div class="brushes" id="ec-types">${kinds.map((k) => `<button type="button" id="ec-${k}" class="btn" title="${esc(tools[k][0])}" aria-label="${esc(tools[k][0])}">${esc(labels[k])}</button>`).join("")}</div>
         <div class="edge-board" id="ec-grid"></div>
         <small>Tap a border or two neighboring cells. Use arrow keys on the grid to pick an edge.</small>
         <div class="brushes" id="ec-view"><button class="btn" id="ec-clues">Clues</button><button class="btn" id="ec-digits">Candidates</button><button class="btn" id="ec-example">Example</button></div>
         <small id="ec-caption"></small>
+        <label id="ec-swap" class="flex"><input id="ec-replace" type="checkbox"><span></span></label>
+        <small id="ec-kept"></small>
       </section>
       <section class="lab-controls">
         <div id="ec-options" class="${joint ? "with-goals" : ""}"></div>
@@ -74,6 +90,7 @@ export function edgeEditor(
     </div>
     <div class="lab-foot"><small id="ec-summary"></small><button class="outline" id="ec-find"></button><button class="btn" id="ec-cancel">Cancel</button><button class="primary" id="ec-apply">Apply</button></div></div>
     <div id="ec-sets" hidden></div>`;
+  const swap = get("replace") as HTMLInputElement;
   const limit = get("cap") as HTMLInputElement;
   const protect = get("protect") as HTMLInputElement | null;
   const art = edgeBoard(
@@ -81,6 +98,7 @@ export function edgeEditor(
     p,
     (edge) => {
       cells = edge;
+      if (replace !== otherClue(p, kind, cells)) replace = undefined;
       compare();
     },
     draw,
@@ -89,12 +107,17 @@ export function edgeEditor(
   function option(v: number) {
     return report?.options.find((x) => x.value === v);
   }
-  function name(v: number) {
+  function name(v: number, k: EdgeClue = kind): string {
+    if (v === replacing && replace) return name(edgeValue(p, replace, cells), replace);
     if (v === -1) return "Undecided";
-    return names[v] ?? (kind === "dot" ? "No dot" : "No XV");
+    if (k === "less")
+      return v ? `${rc(cells[0], p.n)} ${v === 1 ? "<" : ">"} ${rc(cells[1], p.n)}` : "No inequality";
+    if (k === "difference") return v ? `Difference ${v}` : "No difference";
+    if (k === "ratio") return v ? `Ratio 1:${v}` : "No ratio";
+    return names[v] ?? (k === "dot" ? "No dot" : "No XV");
   }
   function trial() {
-    return editEdge(p, kind, cells, value);
+    return editEdge(p, kind, cells, value, replace);
   }
   function known(v: number) {
     return masks.get(v) ?? option(v)?.masks;
@@ -104,7 +127,7 @@ export function edgeEditor(
     const example = mode === "example";
     const intended = example && !!x?.jointAnswer?.length;
     const data = mode === "digits" ? known(value) : undefined;
-    const current = edgeValue(p, kind, cells);
+    const current = currentValue();
     const baseline = current !== value ? known(current) : undefined;
     const { highlight, summary } = candidateChanges(p.n, baseline, data);
     art(rows ? p : trial(), rows ? undefined : cells, rows ? mapArt(rows, p.n) : "", {
@@ -138,11 +161,11 @@ export function edgeEditor(
     candidates.cancel();
     draw();
     if (mode !== "digits") return;
-    const current = edgeValue(p, kind, cells);
+    const current = currentValue();
     const v = [value, current].find((v) => !known(v) && option(v)?.public?.count !== 0);
     if (v === undefined) return;
     candidates.run<CandidateUpdate>(
-      editEdge(p, kind, cells, v),
+      editEdge(p, kind, cells, v, replace),
       { op: "candidates", cap: 1 },
       (x) => {
         masks.set(v, x.masks);
@@ -168,35 +191,77 @@ export function edgeEditor(
     if (x.change?.kept?.count === 0) return "Every solution after this edit is new.";
     return "Compared with the current puzzle.";
   }
+  // Update counts in place. Slow trials can report between pointerdown
+  // and pointerup. Replacing the button in that interval loses the tap.
+  let optionsKey = "";
+  function renderOptions(prev: number, position: string) {
+    const panel = get("options");
+    const numbers = kind === "difference" || kind === "ratio";
+    const key = `${kind}-${position}-${prev}`;
+    const values = edgeValues(kind, p.n);
+    if (prev < 0) values.unshift(prev);
+    if (key !== optionsKey) {
+      optionsKey = key;
+      panel.classList.toggle("ec-numbers", numbers);
+      panel.style.setProperty("--columns", p.n > 9 ? "4" : "3");
+      panel.innerHTML =
+        `<div class="ec-line"><b id="ec-location">${position}</b><span>Solutions</span>${joint ? "<span>With goals</span>" : ""}</div>` +
+        values
+          .map((v) => {
+            const tag = v < 0 ? "div" : "button";
+            const label =
+              !numbers || v < 0 ? esc(name(v)) : !v ? "None" : kind === "ratio" ? `1:${v}` : String(v);
+            const glyph = numbers || kind === "less" || v < 0 ? "" : icon(glyphs[v]);
+            return `<${tag} ${v < 0 ? "" : 'type="button" data-marker="' + v + '"'} class="ec-line" data-row="${v}">
+            <span>${glyph}${label}${prev === v ? "<small>Now</small>" : ""}</span>
+            <b></b>${joint ? "<b></b>" : ""}</${tag}>`;
+          })
+          .join("");
+      const parallel = p.elements.filter(
+        (e) => e.kind !== kind && edges.includes(e.kind) && cells.every((i) => e.cells.includes(i)),
+      );
+      const other = otherClue(p, kind, cells);
+      get("swap").hidden = !other;
+      swap.checked = !!replace;
+      if (other)
+        get("swap").querySelector("span")!.textContent =
+          "Replace " + name(edgeValue(p, other, cells), other) + " on this edge";
+      get("kept").textContent =
+        parallel.length && !other
+          ? `Also kept on this edge · ${parallel.map((e) => tools[e.kind][0]).join(", ")}`
+          : "";
+    }
+    for (const line of panel.querySelectorAll<HTMLElement>("[data-row]")) {
+      const v = Number(line.dataset.row),
+        r = option(v);
+      const label = (total?: Tally) => (r ? count(total) : busy ? "…" : "?");
+      const [total, goals] = line.querySelectorAll("b");
+      total.textContent = label(r?.public);
+      if (goals) goals.textContent = label(r?.joint);
+      if (v < 0) continue;
+      line.setAttribute("aria-pressed", String(!rows && v === value));
+      line.setAttribute(
+        "aria-label",
+        `${name(v)}${prev === v ? ", current" : ""}, ${total.textContent} solutions${goals ? ", " + goals.textContent + " with goals" : ""}`,
+      );
+    }
+    return report && (report.options.length < values.length || report.options.some(incomplete));
+  }
   function render() {
-    const prev = edgeValue(p, kind, cells);
+    const prev = currentValue();
     const x = option(value),
       change = x?.change;
     const position = cells.map((i) => rc(i, p.n)).join("–");
     const removing = !value;
     get("context").hidden = get("options").hidden = !!rows;
-    for (const k of ["dot", "xv"]) btn(k).setAttribute("aria-pressed", String(kind === k));
-    const focus = document.activeElement as HTMLElement | null;
-    const prevButton = focus?.dataset.marker;
-    get("options").innerHTML =
-      `<div class="ec-line"><b id="ec-location">${position}</b><span>Solutions</span>${joint ? "<span>With goals</span>" : ""}</div>` +
-      (prev === -1 ? `<div class="ec-line"><span>? Undecided<small>Now</small></span><b>${count(option(-1)?.public)}</b>${joint ? "<b>" + count(option(-1)?.joint) + "</b>" : ""}</div>` : "") +
-      markerValues(kind)
-        .map((v) => {
-          const r = option(v);
-          const label = (total?: Tally) => (r ? count(total) : busy ? "…" : "?");
-          return `<button type="button" class="ec-line" data-marker="${v}" aria-pressed="${!rows && v === value}">
-          <span>${icon(glyphs[v])}${name(v)}${prev === v ? "<small>Now</small>" : ""}</span>
-          <b>${label(r?.public)}</b>${joint ? `<b>${label(r?.joint)}</b>` : ""}</button>`;
-        })
-        .join("");
-    if (prevButton)
-      host.querySelector<HTMLButtonElement>(`[data-marker="${prevButton}"]`)?.focus({ preventScroll: true });
+    for (const k of kinds) btn(k).setAttribute("aria-pressed", String(kind === k));
+    const uncertain = renderOptions(prev, position);
+    get("kept").hidden = !!rows;
+    get("swap").hidden = !!rows || !otherClue(p, kind, cells);
     get("changes").hidden = !!rows || !change;
     if (change)
       get("changes").innerHTML =
         `<div><b>${count(change.kept)}</b>Kept</div><div><b>${count(change.gained)}</b>Gained</div><div><b>${count(change.lost)}</b>Lost</div>`;
-    const uncertain = report && (report.options.length < (prev === -1 ? 4 : 3) || report.options.some(incomplete));
     const status = get("status");
     if (rows) {
       const ok = rows.filter((r) => r.status === "unique" || r.status === "multiple").length;
@@ -211,17 +276,34 @@ export function edgeEditor(
     btn("more").textContent = busy ? "Stop" : "Finish check";
     const find = !value
       ? "Find possible removals"
-      : kind === "dot"
+      : kind === "less"
         ? value === 1
-          ? "Find white dots"
-          : "Find black dots"
-        : value === 5
-          ? "Find V clues"
-          : "Find X clues";
+          ? "Left or top smaller"
+          : "Right or bottom smaller"
+        : kind === "ratio"
+          ? `Find ratio 1:${value}`
+          : kind === "difference"
+            ? `Find difference ${value}`
+            : kind === "dot"
+              ? value === 1
+                ? "Find white dots"
+                : "Find black dots"
+              : value === 5
+                ? "Find V clues"
+                : "Find X clues";
     btn("find").innerHTML = rows ? "Back to selected edge" : icon("search") + find;
-    btn("find").disabled = !rows && removing && !p.elements.some((e) => e.kind === kind) && !p.undecided?.some((d) => d.family === kind);
+    const family = edgeFamily(kind);
+    btn("find").disabled =
+      !rows &&
+      !replace &&
+      removing &&
+      !p.elements.some((e) => e.kind === kind) &&
+      !p.undecided?.some((d) => d.family === family);
     get("legend").textContent = rows
-      ? "1 unique · + multiple · ? unfinished. Only changed edges are tested."
+      ? "1 unique · + multiple · ? unfinished. " +
+        (replace
+          ? `Only edges with a single ${tools[replace][0]} clue are tested.`
+          : "Only changed edges are tested.")
       : "";
     get("summary").textContent = rows
       ? removing
@@ -232,17 +314,18 @@ export function edgeEditor(
         : `${name(prev)} → ${name(value)}`;
     btn("apply").disabled = !!rows || prev === value;
     btn("apply").hidden = !!rows;
-    btn("apply").textContent = removing && prev === -1 ? "Set blank" : removing && prev !== value ? "Remove" : "Apply";
+    btn("apply").textContent =
+      removing && prev === -1 ? "Set blank" : removing && prev !== value ? "Remove" : "Apply";
     const rules = leaves(p.elements).filter((e) =>
-      kind === "dot"
+      family === "dot"
         ? e.kind === "negativeRatio" || e.kind === "negativeDifference"
-        : e.kind === "negativeXV",
+        : family === "xv" && e.kind === "negativeXV",
     );
     get("negative").innerHTML = rules.map((e) => esc(ruleFor(e, p))).join(" ");
     get("rules").hidden = !rules.length;
-    btn("draft").dataset.do = "draft-markers:" + kind;
+    btn("draft").dataset.do = "draft-markers:" + family;
     btn("draft").hidden = !rules.some((e) => p.elements.includes(e));
-    btn("complete").hidden = !canComplete(p, kind);
+    btn("complete").hidden = (kind !== "dot" && kind !== "xv") || !canComplete(p, kind);
     btn("complete").textContent = kind === "dot" ? "Complete dots" : "Complete XV";
     draw();
   }
@@ -263,7 +346,7 @@ export function edgeEditor(
     report = undefined;
     busy = true;
     render();
-    const request = { cells, kind, cap: Number(limit.value), prove };
+    const request = { cells, kind, cap: Number(limit.value), prove, replace };
     tasks.run<EdgeReport>(
       p,
       { op: "edge", request },
@@ -287,7 +370,7 @@ export function edgeEditor(
     render();
     tasks.run<EdgeResult[]>(
       p,
-      { op: "survey-edges", kind, value, protect: !!protect?.checked },
+      { op: "survey-edges", kind, value, replace, protect: !!protect?.checked },
       (data) => {
         rows = data;
         busy = false;
@@ -309,14 +392,19 @@ export function edgeEditor(
     setMode((mode === "example" && !x?.answer?.length) || x?.public?.count === 0 ? "clues" : mode);
     render();
   };
-  for (const k of ["dot", "xv"] as const)
+  for (const k of kinds)
     btn(k).onclick = () => {
       if (kind === k) return;
       kind = k;
-      value = Math.max(0, edgeValue(p, kind, cells)) || markerValues(kind)[1];
+      replace = undefined;
+      value = choice();
       compare();
     };
   for (const k of ["clues", "digits", "example"]) btn(k).onclick = () => setMode(k);
+  swap.onchange = () => {
+    replace = swap.checked ? otherClue(p, kind, cells) : undefined;
+    compare();
+  };
   limit.onchange = () => compare();
   if (protect)
     protect.onchange = () => {
@@ -331,6 +419,7 @@ export function edgeEditor(
   };
   btn("find").onclick = () => (rows ? compare() : survey());
   btn("complete").onclick = () => {
+    if (kind !== "dot" && kind !== "xv") return;
     tasks.cancel();
     candidates.cancel();
     const title = host.querySelector("h2")!;
