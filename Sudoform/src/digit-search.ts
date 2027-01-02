@@ -50,6 +50,31 @@ function triggerDigit(n: number, rules: Rule[]) {
   return votes[best] >= n && 2 * votes[best] > choices ? bit(best) : 0;
 }
 
+// Count each face a shading decision touches, including the perimeter.
+// Charging every cell for the full connected area would bury digit clues.
+// Count an OR by its authored inputs, since rewriting a sum in terms of
+// the other cells of its house can give unrelated cells high priority.
+function rankShadedChoices(weights: Uint32Array, rules: Rule[]) {
+  weights.fill(0);
+  for (const rule of rules) {
+    const width = rule.shadeWidth;
+    const cells = rule.source?.group?.join === "any" ? rule.source.cells : rule.cells;
+    if (width) {
+      const height = cells.length / width;
+      const perimeter = 2 * (width + height - 2);
+      for (let j = 0; j < cells.length; j++) {
+        const x = j % width;
+        const columns = x === 0 || x === width - 1 ? 1 : 2;
+        const rows = j < width || j >= cells.length - width ? 1 : 2;
+        const faces = columns * rows;
+        weights[cells[j]] += 4 * faces + (faces < 4 ? perimeter : 0);
+      }
+    } else if (cells.length > 1) {
+      for (const i of cells) weights[i] += cells.length;
+    }
+  }
+}
+
 // Search-only choices for a digit board. Scores affect traversal order,
 // never the set of allowed assignments or a worker's public partition.
 export class DigitSearch {
@@ -64,6 +89,7 @@ export class DigitSearch {
   readonly extraDepth: number;
   private readonly connection?: { active: boolean };
   private readonly denseNegatives: boolean;
+  private readonly shadedChoices: boolean;
   private readonly conflicts?: Uint32Array;
   private multiple = false;
   private frequent = 0;
@@ -100,35 +126,48 @@ export class DigitSearch {
     let triples = 0,
       layouts = 0,
       variableSums = 0,
-      boundary = false;
+      shadingCells = 0;
     for (const rule of rules) {
       if (rule.cells.length === 3 && rule.source?.kind === "machine" && !rule.segment) triples++;
       if (rule.variableSum) variableSums++;
       if (rule.alternatives?.layouts) layouts++;
-      if (rule.shadeBoundary?.length) boundary = true;
+      if (rule.shadeWidth) shadingCells += rule.cells.length;
       if (rule.house) this.houses.push(rule.cells);
       else for (const i of rule.decisionCells ?? rule.cells) this.weights[i]++;
+    }
+    // Local switches can have hundreds of short overlapping rules. Keep
+    // their ordinary degree ordering. For sparse choices spanning a whole
+    // line on both layers, the footprint of each choice matters more.
+    const linkedShading = shadingCells > 0 && layouts >= n;
+    this.shadedChoices = linkedShading;
+    if (shadingCells && !linkedShading) {
+      let choices = 0, widest = 0;
+      for (const { source } of rules) {
+        if (source?.group?.join !== "any") continue;
+        choices++;
+        widest = Math.max(widest, source.cells.length);
+      }
+      this.shadedChoices = choices <= shadingCells && widest >= 2 * n;
     }
     // Hundreds of linked triples often share the same few control
     // symbols. Learn which symbol causes failures across different cells.
     // Keep the ordinary degree ordering if a hub already participates
     // in more constraints than there are symbols.
-    const linkedShading = boundary && layouts >= n;
     if (linkedShading || variableSums >= 4 || (n > 9 && triples >= length && this.weights.every((w) => w <= n))) {
       this.conflicts = new Uint32Array(n);
       // Once a house has an anchor, prefer cells shared by longer rules
       // (including the houses) over equally frequent control symbols.
-      if (linkedShading || (!variableSums && root && this.houses.some((cells) => cells.some((i) => size[root[i]] === 1)))) {
+      if (
+        !this.shadedChoices &&
+        !variableSums &&
+        root &&
+        this.houses.some((cells) => cells.some((i) => size[root[i]] === 1))
+      ) {
         this.weights.fill(0);
-        // The outer face is one noncrossing constraint. Giving its full
-        // scope to every interior cell would bury the shared selectors.
-        for (const rule of rules) {
-          const cells = rule.shadeBoundary ?? rule.cells;
-          if (linkedShading && cells.length === 1) continue;
-          for (const i of cells) this.weights[i] += cells.length;
-        }
+        for (const { cells } of rules) for (const i of cells) this.weights[i] += cells.length;
       }
     }
+    if (this.shadedChoices) rankShadedChoices(this.weights, rules);
     if (rules.some((r) => r.colorLayer)) {
       const degree = new Uint16Array(length);
       for (const cells of this.houses) for (const i of cells) degree[i]++;
@@ -213,7 +252,9 @@ export class DigitSearch {
     this.weights[i] += 2;
     // Candidate probes change the fixed digit frequently. A hot spot in
     // one subtree is less predictive by the time the next probe starts.
-    if (++this.failures % (seekingCandidates ? 16 : 256) === 0) {
+    // A shading decision selects rules for many digits. Keep its history
+    // across probes even when the targeted digit changes.
+    if (++this.failures % (seekingCandidates && !this.shadedChoices ? 16 : 256) === 0) {
       // On open drafts, branch on membership before trying permutations
       // of digits. Switching earlier slows down nearly finished puzzles.
       if (this.connection && this.failures === 1024) this.connection.active = true;

@@ -74,8 +74,8 @@ export interface Rule {
   markedDigits?: number;
   // A separate binary layer represented by two connected colors.
   colorLayer?: boolean;
-  // Cyclic boundary of a two-color layer with no crossing on its outer face.
-  shadeBoundary?: number[];
+  // Row width of a two-color layer with noncrossing inner and outer faces.
+  shadeWidth?: number;
   // A branch can select which subset of cells contributes to a total.
   variableSum?: boolean;
   // Optional dynamic tie breaker for standalone two-color fields.

@@ -13,6 +13,8 @@ import { ForbiddenTuples } from "../dist/forbidden-tuples.js";
 import { threeCellMachines } from "../dist/three-cell-machines.js";
 import { blank, range, ruleGroup } from "../dist/model.js";
 import { binary, bit, compile, compileElement } from "../dist/rules.js";
+import { namedDigits } from "../dist/named-digits.js";
+import { shadeArea } from "../dist/shading.js";
 import { renban } from "../dist/renban.js";
 import { sandwich } from "../dist/sandwich.js";
 import { equalTotals, searchSum } from "../dist/sum-support.js";
@@ -1358,4 +1360,49 @@ test("a global choice of digit groups splits only the surviving values and count
   assert.equal(choiceQuotas(domains, filters), filters);
   domains.fill(15);
   assert.equal(choiceQuotas(domains, filters), filters);
+});
+
+test("shading choices preserve joint answers and capped counts when lines have several readings", () => {
+  const p = blank(4);
+  const cells = [16, 19, 17, 18];
+  const shade = shadeArea(2, cells, { connected: 3, noSquare: 3, clues: [] });
+  const color = (i, value) => ({ kind: "values", cells: [i], numbers: [value] });
+  const lines = range(4).map((j) => [j, j + 4, j + 8, j ^ 1, (j ^ 1) + 4, (j ^ 1) + 12]);
+  p.givens[0] = 1;
+  for (let j = 0; j < 4; j++) {
+    p.elements.push(ruleGroup("any", [
+      color(cells[j], 1),
+      color(cells[j ^ 1], 2),
+      { kind: "sum", cells: lines[j], value: 14 },
+    ]));
+  }
+  // On a 2×2 layer only solid colors and checkerboards are illegal.
+  const expected = [];
+  for (const grid of classic) {
+    if (grid[0] !== 1) continue;
+    for (let mask = 1; mask < 15; mask++) {
+      if (mask === 6 || mask === 9) continue;
+      const answer = grid.slice();
+      for (let j = 0; j < 4; j++) answer[cells[j]] = 1 + ((mask >> j) & 1);
+      if (cells.every((i, j) =>
+        answer[i] === 1 || answer[cells[j ^ 1]] === 2 || total(lines[j].map((k) => grid[k])) === 14,
+      )) expected.push(answer);
+    }
+  }
+  assert.ok(expected.length > 8);
+  const problem = namedDigits(p, [{ id: "color", length: 4, role: "answer" }], [shade]);
+  const e = new Engine(problem);
+  const { samples, capped } = e.search(expected.length, expected.length);
+  assert.equal(capped, false);
+  assert.deepEqual(samples.map(String).sort(), expected.map(String).sort());
+  for (const cap of [1, 8]) {
+    const tc = e.trueCandidates(cap);
+    for (let i = 0; i < 20; i++) {
+      for (let d = 1; d <= 4; d++) {
+        const count = expected.filter((a) => a[i] === d).length;
+        assert.equal(tc.frequency[i * 16 + d - 1], Math.min(cap, count));
+        assert.equal(!!(tc.masks[i] & bit(d)), count > 0);
+      }
+    }
+  }
 });

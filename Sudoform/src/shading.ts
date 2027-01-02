@@ -126,7 +126,7 @@ export function shadeArea(
   }
   return {
     cells,
-    shadeBoundary: s.connected === 3 && !outsideDark ? perimeter.map((i) => cells[i]) : undefined,
+    shadeWidth: s.connected === 3 && !outsideDark && perimeter.length ? width : undefined,
     filter(board) {
       // A rejected trial can clear even the exterior when an enclosed
       // wall cannot reach it. Restore it alongside the visible cells.
