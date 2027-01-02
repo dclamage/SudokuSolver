@@ -330,6 +330,9 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" | 
       let next = start + 24;
       const answer = engine.trueCandidates(job.cap, first, {
         priority: job.priority,
+        // Send the compact masks once. The editor suppresses this frame
+        // when actual witnesses arrive promptly, even on a warm worker.
+        bounds: (bounds) => self.postMessage({ id, bounds, progress: true }),
         complete: reuse
           ? (solutions) => {
               complete = new CandidateIndex(p, solutions);

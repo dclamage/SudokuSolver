@@ -39,6 +39,7 @@ export interface Search {
 // Synchronous observers borrow the masks only for the duration of a call.
 interface CandidateObservers {
   priority?: number;
+  bounds?: (possible: Board) => void;
   preview?: (possible: Board, confirmed: Board, frequency: Uint32Array, settled?: Board) => void;
   checked?: (result: Search) => void;
   complete?: (solutions: SolutionPool) => void;
@@ -650,8 +651,11 @@ export class Engine {
   // Bound the work per layout and union its possible digits. An inconclusive probe
   // keeps every propagated possibility. Even a complete branch contributes
   // only masks, since the same answer can satisfy multiple alternatives.
-  private prepareRoot(b: Board) {
+  private prepareRoot(b: Board, bounds?: CandidateObservers["bounds"]) {
     if (!this.propagate(b)) return false;
+    // Only eliminations are known here. Snapshot the public domains before
+    // expensive branch probes or any symmetry-breaking choices.
+    if (bounds) bounds(b.length === this.answerLength ? b : b.slice(0, this.answerLength));
     if (!this.choice?.layouts || this.maxVisits !== Infinity) return true;
     const { puzzle, index, branches } = this.choice;
     const union = new Uint16Array(this.root.length);
@@ -993,7 +997,7 @@ export class Engine {
     const b = this.expand(this.root),
       result = new Uint16Array(this.answerLength);
     const frequency = new Uint32Array(this.answerLength * 16);
-    if (this.prepareRoot(b) && !(this.choice && !this.choice.layouts && this.rejectAlternatives())) {
+    if (this.prepareRoot(b, observers?.bounds) && !(this.choice && !this.choice.layouts && this.rejectAlternatives())) {
       if (this.fullSymmetry && !firstCell && this.answerLength) {
         const count = this.symmetricCount(b, cap, observers?.checked);
         if (count) {

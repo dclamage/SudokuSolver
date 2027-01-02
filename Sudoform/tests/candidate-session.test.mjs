@@ -20,6 +20,7 @@ function fakeWorkers(t) {
       posted.push({
         job,
         puzzle,
+        bounds: (bounds) => this.onmessage({ data: { id, bounds, progress: true } }),
         send: (result, progress) => this.onmessage({ data: { id, result, progress, ms: 1 } }),
       });
     }
@@ -27,6 +28,75 @@ function fakeWorkers(t) {
   };
   return posted;
 }
+
+test("slow first solutions show only pending digits and never overwrite proof, cancellation or a newer edit", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const posted = fakeWorkers(t);
+  const tasks = new Tasks(), p = blank(4);
+  const full = new Engine(p).trueCandidates(8);
+  const job = { op: "candidates", cap: 8, preview: true, check: true };
+  const frames = [], answers = [];
+  const request = () => {
+    tasks.run(p, job, (r) => answers.push(r), assert.fail, (r) => frames.push(r));
+    posted.at(-1).bounds(Uint16Array.from(full.masks));
+    return posted.at(-1);
+  };
+  const slow = request();
+  t.mock.timers.tick(50);
+  assert.deepEqual(frames, []);
+  t.mock.timers.tick(100);
+  assert.deepEqual(frames, [{ masks: full.masks, pending: full.masks, frequency: [] }]);
+  assert.ok(tasks.pending);
+  assert.deepEqual(answers, []);
+  tasks.cancel();
+  const stale = request();
+  const active = request();
+  stale.bounds(Uint16Array.of(1));
+  slow.send(full);
+  const proof = { masks: [3], pending: [2], frequency: [] };
+  active.send(proof, true);
+  t.mock.timers.tick(200);
+  assert.equal(frames.length, 2);
+  assert.deepEqual(frames[1], proof);
+  request();
+  tasks.cancel();
+  t.mock.timers.tick(200);
+  const fast = request();
+  fast.send(full);
+  t.mock.timers.tick(200);
+  assert.equal(frames.length, 2);
+  assert.deepEqual(answers, [full]);
+  assert.equal(posted.length, 5);
+});
+
+test("the worker bounds include every supported digit before proof and exclude propagated conflicts", async (t) => {
+  const replies = [];
+  const previous = globalThis.self;
+  globalThis.self = { postMessage: (data) => replies.push(structuredClone(data)) };
+  t.after(() => {
+    if (previous === undefined) delete globalThis.self;
+    else globalThis.self = previous;
+  });
+  await import("../dist/worker.js");
+  const puzzle = blank(4);
+  puzzle.givens[0] = 1;
+  puzzle.elements.push({ kind: "renban", cells: [1, 2] });
+  const job = { op: "candidates", cap: 2, preview: true, check: true, reuse: false };
+  self.onmessage({ data: { id: 4, puzzle, job } });
+  const { bounds, progress } = replies[0];
+  assert.equal(progress, true);
+  assert.equal(bounds.length, 16);
+  assert.equal(bounds[0], 1);
+  assert.equal(bounds[1] & 1, 0);
+  const exact = new Engine(puzzle).trueCandidates(2);
+  assert.deepEqual(replies.at(-1).result.masks, exact.masks);
+  assert.deepEqual(replies.at(-1).result.frequency, exact.frequency);
+  assert.ok(exact.masks.every((m, i) => !(m & ~bounds[i])));
+  replies.length = 0;
+  self.onmessage({ data: { id: 5, puzzle, job: { ...job, preview: false } } });
+  assert.equal(replies.length, 1);
+  assert.deepEqual(replies[0].result, exact);
+});
 
 test("undo can reuse completed proofs across interruptions without exposing partial or stale counts", async (t) => {
   const posted = fakeWorkers(t);

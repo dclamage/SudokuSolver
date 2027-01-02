@@ -187,6 +187,7 @@ export function candidatesFromCheck(
 // immediately, even while the worker is blocked in synchronous search.
 export class Tasks {
   private worker?: Worker;
+  private boundsTimer?: ReturnType<typeof setTimeout>;
   private pool: Worker[] = [];
   private readonly recent = new Map<string, { cap: number; answer: CandidateUpdate }>();
   private candidates?: {
@@ -199,6 +200,8 @@ export class Tasks {
   pending = false;
   cancel() {
     this.id++;
+    clearTimeout(this.boundsTimer);
+    this.boundsTimer = undefined;
     this.candidates = undefined;
     if (this.pending) {
       for (const part of this.pool) part.terminate();
@@ -276,6 +279,21 @@ export class Tasks {
     const worker = (this.worker ??= solverWorker());
     worker.onmessage = ({ data }) => {
       if (id !== this.id || data.id !== id) return;
+      if (this.boundsTimer !== undefined) {
+        clearTimeout(this.boundsTimer);
+        this.boundsTimer = undefined;
+      }
+      if (data.bounds) {
+        // Do not flash an all-gray board on quick edits. Every remaining
+        // value is pending, including a singleton on a possibly broken grid.
+        if (progress && liveCandidates) this.boundsTimer = setTimeout(() => {
+          if (id !== this.id || !this.pending) return;
+          this.boundsTimer = undefined;
+          const masks = Array.from<number>(data.bounds);
+          progress({ masks, pending: masks, frequency: [] } as CandidateUpdate as T);
+        }, 100);
+        return;
+      }
       if (data.progress) {
         progress?.(data.result);
         return;
