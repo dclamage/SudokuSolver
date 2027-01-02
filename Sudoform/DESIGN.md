@@ -238,6 +238,8 @@ Use the original analyzer’s fixtures as parity targets. Check intermediate eff
 
 ### Teach the search
 
+The [classic scanning study](SCANNING.md) records Rangsk’s beginner routine, geometry pass and three recent solves. It includes a worked example where the same placement is easy to follow up with the right notes and easy to overlook without them. Treat the coaching suggestions as hypotheses to test.
+
 Keep **How could I find this?** available both before a hint and after a player sees the solution to a step. Begin with an observable cue, then ask the player to perform a scan. Reveal the witnesses, proof and move progressively. A scan can produce a useful mark, a reason to switch focus or no progress. Accept a different sound discovery. Reuse the [hint and rehearsal workflow](README.md#guided-hints) to let setters rehearse the route and attach prompts.
 
 Keep the player's visible digits, actual pencilmarks, previous action and current focus separate from the solver's complete candidate masks. With partial notes, a missing pencilmark alone cannot prove an elimination. If a discovery depends on unwritten candidates, teach how to obtain them. A suggested scan must have a reason available **before** the target is known. For a retrospective explanation, say when the route is one possibility. Never infer where someone looked from a click alone.
@@ -250,7 +252,7 @@ Keep the player's visible digits, actual pencilmarks, previous action and curren
 
 - Before free placements, the current finder reports 24 single proofs for 16 placements. R5C3 = 6 has row, column and box proofs. This raw count is distinct from a pressure round.
 - Enter R5C5 = 5 and R7C6 = 7 in either order. The values and logical masks match. When 7 was just entered, one plausible prompt is “Keep following that digit. Which boxes did its column change?” A later prompt can focus on the center box. The 7s in C5 and C6 rule out those columns and the 7 in R6 rules out the bottom row. R5C4 is occupied. Only R4C4 survives.
-- If 5 came last, the coach should account for that different cue. Test both orders with no notes, selective notes and complete notes. Keep the structural profile unchanged. Confirm the opening scan, switch conditions, pencilmark conventions and restart rules against Rangsk’s teaching before treating any proposed route as his method.
+- If 5 came last, the coach should account for that different cue. Test both orders with no notes, selective notes and complete notes. Keep the structural profile unchanged. Allow players to finish a local sequence before returning to a follow-up.
 
 ### Transfer to other puzzles
 
