@@ -94,6 +94,21 @@ Cross Creek uses an additional tool without adding any per-node work for unplace
 
 In the hybrid example, the specific vertex survey took 0.027 / 0.035 ms. Surveying an unrelated clue with an impossible vertex took 0.012 / 0.014 ms. On a blank 9×9 with odd digits dark, the same benchmark gave 0.560 / 0.623 ms counting full answers, 2.539 / 2.784 ms counting shadings and 0.650 / 0.709 ms counting digit grids. All returned complete or capped results. Digit-grid surveys can reuse a sampled witness for a replacement total only if each digit has a fixed color. A single digit grid can otherwise support multiple totals, so those edits get independent probes.
 
+### Painting custom count clues
+
+Run `npm run build && node tests/bench-count-impact.mjs`. The worker chooses up to ten different shadings. The [impact map](src/count-impact.ts) then checks every suggested addition and every erasure on both tools for the first shading. All times are median / p95 in ms on January 2, 2027 UTC, Node 24.22.2, Apple M6. Five warm-ups and 40 measurements per case at cap eight, excluding messaging and rendering. Other CPU work was running. No edits remained unchecked in these examples.
+
+| Puzzle and answer layer | Edits | Find examples | Map |
+| --- | ---: | ---: | ---: |
+| Cross Creek Sudoku 4×4 example | 41 | 0.03 / 0.09 | 0.10 / 0.38 |
+| Open Cross Creek 16×15 | 512 | 1.19 / 1.69 | 0.55 / 0.88 |
+| Open Creek 16×16 | 289 | 13.20 / 17.75 | 2.73 / 3.79 |
+| Open Cross Creek Sudoku 9×9, full | 181 | 1.06 / 1.49 | 0.51 / 0.84 |
+| Same board, shadings | 181 | 1.11 / 1.64 | 5.61 / 7.63 |
+| Same board, digit grids | 181 | 1.13 / 1.62 | 1.77 / 2.50 |
+
+The solver samples answers near the guide and scores many additions per sample. Each number must agree with the stencil and any required color of its cell. A shading can give a valid lower bound when counting distinct digit grids. If the same digits allow other shadings, even one sample per digit grid cannot prove an upper bound. Recheck those counts, erasures and unresolved additions by searching the edited puzzle. [Tests](tests/count-impact.test.mjs) include a single digit grid with multiple valid shadings.
+
 ## Response times on edits
 
 The [full comparison](AUDIT.md#full-comparison-on-january-1-2027-utc) and all timing runs used Pencilshire `2631597`, Node 24.22.2 and an Apple M6 on January 1, 2027 UTC. Each run used the same deterministic 400 of 5,751 unique inputs. A wrong given had to survive initial propagation. Only 343 inputs allowed that edit.

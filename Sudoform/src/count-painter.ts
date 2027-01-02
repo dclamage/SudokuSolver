@@ -21,6 +21,7 @@ export function countPainter(
     <button id="ct-intended" class="outline">Use intentions</button>
     <small id="ct-source" role="status"></small>
     <button id="ct-next" class="btn">Next</button>
+    <button id="ct-impact" class="btn" hidden>Impact</button>
     <button id="ct-stop" class="btn">Done</button>`;
   const button = (id: string) => toolbar.querySelector<HTMLButtonElement>("#ct-" + id)!;
   const label = toolbar.querySelector<HTMLElement>("#ct-source")!;

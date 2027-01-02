@@ -45,7 +45,7 @@ export function compareGridCount(
   );
 }
 
-function counters(q: Puzzle, identity: CountIdentity) {
+export function counters(q: Puzzle, identity: CountIdentity) {
   const selected = identity === "all" ? undefined : [identity];
   // A single digit answer can admit several shadings with different totals.
   // Grouping it by one witness would erase valid choices, even with an

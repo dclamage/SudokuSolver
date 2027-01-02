@@ -17,6 +17,7 @@ import { escapeHtml as esc } from "./icons.js";
 import { downloadType } from "./type-library.js";
 import { colorControls } from "./count-colors.js";
 import { countPainter } from "./count-painter.js";
+import { countMap } from "./count-map.js";
 import type { CountIdentity } from "./room-survey.js";
 
 export function countEditor(
@@ -67,6 +68,7 @@ export function countEditor(
       <div id="ct-window"><div id="ct-grid"></div></div>
       <div id="ct-paint"></div>
       <small id="ct-gesture"></small>
+      <div id="ct-map" hidden></div>
     </div>
     <div class="lab-controls">
       <div class="spread"><h3>Clue impact</h3><label class="ct-repeat"><input type="checkbox" id="ct-repeat"> Repeat</label></div>
@@ -98,6 +100,10 @@ export function countEditor(
     undo.push({ anchor: at, counts, tips });
     choose(at);
     focusPosition();
+  });
+  const map = countMap(host, q, f, () => ({ guide: painter.current(), layer, identity, cap }), (at) => {
+    painter.paint([at]);
+    scrollToClue();
   });
   function focusPosition() {
     grid.querySelector<HTMLButtonElement>(`[data-at="${anchor}"]`)?.focus({ preventScroll: true });
@@ -184,6 +190,7 @@ export function countEditor(
       : "Use Hint during playtest to write a nudge.";
     gesture(message);
     display();
+    map.refresh();
   }
   function choose(at: number) {
     anchor = at;
@@ -371,6 +378,7 @@ export function countEditor(
   el("browse").onclick = browse;
   choose(anchor);
   return () => {
+    map.reset();
     painter.reset();
     document.removeEventListener("keydown", key);
     clearTimeout(timer);

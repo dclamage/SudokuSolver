@@ -303,6 +303,10 @@ Choose **Paint from answer** in the count editor. **Use intentions** asks for a 
 - Switch between the cell and vertex tools to use the same shading. Zero is a real suggestion. A position stays empty if the stencil misses the board or the numbered cell would have the wrong color.
 - **Next** cycles through the sampled shadings that still fit the draft. **Done** hides the guide. Entering a conflicting number manually or changing the digit colors also closes it. Saving keeps only the clues you placed.
 
+Turn on **Impact** while painting. Each badge counts the public answers after one tap. On a suggestion, the tap adds the number. On a printed clue, it erases the number and can restore answers. Green means one, **+** means more than the chosen limit and **…** means the check is unfinished. Use **Finish map** to continue. On a dense board, **Zoom** shows the suggestions alongside their impacts.
+
+The buttons below the board offer up to three additions with the fewest confirmed answers for the active tool. Tap a button to place that clue. Capped counts never win a tie against an exact result. If every suggestion is over the limit, raise **Limit**. On **Cross Creek Sudoku**, try removing the circled 2 and switching between **Full answers** and **Shadings** before choosing another clue.
+
 #### Combine shading with digits
 
 In **Puzzle types → Use on**, choose **New Sudoku + shading** or **Current digits**, then **Use** or **Remix** a type. A separate layout requires a digit grid without another layout. Existing givens, regions, constraints and house switches stay in place. Save the changes together or close to discard. **Remove shading layer** keeps the underlying digit puzzle. Resolve any dependent rules and layout intentions before removing it.

@@ -47,7 +47,8 @@ import { compareGridCount, compareRoom, type CountIdentity } from "./room-survey
 import { gridEngine, type CustomGrid } from "./custom-grid.js";
 import { compareIslands } from "./island-survey.js";
 import { exampleSurvey, guideExamples } from "./example-survey.js";
-import { countGuides } from "./count-guide.js";
+import { countGuides, type CountGuide } from "./count-guide.js";
+import { surveyCounts } from "./count-impact.js";
 import { survey, alternatives } from "./layout-analysis.js";
 import { checkIntentions, intendedAnswer } from "./intentions.js";
 import { analyzeRegions, type RegionRequest } from "./region-analysis.js";
@@ -73,6 +74,7 @@ export type Job =
   | { op: "custom-grid"; request: GridRequest }
   | { op: "grid-counts"; grid: CustomGrid; cell: number; cap: number; prove?: boolean }
   | { op: "count-guides"; grid?: CustomGrid; intended: boolean }
+  | { op: "count-map"; grid?: CustomGrid; guide: CountGuide; identity: CountIdentity; cap: number; prove?: boolean }
   | { op: "grid-hint"; grid: CustomGrid }
   | { op: "loop-survey"; request: LoopSurveyRequest }
   | { op: "outside-survey"; kind: ExteriorKind; value: number }
@@ -142,7 +144,7 @@ function selectedSizes(p: Puzzle, groups?: AnswerSelection) {
 
 let previousCandidates: CandidateIndex | undefined;
 
-function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" | "grid-counts" | "count-guides" | "grid-hint" }>, id: number) {
+function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" | "grid-counts" | "count-guides" | "count-map" | "grid-hint" }>, id: number) {
   if (!hasDigits(p) && ["moves", "path", "impact", "unique"].includes(job.op))
     throw Error("This analysis requires a digit grid.");
   switch (job.op) {
@@ -392,6 +394,9 @@ self.onmessage = ({ data }: { data: { id: number; puzzle: Puzzle; job: Job } }) 
       case "loop-survey": result = surveyLoopClues(job.request, progress); break;
       case "grid-counts": result = compareGridCount(job.grid, job.cell, job.cap, job.prove, progress); break;
       case "count-guides": result = countGuides(job.grid ?? validate(data.puzzle), job.intended); break;
+      case "count-map":
+        result = surveyCounts(job.grid ?? validate(data.puzzle), job.guide, job.cap, job.identity, job.prove, progress);
+        break;
       case "grid-hint": result = gridEngine(job.grid).boundedSearch(0, 0, 12000)?.capped; break;
       default: result = run(validate(data.puzzle), job, id);
     }

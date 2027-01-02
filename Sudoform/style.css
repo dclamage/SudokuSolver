@@ -6131,6 +6131,28 @@ button.ec-line {
 #ct-paint {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.4rem}
 #ct-paint button {padding:.45em .7em;min-height:42px;font-size:.9rem}
 #ct-paint small {margin-right:auto;color:var(--ink);font-weight:600}
+#ct-impact[aria-pressed=true] {color:white;background:var(--accent)}
+#ct-gesture:has(+ #ct-map:not([hidden])) {display:none}
+#ct-map {display:grid;gap:.45rem}
+#ct-map [role=status] {color:var(--ink);font-weight:600}
+#ct-best {display:grid;grid-template-columns:repeat(auto-fit,minmax(4.8rem,1fr));gap:.3rem}
+#ct-best:empty {display:none}
+#ct-best button {display:grid;gap:.1rem;min-height:44px;padding:.24rem .12rem;font-size:.83rem}
+#ct-best button small {font-size:.74rem;font-weight:500;color:inherit}
+.ct-at[data-impact] {position:relative}
+.ct-at[data-impact]::after {
+  content:attr(data-impact);position:absolute;bottom:4%;right:6%;z-index:1;
+  background:#433776;color:white;border-radius:5px;box-shadow:0 0 0 1px white;
+  font-size:clamp(9px,calc(22cqi / var(--ct-side)),14px);font-weight:650;line-height:1.2;
+  padding:.04em .18em;min-width:1.2em;font-variant-numeric:tabular-nums
+}
+.ct-at.ct-one::after {background:#08724c}
+.ct-at[data-impact="…"]::after {background:#636477}
+@media(max-width:380px){
+  #ct-paint {gap:.3rem}
+  #ct-paint button {font-size:.84rem;padding-inline:.44rem}
+  #ct-paint small {font-size:.76rem}
+}
 #ct-grid.ct-guided {touch-action:none;user-select:none}
 .ct-zoom #ct-grid.ct-guided {touch-action:manipulation}
 .ct-guided .ct-cell.ct-1 {background:#68677c;color:white}
@@ -6180,6 +6202,20 @@ button.ec-line {
 .ct-guided .ct-digits .ct-cell b {top:65%;font-size:calc(41cqi / var(--ct-side))}
 .ct-guided .ct-board:not(.ct-mixed,.ct-digits) .centered .ct-at {align-items:center;justify-content:center}
 .ct-guided .ct-board:not(.ct-mixed,.ct-digits) .centered .ct-token {width:60%;font-size:calc(39cqi / var(--ct-side))}
+.ct-guided .vertex [data-impact]::after,
+.ct-guided .ct-board:not(.ct-digits) .centered [data-impact]::after {
+  bottom:2%;right:50%;transform:translateX(50%)
+}
+.ct-guided .vertex [data-impact] .ct-token {transform:translateY(-15%)}
+.ct-guided .ct-board:not(.ct-mixed,.ct-digits) .centered [data-impact] .ct-token {transform:translateY(-26%)}
+.ct-guided .ct-digits .centered [data-impact]::after {top:8%;right:3%;bottom:auto}
+.ct-guided.ct-compact .ct-at[data-impact] .ct-token {visibility:hidden}
+.ct-guided.ct-compact .ct-board .ct-anchors .ct-at[data-impact]::after {
+  top:50%;right:50%;bottom:auto;transform:translate(50%,-50%);font-size:10px
+}
+.ct-compact .ct-at[data-impact]:has(.suggested)::after {border:1px dashed white}
+.ct-compact .ct-at[aria-pressed=true]::after,
+.ct-compact .ct-at.ct-stroke::after {outline:2px solid var(--accent)}
 #ct-colors,.ct-links[open] {display:grid;gap:.45rem}
 #ct-colors {border-top:1px solid var(--line);padding-top:.65rem}
 .ct-links [role=alert]:empty {display:none}
