@@ -1,4 +1,5 @@
 import { indexTest } from "./index-machine.js";
+import { equalitySelector } from "./equality-selector.js";
 import { countHouses } from "./machine-search.js";
 import { distinctSubtotals } from "./house-sums.js";
 import { houseBundle } from "./house-bundles.js";
@@ -250,6 +251,8 @@ export function choiceRules(p: Puzzle, group: NonNullable<ElementSpec["group"]>,
   const reduced = reduceGroup(p, group, withHouses);
   if (typeof reduced === "boolean") return reduced ? [] : [{ cells: [], filter: () => false }];
   group = thresholdChoice(reduced) ?? reduced;
+  const selector = equalitySelector(group);
+  if (selector) return [selector];
   if (withHouses && group.join === "any") {
     const counts = segmentCounts(p, group.children);
     if (counts) return [counts];

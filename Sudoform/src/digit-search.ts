@@ -90,7 +90,8 @@ export class DigitSearch {
   private readonly connection?: { active: boolean };
   private readonly denseNegatives: boolean;
   private readonly shadedChoices: boolean;
-  private readonly conflicts?: Uint32Array;
+  private conflicts?: Uint32Array;
+  private readonly delayedConflicts?: Uint32Array;
   private multiple = false;
   private frequent = 0;
   private bonus = 0;
@@ -127,7 +128,9 @@ export class DigitSearch {
       layouts = 0,
       variableSums = 0,
       shadingCells = 0;
+    let selectors: Set<number> | undefined;
     for (const rule of rules) {
+      if (rule.equalitySelector !== undefined) (selectors ??= new Set()).add(rule.equalitySelector);
       if (rule.cells.length === 3 && rule.source?.kind === "machine" && !rule.segment) triples++;
       if (rule.variableSum) variableSums++;
       if (rule.alternatives?.layouts) layouts++;
@@ -200,6 +203,13 @@ export class DigitSearch {
       (r) => r.markedDigits && size[r.markedDigits] >= 4 && r.cells.length >= 2 * n,
     );
     if (this.equalStart) this.weights.fill(1);
+    // Many independent equality switches can hide a hard search behind
+    // a few shared labels. Keep ordinary ordering for easy placements.
+    if (
+      selectors && selectors.size >= n && !this.conflicts &&
+      !this.shadedChoices && !this.equalStart && !this.trigger
+    )
+      this.delayedConflicts = new Uint32Array(n);
   }
 
   reset() {
@@ -208,6 +218,7 @@ export class DigitSearch {
     this.failures = 0;
     this.multiple = false;
     this.conflicts?.fill(0);
+    if (this.delayedConflicts) this.conflicts = undefined;
     this.frequent = this.bonus = 0;
     if (this.connection) this.connection.active = false;
     if (this.pairClasses) this.pairClasses.active = false;
@@ -215,11 +226,21 @@ export class DigitSearch {
 
   // After the first few answers, favor covering unseen candidates.
   markMultiple() {
+    if (this.delayedConflicts && this.conflicts) {
+      this.conflicts.fill(0);
+      this.conflicts = undefined;
+      this.weights.set(this.initial);
+      this.failures = this.frequent = this.bonus = 0;
+    }
     this.multiple = true;
     if (this.pairClasses) this.pairClasses.active = true;
   }
 
   failed(i: number, seekingCandidates = false, guess = 0) {
+    if (this.failures === 1024 && this.delayedConflicts && !this.multiple) {
+      this.conflicts = this.delayedConflicts;
+      this.weights.set(this.initial);
+    }
     // Credit only an actual placement, never the whole complement of a
     // binary choice. Propagation may already have emptied the trial cell.
     const conflicts = !this.multiple && this.conflicts;

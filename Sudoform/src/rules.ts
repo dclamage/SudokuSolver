@@ -82,6 +82,8 @@ export interface Rule {
   variableSum?: boolean;
   // Bind a standalone count to the unconditional groups in this search.
   distinctCount?: { out: number; positions: number[]; offset: number };
+  // The label deciding whether two values are equal or different.
+  equalitySelector?: number;
   // Optional dynamic tie breaker for standalone two-color fields.
   shadingWeight?: Float64Array;
   rankShading?: (b: Board, priority: Uint32Array) => number;

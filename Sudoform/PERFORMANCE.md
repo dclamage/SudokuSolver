@@ -176,6 +176,17 @@ With the same `895b054` engine, remove alternating top-level clues, retain geome
 
 Both engines agreed on every capped frequency in 4,612 jointly completed edits. Of these, 4,566 had multiple answers, 32 stayed unique and 14 had no answer. All 14 retained strict XV or Kropki rules. Removing a positive mark can activate a negative restriction. Only Pencilshire finished 811 edits, only ISS finished 20, and neither finished 308. A separate single replay with a 20-second budget confirmed 16 of the 20 ISS-only results. Four still took too long here.
 
+**First useful feedback on the 328 Pencilshire timeouts.** Replay each missing result once with a fresh Node worker, the same engine and a 45-second guard. Start the timer after translating the draft, before constructing the engine. Count the first nonempty set of proven candidates separately from the bounds available after propagation. The preview row applies the worker’s 24 ms initial delay and subsequent 80 ms interval. This measures callbacks, before the cost of transferring results and drawing the board.
+
+| Event | Within 100 ms | Within 2 s | Within 45 s |
+| --- | ---: | ---: | ---: |
+| Initial bounds | 327 | 328 | 328 |
+| First confirmed candidates | 172 | 239 | 272 |
+| First eligible preview with evidence | 169 | 239 | 272 |
+| Complete capped frequencies | 0 | 11 | 157 |
+
+Fifty-six drafts still lacked a confirmed candidate after 45 seconds. Initial bounds can keep the board usable on those cases, but must remain visibly pending. The eleven completions within two seconds on this replay illustrate the variability near a deadline.
+
 ### Conditional placements and smaller houses · January 2, 2027 UTC
 
 An OR branch that places several labels can reject the whole placement before running a sum or state machine. When its counters require one of each digit in a complete set, the cells also form a distinct group **inside that branch**. Elsewhere, an unconditional house of at most ten cells using fewer symbols than the puzzle can use precomputed digit sets for a fixed sum of at least three cells. Each surviving set also constrains the remaining cells of the house. The original sum still checks individual assignments.
@@ -204,6 +215,20 @@ Take all 46 reference puzzles using CountDistinct. Compare `c30c142` with these 
 | Fixed wrong given, cap eight | 42 → 42 | 42 | 0.78 → 0.45 | 42 → 33 |
 
 The removal on `nP7somL53Wk` took 36 ms after previously exceeding 25 seconds. A separate replay agreed with the full ISS count array. The removal on `sUpfZ8ybXE4` slowed from 1.18 to 1.72 seconds. Four other removals exceeded the budget on both builds.
+
+### Equality selected by a label · January 2, 2027 UTC
+
+A two-way choice can use one label for A = B and a second label for A ≠ B, with optional copies of A and B into other cells in the second branch. Mask intersections compute support for both branches without copying boards. Extra conditions or overlapping roles stay on the general path. With at least as many independent selectors as symbols, switch to learning conflicts by digit after 1,024 failed guesses. Restore ordinary scoring for candidate coverage after the third distinct answer.
+
+Three pinned puzzles used this form. Their complete reference assignments matched. Compare `b6012ba` with the new search using one warm-up, three alternating trials and 30 seconds per call.
+
+| Puzzle | Original uniqueness (ms) | Fixed wrong given, cap eight (ms) | Alternating removal, cap two (ms) |
+| --- | ---: | ---: | ---: |
+| `uBpUu2m1tIo` | timeout → 755 | timeout → 258 | 27 → 21 |
+| `h1_YNVJ8a1w` | 8,136 → 2,479 | 1,781 → 816 | 34 → 32 |
+| `YMYf-7cG48A` | 53 → 47 | 27 → 23 | 27,715 → 27,108 |
+
+A separate stress check used one different wrong placement at each of the 81 grid positions of `uBpUu2m1tIo`. For zero-based cell i, start at digit 1 + (4i mod 9) and cycle upward to the first wrong digit that survives initial propagation. Hold those placements fixed, run once per engine with cap eight and 12 seconds per call, and alternate order. All three solvers agreed on the 26 jointly completed edits. Within two seconds the previous build proved 11 contradictions, the new build 47 and ISS 65. At 12 seconds those totals were 26, 71 and 81. Ten remained unresolved here. These placements stress a single puzzle and do not measure typical edit latency.
 
 ### Alternative equal sums · January 2, 2027 UTC
 
