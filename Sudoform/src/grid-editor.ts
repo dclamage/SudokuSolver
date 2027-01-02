@@ -2,6 +2,7 @@ import { arrowGlyph, yajilinRules, type Direction, type Paint } from "./yajilin.
 import { pairKey } from "./grid-geometry.js";
 import { setWall } from "./grid-wall-map.js";
 import { startStroke, type StrokePath } from "./grid-stroke.js";
+import { ordering, paintNumberRoom, roomDescription, roomName, roomStyle, roomStyles, separation, type RoomStyle } from "./number-rooms.js";
 import { loopClue, writeLoopClue, type LoopClue, type LoopSurvey } from "./loop-survey.js";
 import { canApply, loopChoices, loopClueName, loopCount, optionText } from "./loop-options.js";
 import { setLink, pearlRules, borderRules, loopNames, type Layer, type Link } from "./grid-loops.js";
@@ -51,8 +52,9 @@ const singleModes = { track: "Segments", hole: "Cutout", play: "Playtest" };
 const pearlModes = { white: "○ White", black: "● Black", ...singleModes };
 const yajilinModes = { arrow: "Arrows", ...singleModes, track: "Loop & shade" };
 const countModes = { number: "Counts", ...singleModes };
-type Mode = keyof typeof modes | keyof typeof loopModes | keyof typeof pearlModes | "arrow" | "wall";
+type Mode = keyof typeof modes | keyof typeof loopModes | keyof typeof pearlModes | "arrow" | "wall" | "rooms";
 function defaultMode(q: CustomGrid): Mode {
+  if (q.rooms) return "rooms";
   if (q.loops?.yajilin) return "arrow";
   if (q.loops?.only === "cells") return "white";
   if (q.loops?.only === "borders") return "number";
@@ -93,6 +95,8 @@ export function customGridEditor(
     g = checkGrid(p);
   const symbol = (d: number) => p.template ? ["", "Dark", "Light"][d] : gridSymbol(p, d);
   let countPanel: (() => void) | undefined;
+  let growing = false;
+  let comparingRooms = false;
   let shadeBrush = -1;
   const printing = () => !!p.template && shadeBrush >= 0 && !candidates && !answer;
   const fixedMarks = () => countMarks(g.width, gridField(p));
@@ -153,6 +157,15 @@ export function customGridEditor(
     `
  <div class="lab-body"><section class="lab-board">
  <div id="cg-tools" class="brushes">${buttons(modes)}</div>
+ <div id="cg-room-tools" hidden>
+ <div class="spread"><select aria-label="Room rules" id="cg-room-style">${Object.entries(roomStyles).map(([k,s])=>`<option value="${k}">${s.name}</option>`).join("")}<option value="custom">Custom rules</option></select>
+ <button class="link" id="cg-room-options" aria-expanded="false">Edit rules</button></div>
+ <div id="cg-room-config" hidden>
+ <label>Equal digits<select id="cg-apart">${select(separation,"sides")}</select></label>
+ <label>Inside a room<select id="cg-order">${select(ordering,"down")}</select></label>
+ </div>
+ <div class="brushes"><button class="btn" id="cg-grow" aria-pressed="false">Extend</button><button class="btn" id="cg-split">Split cell</button><button class="btn" id="cg-moves" aria-pressed="false">Compare</button></div>
+ </div>
  <div id="cg-shades" class="brushes" hidden>
  <button data-shade="1">● Dark</button><button data-shade="2">○ Light</button>
  <button data-shade="0">Erase</button><button data-shade="-1">Inspect</button>
@@ -183,6 +196,7 @@ export function customGridEditor(
  <div class="spread cg-strip"><strong id="cg-cell"></strong><label><select id="cg-view" aria-label="Zoom"></select></label>
  <button id="cg-undo" class="link">Undo</button><button id="cg-redo" class="link">Redo</button></div>
  <div id="cg-scroll"><svg id="cg-grid" tabindex="0" role="group" aria-label="Puzzle grid. Use arrow keys to select and type a digit."></svg></div>
+ <div id="cg-room-results" hidden></div>
  <div id="cg-numbers" class="dark-digits">${[0, 1, 2, 3, 4].map((i) => `<button data-count="${i}">${i}</button>`).join("")}<button data-count="-1" aria-label="Clear count">⌫</button></div>
  <div id="cg-loop-checks" class="stack" hidden>
  <div class="brushes"><button class="btn" id="cg-compare">Compare cell</button><button class="btn" id="cg-clue-map">Map clue</button></div>
@@ -216,7 +230,7 @@ export function customGridEditor(
  <label>Saved grids<select id="cg-docs"></select></label>
  <button class="btn" id="cg-copy">Duplicate</button>
  </div>
- <div class="lab-line"><label>New grid<select id="cg-shape">${select(presets, preset ?? (p.doppelganger ? "doppelganger" : p.runs ? "runs" : p.loops ? loopPreset(p) : p.frame ? "rectangle" : p.hex ? "hex" : "samurai"))}</select></label><label><span id="cg-width">Order</span><select id="cg-size"></select></label><label id="cg-height-label">Height<select id="cg-height"></select></label><button class="primary" id="cg-create">Create</button></div>
+ <div class="lab-line"><label>New grid<select id="cg-shape">${select(presets, preset ?? (p.rooms ? "rooms" : p.doppelganger ? "doppelganger" : p.runs ? "runs" : p.loops ? loopPreset(p) : p.frame ? "rectangle" : p.hex ? "hex" : "samurai"))}</select></label><label><span id="cg-width">Order</span><select id="cg-size"></select></label><label id="cg-height-label">Height<select id="cg-height"></select></label><button class="primary" id="cg-create">Create</button></div>
  <details id="cg-details"><summary>Title, rules and board positions</summary>
  <div class="stack">
  <label>Title<input id="cg-name" maxlength="100"></label>
@@ -291,7 +305,7 @@ export function customGridEditor(
   function updatePlayer() {
     const target = get("link");
     target.innerHTML = "";
-    if ((!p.loops?.only && !p.template) || !(get("player") as HTMLDetailsElement).open) return;
+    if ((!p.loops?.only && !p.template && !p.rooms) || !(get("player") as HTMLDetailsElement).open) return;
     target.innerHTML = playerExportControls(p);
     const url = target.querySelector<HTMLInputElement>("#pl-url");
     if (!url) return;
@@ -312,7 +326,7 @@ export function customGridEditor(
     if ((get("player") as HTMLDetailsElement).open) get("player").scrollIntoView({ block: "nearest" });
   };
   function lists() {
-    host.querySelector(".panel-heading h2")!.textContent = p.template ? p.template.definition.name : p.loops?.only
+    host.querySelector(".panel-heading h2")!.textContent = p.rooms ? roomName(p.rooms) : p.template ? p.template.definition.name : p.loops?.only
       ? presets[loopPreset(p)]
       : "Custom grids";
     const tools = p.loops?.yajilin
@@ -322,7 +336,9 @@ export function customGridEditor(
         : p.loops?.only === "borders"
           ? countModes
           : loopModes;
-    get("tools").innerHTML = p.template
+    get("tools").innerHTML = p.rooms
+      ? buttons({rooms:"Rooms",given:"Digit",intention:"Intention",clue:"Draw",play:"Playtest"})
+      : p.template
       ? '<button class="btn" id="cg-count">Counts</button>' + buttons({ given: "Marks", intention: "Intention", play: "Playtest" })
       : buttons(p.loops ? tools : p.runs ? { wall: "Walls", ...modes } : modes);
     if (p.template) on("count", openCounts);
@@ -331,7 +347,7 @@ export function customGridEditor(
     input("separate").parentElement!.hidden = !!p.loops?.only;
     input("gray").parentElement!.hidden = !p.loops?.yajilin;
     input("gray").checked = !p.loops?.yajilin?.plainArrows;
-    get("player").hidden = !p.loops?.only && !p.template;
+    get("player").hidden = !p.loops?.only && !p.template && !p.rooms;
     updatePlayer();
     get("loop-rules").querySelector("small")!.textContent = p.loops?.yajilin
       ? yajilinRules
@@ -341,7 +357,12 @@ export function customGridEditor(
           ? borderRules
           : "Draw one closed loop through purple centers and another along teal borders. Each loop may skip points. Numbers count the four borders around a square. Matching letters allow a jump between centers.";
     input("separate").checked = !!p.loops?.separate;
-    get("houses").hidden = !!p.loops || !!p.template;
+    get("houses").hidden = !!p.loops || !!p.template || !!p.rooms;
+    if (p.rooms) {
+      input("room-style").value = roomStyle(p.rooms) ?? "custom";
+      input("apart").value = p.rooms.apart;
+      input("order").value = p.rooms.order;
+    }
     get("docs").innerHTML = workspace.documents
       .map(
         (q, i) => `<option value="${i}" ${i === workspace.index ? "selected" : ""}>${esc(q.title)}</option>`,
@@ -394,7 +415,7 @@ export function customGridEditor(
       cutout.textContent = g.packing ? "Boxes" : "Cutout";
       cutout.hidden = !!p.doppelganger;
     }
-    get("range").hidden = !!p.template || !!p.doppelganger || !!g.packing || !!p.runs || !!p.loops;
+    get("range").hidden = !!p.rooms || !!p.template || !!p.doppelganger || !!g.packing || !!p.runs || !!p.loops;
     get("row-group").textContent = p.runs ? "Across run" : "Row";
     get("col-group").textContent = p.runs ? "Down run" : "Column";
     input("king").checked = !!p.antiKing;
@@ -433,7 +454,7 @@ export function customGridEditor(
     input("rows").disabled = input("columns").disabled = !!p.doppelganger;
     input("regions").disabled = !!g.packing || (!!p.doppelganger && box(p.n)[0] === 1);
     input("regions").parentElement!.hidden = !!p.frame;
-    get("rules").textContent = p.template ? templateRules(p.template.definition) : p.doppelganger
+    get("rules").textContent = p.rooms ? roomDescription(p.rooms) : p.template ? templateRules(p.template.definition) : p.doppelganger
       ? `Each row, column${p.regions ? " and box" : ""} contains 0 and all but one of 1–${symbol(g.symbols)}. Rows all miss different digits, as do columns${p.regions ? " and boxes" : ""}. At each zero the missing digits must differ.`
       : p.loops
         ? p.loops.yajilin
@@ -506,9 +527,12 @@ export function customGridEditor(
     get("stop").hidden = !busy;
   }
   function draw() {
+    get("room-results").hidden = true;
+    get("room-tools").hidden = mode !== "rooms";
     view();
     svg.style.touchAction =
       printing() ||
+      mode === "rooms" ||
       mode === "clue" ||
       mode === "arrow" ||
       mode === "wall" ||
@@ -613,7 +637,7 @@ export function customGridEditor(
     button("redo").hidden = active();
     button("redo").disabled = !workspace.canRedo;
     for (const k of ["setup", "limit", "files", "placed", "views", "goal"]) get(k).hidden = active();
-    get("edit-digits").hidden = !!p.template || active() || !!p.doppelganger || !!g.packing || !!p.runs || !!p.loops;
+    get("edit-digits").hidden = !!p.rooms || !!p.template || active() || !!p.doppelganger || !!g.packing || !!p.runs || !!p.loops;
     if (get("edit-digits").hidden) showAlphabet(false);
     input("value").max = kind === "rellik" ? "4096" : "512";
     input("value").min =
@@ -694,6 +718,26 @@ export function customGridEditor(
       get("help").textContent =
         "Select a cell, then Across run or Down run to follow its walls. Choose Apply to place the clue.";
     if (g.runs && mode === "wall") drawRuns();
+    if (p.rooms && g.rooms) {
+      get("play").querySelector("small")!.textContent = roomDescription(p.rooms);
+      if (mode === "rooms") {
+        get("pad").hidden = true;
+        const k = g.rooms.labels[g.index.get(selected)!];
+        const size = g.rooms.groups[k].length;
+        const roomSize = size === 1 ? "1 cell" : `Digits 1–${size}`;
+        button("split").disabled = size === 1;
+        button("grow").setAttribute("aria-pressed",String(growing));
+        button("grow").textContent = growing ? "Done" : "Extend";
+        button("moves").setAttribute("aria-pressed",String(comparingRooms));
+        button("moves").textContent = comparingRooms ? "Done" : "Compare";
+        if (comparingRooms) drawRoomMoves();
+        get("help").textContent = roomSize + " · " + (comparingRooms
+          ? "Tap a cell to compare moves, then tap a result to apply it. … means unproved."
+          : growing
+          ? "Tap or drag to add neighbors to the highlighted room. Choose Done to finish."
+          : "Drag to paint a new room. Tap an existing room to extend it or split off a cell.");
+      }
+    }
     if (p.template) {
       get("pad").hidden = true;
       get("count").textContent = active() ? "Hint" : "Counts";
@@ -732,6 +776,28 @@ export function customGridEditor(
     }
   }
   let stroke: ReturnType<typeof startStroke> | undefined;
+  function drawRoomMoves() {
+    const panel = get("room-results");
+    panel.hidden = false;
+    const moves = result?.moves;
+    if (!moves?.length || moves[0].cell !== selected) {
+      panel.textContent = moves?.length === 0 ? "No neighboring room has space." : "Checking room changes…";
+      return;
+    }
+    const count = (t?: { count:number; capped:boolean }) =>
+      !t ? "…" : t.capped ? `≥${t.count + 1}` : String(t.count);
+    panel.innerHTML = moves.map((m, k) => {
+      const direction = m.to === undefined ? "Split cell" :
+        (m.to < selected ? m.to === selected - 1 ? "← Left" : "↑ Above" : m.to === selected + 1 ? "Right →" : "Below ↓") + ` · 1–${m.size}`;
+      const joint = !Object.keys(p.intentions).length ? "" :
+        m.intended === undefined ? " · goals …" : m.intended ? " · fits goals" : " · conflicts";
+      const one = m.answers?.count === 1 && !m.answers.capped;
+      return `<button class="btn" data-room-move="${k}">
+        <span class="spread"><b>${direction}</b><b class="${one ? "lab-ok" : m.answers?.count === 0 ? "danger" : ""}">${one ? "Unique" : count(m.answers) + " answers"}</b></span>
+        <small>${count(m.kept)} kept · ${count(m.gained)} gained · ${count(m.lost)} lost${joint}</small>
+      </button>`;
+    }).join("");
+  }
   function drawRuns() {
     const runs = g.runs!,
       pos = g.index.get(selected);
@@ -1077,6 +1143,18 @@ export function customGridEditor(
     } else edit(q => { q[key] = next; });
   }
   function applyStroke({ brush, positions, segments }: StrokePath) {
+    if (brush === "paint" && p.rooms) {
+      const cells = Array.from(positions, id => g.index.get(id)!);
+      if (comparingRooms) {
+        selected = g.active[cells[0]];
+        return run();
+      }
+      const target = growing ? g.index.get(selected) : undefined;
+      if (!growing) selected = g.active[cells[0]];
+      if (cells.length === 1 && !growing) return draw();
+      edit(q => paintNumberRoom(q.rooms!, g.width, cells, target));
+      return;
+    }
     if (brush === "paint" && p.template) return paintCountCells(positions, shadeBrush);
     if (brush === "paint") return paintCells(positions);
     if (brush === "hole") {
@@ -1218,6 +1296,7 @@ export function customGridEditor(
       grid,
       layer: !active() && p.loops ? scope : undefined,
       wallMap: !!p.runs && mode === "wall" && mapWalls,
+      roomCell: comparingRooms && mode === "rooms" ? selected : undefined,
       cap: checking ? 1 : cap,
       candidates,
       trial,
@@ -1284,6 +1363,8 @@ export function customGridEditor(
     if (reset) {
       surveyMode = undefined;
       mode = defaultMode(p);
+      comparingRooms = false;
+      growing = false;
       shadeBrush = -1;
       chosen = undefined;
       scope = undefined;
@@ -1293,7 +1374,7 @@ export function customGridEditor(
       privatePen = false;
       mapWalls = !!p.runs && g.active.length <= 36;
       if (p.doppelganger) input("shape").value = "doppelganger";
-      else if (p.frame) input("shape").value = p.loops ? loopPreset(p) : p.runs ? "runs" : "rectangle";
+      else if (p.frame) input("shape").value = p.rooms ? "rooms" : p.loops ? loopPreset(p) : p.runs ? "runs" : "rectangle";
       else if (usesFrame(input("shape").value) || input("shape").value === "doppelganger")
         input("shape").value = p.hex ? "hex" : p.deconstruction ? "deconstruction" : "square";
       zoom = 0;
@@ -1309,7 +1390,38 @@ export function customGridEditor(
     workspace.edit(fn);
     edited();
   }
+  function roomConfig(open: boolean) {
+    get("room-config").hidden = !open;
+    get("room-options").setAttribute("aria-expanded", String(open));
+    get("room-options").textContent = open ? "Hide rules" : "Edit rules";
+  }
+  on("room-options", () => roomConfig(!!get("room-config").hidden));
+  input("room-style").onchange = () => guard(() => {
+    const id = input("room-style").value;
+    if (id === "custom") return roomConfig(true);
+    const style = roomStyles[id as RoomStyle];
+    edit(q => {
+      q.rooms!.apart = style.apart;
+      q.rooms!.order = style.order;
+    });
+  });
+  input("apart").onchange = input("order").onchange = () => guard(() => edit(q => {
+    q.rooms!.apart = input("apart").value as keyof typeof separation;
+    q.rooms!.order = input("order").value as keyof typeof ordering;
+  }));
+  on("grow", () => { comparingRooms = false; growing = !growing; draw(); });
+  on("moves", () => {
+    growing = false;
+    comparingRooms = !comparingRooms;
+    if (comparingRooms) run(); else draw();
+  });
+  on("split", () => {
+    growing = false;
+    edit(q => paintNumberRoom(q.rooms!, g.width, [g.index.get(selected)!]));
+  });
   function choose(next: Mode) {
+    comparingRooms = false;
+    growing = false;
     say();
     if (p.template) shadeBrush = next === "play" ? 1 : -1;
     const boxes = !!g.packing && next === "hole";
@@ -1342,6 +1454,7 @@ export function customGridEditor(
     } else draw();
   }
   function enter(d: number) {
+    if (mode === "rooms") choose("given");
     if (p.loops) {
       if (mode === "number") {
         if (p.loops.only === "borders" && d <= 4) countPen = d;
@@ -1460,7 +1573,7 @@ export function customGridEditor(
       zoom = 0;
       input("view").value = "0";
     }
-    if (surveyMode === "cell") run();
+    if (surveyMode === "cell" || comparingRooms) run();
     else draw();
     if (zoom < 0)
       svg.querySelector(`[data-grid-cell="${id}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -1551,7 +1664,7 @@ export function customGridEditor(
   svg.onpointerdown = (e) => {
     if (!e.isPrimary || e.button !== 0) return;
     const i = hit(e);
-    const brush = printing() ? "paint" :
+    const brush = printing() || mode === "rooms" ? "paint" :
       mode === "wall"
         ? "wall"
         : mode === "hole" && p.frame
@@ -1752,6 +1865,13 @@ export function customGridEditor(
     if (!b || b.disabled || !Object.keys(b.dataset).some((k) => k !== "do")) return;
     const a = b.dataset;
     guard(() => {
+      if (a.roomMove !== undefined) {
+        const move = result?.moves?.[+a.roomMove];
+        if (!move || move.cell !== selected) return;
+        const target = move.to === undefined ? undefined : g.index.get(move.to);
+        edit(q => paintNumberRoom(q.rooms!, g.width, [g.index.get(selected)!], target));
+        return;
+      }
       if (a.shade !== undefined) {
         shadeBrush = +a.shade;
         if (shadeBrush >= 0) show();

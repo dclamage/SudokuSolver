@@ -50,7 +50,9 @@ export class GridWorkspace {
       const id = this.documents.findIndex((d) => {
         switch (preset) {
           case "rectangle":
-            return !!d.frame && !d.runs && !d.loops && !d.template;
+            return !!d.frame && !d.runs && !d.loops && !d.template && !d.rooms;
+          case "rooms":
+            return !!d.rooms;
           case "runs":
             return !!d.runs;
           case "yajilin":

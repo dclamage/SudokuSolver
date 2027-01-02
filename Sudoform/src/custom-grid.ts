@@ -16,6 +16,7 @@ import { boxProblem, optionalClue, packing, type Deconstruction } from "./decons
 import { blank, range, type ElementSpec } from "./model.js";
 import { binary, bit, compileElement, digits, distinct, equation, type Rule } from "./rules.js";
 import { Engine } from "./engine.js";
+import { numberRoomPlan, numberRoomRules, type NumberRooms } from "./number-rooms.js";
 
 export const presets = {
   doppelganger: "Doppelganger",
@@ -25,6 +26,7 @@ export const presets = {
   hex: "Hexagon",
   square: "Cutout",
   rectangle: "Rectangle",
+  rooms: "Number rooms",
   runs: "Masked One Up",
   loops: "Paired loops",
   masyu: "Masyu",
@@ -67,7 +69,8 @@ export interface CustomGrid {
     | "pencilshire-grid-4"
     | "pencilshire-grid-5"
     | "pencilshire-grid-6"
-    | "pencilshire-grid-7";
+    | "pencilshire-grid-7"
+    | "pencilshire-grid-8";
   doppelganger?: true;
   sharedSet?: true;
   // Version two includes zero. Givens and value lists store one-based
@@ -87,6 +90,7 @@ export interface CustomGrid {
   runs?: { walls: Segment[] };
   loops?: Loops;
   template?: Template;
+  rooms?: NumberRooms;
   boards: number[];
   holes: number[];
   rows: boolean;
@@ -150,10 +154,11 @@ export function box(n: number) {
   while (n % h) h--;
   return [h, n / h];
 }
-type Framed = "runs" | "loops" | "masyu" | "yajilin" | "slitherlink" | "rectangle";
+type Framed = "runs" | "loops" | "masyu" | "yajilin" | "slitherlink" | "rectangle" | "rooms";
 export function usesFrame(name: string): name is Framed {
   return (
     name === "runs" ||
+    name === "rooms" ||
     name === "loops" ||
     name === "masyu" ||
     name === "yajilin" ||
@@ -168,6 +173,10 @@ export function framedGrid(preset: Framed, width: number, height: number): Custo
   p.title = presets[preset] + " " + width + "×" + height;
   p.frame = { width, height };
   p.rows = p.columns = p.regions = false;
+  if (preset === "rooms") {
+    p.format = "pencilshire-grid-8";
+    p.rooms = { areas: range(width * height).map(i => Math.floor(i / width)), apart: "sides", order: "down" };
+  }
   if (preset === "runs") p.runs = { walls: [] };
   if (preset === "yajilin") {
     p.format = "pencilshire-grid-6";
@@ -207,7 +216,7 @@ export function newGrid(
     ? 10
     : preset === "hex"
       ? 7
-      : preset === "runs"
+      : preset === "runs" || preset === "rooms"
         ? 4
         : preset === "loops"
           ? 3
@@ -335,15 +344,26 @@ export function gridGeometry(p: CustomGrid) {
   const neighbors = (id: number) => directions.map((d) => id + d).filter((i) => index.has(i));
   const mesh = p.frame ? lattice(active, index) : undefined;
   const runs = p.runs ? runGeometry(mesh!, p.runs.walls) : undefined;
+  const rooms = p.rooms ? numberRoomPlan(p.rooms, width, height) : undefined;
+  // A split can leave an oversized given or intention. Keep the mark
+  // editable and let the solver report the conflict.
+  let roomSize = 0;
+  if (rooms) {
+    roomSize = Math.max(2, ...rooms.groups.map(group => group.length));
+    for (const i of active)
+      roomSize = Math.max(roomSize, p.givens?.[i] ?? 0, 32 - Math.clz32(p.intentions?.[i] ?? 0));
+    roomSize = Math.min(16, roomSize);
+  }
   return {
     mesh,
+    rooms,
     margin: p.template && [p.template.definition.tool, p.template.definition.extra?.[0]].some(t=>t?.anchor === "vertex") ? 0.34 : 0.07,
     runs,
     omissions,
     name: (id: number) => names.get(id) ?? gridName(id),
     isOmission: (id: number) => names.has(id),
     loops: p.loops ? loopGeometry(mesh!, p.loops) : undefined,
-    symbols: p.symbols ?? p.n,
+    symbols: p.symbols ?? (roomSize || p.n),
     firstDigit: p.firstDigit ?? 1,
     sets,
     walls,
@@ -447,7 +467,7 @@ export function checkGrid(p: CustomGrid) {
   if (
     !p ||
     p.format !==
-      (p.template ? "pencilshire-grid-7" : p.loops?.yajilin
+      (p.rooms ? "pencilshire-grid-8" : p.template ? "pencilshire-grid-7" : p.loops?.yajilin
         ? "pencilshire-grid-6"
         : p.loops?.only
           ? "pencilshire-grid-5"
@@ -497,6 +517,10 @@ export function checkGrid(p: CustomGrid) {
       throw Error("Use a single rectangular grid from 2 to 16 cells per side.");
   }
   if (p.runs !== undefined && (!p.frame || !p.runs)) throw Error("One Up needs a rectangular grid.");
+  if (p.rooms !== undefined && (!p.rooms || !p.frame || p.holes.length || p.loops || p.runs ||
+      p.template || p.rows || p.columns || p.antiKing || p.boardTypes || p.firstDigit !== undefined ||
+      p.sharedSet || p.doppelganger || p.symbols !== undefined))
+    throw Error("Number rooms need a full rectangular grid without other house rules.");
   if (p.template !== undefined) {
     const f = p.template;
     if (!f || f.kind !== "template" || !p.frame || p.symbols !== 2 || p.holes.length ||
@@ -666,6 +690,10 @@ export function gridEngine(
   });
   const houses = g.houses.map((h) => h.map((i) => g.index.get(i)!));
   const filters: Rule[] = houses.map((h) => distinct(h, g.symbols));
+  if (p.rooms) {
+    free = 0;
+    filters.push(...numberRoomRules(p.rooms, g.rooms!.groups, g.width, g.symbols, domains));
+  }
   if (g.omissions) {
     free = 0;
     for (const group of Object.values(g.omissions.missing))
@@ -713,7 +741,7 @@ export function gridEngine(
     domains,
     filters: [...extra, ...filters],
     symbols: g.symbols,
-    uniformDigits: !g.runs && !extra.length,
+    uniformDigits: !g.runs && !p.rooms && !extra.length,
     interchangeable: honor || extra.length ? 0 : free,
   });
   if (g.runs?.balanced && g.active.length >= 36)
@@ -742,6 +770,7 @@ export function publicGrid(p: CustomGrid): CustomGrid {
     givens,
     intentions: {},
     ...(p.loops ? { loops: publicLoops(p.loops) } : {}),
+    ...(p.rooms ? { rooms: { areas: p.rooms.areas.slice(), apart: p.rooms.apart, order: p.rooms.order } } : {}),
     ...(p.template ? { template: {
       ...newTemplate(p.frame!.width, p.template.definition, p.frame!.height),
       counts: p.template.counts.slice(),

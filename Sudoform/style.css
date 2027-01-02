@@ -4238,6 +4238,15 @@ dialog:has(#custom-grid) { width:min(96vw,1140px); }
 #custom-grid .lab-actions button {padding-inline:.45rem}
 #custom-grid .brushes .btn {min-width:0}
 #custom-grid #cg-tools button[aria-pressed=true]{border-color:#674dcd;}
+#cg-room-tools:not([hidden]),#cg-room-config:not([hidden]) {display:grid;gap:.35rem}
+#cg-room-tools select {min-width:0;max-width:100%}
+#cg-room-tools #cg-room-style {width:auto;flex:1}
+#cg-room-tools .spread {gap:.4rem}
+#cg-room-results:not([hidden]) {display:grid;gap:.3rem}
+#custom-grid #cg-room-results .btn {display:grid;grid-template-columns:1fr;gap:.16rem;text-align:left;padding:.38rem .55rem;font-size:.86rem}
+#cg-room-results .spread {gap:.5rem;flex-wrap:wrap}
+#cg-room-results small {font-variant-numeric:tabular-nums;font-weight:500}
+#cg-room-tools button {padding:.35rem .6rem;min-height:36px}
 #cg-scroll {overflow:auto;background:#f7f7fb;border-radius:.25rem;}
 #cg-scroll:not(.zoom) {width:min(100%,max(285px,calc((94dvh - 385px) * var(--cg-ratio))));margin-inline:auto}
 #custom-grid:has(#cg-shades:not([hidden])) #cg-scroll:not(.zoom) {width:min(100%,calc(max(260px,94dvh - 390px) * var(--cg-ratio)));margin-inline:auto}
@@ -5215,6 +5224,11 @@ button.ec-line {
 }
 #cg-tools button {
   white-space: nowrap;
+}
+#custom-grid #cg-tools:has([data-mode="rooms"]) button {
+  min-height: 44px;
+  flex: 1 1 auto;
+  font-size: clamp(.7rem,3.45vw,.9rem);
 }
 #custom-grid .lab-line:has(#cg-height-label:not([hidden])) {
   display: grid;

@@ -1,6 +1,7 @@
 import { isKind, tools } from "./model.js";
 
 const paths: Record<string, string> = {
+  rooms:'<path d="M3 3h18v18H3z" stroke="#245d72"/><path d="M3 3h12v6H9v6H3z" fill="#c3ede9" stroke="#15837b"/><path d="M9 21v-6h6V9h6" stroke="#6746c3"/>',
   signed:'<path d="M3 7h10M8 2v10" stroke="#7042ce" stroke-width="2.4" stroke-linecap="round"/><path d="M11 17h10" stroke="#087d75" stroke-width="2.4" stroke-linecap="round"/>',
   connect:'<path d="M3 3h11v6h7v12H10v-6H3z" fill="#d8cffb" stroke="#6247bf" stroke-width="1.4"/><path d="M8 8v3h7v5" stroke="#6541c1" stroke-width="2"/><circle cx="8" cy="8" r="2" fill="#6541c1"/><circle cx="15" cy="16" r="2" fill="#6541c1"/>',
   linked:'<path d="M5 6h7l6 12M5 18h7l6-12" stroke="#6045cb" stroke-width="2"/><circle cx="5" cy="6" r="3" fill="#c56192"/><circle cx="5" cy="18" r="3" fill="#329473"/><circle cx="18" cy="6" r="3" fill="#329473"/><circle cx="18" cy="18" r="3" fill="#c56192"/>',

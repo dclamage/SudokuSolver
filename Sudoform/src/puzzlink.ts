@@ -6,6 +6,7 @@ import { hasNotes } from "./marks.js";
 import { readLoopLink, writeLoopLink } from "./puzzlink-loops.js";
 import { readRouteLink, writeRouteLink } from "./puzzlink-routes.js";
 import { readPieceLink, writePieceLink } from "./puzzlink-pieces.js";
+import { readNumberRooms, writeNumberRooms } from "./puzzlink-number-rooms.js";
 import { readLayoutLink, writeLayoutLink, writeFillLink } from "./puzzlink-layouts.js";
 import { latinBoard, latinGenre, readLatinLink, writeLatinLink } from "./puzzlink-latin.js";
 import { readTapa, writeTapa } from "./puzzlink-tapa.js";
@@ -52,6 +53,7 @@ export function readPuzzLink(input: string): LinkPreview {
   const { id, width: n, height, body, flag } = link;
   if (id === "simpleloop" || id === "numlin" || id === "arukone") return readRouteLink(link, id);
   if (id === "battleship" || id === "statuepark") return readPieceLink(link);
+  if (id === "cojun" || id === "ripple" || id === "meander") return readNumberRooms(link,id);
   if (id === "cts" || id === "yinyang" || id === "fillomino") return readLayoutLink(link, id);
   const latin = latinGenre(id);
   if (latin) return readLatinLink(link, latin);
@@ -256,6 +258,7 @@ export function writePuzzLink(q: Puzzle) {
 }
 
 export function writeGridLink(q: CustomGrid) {
+  if (q.rooms) return writeNumberRooms(q);
   if (!q.template) return writeLoopLink(q);
   const g = checkGrid(q);
   return writeCountLink(gridField(q), g.width, g.height);

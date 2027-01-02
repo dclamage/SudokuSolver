@@ -152,6 +152,11 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
     v.selected === undefined ? [] : g.houses.filter((h) => h.includes(v.selected!)).flat(),
   );
   const highlight = new Set(v.path ?? []);
+  if (g.rooms && v.selected !== undefined) {
+    const pos = g.index.get(v.selected);
+    if (pos !== undefined)
+      for (const i of g.rooms.groups[g.rooms.labels[pos]]) peers.add(g.active[i]);
+  }
   const bound = new Set<number>();
   const slot = new Map<number, string>();
   if (g.omissions) {
@@ -220,7 +225,8 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
     }
     sides(p, g, id, 1, (other, edge, k) => {
       const segment = "M" + coord(edge[0]) + "L" + coord(edge[1]);
-      if (!g.index.has(other) || (g.walls.get(id) ?? 0) & (1 << k)) heavy += segment;
+      if (!g.index.has(other) || (g.walls.get(id) ?? 0) & (1 << k) ||
+        (g.rooms && g.rooms.labels[pos!] !== g.rooms.labels[g.index.get(other)!])) heavy += segment;
       else if (id < other) thin += segment;
       return "";
     });

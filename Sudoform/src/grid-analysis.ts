@@ -1,4 +1,5 @@
 import { loopCounter } from "./loop-search.js";
+import { roomMoves, type RoomMove } from "./room-moves.js";
 import { sampleCounts } from "./sample-counts.js";
 import { type Layer } from "./grid-loops.js";
 import { wallMap, type WallMap } from "./grid-wall-map.js";
@@ -20,6 +21,7 @@ export interface GridRequest {
   cap: number;
   candidates?: boolean;
   wallMap?: boolean;
+  roomCell?: number;
   layer?: Layer;
   boxesOnly?: boolean;
   trial?: { start: number; length: number; kind: Stroke; value?: number };
@@ -40,6 +42,7 @@ interface GoalCheck {
 export interface GridResult {
   count: number;
   walls?: WallMap;
+  moves?: RoomMove[];
   capped: boolean;
   examples: number[][];
   privateAnswer?: number[];
@@ -77,6 +80,7 @@ export function analyzeGrid(request: GridRequest): GridResult {
   const s = loop ? loop.count(cap, keep)! : engine.search(cap, keep);
   const result: GridResult = { count: s.count, capped: s.capped, examples: s.samples, goals: [], trials: [] };
   if (request.wallMap && g.runs) result.walls = wallMap(p, g, cap);
+  if (request.roomCell !== undefined) result.moves = roomMoves(p, g, request.roomCell, cap, engine, s);
   if (!s.count) return result;
   // Public results stay independent of the setter's private goals, even
   // when the individual goals are valid but jointly incompatible.

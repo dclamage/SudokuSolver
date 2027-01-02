@@ -1,5 +1,6 @@
 import { board } from "./board.js";
 import { bankSummary } from "./inventory-controls.js";
+import { roomDescription } from "./number-rooms.js";
 import { streamMargin } from "./streams.js";
 import { checkGrid, type CustomGrid } from "./custom-grid.js";
 import { gridSVG, gridBox } from "./grid-svg.js";
@@ -90,6 +91,9 @@ export function puzzlePaste(
     ["Arukone", "arukone/4/4/12l3123j", "flow letters pairs paths endpoints all cells"],
     ["Battleships", "battleship/6/6/g12h2g30g3gk0r3w//c", "fleet inventory ships water totals"],
     ["Statue Park", "statuepark/7/7/078ii6000000290f0//t", "pieces shape bank inventory tetrominoes"],
+    ["Cojun", "cojun/4/4/pd0hsoh3p3h", "rooms digits region order decreasing vertical"],
+    ["Ripple Effect", "ripple/4/4/9n8rigk14h32k", "rooms digits region distance spacing"],
+    ["Meander", "meander/4/4/94g0f0i2n2h4", "rooms digits region path consecutive"],
   ];
   const samples = examples.map(([name, code, tags]) => {
     const url = "https://puzz.link/p?" + code;
@@ -160,14 +164,14 @@ export function puzzlePaste(
           game = grid.loops!;
         el("grid").innerHTML =
           `<svg viewBox="${gridBox(g)}" role="img" aria-label="Puzzle preview">${gridSVG(grid, g)}</svg>`;
-        el("note").textContent = grid.template
+        el("note").textContent = grid.rooms ? "Drag to paint a new room, or tap one to resize it. Find the copy under Saved grids." : grid.template
           ? "Choose a number to compare replacements. The grid is saved under Saved grids."
           : game.yajilin
             ? "Edit arrows, then test loop segments or shading."
             : game.pearls
               ? "Tap cells to set white or black pearls."
               : "Choose a count and tap squares to set clues.";
-        el("rules").textContent = grid.template
+        el("rules").textContent = grid.rooms ? roomDescription(grid.rooms) : grid.template
           ? templateRules(grid.template.definition)
           : game.yajilin
             ? yajilinRules
