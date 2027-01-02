@@ -4,6 +4,7 @@ const keep = new Set([
   "Shape",
   "Var",
   "YinYang",
+  "Doppelganger",
   "ChaosConstruction",
   "RegionSameValues",
   "RegionSize",

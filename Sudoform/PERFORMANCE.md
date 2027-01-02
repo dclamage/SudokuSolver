@@ -144,6 +144,25 @@ Then reload to discard cached counts, re-enable the overlay, erase the 5 and put
 - For wrong givens at caps one and eight, start profiling with `_u1SXY_VatM` and `4bri-zC18Ps`. Both have Yin-Yang and branch constraints. ISS proved the contradiction in 121/115 ms and 597/623 ms respectively. Pencilshire timed out on both at both caps. The cases share features, but these timings alone do not identify the cause.
 - The other two wrong givens, `7BiyQxa-BiQ` and `W8jyEch7baE`, exceeded the limit in both engines at both caps. The original solution for `W8jyEch7baE` also took longer than the 15-second setup budget in the first attempt. Raising the setup allowance to 90 seconds let the test generate the wrong given. The two-second candidate deadline was unchanged.
 
+### Follow-up on slow edits · January 2, 2027 UTC
+
+**Shading.** `48cca0e` scores the cells in the original choice and nearby shading relationships. On 16 cases with shading and disjunctions, compare `af7681d` with `256a68d` using one warm-up and three timed runs with an eight-second deadline. At cap eight, the same wrong given took over 8 seconds before and 76 ms after on `_u1SXY_VatM`, and 4,368 and 152 ms on `4bri-zC18Ps`. In a separate run against ISS the new build took 74 and 171 ms to ISS's 54 and 377 ms. The alternating removal of the first puzzle still exceeded the limit. Across the 12 paired cap-one removals, the median rose from 233 to 246 ms. At cap eight it fell from 240 to 199 ms.
+
+**Repeatable blanks.** On 11 cases matching the [optional house](src/optional-house.ts) rule, the median time for original uniqueness fell from 1,246 to 307 ms. ISS took 232 ms. On the same wrong givens at cap eight the medians were 73, 9 and 33 ms respectively. These were single trials with a 60-second limit. For removals at cap eight, 8, 9 and 1 of the 11 finished respectively. All pairs that completed agreed.
+
+**First feedback.** On the 21 previously slow removals, both builds found at least one witness on 16 boards within 45 seconds at cap two. Twelve searches finished before the change, eleven after. All eleven paired completions agreed. On `JOM2I34cuCI` the first witness moved from 5,187 to 338 ms and completion from 32,141 to 2,246 ms with the same 110,638 search visits. On `4bri-zC18Ps` the removal grew from 75,506 to 247,185 visits. Resetting the shading priorities after the third answer helped that case but caused another removal to time out, so the general reset was dropped. Times measure search callbacks on the Mac under varying concurrent load. A provisional domain on the board can precede the first verified witness.
+
+### Wrong givens across the pinned index · January 2, 2027 UTC
+
+With `895b054`, run [contradiction trials](#variant-edits-against-iss) at cap eight in blocks of 400 in the pinned order, with a two-second limit per call. Of the 5,751 original unique puzzles, 813 had no eligible wrong placement and six hit the 15-second preparation guard. Both engines proved zero solutions on all 4,803 edits they finished together. On another 69 only ISS finished, on 30 only Pencilshire finished, and on 30 neither did.
+
+| Engine | Median / p90 / p95 for paired completions (ms) | All completions under 100 ms | Timed out |
+| --- | ---: | ---: | ---: |
+| Pencilshire | 1.22 / 20.72 / 69.15 | 4,606 | 99 |
+| ISS | 1.03 / 14.01 / 49.14 | 4,675 | 60 |
+
+A separate single replay with a 20-second limit recovered 53 agreements on the 69 edits that originally finished only in ISS. Sixteen remained unresolved here. Extending the setup allowance to two minutes on the six preparation misses yielded two more agreements, three one-sided finishes and one preparation timeout. These replays are excluded from the table.
+
 ### Alternative equal sums · January 2, 2027 UTC
 
 Two ways of adding the same digit to opposite sides of an equality encode an absolute difference. With [three positions](src/choices.ts), a bit shift per candidate difference finds support in both directions. For [longer runs](src/selected-sums.ts), bound each side using its unconditional no-repeat groups. Subtracting a whole house can also turn a long sum into a shorter one. Keep both bounds, since they can rule out different digits.
@@ -733,7 +752,7 @@ for task in remove-1 remove-2 remove-8 remove-32 contradict-1 contradict-8; do
 done
 ```
 
-- **remove** omits alternating top-level clues, starting with the first. It keeps geometry, global negative rules, chess rules, disjoint groups, taxicab and nonconsecutive. The resulting grid can still be unique. The summary separates multiple, unique and empty solution sets.
+- **remove** omits alternating top-level clues, starting with the first. It keeps geometry, implicit layers such as Doppelganger's outside digits, global negative rules, chess rules, disjoint groups, taxicab and nonconsecutive. The resulting grid can still be unique. The summary separates multiple, unique and empty solution sets.
 - **contradict** tries an incorrect given on the original unique grid. It picks the first unrestricted cell and wrong digit in reading and numeric order that survive Sudoform's initial propagation. Results marked `no edit` had no eligible change. Both engines have to prove zero solutions.
 
 Append an optional sample offset after the cap to exercise a different slice of the same deterministic order. For example, `5351 1500 remove 8 400` samples up to 5,351 IDs after the first 400.

@@ -225,7 +225,9 @@ test("rectangular shading uses only the indicated layer, with no horizontal wrap
 });
 
 test("alternating edits preserve implicit layers and do not shift clue parity", () => {
-  const types = ["Shape", "YinYang", "Given", "RegionSameValues", "NFA", "ChaosConstruction", "Arrow"];
+  const types = [
+    "Shape", "YinYang", "Given", "RegionSameValues", "Doppelganger", "NFA", "ChaosConstruction", "Arrow",
+  ];
   const { removed, retained } = removeAlternating(types.map((type) => ({ type })));
   assert.deepEqual(
     removed.map((c) => c.type),
@@ -233,7 +235,7 @@ test("alternating edits preserve implicit layers and do not shift clue parity", 
   );
   assert.deepEqual(
     retained.map((c) => c.type),
-    ["Shape", "YinYang", "RegionSameValues", "NFA", "ChaosConstruction"],
+    ["Shape", "YinYang", "RegionSameValues", "Doppelganger", "NFA", "ChaosConstruction"],
   );
 });
 
