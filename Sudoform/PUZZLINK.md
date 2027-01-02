@@ -1,6 +1,6 @@
 # puzz.link coverage and setting plan
 
-**[Player links](README.md#open-a-puzzle-link) now work for standard Sudoku, Minesweeper, Nurikabe, Creek, Kuromasu, Cave, Kurotto, Slitherlink, Masyu and Yajilin.** The editor reads and writes the supported public clue formats locally. The project retains the original URL and creator credit. The 245-type inventory below is a separate feasibility study.
+**[Player links](README.md#open-a-puzzle-link) now work for standard Sudoku, Minesweeper, Nurikabe, Creek, Kuromasu, Cave, Kurotto, Tapa, Slitherlink, Masyu and Yajilin.** The editor reads and writes the supported public clue formats locally. The project retains the original URL and creator credit. The 245-type inventory below is a separate feasibility study.
 
 ### Application checks
 
@@ -11,6 +11,8 @@ Run `npm test` for local [round-trip and rejection tests](tests/puzzlink.test.mj
 [Player color settings](tests/puzzlink-colors.test.mjs) resolve the Cave, Kuromasu and Kurotto differences below. A virtual exterior can join wall groups without satisfying an explicit requirement for a wall inside the board. Kurotto zero and an unnumbered circle have different effects on neighbors. In all three genres, the setting persists after the last clue is removed. Existing Pencilshire drafts keep their original rules.
 
 [Rectangular count tools](src/grid-count-panel.ts) use one clue layer per anchor type and one shading answer. On January 2, 2027 UTC, `node tests/puzzlink/rectangles.mjs /path/to/pzprjs --sets` passed 62 round trips, two accepted and two deliberately broken answers, and 33,216 complete layout comparisons over nine small cases. The 5×3 Minesweeper and 3×5 Creek examples also solve through three and nine explained steps respectively. [Independent enumeration](tests/count-grids.test.mjs) checks clue edits, intentions and capped answers at every position on 3×4 and 4×3 mixed boards.
+
+The [Tapa adapter](src/puzzlink-tapa.ts) keeps print order separate from the logical group. On January 2, 2027 UTC, `node tests/puzzlink/tapa.mjs /path/to/pzprjs --sets` passed 53 round trips including all 90 valid arrangements at each size 4–16. The player accepted the solution and rejected the damaged control. Nine additional round trips compared 311,296 layouts. [Unit tests](tests/puzzlink-tapa.test.mjs) cover candidate masks, replacements, private goals, the negated rule in clue review and the export blocker for an incompatible lone wildcard.
 
 The [loop adapter](src/puzzlink-loops.ts) handles full rectangles from 2 to 16 per side. The [application tests](tests/puzzlink-loops.test.mjs) include removing a clue, contradictory layouts, zeroes, a last-cell count, both pearl colors, both Yajilin displays, private intentions and unsupported exports. Run `node tests/puzzlink/loops.mjs /path/to/pzprjs --sets` for 63 independent round trips, six correct solutions and six damaged controls. On January 1, 2027 UTC all matched, as did all 30,080 playable layouts in thirteen small cases. The player prevents drawing or shading on blocked cells. The checks exclude those inaccessible inputs.
 
@@ -42,7 +44,7 @@ The [comparison](tests/puzzlink/audit.mjs) also enumerates all 65,536 binary lay
 | Tapa with a single `?` | 1,213 | 28 layouts with no shaded neighbors around the clue | None |
 | Blank Tapa, Yin-Yang and Minesweeper, Cave 4, Kuromasu 4, Kurotto 3 and Tapa 3 | Identical sets per case | None | None |
 
-Use explicit per-genre settings for empty colors and [Tapa wildcards](https://github.com/robx/pzprjs/blob/0fdc47e4c63218adf832b5ad3057b4c6282faa0d/src/variety/tapa.js). [Existing Tapa projects](src/tapa.ts) require a positive run for `?`. Keep that default. In player mode a **lone** `?` can also mean zero. Test deleting the last clue and changing a 3 to a question mark with live candidates, intentions, undo and reload. A restriction justified only by the original givens can become wrong after one edit. Block an incompatible conversion until its behavior can be preserved throughout editing.
+Use explicit per-genre settings for empty colors and [Tapa wildcards](https://github.com/robx/pzprjs/blob/0fdc47e4c63218adf832b5ad3057b4c6282faa0d/src/variety/tapa.js). [Existing Tapa projects](src/tapa.ts) require a positive run for `?`. That default remains. In player mode a **lone** `?` can also mean zero. The editor preserves this setting through clue deletion, comparisons, undo and reload. A restriction justified only by the original givens can become wrong after one edit. Block an incompatible conversion until its behavior can be preserved throughout editing.
 
 ## Delivery order
 

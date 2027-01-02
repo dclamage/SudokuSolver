@@ -6,8 +6,10 @@ import { gridKeys, paintGrid } from "./paint-grid.js";
 import { Tasks } from "./session.js";
 import {
   parseTapa,
+  loneQuestion,
   tapaBase,
-  tapaDigits,
+  printedTapa,
+  nextTapaOrder,
   tapaLabel,
   tapaRing,
   tapaValue,
@@ -24,10 +26,9 @@ const markers = { unique: "1", multiple: "+", none: "", conflict: "×", unknown:
 type TapaPuzzle = Puzzle & { field: Field & { kind: "tapa" } };
 type History = { p: TapaPuzzle; note: string };
 
-function clueArt(v: number, hybrid: boolean) {
-  const digits = tapaDigits(v);
+function clueArt(digits: string, hybrid: boolean) {
   return hybrid
-    ? '<span class="tp-top">' + tapaLabel(v) + "</span>"
+    ? '<span class="tp-top">' + [...digits].join("·") + "</span>"
     : '<span class="tp-digits tp-n' +
         digits.length +
         '">' +
@@ -76,13 +77,15 @@ export function tapaEditor(
     const digits = range(n).map((i) => i + 1);
     let cell: number | undefined, report: TapaReport | undefined;
     let view: "cell" | "map" | "forced" | "example" = "cell";
-    let queued: number | undefined;
+    let queued: { value: number; order: string } | undefined;
     let message = "",
       typed = "",
       busy = false,
       stopped = false;
     const active = () => (cell !== undefined ? draft.p.field.clues[cell] : 0);
     const name = (i: number) => rc(i, n);
+    const markName = (v: number, i: number) =>
+      v >= tapaBase ? "Tapa " + [...printedTapa(draft.p.field, i)].join("·") : fieldName(draft.p.field, v);
     host.innerHTML =
       heading("Tapa", "dismiss") +
       `
@@ -110,8 +113,10 @@ export function tapaEditor(
         <div class="spread"><strong role="status" id="tp-status"></strong><button class="link" id="tp-more">Stop</button></div>
         <small id="tp-joint"></small>
         <section id="tp-palette"><div class="spread"><b id="tp-title"></b><small id="tp-progress"></small></div>
+        <button class="link" id="tp-print" hidden></button>
         <div class="brushes" role="group" aria-label="Clue type"><button id="tp-plain">Numbers</button><button id="tp-wild">? Wildcards</button></div>
-        <small id="tp-positive">Each ? represents one shaded run of any positive length. Lengths can repeat.</small>
+        <label class="flex" id="tp-empty-option"><input type="checkbox" id="tp-empty">A lone ? can mean zero (puzz.link)</label>
+        <small id="tp-positive">Each ? in a group represents one positive run. Lengths can repeat.</small>
         <div id="tp-values"></div><small id="tp-key"></small></section>
         <small id="tp-note"></small>
         ${goals ? '<label class="flex"><input type="checkbox" id="tp-protect">Only show edits that fit all intentions</label>' : ""}
@@ -159,14 +164,14 @@ export function tapaEditor(
         b.innerHTML =
           (digit ? "<strong>" + digit + "</strong>" : "") +
           (v >= tapaBase
-            ? clueArt(v, field.digits)
+            ? clueArt(printedTapa(field, i), field.digits)
             : v
               ? `<span class="${field.digits ? "tp-top" : ""}">${fieldSymbol(field, v)}</span>`
               : "") +
           (marker ? `<b class="tp-pin ${option!.status}${digit ? " shifted" : ""}">${marker}</b>` : "");
         b.title =
           name(i) +
-          (v ? " · " + fieldName(field, v) : "") +
+          (v ? " · " + markName(v, i) : "") +
           (option ? " · " + label(option.total) + " after placing " + tapaLabel(stamp) : "");
         b.setAttribute("aria-label", b.title);
       });
@@ -175,11 +180,16 @@ export function tapaEditor(
       row.status !== "conflict" && row.status !== "none" && row.value !== active();
     function palette() {
       const compare = view === "cell" && cell !== undefined;
+      const order = compare && active() >= tapaBase ? printedTapa(draft.p.field, cell!) : "";
+      const next = nextTapaOrder(order);
+      button("print").hidden = order === next;
+      button("print").textContent = "Reorder to " + [...next].join("·");
       get("palette").hidden = erase || view === "forced" || view === "example";
       const rows = report?.options ?? [];
       button("plain").setAttribute("aria-pressed", String(!wildcards));
       button("wild").setAttribute("aria-pressed", String(wildcards));
       get("positive").hidden = !wildcards;
+      get("empty-option").hidden = !wildcards && !draft.p.field.clues.includes(loneQuestion);
       const choices = compare
         ? rows.filter(visible)
         : (wildcards ? tapaWildcards : tapaValues).map((value) => ({ value }) as TapaOption);
@@ -223,6 +233,7 @@ export function tapaEditor(
         button(k).setAttribute("aria-pressed", String(!erase && view === k));
       button("erase").setAttribute("aria-pressed", String(erase));
       button("undo").disabled = !undo.length;
+      input("empty").checked = !!draft.p.field.emptyWildcard;
       button("redo").disabled = !redo.length;
       button("more").hidden =
         !busy &&
@@ -244,7 +255,7 @@ export function tapaEditor(
                 ? "Intended example"
                 : "Example"
               : cell !== undefined
-                ? name(cell) + (active() ? " · " + fieldName(f, active()) : "")
+                ? name(cell) + (active() ? " · " + markName(active(), cell) : "")
                 : "Choose a cell";
       get("hint").classList.toggle("priority", !!message || view !== "cell" || erase);
       get("hint").textContent =
@@ -266,7 +277,7 @@ export function tapaEditor(
                     : active() >= tapaBase
                       ? wildcards || tapaWildcards.includes(active())
                         ? "A wildcard can keep an existing answer. Counts include all answers after replacement."
-                        : "Changing these numbers replaces every current solution."
+                        : "Changing the run lengths replaces every current solution. Reordering keeps the same answers."
                       : "A clue leaves its cell light. Its numbers describe shaded runs around it.");
       get("status").className = total?.count === 0 ? "danger" : total?.count ? "lab-ok" : "";
       get("status").textContent = !total
@@ -316,7 +327,7 @@ export function tapaEditor(
           if (queued !== undefined && cell !== undefined) {
             const v = queued;
             queued = undefined;
-            accept(cell, v);
+            accept(cell, v.value, v.order);
           } else paint();
         },
         fail,
@@ -351,14 +362,25 @@ export function tapaEditor(
         paint();
       }
     }
-    function change(q: Puzzle, note: string) {
+    function change(q: Puzzle, note: string, cosmetic = false) {
       undo.push(draft);
       if (undo.length > 150) undo.shift();
       redo.length = 0;
       draft = { p: q as TapaPuzzle, note };
-      run();
+      if (cosmetic) {
+        queued = undefined;
+        typed = message = "";
+        paint();
+      } else run();
     }
-    function place(i: number, v: number) {
+    function reorder(i: number, order: string) {
+      change(setTapa(draft.p, i, active(), order), name(i) + " · Changed printed order", true);
+    }
+    button("print").onclick = () => {
+      if (cell !== undefined && active() >= tapaBase)
+        reorder(cell, nextTapaOrder(printedTapa(draft.p.field, cell)));
+    };
+    function place(i: number, v: number, order?: string) {
       const old = draft.p.field.clues[i];
       if (v === old) return;
       const result = report?.options.find((o) => o.cell === i && o.value === v);
@@ -371,7 +393,11 @@ export function tapaEditor(
         !report.current.public.capped &&
         result?.status === "unique" &&
         answer &&
-        !tapaMatches(tapaValue(answer, i, tapaRing(n, i), draft.p.field.digits ? n * n : 0), v);
+        !tapaMatches(
+          tapaValue(answer, i, tapaRing(n, i), draft.p.field.digits ? n * n : 0),
+          v,
+          draft.p.field.emptyWildcard,
+        );
       const note = changed
         ? " · Unique solution changed"
         : result?.status === "unique"
@@ -379,9 +405,9 @@ export function tapaEditor(
           : result?.status === "multiple"
             ? " · " + label(result.total) + " solutions"
             : "";
-      change(setTapa(draft.p, i, v), name(i) + " · " + text + note);
+      change(setTapa(draft.p, i, v, order), name(i) + " · " + text + note);
     }
-    function accept(i: number, v: number) {
+    function accept(i: number, v: number, order?: string) {
       const option = report?.options.find((o) => o.cell === i && o.value === v);
       if (!option || !visible(option) || option.status === "unknown") {
         message = busy
@@ -394,7 +420,7 @@ export function tapaEditor(
         paint();
         return;
       }
-      place(i, v);
+      place(i, v, order);
     }
     function choose(i: number) {
       if (erase) {
@@ -436,7 +462,7 @@ export function tapaEditor(
         message = typed.split("").join(" ") + " · Enter to place";
         paint();
       } else if (e.key === "Enter" && typed) {
-        const digits = typed.split("").sort().join("");
+        const digits = typed;
         const value = parseTapa(digits);
         typed = "";
         if (i === cell && value !== undefined) {
@@ -445,12 +471,14 @@ export function tapaEditor(
             stamp = value;
             run();
           }
-          if (draft.p.field.clues[i] === value) run();
-          else if (busy) {
-            queued = value;
+          if (draft.p.field.clues[i] === value) {
+            if (printedTapa(draft.p.field, i) === digits) run();
+            else reorder(i, digits);
+          } else if (busy) {
+            queued = { value, order: digits };
             message = "Checking " + tapaLabel(value) + "…";
             paint();
-          } else accept(i, value);
+          } else accept(i, value, digits);
         } else {
           message = "Use a valid group of run lengths.";
           paint();
@@ -510,6 +538,14 @@ export function tapaEditor(
     }
     button("undo").onclick = () => history(undo, redo);
     button("redo").onclick = () => history(redo, undo);
+    input("empty").onchange = () => {
+      const emptyWildcard = input("empty").checked;
+      if (view === "forced" || view === "example") view = "cell";
+      change(
+        { ...draft.p, field: { ...draft.p.field, emptyWildcard } },
+        emptyWildcard ? "A lone ? allows zero or one run." : "A lone ? needs one positive run.",
+      );
+    };
     input("cap").onchange = () => {
       const v = input("cap").valueAsNumber;
       if (!Number.isInteger(v) || v < 1 || v > 1000) {

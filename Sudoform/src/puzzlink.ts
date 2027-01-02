@@ -4,6 +4,7 @@ import { blankCircle, circleBase } from "./kurotto.js";
 import { mineBase } from "./mines.js";
 import { hasNotes } from "./marks.js";
 import { readLoopLink, writeLoopLink } from "./puzzlink-loops.js";
+import { readTapa, writeTapa } from "./puzzlink-tapa.js";
 import { checkGrid, countGrid, gridField, type CustomGrid } from "./custom-grid.js";
 import {
   absent,
@@ -45,6 +46,7 @@ export function readPuzzLink(input: string) {
     id !== "mines" &&
     id !== "nurikabe" &&
     id !== "creek" &&
+    id !== "tapa" &&
     id !== "kurodoko" &&
     id !== "cave" &&
     id !== "kurotto"
@@ -81,6 +83,20 @@ export function readPuzzLink(input: string) {
       `This ${n}×${height} puzzle needs a rectangular board. Only square boards are supported for this type.`,
     );
   if (n < 4 || n > 16) throw Error("Choose a grid from 4×4 to 16×16.");
+  if (id === "tapa") {
+    const q = standalone("tapa", n);
+    Object.assign(q.field!, readTapa(body, n * n));
+    q.title = `Tapa · ${n}×${n}`;
+    q.puzzLinkSource = writeLink(link);
+    return {
+      kind: "puzzle" as const,
+      puzzle: validate(q),
+      name: "Tapa",
+      width: n,
+      height,
+      clues: q.field!.clues.filter(Boolean).length,
+    };
+  }
   if (id === "creek") {
     const q = standalone("template", n);
     const counts = readCounts(body, (n + 1) ** 2);
@@ -189,6 +205,7 @@ export function writePuzzLink(q: Puzzle) {
   }
   if (new Set(q.regions).size !== 1) throw Error("The player link would omit region boundaries.");
   if (f.kind === "template") return writeCountLink(f, n, n);
+  if (f.kind === "tapa") return writeLink({ id: "tapa", width: n, height: n, flag: "", body: writeTapa(f) });
   if (f.kind === "cave" || f.kind === "kuromasu" || f.kind === "kurotto") {
     if (numberColors(f) !== 1) throw Error("Choose Dark (puzz.link) under Must appear in the clue editor.");
     if (f.kind === "cave" && f.circled)

@@ -29,8 +29,8 @@ function clue(bits: number) {
 export const tapaClues = Array.from({ length: 256 }, (_, i) => clue(i));
 export const tapaValues = [...new Set(tapaClues)].sort((a, b) => a - b);
 
-// Generate only groups realized by actual rings. A question mark is
-// exactly one positive run, so a zero clue never matches it.
+// Generate the positive runs. The optional player interpretation of
+// a lone ? adds the empty ring without changing any multi-run clue.
 const wild = new Map<number, Set<number>>();
 for (const actual of tapaValues) {
   if (actual === tapaBase) continue;
@@ -53,8 +53,35 @@ export function parseTapa(text: string) {
     (text.includes("?") ? wildcardBase : tapaBase) + Number([...text.replaceAll("?", "9")].sort().join(""));
   if (allTapaValues.includes(value)) return value;
 }
-export function tapaMatches(actual: number, pattern: number) {
-  return actual === pattern || !!wild.get(pattern)?.has(actual);
+export const loneQuestion = wildcardBase + 9;
+export function tapaMatches(actual: number, pattern: number, emptyWildcard = false) {
+  return (
+    actual === pattern ||
+    (emptyWildcard && pattern === loneQuestion && actual === tapaBase) ||
+    !!wild.get(pattern)?.has(actual)
+  );
+}
+
+// Run order affects the printed clue only. Keep the solver's canonical
+// value even when a link or a setter chooses a different arrangement.
+export function printedTapa(f: { clues: number[]; printOrder?: string[] }, i: number) {
+  const text = f.printOrder?.[i];
+  return text && parseTapa(text) === f.clues[i] ? text : tapaDigits(f.clues[i]);
+}
+
+// Next distinct permutation, wrapping to the sorted arrangement.
+export function nextTapaOrder(text: string) {
+  const a = [...text];
+  let pivot = a.length - 2;
+  while (pivot >= 0 && a[pivot] >= a[pivot + 1]) pivot--;
+  if (pivot < 0) return a.reverse().join("");
+  let j = a.length - 1;
+  while (a[j] <= a[pivot]) j--;
+  [a[pivot], a[j]] = [a[j], a[pivot]];
+  return a
+    .slice(0, pivot + 1)
+    .concat(a.slice(pivot + 1).reverse())
+    .join("");
 }
 
 // Keep gaps in the circle even at a corner. Outside cells are always light.
@@ -86,8 +113,9 @@ export function tapaValue(a: number[], center: number, ring: number[], offset: n
 // One lookup returns the supported dark and light positions together.
 // Each full pattern contributes to all 256 ways to forget some positions.
 const tables = new Map<number, Uint16Array>();
-function supports(value: number, negate: boolean) {
-  const key = negate ? -value : value;
+function supports(value: number, negate: boolean, emptyWildcard: boolean) {
+  const code = emptyWildcard && value === loneQuestion ? -1 : value;
+  const key = 2 * code + Number(negate);
   const table = tables.get(key);
   if (table) return table;
   const result = new Uint16Array(3 ** 8);
@@ -100,15 +128,23 @@ function supports(value: number, negate: boolean) {
     add(bits >> 1, k + 1, index * 3 + 2, mask);
   }
   for (let bits = 0; bits < 256; bits++)
-    if (tapaMatches(tapaClues[bits], value) !== negate) add(bits, 0, 0, bits | ((255 ^ bits) << 8));
+    if (tapaMatches(tapaClues[bits], value, emptyWildcard) !== negate)
+      add(bits, 0, 0, bits | ((255 ^ bits) << 8));
   tables.set(key, result);
   return result;
 }
 
-export function tapaRule(n: number, i: number, value: number, offset = 0, negate = false): Rule {
+export function tapaRule(
+  n: number,
+  i: number,
+  value: number,
+  offset = 0,
+  negate = false,
+  emptyWildcard = false,
+): Rule {
   const center = i + offset;
   const ring = tapaRing(n, i);
-  const table = supports(value, negate);
+  const table = supports(value, negate, emptyWildcard);
   const cells = [center],
     powers = [0],
     positions = [0];

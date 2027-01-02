@@ -12,7 +12,7 @@ import { rooms } from "./lits.js";
 import { hasSight } from "./sight-lines.js";
 import { mineBase } from "./mines.js";
 import { blankCircle, circleBase } from "./kurotto.js";
-import { tapaBase, tapaLabel, allTapaValues, tapaWildcards } from "./tapa.js";
+import { tapaBase, tapaLabel, allTapaValues, tapaWildcards, parseTapa } from "./tapa.js";
 import { blank, type Puzzle } from "./model.js";
 import { checkTemplate, creek, linkDescription, newTemplate, templateRules, type Template } from "./puzzle-types.js";
 
@@ -37,7 +37,7 @@ export type Field = Layer &
     | { kind: "mines"; total?: number; allowed: number[] }
     | { kind: "kurotto"; allowed: number[]; requiredColors?: number }
     | { kind: "nurikabe"; allowed: number[]; emptySea?: boolean }
-    | { kind: "tapa"; allowed: number[] }
+    | { kind: "tapa"; allowed: number[]; emptyWildcard?: boolean; printOrder?: string[] }
     | { kind: "yin"; connected: number; noSquare: number; allowed: number[] }
   );
 export const fieldTitles = {
@@ -256,7 +256,15 @@ export function validateField(p: Puzzle, f: Field) {
     return;
   }
   if (f.kind === "template") return checkTemplate(n, f);
-  if (hasSight(f.kind) || f.kind === "tapa" || f.kind === "nurikabe" || f.kind === "kurotto") return;
+  if (f.kind === "tapa") {
+    if (f.emptyWildcard !== undefined && typeof f.emptyWildcard !== "boolean")
+      throw Error("Choose whether a lone Tapa wildcard allows zero.");
+    if (f.printOrder !== undefined && (!Array.isArray(f.printOrder) || f.printOrder.length !== n*n ||
+      !f.printOrder.every((s,i) => typeof s === "string" && (!s || parseTapa(s) === f.clues[i]))))
+      throw Error("The printed run order must match the Tapa clue.");
+    return;
+  }
+  if (hasSight(f.kind) || f.kind === "nurikabe" || f.kind === "kurotto") return;
   if (f.kind === "stars" && typeof f.regions === "boolean" && within(f.count, 1, Math.ceil(n / 2))) return;
   if (f.kind === "yin" && within(f.connected, 0, 3) && within(f.noSquare, 0, 3)) return;
   throw Error("Invalid layout rules.");
@@ -367,7 +375,9 @@ export function fieldDescription(f: Field, n: number) {
       "Read the eight neighbors of each clue in a circle. Its numbers give the lengths of all runs of shaded neighbors, in any order. " +
       "Separate runs with at least one unshaded space. Zero means no shaded neighbors. " +
       (f.clues.some((v) => tapaWildcards.includes(v))
-        ? "Each ? represents one run of any positive length. Run lengths may repeat. "
+        ? f.emptyWildcard
+          ? "A lone ? means zero or one shaded run. In a group each ? is one positive run. Run lengths may repeat. "
+          : "Each ? represents one run of any positive length. Run lengths may repeat. "
         : "") +
       (f.clues.some((v) => v === 1 || v === 2)
         ? "Filled and hollow circles mark dark and light cells. "

@@ -420,7 +420,7 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
     if (f.kind === "lits") rules.push(litsRule(p.n, f.areas, offset));
     if (f.kind === "tapa")
       f.clues.forEach((v, i) => {
-        if (v >= tapaBase) rules.push(tapaRule(p.n, i, v, offset));
+        if (v >= tapaBase) rules.push(tapaRule(p.n, i, v, offset, false, f.emptyWildcard));
       });
     rules.push(
       shadeArea(

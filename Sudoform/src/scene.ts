@@ -3,7 +3,7 @@ import { countLayers, countMarks } from "./puzzle-types.js";
 import { piecePattern } from "./pieces.js";
 import { arithmeticLabel } from "./tomtom.js";
 import { hasSight } from "./sight-lines.js";
-import { tapaBase, tapaDigits } from "./tapa.js";
+import { tapaBase, printedTapa } from "./tapa.js";
 import { openCount } from "./undecided.js";
 import { boardSpan, shownCells, padScene, trimCorners, sources, targets } from "./fog.js";
 import { locationOf, exteriorDescription, arrows } from "./exterior.js";
@@ -685,7 +685,7 @@ export function layoutArt(
       continue;
     }
     if (f.kind === "tapa" && clue >= tapaBase) {
-      const digits = tapaDigits(clue);
+      const digits = printedTapa(f, i);
       const side = f.digits ? 0.24 : digits.length === 1 ? 0.65 : 0.4;
       for (let j = 0; j < digits.length; j++) {
         const dy = digits.length === 1 ? 0 : digits.length === 2 ? j - 0.5 : (j >> 1) - 0.5;

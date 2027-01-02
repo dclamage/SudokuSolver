@@ -13,6 +13,8 @@ import { range, type Puzzle } from "./model.js";
 import {
   allTapaValues,
   tapaClues,
+  parseTapa,
+  tapaDigits,
   tapaRing,
   tapaValue,
   tapaValues,
@@ -43,21 +45,37 @@ export interface TapaReport {
   total: number;
 }
 
-export function setTapa(p: Puzzle, cell: number, value: number): Puzzle {
+export function setTapa(p: Puzzle, cell: number, value: number, order?: string): Puzzle {
   if (p.field?.kind !== "tapa" || !Number.isInteger(cell) || cell < 0 || cell >= p.n * p.n)
     throw Error("Choose a Tapa cell.");
   if (value !== 0 && !allTapaValues.includes(value)) throw Error("Choose a Tapa clue.");
   const clues = p.field.clues.slice();
   clues[cell] = value;
-  return { ...p, field: { ...p.field, clues } };
+  const field = { ...p.field, clues };
+  if (order && parseTapa(order) !== value) throw Error("The printed runs must match the clue.");
+  const text = order && order !== tapaDigits(value) ? order : "";
+  if (text || field.printOrder) {
+    const printed = field.printOrder?.slice() ?? Array(clues.length).fill("");
+    printed[cell] = text;
+    if (printed.some(Boolean)) field.printOrder = printed;
+    else delete field.printOrder;
+  }
+  return { ...p, field };
 }
 
 // Each solution with this cell light supplies exactly one possible label.
 // At an occupied cell, remove the old constraint before generating labels.
 // Wildcards can share answers with exact clues or other wildcard groups.
-function classify(samples: number[][], ring: number[], center: number, offset: number, value: number) {
+function classify(
+  samples: number[][],
+  ring: number[],
+  center: number,
+  offset: number,
+  value: number,
+  emptyWildcard = false,
+) {
   let count = 0;
-  for (const a of samples) if (tapaMatches(tapaValue(a, center, ring, offset), value)) count++;
+  for (const a of samples) if (tapaMatches(tapaValue(a, center, ring, offset), value, emptyWildcard)) count++;
   return count;
 }
 
@@ -116,7 +134,7 @@ export function surveyTapa(
     const ring = tapaRing(p.n, i);
     function count(search?: Search) {
       if (!search || search.capped) return;
-      return exact(classify(search.samples, ring, i, offset, v));
+      return exact(classify(search.samples, ring, i, offset, v, f?.kind === "tapa" && f.emptyWildcard));
     }
     if (!v || f.clues[i] === v) {
       const result = v ? current.outcome : base.outcome;
@@ -135,12 +153,7 @@ export function surveyTapa(
           compatible =
             total?.count === 0
               ? exact(0)
-              : tally(
-                  new Engine(q, [
-                    ...intentionRules(q),
-                    ...engine.rules,
-                  ]).boundedSearch(cap, 0, work),
-                );
+              : tally(new Engine(q, [...intentionRules(q), ...engine.rules]).boundedSearch(cap, 0, work));
       }
     }
     const status = classifyEdit({ public: total, joint: compatible }, goals && request.protect);

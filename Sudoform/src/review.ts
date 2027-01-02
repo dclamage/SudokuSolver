@@ -47,7 +47,7 @@ function violation(p: Puzzle, r: Removal): Rule | undefined {
       const f = p.field!,
         v = f.clues[index];
       if (f.kind === "tapa" && v >= tapaBase)
-        return tapaRule(p.n, index, v, f.digits ? p.n * p.n : 0, true);
+        return tapaRule(p.n, index, v, f.digits ? p.n * p.n : 0, true, f.emptyWildcard);
       if (v > 2) return;
       return different(index + (f.digits ? p.n * p.n : 0), v);
     }

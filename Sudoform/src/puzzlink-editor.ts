@@ -26,6 +26,7 @@ const previewNotes: Partial<Record<NonNullable<Puzzle["field"]>["kind"], string>
   kuromasu:
     "Circled numbers count visible light cells, including themselves. Dark cells cannot share a side.",
   cave: "Numbers count visible cave cells, including themselves. Every wall must reach the edge.",
+  tapa: "Numbers describe shaded runs around each clue. A lone ? allows zero or one run.",
   kurotto:
     "Circles stay light. Count each dark group touching a circle by a side once. A blank circle has no count.",
 };
@@ -50,6 +51,7 @@ export function puzzlePaste(
     Kuromasu: "kurodoko/5/5/i7g5l2l2g4i",
     Cave: "cave/6/6/g3q2h3jbj3i3i2g",
     Kurotto: "kurotto/5/5/30m4h6h4m02",
+    Tapa: "tapa/5/5/3n5hchhajn2",
   };
   host.innerHTML =
     heading("Paste puzzle link", "dismiss") +

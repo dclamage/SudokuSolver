@@ -2062,7 +2062,11 @@ function paintCells(cells: number[], value: number) {
     clearAnalysis();
     if (stickyCandidates) candidates();
     render();
-  } else commit((q) => (q.field!.clues = next));
+  } else commit((q) => {
+    q.field!.clues = next;
+    if (q.field?.kind === "tapa" && q.field.printOrder)
+      for (const i of editable) q.field.printOrder[i] = "";
+  });
 }
 function pick(cells: number[], edge?: number[]) {
   get("message").hidden = true;
@@ -2800,7 +2804,10 @@ function act(action: string) {
     case "clear":
       commit((q) => {
         q.elements = [];
-        if (q.field && !q.field.digits) q.field.clues.fill(0);
+        if (q.field && !q.field.digits) {
+          q.field.clues.fill(0);
+          if (q.field.kind === "tapa") delete q.field.printOrder;
+        }
         q.givens.fill(0);
         delete q.notes;
         delete q.givenMarks;

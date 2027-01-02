@@ -59,6 +59,7 @@ export function without(p: Puzzle, r: Removal) {
       break;
     case "field":
       q.field!.clues[index] = 0;
+      if (q.field?.kind === "tapa" && q.field.printOrder) q.field.printOrder[index] = "";
       break;
     case "route":
       q.route!.cells[index] = 0;
