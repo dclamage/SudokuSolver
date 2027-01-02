@@ -103,6 +103,8 @@ import { methodBrowser } from "./method-browser.js";
 import { MethodLibrary } from "./method-library.js";
 import type { Citation } from "./method.js";
 import { combineHouseMoves } from "./color-logic.js";
+import { groupKey, groupLinks, readGroups, viewedGrouping } from "./group-options.js";
+import { groupPicker } from "./group-controls.js";
 import { matchHints, suggestHint } from "./logical-hints.js";
 import { addedLabels, inspectLabel } from "./label-logic.js";
 import { hintEditor, hintTools, hintPanel, type Guidance } from "./hint-panel.js";
@@ -276,9 +278,11 @@ let allMoves: Move[] = [],
 function filterMoves(mode: string, cell: number) {
   moveCell = cell;
   moveMode = mode;
+  const group = logicOptions.grouping;
+  const parity = mode==="@groups" && group===groupKey(colorGroups(p.n,"parity"));
   moves = allMoves.filter(
     (m) =>
-      (!mode || m.title === mode) &&
+      (!mode || (mode==="@groups" ? m.byColor && (parity ? !m.grouping : m.grouping === group) : m.title === mode)) &&
       (cell < 0 ||
         m.place?.[0] === cell ||
         m.sides?.some((part) => part.includes(cell)) ||
@@ -830,7 +834,10 @@ function renderBoard() {
     v.eliminate = move?.remove;
     v.chain = move?.chain;
     v.sides = move?.sides;
-    v.learned = s.parity;
+    const grouping=viewedGrouping(p.n,s,move,guide ? undefined : logicOptions.grouping);
+    v.learned = groupLinks(s, grouping);
+    if(grouping && !s.visible && tracking===undefined && v.mask)
+      v.classGroups=readGroups(p.n,grouping).groups;
     v.addedLabels = addedLabels(p, s);
     if (tracking !== undefined) {
       v.identity = inspectLabel(p, s, tracking);
@@ -1081,6 +1088,8 @@ function clearAnalysis() {
   candidateData = undefined;
   preview = undefined;
   logic = undefined;
+  delete logicOptions.grouping;
+  moveMode="";
   guide = undefined;
   tracking = undefined;
   path = undefined;
@@ -2603,7 +2612,8 @@ function logical(keepMove = false, guided = false, focus?: Method) {
     allMoves = combineHouseMoves(data);
     guide = undefined;
     tracking = undefined;
-    filterMoves(keepMove ? moveMode : "", keepMove ? moveCell : -1);
+    const keepColors=!guided && moveMode==="@groups" && logicOptions.grouping && !logic!.visible;
+    filterMoves(keepMove || keepColors ? moveMode : "", keepMove ? moveCell : -1);
     if (focus && allMoves.some((m) => m.citation?.key === itemKey(focus))) {
       filterMoves(focus.name, -1);
       moveIndex = moves.findIndex((m) => m.citation?.key === itemKey(focus));
@@ -2697,7 +2707,13 @@ function act(action: string) {
       if (!example) break;
       create(example.make());
       if (example.tool === "compare-markers") compareMarkers([0, 1]);
-      else if (example.tool === "identity") logical();
+      else if (example.tool === "identity" || example.tool==="bands") {
+        if(example.tool==="bands") {
+          logicOptions.grouping=groupKey(colorGroups(p.n,"bands"));
+          moveMode="@groups";
+        }
+        logical();
+      }
       else if (example.tool === "deduction") act("deduction:2");
       else if (example.tool === "hints") {
         act("play");
@@ -3337,6 +3353,22 @@ function act(action: string) {
     case "browse-steps":
       showMoves();
       break;
+    case "group-steps":
+      if(!logic || logic.visible || pure() || p.fill || p.oneUp) break;
+      dialog(heading("Group steps","dismiss")+groupPicker(p,logic,logicOptions.grouping));
+      input("logical-groups").onkeydown=e=>{
+        if(e.key==="Enter") { e.preventDefault(); get("use-groups").click(); }
+      };
+      break;
+    case "use-groups": {
+      const key=arg??input("logical-groups").value;
+      if(key==="auto") delete logicOptions.grouping;
+      else logicOptions.grouping=readGroups(p.n,key).key;
+      moveMode=logicOptions.grouping?"@groups":"";
+      modal.close();
+      logical();
+      break;
+    }
     case "watch":
       if (logic && inspectLabel(p, logic, i)) {
         tracking = i;
@@ -4171,7 +4203,7 @@ function openLayout() {
     editDrafts();
     return;
   }
-  if (["answers", "connected", "balance", "return-line", "star-digits", "coloring", "hints", "identity", "deduction"].includes(kind) && !modal.open && !play) {
+  if (["answers", "connected", "balance", "return-line", "star-digits", "coloring", "bands", "hints", "identity", "deduction"].includes(kind) && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     const index = settingExamples.findIndex((e) => e.tool === kind);
     const example = settingExamples[index];

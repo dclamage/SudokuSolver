@@ -377,7 +377,7 @@ function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" | 
         }
       }
       return job.op === "moves"
-        ? movesFor(p, position, job.options?.chains)
+        ? movesFor(p, position, job.options?.chains, job.options?.grouping)
         : trace(p, position, job.skip, job.options);
     }
     case "impact":

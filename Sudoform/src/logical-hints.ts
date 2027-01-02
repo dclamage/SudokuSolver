@@ -1,4 +1,5 @@
 import { reaches } from "./bypass.js";
+import { validGrouping } from "./group-options.js";
 import type { Move, Position } from "./logic.js";
 
 // Saved moves identify a proof to look for. Only a newly discovered
@@ -11,6 +12,7 @@ export interface LogicalHint {
   house?: string;
   place?: Move["place"];
   sides?: Move["sides"];
+  grouping?: string;
   label?: Move["label"];
   remove: Move["remove"];
   basis: string;
@@ -33,6 +35,7 @@ function validHint(h: LogicalHint) {
   const cells = (a: number[]) => Array.isArray(a) && a.length <= 1024 && a.every(cell);
   if (
     !text(h.title, 512) ||
+    (h.grouping !== undefined && (!validGrouping(h.n,h.grouping) || h.label || h.place)) ||
     !text(h.nudge, 360) ||
     !text(h.basis, 16384) ||
     typeof h.direction !== "string" ||
@@ -70,6 +73,7 @@ function validHint(h: LogicalHint) {
       Array.isArray(h.sides) &&
       h.sides.length === 2 &&
       h.sides.every(cells) &&
+      (!h.grouping || (!h.sides[1].length || h.grouping.split("/").length===2)) &&
       !!h.sides[0].length &&
       new Set(h.sides.flat()).size === h.sides.flat().length
     );
@@ -103,6 +107,7 @@ export function makeHint(n: number, move: Move, nudge: string, direction = ""): 
     house,
     place,
     sides,
+    ...(move.grouping ? {grouping:move.grouping} : {}),
     label,
     remove,
     basis: basis(move),
@@ -152,7 +157,7 @@ function match(hint: LogicalHint, n: number, s: Position, moves: Move[]): HintMa
   const pending = remaining(hint, s);
   let changed = false;
   for (const m of moves) {
-    if (hint.title !== m.title) continue;
+    if (hint.title !== m.title || hint.grouping !== m.grouping) continue;
     const witness = m.justifications?.find((w) => w.house === hint.house);
     const move = witness ? { ...m, ...witness } : m;
     const sameFocus = hint.house === move.house && equal(hint.focus, move.focus);

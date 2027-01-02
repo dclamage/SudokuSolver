@@ -29,7 +29,8 @@ import { circleTotals } from "./circle-totals.js";
 import { renbanLocks, whisperParity } from "./variant-logic.js";
 import type { RequiredDigit } from "./grouped-links.js";
 import { chains, type LinkPoint } from "./chains.js";
-import { parityMoves } from "./color-logic.js";
+import { colorMoves } from "./color-logic.js";
+import { groupLinks, type Sides } from "./group-options.js";
 import { learnLabel, type LabelClaim, type LabelState } from "./label-state.js";
 import { labelMoves, startLabels } from "./label-logic.js";
 import { methodMove, prepareMethods, type Citation } from "./method.js";
@@ -38,7 +39,9 @@ export interface Position {
   values: number[];
   masks: number[];
   // Immutable sides of each relationship learned in this session.
-  parity?: [number[], number[]][];
+  parity?: Sides[];
+  groupLinks?: Record<string,Sides[]>;
+  activeGrouping?: string;
   labels?: LabelState;
   visible?: number[];
   triggers?: number[];
@@ -49,7 +52,9 @@ export interface Move {
   reason: string;
   focus: number[];
   chain?: LinkPoint[];
-  sides?: [number[], number[]];
+  sides?: Sides;
+  grouping?: string;
+  byColor?: boolean;
   label?: LabelClaim;
   house?: string;
   justifications?: { house: string; focus: number[]; reason: string }[];
@@ -203,13 +208,20 @@ export function applyMove(p: Puzzle, s: Position, move: Move): Position {
   for (const [i, remove] of move.remove) masks[i] &= ~remove;
   if (!s.visible) {
     // Keep the numbers shown on the board stable as new groups are found.
-    const sides = move.sides;
-    const parity =
-      sides && !s.parity?.some(([left]) => left[0] === sides[0][0])
-        ? [...(s.parity ?? []), sides]
-        : s.parity;
+    const { sides, grouping } = move;
     const next: Position = { values, masks };
-    if (parity) next.parity = parity;
+    if (s.parity) next.parity = s.parity;
+    if (s.groupLinks) next.groupLinks = s.groupLinks;
+    if (grouping) next.activeGrouping=grouping;
+    else if (s.activeGrouping && !sides) next.activeGrouping=s.activeGrouping;
+    if (sides) {
+      const previous=groupLinks(s,grouping) ?? [];
+      if (!previous.some(([left])=>left[0]===sides[0][0])) {
+        const links=[...previous,sides];
+        if(grouping) next.groupLinks={...s.groupLinks,[grouping]:links};
+        else next.parity=links;
+      }
+    }
     if (s.labels) next.labels = move.label ? learnLabel(s.labels, move.label) : s.labels;
     return next;
   }
@@ -244,11 +256,15 @@ export function describe(m: Move, n: number) {
     const { name, targets, same } = m.label;
     return targets.map(i => rc(i, n)).join(", ") + (same ? " = " : " ≠ ") + name;
   }
+  if (m.sides && m.grouping)
+    return m.sides[1].length
+      ? `Blue (+) and gold (−) use opposite groups in ${m.grouping}.`
+      : `The blue cells share one group in ${m.grouping}.`;
   if (m.sides)
     return m.sides[1].length
       ? "Blue (+) and gold (−) have opposite parity."
       : "The blue cells share a parity.";
-  if (m.house && m.remove.length > 8) return `Narrow parity in ${m.remove.length} cells.`;
+  if (m.house && m.remove.length > 8) return `Narrow ${m.grouping ?? "parity"} in ${m.remove.length} cells.`;
   return m.remove.map(([i, mask]) => `${squareName(n, i)} −${digits(mask).join(",")}`).join(" · ");
 }
 
@@ -714,7 +730,7 @@ function circleMoves(n: number, s: Position, rules: Rule[], moves: Move[]) {
   }
 }
 
-function basicMoves(c: ReturnType<typeof context>, s: Position, required: RequiredDigit[], all = true) {
+function basicMoves(c: ReturnType<typeof context>, s: Position, required: RequiredDigit[], all = true, grouping?:string) {
   const { p, rules, methods } = c;
   if (s.masks.includes(0)) throw Error("An empty cell has no candidates.");
   const moves: Move[] = [];
@@ -727,15 +743,15 @@ function basicMoves(c: ReturnType<typeof context>, s: Position, required: Requir
       if (move) moves.push(move);
     }
   if (s.labels && (all || !moves.length)) moves.push(...labelMoves(p, s));
-  if (all || !moves.length) moves.push(...parityMoves(p, s));
+  if (all || !moves.length) moves.push(...colorMoves(p, s,grouping));
   if (p.exterior) exteriorMoves(p, s, moves);
   return moves;
 }
 
-export function movesFor(p: Puzzle, s: Position, includeChains = true) {
+export function movesFor(p: Puzzle, s: Position, includeChains = true, grouping?:string) {
   const c = context(p, s);
   const required: RequiredDigit[] = [];
-  const moves = basicMoves(c, s, required);
+  const moves = basicMoves(c, s, required, true, grouping);
   return includeChains ? moves.concat(chains(c.p, s, c.rules, required)) : moves;
 }
 
@@ -749,7 +765,7 @@ export function trace(p: Puzzle, start: Position, skip?: Move, options: BypassOp
       visible = key;
     }
     const required: RequiredDigit[] = [];
-    const moves = basicMoves(c, s, required, all);
+    const moves = basicMoves(c, s, required, all, options.grouping);
     if (options.chains === false || (!all && moves.length)) return moves;
     return moves.concat(chains(c.p, s, c.rules, required));
   };

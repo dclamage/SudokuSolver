@@ -96,9 +96,10 @@ export function colorWalk(
             return `<i class="cw-dot" style="left:${x}%;top:${y}%;background:${e.value === 2 ? "#222" : "white"}"></i>`;
           })
           .join("");
-        const key = relative
+        const key = relative && step.sides?.[1].length
           ? "Blue + and gold − show opposite sides."
-          : groups.map((g) => g.short + " = " + g.name).join(" · ") + ".";
+          : relative ? "Cells with a blue + share a group."
+          : groups.map((g) => g.short + " = " + digitList(g.mask)).join(" · ") + ".";
         const changedIds = new Map<number, number>();
         for (const [cell] of step.changes) changedIds.set(labels[cell].cells[0], cell);
         const examples = Array.from(changedIds.values())

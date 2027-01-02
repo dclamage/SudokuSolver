@@ -4161,6 +4161,14 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
 .move-filters small {color:var(--muted)}
 .move-filters .link {white-space:nowrap}
 .move-summary {display:grid;gap:.6rem}
+.logic-partitions {display:grid;gap:.4rem}
+.logic-partitions .btn {display:flex;align-items:center;justify-content:space-between;gap:.35rem;flex-wrap:wrap;text-align:left}
+.logic-partitions span {font-weight:500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.logic-partitions .btn[aria-pressed=true] {background:#ede8ff;border-color:var(--accent)}
+#logical-groups {flex:1;min-width:0}
+#use-groups {flex:none}
+.group-legend {display:flex;gap:.35rem;flex-wrap:wrap}
+.group-legend span {font-size:.81rem;font-weight:600;padding:.24em .6em;border-radius:.4rem;color:#282440}
 .move-title {flex-wrap:wrap}
 .move-title h3 {overflow-wrap:anywhere;min-width:0}
 #move-house {width:auto;max-width:100%;padding:.4rem;font-size:.92rem}

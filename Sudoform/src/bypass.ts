@@ -1,7 +1,10 @@
 import type { Position, Move } from "./logic.js";
 import { labelKnown } from "./label-state.js";
+import { groupLinks } from "./group-options.js";
+import { colorGroups } from "./color-facts.js";
 
 export interface BypassOptions {
+  grouping?: string;
   wholeTechnique?: boolean;
   chains?: boolean;
   budget?: number;
@@ -18,23 +21,29 @@ function signature(s: Position) {
   // A singleton pencilmark and a placed digit are not interchangeable.
   const links = s.parity?.map(([left]) => left[0]).sort((a, b) => a - b);
   const base = String.fromCharCode(...s.masks, ...s.values, ...(s.visible ?? []));
-  return s.labels || links ? base + String.fromCharCode(links?.length ?? 0, ...(links ?? [])) + (s.labels?.key ?? "") : base;
+  const key = s.labels || links ? base + String.fromCharCode(links?.length ?? 0, ...(links ?? [])) + (s.labels?.key ?? "") : base;
+  if (!s.groupLinks) return key;
+  return key + Object.keys(s.groupLinks).sort().map(k=> "|" + k + "=" +
+    s.groupLinks![k].map(([cells])=>cells[0]).sort((a,b)=>a-b).join(",")).join("");
 }
 
 export function reaches(s: Position, goal: Move) {
   if (goal.label) return labelKnown(s.labels, s.masks, goal.label);
   if (goal.sides) {
     const sides = goal.sides;
-    if (s.parity?.some((pair) => pair === sides || pair.every((cells, k) =>
+    if (groupLinks(s,goal.grouping)?.some((pair) => pair === sides || pair.every((cells, k) =>
       cells.length === sides[k].length && cells.every((i, j) => i === sides[k][j])))) return true;
-    // An independently resolved parity for every cell on both sides
+    // An independently resolved class for every cell on both sides
     // establishes the same relationship without using the named technique.
+    const groups = goal.grouping && colorGroups(goal.grouping.replaceAll("/","").length,"custom",goal.grouping);
     let first = -1;
     for (const [side, cells] of goal.sides.entries())
       for (const cell of cells) {
         const m = s.masks[cell];
-        if (!m || ((m & 0x5555) && (m & 0xaaaa))) return false;
-        const axis = side ^ Number(!!(m & 0x5555));
+        if (!m) return false;
+        const k = groups ? groups.findIndex(g=>!(m&~g.mask)) : (m & 0x5555) ? (m & 0xaaaa) ? -1 : 0 : 1;
+        if (k<0) return false;
+        const axis = side ^ k;
         if (first !== -1 && axis !== first) return false;
         first = axis;
       }
@@ -48,6 +57,7 @@ export function reaches(s: Position, goal: Move) {
 export function excludes(goal: Move, move: Move, whole = false) {
   if (goal.citation?.key !== move.citation?.key) return false;
   if (goal.title !== move.title) return false;
+  if (goal.grouping !== move.grouping) return false;
   if (whole) return true;
   if (goal.citation && move.citation &&
       JSON.stringify(goal.citation.request) !== JSON.stringify(move.citation.request)) return false;

@@ -2,7 +2,9 @@ import { cloneIndex, colorGroups, digitList, type Category } from "./color-facts
 import { type Puzzle, type Kind, type ElementSpec, nameOf, enabled, geometry, rc, range } from "./model.js";
 import type { Move, Position } from "./logic.js";
 import { hasDigits } from "./route.js";
-import { bit, compileElement, digits, size } from "./rules.js";
+import { groupRelations, orientations, project, type Edge, type Component } from "./group-links.js";
+import { extraGroupings, groupKey, groupLinks, readGroups } from "./group-options.js";
+import { bit, compileElement, size } from "./rules.js";
 
 export interface ColorStep {
   kind: "intersection" | "restriction" | "relation" | "transfer" | "quota" | "sum" | "pair";
@@ -21,17 +23,6 @@ export interface ColorProof {
   steps: ColorStep[];
 }
 
-interface Edge {
-  left: number;
-  right: number;
-  via: string;
-  allowed: Uint16Array;
-}
-interface Component {
-  sides: [number[], number[]];
-  edges: Edge[];
-}
-
 const binaryKinds: Kind[] = [
   "dot",
   "difference",
@@ -43,6 +34,8 @@ const binaryKinds: Kind[] = [
   "palindrome",
   "thermo",
   "nabner",
+  "entropy",
+  "modular",
 ];
 function label(e: ElementSpec) {
   if (e.kind === "dot") return e.value === 2 ? "Black dot" : "White dot";
@@ -56,64 +49,11 @@ function edgesFor(p: Puzzle) {
   for (const e of p.elements) {
     if (!binaryKinds.includes(e.kind)) continue;
     for (const r of compileElement(p, e)) {
-      if (!r.allowed || r.cells.length !== 2) continue;
+      if (!r.allowed || r.cells.length !== 2 || r.cells.some((i) => i >= p.n * p.n)) continue;
       edges.push({ left: r.cells[0], right: r.cells[1], via: label(e), allowed: r.allowed });
     }
   }
   return edges;
-}
-
-// Return the possible right digits for each left class, projected from
-// the exact same directed digit table the propagation engine uses.
-function project(edge: Edge, left: number, right: number, groups: Category[]) {
-  return groups.map((g) => {
-    let support = 0;
-    for (const d of digits(g.mask & left)) support |= edge.allowed[d];
-    return support & right;
-  });
-}
-
-function orientations(edges: Edge[], ids: number[], groups: Category[]) {
-  const components: Component[] = [];
-  const part = new Int16Array(ids.length).fill(-1),
-    side = new Int8Array(ids.length);
-  if (groups.length !== 2) return { components, part, side };
-  const links: { to: number; flip: number; edge: Edge }[][] = ids.map(() => []);
-  const all = groups[0].mask | groups[1].mask;
-  for (const edge of edges) {
-    const l = ids[edge.left],
-      r = ids[edge.right];
-    const [a, b] = project(edge, all, all, groups);
-    if (!a || !b) continue;
-    const same = (a & groups[0].mask) | (b & groups[1].mask);
-    const different = (a & groups[1].mask) | (b & groups[0].mask);
-    if (same && different) continue;
-    const flip = Number(!!different);
-    links[l].push({ to: r, flip, edge });
-    links[r].push({ to: l, flip, edge });
-  }
-  for (const id of ids) {
-    if (part[id] >= 0) continue;
-    const c: Component = { sides: [[], []], edges: [] };
-    part[id] = components.length;
-    const queue = [id];
-    for (const i of queue) {
-      c.sides[side[i]].push(i);
-      for (const { to, flip, edge } of links[i]) {
-        const next = side[i] ^ flip;
-        if (part[to] !== -1) {
-          if (side[to] !== next) throw Error("These clues require both the same and opposite groups.");
-          continue;
-        }
-        part[to] = components.length;
-        side[to] = next;
-        queue.push(to);
-        c.edges.push(edge);
-      }
-    }
-    components.push(c);
-  }
-  return { components, part, side };
 }
 
 interface Contribution {
@@ -161,13 +101,13 @@ function colorSteps(p: Puzzle, position: Position, groups: Category[], oneStep: 
     steps.push(step);
     if (oneStep) for (const [cell] of step.changes) masks[cell] = initial[cell];
   }
-  const all = orientations(edges, ids, groups);
-  const learned = position.parity?.map(([left]) => left[0]) ?? [];
+  const all = orientations(groupRelations(edges, ids, groups), ids);
+  const learned =
+    groupLinks(position, isParity ? undefined : groupKey(groups))?.map(([left]) => left[0]) ?? [];
   const { components, part, side } = oneStep
     ? orientations(
         all.components.flatMap((c) => (learned.includes(c.sides[0][0]) ? c.edges : [])),
         ids,
-        groups,
       )
     : all;
   const name = (i: number) => members[i].labels.join("/") || rc(i, n);
@@ -236,14 +176,20 @@ function colorSteps(p: Puzzle, position: Position, groups: Category[], oneStep: 
   function fix(c: Component, axis: number) {
     return c.sides.flatMap((cells, k) => narrow(cells, groups[axis ^ k].mask));
   }
-  const focusOf = (c: Component) => [...new Set(c.edges.flatMap((e) => [e.left, e.right]))];
+  const focusOf = (c: Component) => [
+    ...new Set(c.edges.flatMap((link) => link.evidence.flatMap((e) => [e.left, e.right]))),
+  ];
   for (const c of all.components) {
     if (!c.edges.length) continue;
     const [a, b] = c.sides;
     if (oneStep && (learned.includes(a[0]) || a.concat(b).every((i) => groupOf(i) >= 0))) continue;
-    const sources = [...new Set(c.edges.map((e) => e.via))];
-    const intro =
-      sources.length === 1 && sources[0] === "White dot" && isParity
+    const sources = [...new Set(c.edges.flatMap((link) => link.evidence.map((e) => e.via)))];
+    const shared = c.edges.find((e) => e.shared)?.shared;
+    const intro = shared
+      ? c.edges.length === 1
+        ? `${list(shared)} use different groups. ${list(a)} must both use the third group.`
+        : "Each highlighted pair of overlapping triples shares two different groups. Their other cells must use the same third group."
+      : sources.length === 1 && sources[0] === "White dot" && isParity
         ? "Consecutive digits alternate odd and even."
         : sources.join(", ") + " link these groups.";
     const conclusion = b.length
@@ -252,7 +198,9 @@ function colorSteps(p: Puzzle, position: Position, groups: Category[], oneStep: 
     publish({
       kind: "relation",
       title: b.length ? "Opposite groups" : "Same group",
-      reason: intro + " " + conclusion,
+      reason:
+        (shared ? sources.join(", ") + " · " : "") +
+        (shared && c.edges.length === 1 ? intro : intro + " " + conclusion),
       focus: focusOf(c),
       sides: c.sides,
       changes: [],
@@ -267,6 +215,23 @@ function colorSteps(p: Puzzle, position: Position, groups: Category[], oneStep: 
   function transfer() {
     for (const c of components) {
       if (!c.edges.length) continue;
+      if (groups.length > 2) {
+        const linked = c.sides[0];
+        const common = groups.filter((g) => linked.every((i) => masks[i] & g.mask));
+        const changes = narrow(
+          linked,
+          common.reduce((m, g) => m | g.mask, 0),
+        );
+        if (changes.length)
+          publish({
+            kind: "transfer",
+            title: "Shared group",
+            focus: focusOf(c),
+            changes,
+            reason: `${list(linked)} belong to the same group. Only ${common.map((g) => digitList(g.mask)).join(" or ")} fits all their candidate lists.`,
+          });
+        continue;
+      }
       const axis = bound(c);
       if (axis === -1) continue;
       const seed = c.sides.flat().find((i) => groupOf(i) >= 0)!;
@@ -412,7 +377,10 @@ function colorSteps(p: Puzzle, position: Position, groups: Category[], oneStep: 
       if (known.length > required || possible.length < required)
         throw Error(`${label} cannot meet its group counts.`);
       const filled = known.length === required;
-      if (!filled && possible.length !== required) continue;
+      if (!filled && possible.length !== required) {
+        if (linked) linkedQuota(cells, label, g, possible, known.length, required);
+        continue;
+      }
       const changes = narrow(
         possible.filter((i) => masks[i] & ~g.mask),
         filled ? full ^ g.mask : g.mask,
@@ -430,6 +398,49 @@ function colorSteps(p: Puzzle, position: Position, groups: Category[], oneStep: 
         });
     }
   }
+  // A learned equal-group relation contributes either all its occurrences
+  // in a house or none. A bitset of attainable counts avoids enumerating
+  // assignments to the other groups.
+  function linkedQuota(
+    cells: number[],
+    label: string,
+    g: Category,
+    possible: number[],
+    known: number,
+    required: number,
+  ) {
+    const sets = new Map<number, number[]>();
+    for (const i of possible) {
+      if (!(masks[i] & ~g.mask)) continue;
+      const index = part[ids[i]];
+      if (!sets.has(index)) sets.set(index, []);
+      sets.get(index)!.push(i);
+    }
+    if (sets.size === possible.length - known) return;
+    const parts: Contribution[] = Array.from(sets, ([index, c]) => ({ index, counts: [c.length, 0] }));
+    const left = required - known;
+    if (!(totals(parts) & (1 << left))) throw Error(`${label} cannot meet its group counts.`);
+    for (const {
+      index,
+      counts: [weight],
+    } of parts) {
+      const rest = totals(parts, index);
+      const on = weight <= left && !!(rest & (1 << (left - weight)));
+      const off = !!(rest & (1 << left));
+      if (on === off) continue;
+      const involved = sets.get(index)!;
+      const changes = narrow(involved, on ? g.mask : full ^ g.mask);
+      if (!changes.length) continue;
+      const alternatives = range(cells.length + 1).filter((i) => rest & (1 << i));
+      const name = digitList(g.mask);
+      const reason =
+        `${label} needs ${left} more from ${name}. ` +
+        (weight > left
+          ? `${list(involved)} share a group. They would use ${weight} places, so none of them can be in ${name}.`
+          : `The other cells can supply ${alternatives.join(" or ")}. ${list(involved)} must ${on ? "supply" : "avoid"} ${name}.`);
+      publish({ kind: "quota", title: "Count linked groups", house: label, reason, focus: cells, changes });
+    }
+  }
   const sums = isParity
     ? p.elements.filter((e) => ["sum", "killer", "little", "arrow"].includes(e.kind))
     : [];
@@ -440,7 +451,7 @@ function colorSteps(p: Puzzle, position: Position, groups: Category[], oneStep: 
     previous = steps.length;
     transfer();
     for (const { cells, label } of houses) {
-      if (linked) balance(cells, label);
+      if (linked && groups.length === 2) balance(cells, label);
       else quota(cells, label);
     }
     for (const e of sums) sum(e);
@@ -464,9 +475,6 @@ export function replayColors(proof: ColorProof, count = proof.steps.length) {
   return masks;
 }
 
-// Surface one-step deductions to the ordinary logical solver. Only concrete
-// parity sides are stored on a move. The first cell is the stable representative
-// of its connected component for the lifetime of this puzzle's logic session.
 export function parityMoves(p: Puzzle, position: Position): Move[] {
   if (
     position.visible ||
@@ -480,7 +488,23 @@ export function parityMoves(p: Puzzle, position: Position): Move[] {
     )
   )
     return [];
-  const { steps } = colorSteps(p, position, colorGroups(p.n, "parity"), true);
+  return partitionMoves(p, position, colorGroups(p.n, "parity"));
+}
+
+export function colorMoves(p: Puzzle, position: Position, selected?: string) {
+  if (position.visible || p.fill || p.oneUp || !hasDigits(p)) return [];
+  const moves = parityMoves(p, position);
+  for (const key of extraGroupings(p, position, selected)) {
+    const choice = readGroups(p.n, key);
+    if (choice.kind !== "parity") moves.push(...partitionMoves(p, position, choice.groups, choice.key));
+  }
+  return moves;
+}
+
+// The first cell is a stable representative within a single partition.
+// Hints and searches keep the partition with each move and learned fact.
+function partitionMoves(p: Puzzle, position: Position, groups: Category[], grouping?: string) {
+  const { steps } = colorSteps(p, position, groups, true);
   const moves: Move[] = [];
   let members: ReturnType<typeof cloneIndex> | undefined;
   for (const step of steps) {
@@ -490,7 +514,15 @@ export function parityMoves(p: Puzzle, position: Position): Move[] {
       const expand = (side: number[]) => side.flatMap((i) => members![i].cells);
       const sides: [number[], number[]] = [expand(step.sides[0]), expand(step.sides[1])];
       moves.push({
-        title: sides[1].length ? "Opposite parity" : "Same parity",
+        title: grouping
+          ? sides[1].length
+            ? "Opposite groups"
+            : "Same group"
+          : sides[1].length
+            ? "Opposite parity"
+            : "Same parity",
+        ...(grouping ? { grouping } : {}),
+        byColor: true,
         focus,
         reason,
         sides,
@@ -499,11 +531,14 @@ export function parityMoves(p: Puzzle, position: Position): Move[] {
       continue;
     }
     // Simple marked cells are already covered by the source rule.
-    if (step.kind === "intersection" && position.labels) continue;
-    if (step.kind === "restriction" && !step.changes.some(([i]) => !focus.includes(i))) continue;
+    if (step.kind === "intersection" && (position.labels || grouping)) continue;
+    if (step.kind === "restriction" && (grouping || !step.changes.some(([i]) => !focus.includes(i))))
+      continue;
     if (!step.changes.length) continue;
     moves.push({
       title: step.title,
+      ...(grouping ? { grouping } : {}),
+      byColor: true,
       focus,
       reason,
       house: step.house,
@@ -525,6 +560,7 @@ export function combineHouseMoves(moves: Move[]) {
     }
     const signature =
       m.title +
+      (m.grouping ? " " + m.grouping : "") +
       (m.label ? ` ${m.label.source} ${m.label.same} ${m.label.targets.join()}` : "") +
       " " +
       m.remove

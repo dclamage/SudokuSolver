@@ -96,7 +96,7 @@ Open the puzzle title and choose **Examples**, or append `#examples` to the edit
 
 Turn on **True candidates** on a digit grid, then open **Color facts** in Solver. Tap a cell to see all cells linked by its clone labels and the digits still possible for them. Tap a group in the legend to highlight cells known to belong to it. **Select** brings the highlighted cells back to the editor without adding a rule or changing the puzzle artwork.
 
-Choose parity, thirds on compatible sizes, remainders modulo 3, primality or **My groups**. For instance, `123 / 456 / 789` groups a 9×9 grid into thirds. Use each symbol once. A cell gets a color only when every confirmed candidate belongs to that group. A dot leaves the group unresolved. This reads the completed True Candidates analysis and waits on unfinished candidates. It gives the result across solutions without claiming a human derivation. The current view excludes fog, One Up and Fillomino.
+Choose parity, low and high (separating the middle digit on odd sizes), thirds on compatible sizes, bands of three, remainders modulo 3, primality or **My groups**. For instance, `123 / 456 / 789` groups a 9×9 grid into thirds. Use each symbol once. A cell gets a color only when every confirmed candidate belongs to that group. A dot leaves the group unresolved. This reads the completed True Candidates analysis and waits on unfinished candidates. It gives the result across solutions without claiming a human derivation. The current view excludes fog, One Up and Fillomino.
 
 Try `#coloring` or **Setting examples → Color before digits**. The nine labels admit eight assignments with 45 known parities and no fixed digit. Select E to see its nine positions. A Little Killer of 28 from R1C5 toward R5C1 includes E twice and leaves a single solution.
 
@@ -109,6 +109,16 @@ On `#coloring` the first two steps use consecutive pairs to establish two indepe
 In **Solver → Logical steps**, apply the two **Opposite parity** moves in either order. **Count odd digits** now offers all 27 supporting houses in one picker. Change the house to inspect a different proof. **Check bypass** can find another house even when it gives the same eliminations. Withhold the whole technique in **Logic & bypass options** to test other methods. The solver remembers learned relations when you explore, undo or replay a path. Respecting fog disables color deductions.
 
 The derivation starts with entries, given domains, solved peers and unconditional clues. It intersects clone candidates, projects binary relations onto groups, checks complete house quotas and uses parity in sums and arrows. A separate consistency check can refuse an inconsistent or unfinished position. The trace can stop short of the full answer analysis. It never reads solution masks to fill in missing steps.
+
+### Group steps
+
+Open `#bands` or **Setting examples → Four cells, three bands**. The two middle cells of an entropic line occupy different bands. Both ends have to use the one remaining band. Apply **Same group** to remember this without removing any digits. Now the pencilmarks at the two ends have just one band in common. **Shared group** leaves 4 at one end and 456 at the other.
+
+In **Solver → Logical steps**, choose **Group steps**. Pick a grouping or type your own, for example `125/346/789`. The list shows deductions for that grouping. **All techniques** brings back the other moves. **Automatic** follows parity, entropic and modular clues, groups you’ve learned and saved hints. Changing the view preserves your deductions. The colored legend shows the groups. A plus sign with a subscript marks a learned link, independent of signs with other subscripts.
+
+Group steps use allowed digit pairs, including custom pair tables. With three groups, two cells that both avoid the same two different groups match one another. In a complete house, a linked set can take all its places in a group or none. If a row only needs one more low digit, neither of two linked cells in that row can be low.
+
+Choose **Write hint** on one of these steps to keep the grouping with your nudge. A matching hint works in Playtest even if the player never opens the grouping picker. **Check bypass** can credit a different route that independently resolves the groups. Group steps are unavailable while respecting fog, on One Up and on Fillomino.
 
 ### Tracking an unknown digit
 

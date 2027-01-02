@@ -1,4 +1,4 @@
-import { parityMoves } from "./color-logic.js";
+import { colorMoves, parityMoves } from "./color-logic.js";
 import { makeHint } from "./logical-hints.js";
 import { startLogic, applyMove, type Move } from "./logic.js";
 import { sumClue } from "./sum-clue.js";
@@ -27,6 +27,7 @@ interface SettingExample {
     | "connected"
     | "return-line"
     | "coloring"
+    | "bands"
     | "hints"
     | "identity"
     | "deduction"
@@ -249,6 +250,30 @@ export const settingExamples: SettingExample[] = [
     tool: "hints",
     prompt: "Try the setter’s four hints. Can you use the 28 before counting the odds? Switch to Logical steps to explore another route.",
     make: guidedExample,
+  },
+  {
+    name: "Four cells, three bands",
+    tool: "bands",
+    prompt: "Both ends of the entropic line see the same middle pair. What does that tell you before you use the pencilmarks? Apply the first step and try the next.",
+    make() {
+      const p=blank(9);
+      p.title="Four cells, three bands";
+      p.elements=[{kind:"entropy",cells:[0,1,2,3]}];
+      p.givenMarks={center:Array(81).fill(0),corner:Array(81).fill(0)};
+      p.givenMarks.center[0]=0b000001111;
+      p.givenMarks.center[3]=0b111111000;
+      let s=startLogic(p);
+      for(const [title,nudge,direction] of [
+        ["Same group", "What stays the same when a group of three slides along the line?", "Compare the two triples. Which two cells do they share?"],
+        ["Shared group", "Which band is possible at both ends?", "Compare the given candidates in R1C1 and R1C4 by band, ignoring individual digits for now."],
+      ]) {
+        const move=colorMoves(p,s).find(m=>m.title===title);
+        if(!move) continue;
+        (p.hints??=[]).push(makeHint(p.n,move,nudge,direction));
+        s=applyMove(p,s,move);
+      }
+      return p;
+    },
   },
   {
     name: "Ripple Effect",

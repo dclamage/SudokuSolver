@@ -21,6 +21,17 @@ export function colorGroups(n: number, kind: string, custom = ""): Category[] {
       return ["Low", "Middle", "High"].map((name, i) =>
         group(name, name[0], (v) => Math.floor(((v - 1) * 3) / n) === i),
       );
+    case "bands":
+      return range(Math.ceil(n / 3)).map((i) => {
+        const name = n === 9 ? ["Low","Middle","High"][i] : "Band " + (i + 1);
+        return group(name, n === 9 ? name[0] : String(i + 1), (d) => Math.floor((d - 1) / 3) === i);
+      });
+    case "halves":
+      return [
+        group("Low", "L", (d) => d < (n + 1) / 2),
+        ...(n % 2 ? [group("Middle", "M", (d) => d === (n + 1) / 2)] : []),
+        group("High", "H", (d) => d > (n + 1) / 2),
+      ];
     case "mod3":
       return [0, 1, 2].map((i) => group("Remainder " + i, String(i), (v) => v % 3 === i));
     case "prime":

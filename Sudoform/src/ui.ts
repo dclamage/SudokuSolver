@@ -43,6 +43,7 @@ import { stroke, visibleCells } from "./scene.js";
 import { describe, revealedBy, type Move, type Position, type trace } from "./logic.js";
 import { inspectLabel, labelList } from "./label-logic.js";
 import { digitList } from "./color-facts.js";
+import { groupLegend } from "./group-controls.js";
 import type { Search } from "./engine.js";
 import type { Impact } from "./impact.js";
 
@@ -832,11 +833,6 @@ export function pathPanel(
   );
 }
 
-export const relationKey = (s: Position) =>
-  s.parity?.some((sides) => sides.some((cells) => cells.some((i) => (s.masks[i] & 0x5555) && (s.masks[i] & 0xaaaa))))
-    ? "<small>+₁ and −₁ are opposite parities. Compare signs only within the same numbered group.</small>"
-    : "";
-
 export function trackerPanel(p: Puzzle, s: Position, cell: number) {
   const { name, copies, possible, mask } = inspectLabel(p, s, cell)!;
   const labels = labelList(p, s);
@@ -873,7 +869,7 @@ export function logicalPanel(
     `<div class="stack move-panel"><div class="move-summary"><div class="spread"><b>${moves.length} available</b><small>${step} applied</small></div>
     ${
       allMoves.length
-        ? `<div class="move-filters"><select id="move-mode" aria-label="Filter by technique"><option value="">All techniques (${allMoves.length})</option>${[...types].map(([t, count]) => `<option value="${esc(t)}" ${mode === t ? "selected" : ""}>${esc(t)} (${count})</option>`).join("")}</select>
+        ? `<div class="move-filters"><select id="move-mode" aria-label="Filter by technique"><option value="">All techniques (${allMoves.length})</option>${options.grouping && !s.visible?`<option value="@groups" ${mode==="@groups"?"selected":""}>Group steps · ${esc(options.grouping)}</option>`:""}${[...types].map(([t, count]) => `<option value="${esc(t)}" ${mode === t ? "selected" : ""}>${esc(t)} (${count})</option>`).join("")}</select>
     ${cell < 0 ? "<small>Tap a cell to see what changes it.</small>" : button("clear-filter", squareName(p.n, cell) + " ×", "", "link")}</div>`
         : ""
     }
@@ -893,8 +889,11 @@ export function logicalPanel(
           : "<p>No further moves found.</p>"
     }
     ${m?.citation ? button("deduction:inspect","Inspect proof","analyze","link") : ""}
-    ${relationKey(s)}
+    ${!s.visible ? groupLegend(p.n,s,m,options.grouping) : ""}
+    <div class="pair">
     ${s.labels ? button("watch:" + (m?.label?.source ?? labelList(p, s)[0]?.[0]), "Track a label", "clone") : ""}
+    ${!s.visible && !p.fill && !p.oneUp && hasDigits(p) ? button("group-steps","Group steps","group") : ""}
+    </div>
     ${hints}
     <div class="pair">${button("path", "Solve path")}${button("reset-logic", "Reset")}</div>
     ${step && !m ? button("undo-logic", "Undo step", "", "link") : ""}

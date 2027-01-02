@@ -27,7 +27,9 @@ export function colorView(
   </div>
   <div class="lab-controls">
     <label>Group digits by<select id="cf-mode"><option value="parity">Parity</option>
-    ${n % 3 === 0 ? '<option value="thirds">Low, middle, high</option>' : ""}
+    <option value="halves">${n%2?"Low, middle, high":"Low and high"}</option>
+    ${n % 3 === 0 ? '<option value="thirds">Thirds</option>' : ""}
+    ${n!==9 && n!==6 ? '<option value="bands">Bands of three</option>' : ""}
     <option value="mod3">Remainder modulo 3</option><option value="prime">Primality</option>
     <option value="custom">My groups</option></select></label>
     <label id="cf-entry" hidden>Use each digit once, with / between groups

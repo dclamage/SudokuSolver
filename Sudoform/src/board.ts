@@ -1,4 +1,5 @@
 import { trimCorners, sources, targets } from "./fog.js";
+import { tint } from "./group-controls.js";
 import { locationOf, perimeter, variable, squareName } from "./exterior.js";
 import { valueCount, valueText } from "./values.js";
 import { afterExterior, hasDigits, type RouteNotes } from "./route.js";
@@ -165,6 +166,7 @@ export interface View {
   chain?: LinkPoint[];
   sides?: [number[], number[]];
   learned?: [number[], number[]][];
+  classGroups?: import("./color-facts.js").Category[];
   addedLabels?: (string | undefined)[];
   identity?: import("./label-logic.js").LabelView & { claim?: import("./label-state.js").LabelClaim };
   highlight?: number[];
@@ -252,9 +254,14 @@ export function board(p: Puzzle, v: View) {
     p.fill ? labels?.[i] && labels[j] && labels[i] !== labels[j] : labels?.[i] !== labels?.[j];
   const bg = v.regions ? all.map((i) => fill(i, `hsl(${p.regions[i] * 137.5} 75% 86%)`)).join("") : "";
   const colors =
+    (v.classGroups ? all.map(i=>{
+      const mask=v.mask?.[i];
+      const k=mask ? v.classGroups!.findIndex(g=>!(mask & ~g.mask)) : -1;
+      return k<0 ? "" : fill(i,tint(k));
+    }).join("") : "") +
     (v.focus ?? []).map((i) => fill(i, "#e2ebff")).join("") +
     (v.highlight ?? []).map((i) => fill(i, "#ffe4aa")).join("") +
-    (v.sides?.[0] ?? []).map((i) => fill(i, "#d3ebff")).join("") +
+    (v.sides?.[0] ?? []).map((i) => fill(i, v.classGroups ? "#a8dbff" : "#d3ebff")).join("") +
     (v.sides?.[1] ?? []).map((i) => fill(i, "#ffe3ad")).join("") +
     (v.identity?.copies ?? []).map((i) => fill(i, "#d7f3e6")).join("") +
     (v.identity?.claim?.targets ?? []).map((i) => fill(i, v.identity!.claim!.same ? "#ffe3ad" : "#ffe0e6")).join("") +
@@ -401,8 +408,14 @@ export function board(p: Puzzle, v: View) {
           );
         }
       }
+    } else if (v.classGroups && v.sides && v.mask?.[i] && v.mask[i] !== (1<<n)-1 &&
+        v.sides.some(cells=>cells.includes(i))) {
+      const side=v.sides[1].includes(i);
+      const candidates=digits(v.mask[i]).map(symbol).join("");
+      contents += label(x+.5,y+.46,side?"−":"+",.5,side?"#854100":"#12558b",700,true);
+      contents += label(x+.5,y+.81,candidates,Math.min(.234,1.38/candidates.length),"#282440",650,true);
     } else if (v.mask?.[i] === (1 << n) - 1 && !v.chain &&
-        (v.sides || (learned?.has(i) && !v.eliminate?.some(([j]) => i === j)))) {
+        (v.sides || ((v.classGroups || learned?.has(i)) && !v.eliminate?.some(([j]) => i === j)))) {
       // A full set of pencilmarks carries no information here. Leave
       // corner labels legible and show the relation even without color.
       const side = v.sides?.findIndex((cells) => cells.includes(i)) ?? -1;
@@ -413,8 +426,11 @@ export function board(p: Puzzle, v: View) {
     } else if (v.mask?.[i]) {
       const cols = Math.ceil(Math.sqrt(valueCount(p))),
         rows = Math.ceil(valueCount(p) / cols);
+      const side=v.sides?.findIndex(cells=>cells.includes(i)) ?? -1;
+      const tag=side>=0 ? side ? "−" : "+" : learned?.get(i);
+      if(tag) contents+=label(x+.5,y+.14,tag,.23,"#493185",700,true);
       const offset =
-        corner || p.field || learnedLabel || cloneLabels?.has(i) ||
+        tag || corner || p.field || learnedLabel || cloneLabels?.has(i) ||
           s.cages.some((c) => c.value && c.cells.some(([r, j]) => r === y && j === x))
           ? 0.25
           : 0;

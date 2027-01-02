@@ -3,7 +3,8 @@ import { itemKey } from "./library-item.js";
 import { describe, type Move, type Position } from "./logic.js";
 import { makeHint, matchHints, type LogicalHint, type HintMatch } from "./logical-hints.js";
 import { type Puzzle } from "./model.js";
-import { button, heading, ib, relationKey } from "./ui.js";
+import { button, heading, ib } from "./ui.js";
+import { groupLegend } from "./group-controls.js";
 
 export interface Guidance {
   stage: 0 | 1 | 2;
@@ -11,6 +12,9 @@ export interface Guidance {
 }
 
 function question(m: Move) {
+  if (m.grouping) return m.sides
+    ? "Can any cells be linked before you know their groups?"
+    : m.house ? "How many places does each group need in this house?" : "Which groups still fit the highlighted cells?";
   if (m.label)
     return m.label.same
       ? "Where must the missing label go, even if its digit is unknown?"
@@ -48,7 +52,7 @@ export function hintPanel(p: Puzzle, s: Position, m: Move | undefined, guidance:
       ${stage === 2 ? `<div class="trace-current"><b>${esc(m.title)}</b><p class="help">${esc(m.reason)}</p><b class="violet help">${esc(describe(m, p.n))}</b></div>` : ""}`
     }
     <div class="pair move-actions">${actions}${undo}</div>
-    ${relationKey(s)}
+    ${groupLegend(p.n,s,stage===2?m:undefined)}
     <small>Steps stay in this walkthrough. Your grid and pencilmarks are unchanged.</small>
     <div class="pair">${button("browse-steps", "Explore all steps", "", "link")}
     ${applied ? button("guide-reset", "Start over", "", "link") : ""}</div>
