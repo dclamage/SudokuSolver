@@ -333,6 +333,7 @@ export function board(p: Puzzle, v: View) {
     ? new Set(elements.filter((e) => e.kind === "clone").flatMap((e) => e.cells))
     : undefined;
   const countStrip = p.field?.kind === "template" && p.field.digits;
+  const overLines = !!(s.lines.length || s.arrows.length);
   for (const i of all) {
     const [y, x] = coord(i, n);
     const covered = v.visible && !v.visible.has(i);
@@ -357,7 +358,7 @@ export function board(p: Puzzle, v: View) {
         p.fill && d > 9 ? (d > 99 ? 0.41 : 0.55) : corner || ring || countStrip ? 0.58 : 0.705,
         given ? "#08080e" : v.blue ? "#1258ce" : "#5736cb",
         given ? 600 : 500,
-        !!p.route && !!(v.routeNotes || v.solution || p.route.links.length),
+        overLines || (!!p.route && !!(v.routeNotes || v.solution || p.route.links.length)),
       );
     else if (v.identity && !covered) {
       const { name, copies, possible, claim } = v.identity;
@@ -462,6 +463,7 @@ export function board(p: Puzzle, v: View) {
           (p.fill && d > 9 ? 0.51 : offset ? 0.56 : 0.73) / cols,
           pending ? "#9293a5" : color,
           pending ? 400 : 600,
+          overLines,
         );
       }
     }
@@ -484,6 +486,7 @@ export function board(p: Puzzle, v: View) {
             p.fill && d > 9 ? font * (d > 99 ? 0.48 : 0.7) : font,
             (d > 16 ? largeGiven?.includes(d) : given & bit(d)) ? "#161522" : "#165cb6",
             (d > 16 ? largeGiven?.includes(d) : given & bit(d)) ? 700 : 500,
+            overLines,
           );
         if (k === "center") {
           const rows = values.length > (v.compact ? 9 : 5) ? 2 : 1;
