@@ -211,3 +211,33 @@ export function writeCircles(values: number[]) {
     body += (values[i] * 9 + (values[i + 1] ?? 0) * 3 + (values[i + 2] ?? 0)).toString(27);
   return body;
 }
+
+// Maps and polyominoes pack five cells per digit. Piece encodings may
+// drop all-zero trailing digits, while full board maps require them.
+export function readBits(body: string, length: number, what: string, trim = false) {
+  validLength(length);
+  const limit = Math.ceil(length / 5);
+  if (body.length > limit || (!trim && body.length !== limit) || !/^[0-9a-v]+$/.test(body))
+    throw Error(`The ${what} map is incomplete or invalid.`);
+  const cells = new Array<number>(length).fill(0);
+  let index = 0;
+  for (const code of body) {
+    const bits = parseInt(code, 32);
+    for (let mask = 16; mask; mask >>= 1, index++) {
+      if (!(bits & mask)) continue;
+      if (index >= length) throw Error(`Unexpected marks beyond the ${what} map.`);
+      cells[index] = 1;
+    }
+  }
+  return cells;
+}
+export function writeBits(cells: number[], trim = false) {
+  validLength(cells.length);
+  let body = "";
+  for (let i = 0; i < cells.length; i += 5) {
+    let bits = 0;
+    for (let j = 0; j < 5; j++) if (cells[i + j]) bits |= 16 >> j;
+    body += bits.toString(32);
+  }
+  return trim ? body.replace(/0+$/, "") : body;
+}

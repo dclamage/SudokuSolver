@@ -3,6 +3,7 @@ import type { Field } from "./fields.js";
 import { circleBase } from "./kurotto.js";
 import { mineBase, mineCount, mineRing } from "./mines.js";
 import { hasSight, sightRays } from "./sight-lines.js";
+import { shipPart } from "./pieces.js";
 
 export interface ClueEdit {
   after: number;
@@ -16,6 +17,17 @@ export function clueProjector(n: number, f: Field) {
     offset = f.digits ? size : 0;
   const islands = f.kind === "nurikabe";
   const values = new Uint16Array(size);
+  if (f.kind === "ships" || f.kind === "park") {
+    const ships = f.kind === "ships";
+    return {
+      project(answer: ArrayLike<number>) {
+        const occupied = (i: number) => answer[i + offset] === 1;
+        for (let i = 0; i < size; i++)
+          values[i] = !occupied(i) ? 2 : ships ? shipPart(n, i, occupied) : 1;
+        return values;
+      },
+    };
+  }
   if (islands || f.kind === "kurotto") {
     const neighbors = rectangularNeighbors(n);
     const around = Array.from(values, (_, i) => neighbors(i).filter((j) => j >= 0 && j < size));
@@ -104,6 +116,11 @@ export function exampleClues(n: number, f: Field, answer: number[]) {
   function edit(clues: number[], cell: number): ClueEdit | undefined {
     if (!values[cell]) return;
     const old = clues[cell];
+    if (f.kind === "ships" || f.kind === "park") {
+      // A generic occupancy dot can become the exact part in one tap.
+      if (old === 1 && f.kind === "ships") return { after: values[cell] };
+      return { after: old ? 0 : values[cell] };
+    }
     // Keep explicit marks and unnumbered circles intact.
     if (old) return !islands && old >= base ? { after: 0 } : undefined;
     if (!islands) return { after: values[cell] };

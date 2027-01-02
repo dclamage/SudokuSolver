@@ -1,26 +1,17 @@
 import { blank, validate, type Puzzle } from "./model.js";
 import { emptyRoute, pairLimit } from "./route.js";
-import { absent, readNumbers, writeNumbers, writeLink, type PlayerLink } from "./puzzlink-codec.js";
+import {
+  absent,
+  readBits,
+  writeBits,
+  readNumbers,
+  writeNumbers,
+  writeLink,
+  type PlayerLink,
+} from "./puzzlink-codec.js";
 
 const routeNames = { simpleloop: "Simple Loop", numlin: "Numberlink", arukone: "Arukone" };
 type RouteGenre = keyof typeof routeNames;
-
-function blocks(body: string, length: number) {
-  const cells = new Array<number>(length).fill(0);
-  if (!body || body === "/") return cells;
-  if (body.length !== Math.ceil(length / 5) || !/^[0-9a-v]+$/.test(body))
-    throw Error("This Simple Loop block map is incomplete or invalid.");
-  let index = 0;
-  for (const code of body) {
-    const bits = parseInt(code, 32);
-    for (let mask = 16; mask; mask >>= 1, index++) {
-      if (!(bits & mask)) continue;
-      if (index >= length) throw Error("Unexpected blocks beyond the grid.");
-      cells[index] = 2;
-    }
-  }
-  return cells;
-}
 
 function checkOpen(cells: number[]) {
   // The player accepts an empty drawing when every cell is blocked.
@@ -40,7 +31,7 @@ export function readRouteLink(input: PlayerLink, id: RouteGenre) {
   let clues = 0;
   if (id === "simpleloop") {
     r.cover = "open";
-    r.cells = blocks(body, n * n);
+    if (body && body !== "/") r.cells = readBits(body, n * n, "Simple Loop").map((v) => 2 * v);
     checkOpen(r.cells);
     clues = r.cells.filter(Boolean).length;
   } else {
@@ -85,13 +76,7 @@ export function writeRouteLink(q: Puzzle) {
       throw Error("Simple Loop needs only blocks and coverage of all unblocked cells.");
     checkOpen(r.cells);
     if (!r.cells.includes(2)) return link("simpleloop", "") + "/";
-    let body = "";
-    for (let i = 0; i < r.cells.length; i += 5) {
-      let bits = 0;
-      for (let j = 0; j < 5; j++) if (r.cells[i + j] === 2) bits |= 16 >> j;
-      body += bits.toString(32);
-    }
-    return link("simpleloop", body);
+    return link("simpleloop", writeBits(r.cells));
   }
   if (r.kind !== "flow" || r.cells.some(Boolean))
     throw Error("Choose Simple Loop or Flow with paired endpoints only.");

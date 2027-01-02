@@ -125,7 +125,10 @@ export function fieldEditor(
     const modes = (id: string, label: string, selected: number) =>
       `<label>${label}<select id="${id}">${[3, 1, 2, 0].map((i) => `<option value="${i}" ${i === selected ? "selected" : ""}>${["Off", "Dark only", "Light only", "Both colors"][i]}</option>`).join("")}</select></label>`;
     const colorField = f.kind === "cave" || f.kind === "kuromasu" || f.kind === "kurotto" ? f : undefined;
-    const canGuide = numbered && !bank;
+    const canGuide = numbered;
+    const guideLabel = f.kind === "nurikabe" ? "Move island numbers"
+      : f.kind === "ships" ? "Paint parts from example"
+      : f.kind === "park" ? "Paint circles from example" : "Paint counts from example";
     const goals = !!draft.intentions?.length;
     const rules =
       f.kind === "snake"
@@ -180,6 +183,7 @@ export function fieldEditor(
       ${colorField ? `<label>Must appear<select id="field-required">${["Neither required", "Dark (puzz.link)", "Light", "Both colors"].map((text, k) => `<option value="${k}" ${numberColors(colorField) === k ? "selected" : ""}>${text}</option>`).join("")}</select></label>` : ""}
       ${f.kind==="nurikabe" ? `<label class="flex"><input type="checkbox" id="empty-sea" ${f.emptySea ? "checked" : ""}>Allow an empty sea (puzz.link)</label>` : ""}
       ${f.kind==="streams" ? `<label class="flex"><input type="checkbox" id="empty-streams" ${f.allowEmpty ? "checked" : ""}>Allow all light (puzz.link)</label>` : ""}
+      ${f.kind==="park" && n === 4 ? `<label class="flex"><input type="checkbox" id="full-park" ${f.allowFull ? "checked" : ""}>Allow a piece to cover the whole grid</label>` : ""}
       ${mines ? `<label class="flex">Total mines<input type="number" id="mine-total" inputmode="numeric" min="0" max="${n * n}" placeholder="Optional" value="${f.total ?? ""}"></label>` : ""}
       ${f.kind === "cave" || f.kind === "kuromasu" ? `<label class="flex"><input type="checkbox" id="field-circled" ${f.circled ? "checked" : ""}>Circle the numbers</label>` : ""}
       ${f.digits && f.kind !== "snake" ? `<div class="spread"><b>Allowed on ${mines ? "mines" : kind === "stars" ? "stars" : "dark cells"}</b><button class="link" id="field-odd">Odd</button><button class="link" id="field-any">Any</button></div><div class="dark-digits">${digits.map((d) => `<button data-allow="${d}">${symbol(d)}</button>`).join("")}</div>` : ""}
@@ -188,7 +192,7 @@ export function fieldEditor(
         <div class="lab-actions"><button id="field-clues">Clues</button><button id="field-forced">Forced</button><button id="field-example">Example</button><button id="field-impact">Impact</button></div>
         <div id="impact-tools" hidden><label>Count cap <input type="number" id="impact-cap" min="1" max="10000" value="${n < 8 ? 100 : 5}"></label><span id="impact-key"></span>${numbered ? '<label id="island-filter" hidden><input type="checkbox" id="island-all"> Show ×</label>' : ""}</div>
         <small id="field-note"></small>
-        ${canGuide ? `<button id="guide-start" hidden>${f.kind === "nurikabe" ? "Move island numbers" : "Paint counts from example"}</button>${goals ? '<button id="guide-intended">Use intended answer</button>' : ""}` : ""}
+        ${canGuide ? `<button id="guide-start" hidden>${guideLabel}</button>${goals ? '<button id="guide-intended">Use intended answer</button>' : ""}` : ""}
         ${kind === "aqre" ? '<button id="aq-fill" hidden>Fill missing room counts</button>' : ""}
         ${mines ? '<button id="mine-example" hidden>Clue empty safe cells from example</button><button id="mine-sketch" hidden>Hide marked mines and fill counts</button>' : ""}
         ${numbered ? '<button class="link" id="island-finish" hidden>Finish check</button>' : ""}
@@ -235,7 +239,7 @@ export function fieldEditor(
         circled: "circled" in f ? f.circled : undefined,
         areas: "areas" in f ? f.areas.slice() : undefined,
         runs: f.kind === "streams" ? f.runs.slice() : undefined,
-        allowEmpty: f.kind === "streams" ? f.allowEmpty : f.kind === "nurikabe" ? f.emptySea : undefined,
+        allowEmpty: f.kind === "streams" ? f.allowEmpty : f.kind === "nurikabe" ? f.emptySea : f.kind === "park" ? f.allowFull : undefined,
         counts: f.kind === "aqre" ? f.counts.slice() : undefined,
         pieces: "pieces" in f ? f.pieces.slice() : undefined,
         total: mines ? f.total : undefined,
@@ -334,7 +338,7 @@ export function fieldEditor(
         panel.hidden = !comparing;
         get("island-pager").hidden = !comparing;
         host.querySelector<HTMLElement>(".island-sizes")!.hidden = comparing || bank || !!active;
-        if (kind === "ships") host.querySelector<HTMLElement>(".ship-parts")!.hidden = comparing;
+        if (kind === "ships") host.querySelector<HTMLElement>(".ship-parts")!.hidden = comparing || !!active;
         host.querySelector<HTMLElement>(".field-brushes")!.hidden = comparing || !!active;
         get("island-filter").hidden = !comparing;
         get("impact-key").hidden = comparing || !!active;
@@ -381,7 +385,7 @@ export function fieldEditor(
             ? fieldName(f, brush) + " · Tap a matching clue to erase."
             : "Drag to paint. Tap a matching clue to erase.";
       pieces?.(sol);
-      if (bank) get("field-grid").classList.toggle("layout-preview", !!sol || mode === "forced");
+      if (bank) get("field-grid").classList.toggle("layout-preview", mode === "example" || mode === "forced");
       const impact = mode === "impact" ? survey : undefined;
       if (mode === "impact") {
         get("impact-key").textContent = (brush ? fieldName(f, brush) : "Erase") + " · × impossible";
@@ -408,7 +412,7 @@ export function fieldEditor(
       tiles.forEach((b, i) => {
         const preview = sol?.[i + offset] ?? (mode === "forced" ? forced?.[i + offset] : 0);
         const change = active?.edit(f.clues, i);
-        const v = f.clues[i] || change?.after || (preview === 3 ? 0 : (preview ?? 0));
+        const v = change?.after || f.clues[i] || (preview === 3 ? 0 : (preview ?? 0));
         const digit = f.digits ? symbol(sol?.[i] ?? draft.givens[i]) : "";
         b.className =
           (v === 1 || v === 3 || (f.kind === "ships" && v > 3) ? "on" : v ? "off" : "") +
@@ -807,6 +811,14 @@ export function fieldEditor(
         check();
       };
     }
+    if (f.kind === "park" && n === 4) {
+      const full = get("full-park") as HTMLInputElement;
+      full.onchange = () => {
+        saveStroke();
+        f.allowFull = full.checked;
+        check();
+      };
+    }
     if (f.kind === "yin") {
       const connected = get("yin-connected") as HTMLSelectElement,
         square = get("yin-square") as HTMLSelectElement;
@@ -912,6 +924,11 @@ export function fieldEditor(
         else f.emptySea = prev.allowEmpty;
         (get("empty-sea") as HTMLInputElement).checked = !!f.emptySea;
       }
+      if (f.kind === "park" && n === 4) {
+        if (prev.allowEmpty === undefined) delete f.allowFull;
+        else f.allowFull = prev.allowEmpty;
+        (get("full-park") as HTMLInputElement).checked = !!f.allowFull;
+      }
       if (f.kind === "aqre") f.counts = prev.counts!;
       if ("pieces" in f) f.pieces = prev.pieces!;
       if (f.kind === "ships") f.totals = prev.totals!;
@@ -926,6 +943,8 @@ export function fieldEditor(
         get("guide-source").textContent = label;
         get("guide-tip").textContent = guide.islands
           ? "Tap a blue number to move the clue within its island."
+          : bank
+          ? `Drag over blue ${kind === "ships" ? "parts or water" : "circles"} to place clues. Start on a placed clue to erase.`
           : "Drag over blue numbers to place them. Start on a black number to erase.";
         paint();
         get("guide-tools").scrollIntoView({ block: "nearest" });

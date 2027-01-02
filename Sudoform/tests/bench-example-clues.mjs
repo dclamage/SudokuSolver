@@ -29,7 +29,7 @@ function bench(p, label) {
   );
 }
 console.log("Cap eight for every suggested edit. Median and p95 in ms including compilation.");
-for (const kind of ["mines", "kuromasu", "cave", "kurotto"]) {
+for (const kind of ["mines", "kuromasu", "cave", "kurotto", "ships", "park"]) {
   const p = standalone(kind, 9);
   p.field.clues[0] = 2;
   bench(p, "9×9 one light cell " + kind);
@@ -40,6 +40,8 @@ for (const text of [
   "kurotto/5/5/30m4h6h4m02",
   "mines/4/4/h10g32g4k20",
   "nurikabe/4/4/1h1k2k2",
+  "battleship/6/6/g12h2g30g3gk0r3w//c",
+  "statuepark/7/7/078ii6000000290f0//t",
 ]) {
   const { puzzle } = readPuzzLink("https://puzz.link/p?" + text);
   bench(puzzle, "example " + puzzle.field.kind);

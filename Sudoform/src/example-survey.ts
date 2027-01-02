@@ -52,11 +52,13 @@ export function exampleSurvey(
   const plan = exampleClues(n, f, answer);
   const edits = f.clues.map((_, i) => plan.edit(f.clues, i));
   const rows: ClueImpact[] = edits.map((edit) => (edit ? {} : null));
-  // One domain of witnesses scores every additive edit. Erasing a number
+  let inventory: Engine | undefined;
+  // One domain of witnesses scores every additive edit. Erasing a clue
   // or moving an island clue can also admit previously excluded answers.
   if (!plan.islands && edits.some((e) => e?.after)) {
     const project = clueProjector(n, f).project;
     const engine = new Engine(p);
+    if (f.kind === "park" || f.kind === "ships") inventory = engine;
     const { samples, complete } = engine.sampleSpace(1, Math.min(128, cap * 3 + 12), 1800, answer);
     const hits = new Uint16Array(edits.length);
     for (const sample of samples) {
@@ -68,6 +70,8 @@ export function exampleSurvey(
         rows[i] = { count: Math.min(hits[i], cap), capped: hits[i] > cap };
     if (
       !complete &&
+      // An inventory has a fixed occupied area. No single flip can work.
+      !inventory &&
       cap < edits.length &&
       !f.digits &&
       !p.elements.length &&
@@ -81,6 +85,8 @@ export function exampleSurvey(
       countFlips(engine, answer, edits, rows, project, cap);
   }
   let last = 0;
+  const trial = inventory?.root.slice();
+  const offset = f.digits ? n * n : 0;
   const budget = Math.max(n * n + 64, Math.min(1200, Math.floor(50000 / (n * n))));
   for (let pass = 0; pass <= (prove ? 1 : 0); pass++) {
     for (let i = 0; i < edits.length; i++) {
@@ -90,12 +96,31 @@ export function exampleSurvey(
         update(rows);
         last = performance.now();
       }
-      const clues = f.clues.slice();
-      applyClueEdit(clues, i, edit);
-      const engine = new Engine({ ...p, field: { ...f, clues } });
+      let engine: Engine, start: Uint16Array;
+      if (inventory && trial && edit.after > 0 && edit.after < 8) {
+        // Circles and water fix one cell. A submarine or end also fixes
+        // all four neighbors. A middle (8) leaves orientation open, so
+        // copying its neighbors would incorrectly discard other answers.
+        engine = inventory;
+        start = trial;
+        start.set(engine.root);
+        const k = offset + i;
+        start[k] &= answer[k];
+        if (edit.after >= 3) {
+          if (i % n) start[k - 1] &= answer[k - 1];
+          if (i % n < n - 1) start[k + 1] &= answer[k + 1];
+          if (i >= n) start[k - n] &= answer[k - n];
+          if (i < n * (n - 1)) start[k + n] &= answer[k + n];
+        }
+      } else {
+        const clues = f.clues.slice();
+        applyClueEdit(clues, i, edit);
+        engine = new Engine({ ...p, field: { ...f, clues } });
+        start = engine.root;
+      }
       const result = pass
-        ? engine.search(cap, 0)
-        : engine.boundedSearch(cap, 0, budget, engine.root, answer);
+        ? engine.search(cap, 0, start)
+        : engine.boundedSearch(cap, 0, budget, start, answer);
       if (result) rows[i] = { count: result.count, capped: result.capped };
     }
   }

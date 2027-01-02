@@ -353,7 +353,7 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
         shadeArea(
           p.n,
           range(p.n * p.n).map((i) => i + offset),
-          { clues: f.clues, connected: 2, noSquare: 0 },
+          { clues: f.clues, connected: 2, requiredColors: f.allowFull ? 0 : 2, noSquare: 0 },
         ),
       );
     return rules;

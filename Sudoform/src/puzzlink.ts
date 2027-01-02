@@ -5,6 +5,7 @@ import { mineBase } from "./mines.js";
 import { hasNotes } from "./marks.js";
 import { readLoopLink, writeLoopLink } from "./puzzlink-loops.js";
 import { readRouteLink, writeRouteLink } from "./puzzlink-routes.js";
+import { readPieceLink, writePieceLink } from "./puzzlink-pieces.js";
 import { readLayoutLink, writeLayoutLink, writeFillLink } from "./puzzlink-layouts.js";
 import { latinBoard, latinGenre, readLatinLink, writeLatinLink } from "./puzzlink-latin.js";
 import { readTapa, writeTapa } from "./puzzlink-tapa.js";
@@ -50,6 +51,7 @@ export function readPuzzLink(input: string): LinkPreview {
   const link = playerLink(input);
   const { id, width: n, height, body, flag } = link;
   if (id === "simpleloop" || id === "numlin" || id === "arukone") return readRouteLink(link, id);
+  if (id === "battleship" || id === "statuepark") return readPieceLink(link);
   if (id === "cts" || id === "yinyang" || id === "fillomino") return readLayoutLink(link, id);
   const latin = latinGenre(id);
   if (latin) return readLatinLink(link, latin);
@@ -228,6 +230,7 @@ export function writePuzzLink(q: Puzzle) {
   }
   if (f.kind === "stars" || f.kind === "lits" || f.kind === "aqre") return writeRoomLink(q, f);
   if (new Set(q.regions).size !== 1) throw Error("The player link would omit region boundaries.");
+  if (f.kind === "park" || f.kind === "ships") return writePieceLink(q, f);
   if (f.kind === "template") return writeCountLink(f, n, n);
   if (f.kind === "streams" || f.kind === "yin") return writeLayoutLink(n, f);
   if (f.kind === "tapa") return writeLink({ id: "tapa", width: n, height: n, flag: "", body: writeTapa(f) });

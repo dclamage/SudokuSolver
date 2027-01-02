@@ -196,3 +196,55 @@ test("a preferred sample changes order without constraining the public space", (
   }
   assert.equal(e.search(4096).count, a.samples.length);
 });
+
+test("Piece examples paint public ship parts, water and circles and score every tap", () => {
+  for (const kind of ["ships", "park"]) {
+    const q = standalone(kind, 4);
+    q.field.pieces = ["I2", "I1", "I1"];
+    const result = new Engine(q).search(8, 8);
+    const answer = result.samples[3];
+    const plan = exampleClues(4, q.field, answer);
+    for (let i = 0; i < 16; i++) {
+      const v = plan.edit(q.field.clues, i).after;
+      if (answer[i] === 2) assert.equal(v, 2);
+      else if (kind === "park") assert.equal(v, 1);
+      else assert.ok(v >= 3 && v <= 7);
+    }
+    const ship = answer.indexOf(1);
+    q.field.clues[ship] = 1;
+    const update = plan.edit(q.field.clues, ship);
+    if (kind === "ships") assert.ok(update.after > 2);
+    else assert.equal(update.after, 0);
+    q.field.clues[answer.indexOf(2)] = 2;
+    verify(q, answer, 4);
+    verify(q, answer, 800);
+  }
+});
+test("Hybrid inventory guides derive only from the layout after the digit layer", () => {
+  for (const kind of ["ships", "park"]) {
+    const q = blank(4);
+    q.field = newField(4, kind, true);
+    q.field.pieces = ["I3"];
+    const answer = new Engine(validate(q)).search(1).solution;
+    const plan = exampleClues(4, q.field, answer);
+    const copy = structuredClone(q);
+    for (let i = 0; i < 16; i++) applyClueEdit(copy.field.clues, i, plan.edit(copy.field.clues, i));
+    assert.equal(copy.field.clues.filter((v) => v !== 2).length, 3);
+    if (kind === "ships") assert.equal(copy.field.clues.filter((v) => v === 8).length, 1);
+    copy.givens = answer.slice(0, 16);
+    assert.deepEqual(new Engine(validate(copy)).search(2).solution, answer);
+  }
+});
+
+test("A middle clue keeps both orientations even when the example shows a horizontal ship", () => {
+  const p = standalone("ships", 5);
+  p.field.pieces = ["I3", "I1", "I1"];
+  const samples = new Engine(p).search(2000, 2000).samples;
+  assert.equal(samples.length, 1878);
+  for (const spacing of [1, 5]) {
+    const answer = samples.find((a) => [12 - spacing, 12, 12 + spacing].every((i) => a[i] === 1));
+    const edits = exampleSurvey(p, answer, 150, true);
+    assert.deepEqual(edits[12], { count: 74, capped: false });
+    verify(p, answer, 150);
+  }
+});

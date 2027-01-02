@@ -26,7 +26,7 @@ export type Field = Layer &
   (
     | Template
     | { kind: "ships"; pieces: string[]; totals: number[]; allowed: number[] }
-    | { kind: "park"; pieces: string[]; allowed: number[] }
+    | { kind: "park"; pieces: string[]; allowed: number[]; allowFull?: boolean }
     | { kind: "streams"; runs: string[]; allowed: number[]; allowEmpty?: boolean }
     | { kind: "aqre"; areas: number[]; counts: number[]; allowed: number[] }
     | { kind: "lits"; areas: number[]; allowed: number[] }
@@ -233,6 +233,8 @@ export function validateField(p: Puzzle, f: Field) {
     return;
   }
   if (f.kind === "ships" || f.kind === "park") {
+    if (f.kind === "park" && f.allowFull !== undefined && typeof f.allowFull !== "boolean")
+      throw Error("Choose whether all cells may be covered.");
     if (
       !Array.isArray(f.pieces) ||
       !within(f.pieces.length, 1, n * n) ||
@@ -317,7 +319,9 @@ export function fieldDescription(f: Field, n: number) {
           ". Totals count occupied cells. Waves mark water, large circles are submarines, triangles point out from ends, squares mark middles and small dots mark any ship cell. "
         : "Place the following pieces, allowing rotations and reflections. " +
           bank +
-          ". Different pieces may only touch diagonally. Keep all unoccupied cells connected by sides. Filled circles must be covered and hollow circles must be clear. ") +
+          ". Different pieces may only touch diagonally. " +
+          (f.allowFull ? "Any clear cells must connect by sides. " : "Leave at least one clear cell. All clear cells must connect by sides. ") +
+          "Filled circles must be covered and hollow circles must be clear. ") +
       link
     );
   }

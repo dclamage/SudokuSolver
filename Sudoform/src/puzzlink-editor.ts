@@ -1,4 +1,5 @@
 import { board } from "./board.js";
+import { bankSummary } from "./inventory-controls.js";
 import { streamMargin } from "./streams.js";
 import { checkGrid, type CustomGrid } from "./custom-grid.js";
 import { gridSVG, gridBox } from "./grid-svg.js";
@@ -26,6 +27,8 @@ const previewNotes: Partial<Record<NonNullable<Puzzle["field"]>["kind"], string>
     "Count dark cells touching each vertex. At least one cell must be dark. Light cells must connect if present.",
   nurikabe: "The player allows an empty sea. This option stays on when you edit the puzzle.",
   mines: "Numbered cells are safe. There is no global mine total.",
+  ships: "Ships cannot touch, even diagonally. Totals give the number of occupied cells in each row or column.",
+  park: "Cover filled circles and leave hollow ones clear. Pieces can turn and flip. Keep all clear cells connected.",
   yin: "Connect each color through sides. No 2×2 block can be all one color.",
   streams: "Tap a margin to compare run clues. ? means one run. * means any number of runs, including none.",
   kuromasu:
@@ -85,6 +88,8 @@ export function puzzlePaste(
     ["Simple Loop", "simpleloop/5/5/sg020", "blocks unblocked cells visits route cycle"],
     ["Numberlink", "numlin/5/5/1j2h3m1h2j3", "flow numlin number pairs paths endpoints partial"],
     ["Arukone", "arukone/4/4/12l3123j", "flow letters pairs paths endpoints all cells"],
+    ["Battleships", "battleship/6/6/g12h2g30g3gk0r3w//c", "fleet inventory ships water totals"],
+    ["Statue Park", "statuepark/7/7/078ii6000000290f0//t", "pieces shape bank inventory tetrominoes"],
   ];
   const samples = examples.map(([name, code, tags]) => {
     const url = "https://puzz.link/p?" + code;
@@ -179,9 +184,11 @@ export function puzzlePaste(
               ? 0.33
               : 0.05;
         const extra = q.field?.kind === "streams" ? streamMargin(q.field) : 0;
-        const size = n + 2 * margin + extra;
+        const size = n + 2 * margin + extra + (q.field?.kind === "ships" ? 0.8 : 0);
         el("grid").innerHTML =
           `<svg viewBox="${-margin - extra} ${-margin - extra} ${size} ${size}" role="img" aria-label="Puzzle preview">${board(q, { selected: [], hidden: new Set() })}</svg>`;
+        if (q.field?.kind === "ships" || q.field?.kind === "park")
+          el("grid").insertAdjacentHTML("beforeend", `<div class="bank-strip">${bankSummary(q.field)}</div>`);
         el("note").textContent = q.field
           ? (previewNotes[q.field.kind] ?? "Open a copy to edit the clues.")
           : q.fill
