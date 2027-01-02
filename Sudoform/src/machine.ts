@@ -1,3 +1,4 @@
+import { optionalHouse } from "./optional-house.js";
 import { sparseLine } from "./sparse-line.js";
 import { selectedMachine } from "./selected-house.js";
 import { machineLayers } from "./machine-layers.js";
@@ -285,7 +286,7 @@ function bind(a: CompiledMachine, cells: number[], stream = cells, distinct = 0,
   }
   const wide = a.count > 128 || a.on.length > 2048;
   if (wide && stream.length === cells.length && !distinct) {
-    const selected = selectedMachine(a, n, stream);
+    const selected = optionalHouse(a, n, stream) ?? selectedMachine(a, n, stream);
     if (selected) return selected;
   }
   // Beyond one packed word, scanning all transitions on every change
