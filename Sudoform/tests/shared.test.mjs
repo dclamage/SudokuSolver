@@ -72,3 +72,27 @@ test("crossing is checked per candidate partition and per nested alternative", (
     counts.slice(1),
   );
 });
+
+test("shared lines with different meanings identify the paths in the public rules", () => {
+  const p = blank(4);
+  const a = ambiguousLine([0, 1, 2]);
+  const b = onPath(a, [4, 5, 6]);
+  const c = onPath(a, [8, 9, 10]);
+  p.elements = [a, b, c];
+  const uniform = scl(validate(p)).metadata.rules;
+  assert.equal(uniform.match(/Ambiguous line/g).length, 1);
+  assert.doesNotMatch(uniform, /r1c1/);
+
+  b.group.join = "one";
+  const out = scl(validate(p));
+  assert.equal(out.lines.length, 3);
+  const rules = out.metadata.rules.split("\n").filter((s) => s.includes("Ambiguous line"));
+  assert.equal(rules.length, 2);
+  assert.match(rules[0], /r1c1 → r1c2 → r1c3.*r3c1 → r3c2 → r3c3.*at least one/i);
+  assert.doesNotMatch(rules[0], /r2c1/);
+  assert.match(rules[1], /r2c1 → r2c2 → r2c3.*exactly one/i);
+  assert.match(rules[1], /Region sum line.*Renban/);
+  b.description = "Follow exactly one rule on this line.";
+  b.label = "Special line";
+  assert.match(scl(validate(p)).metadata.rules, /Special line.*r2c1 → r2c2 → r2c3.*Follow exactly one rule/);
+});

@@ -149,7 +149,7 @@ import {
 import { settingExamples } from "./setting-examples.js";
 import { board, type View } from "./board.js";
 import { streamMargin } from "./streams.js";
-import { inventoryArt, totalMargin, padUrl, rulesText, scl, visibleCells } from "./scene.js";
+import { inventoryArt, totalMargin, padExport, rulesText, visibleCells } from "./scene.js";
 import { Workspace, Tasks, candidatesFromCheck } from "./session.js";
 import { outsideValueEditor } from "./outside-value-editor.js";
 import { signature, wordmark } from "./brand.js";
@@ -1163,7 +1163,7 @@ function checked(data: Search, time: number) {
   waiting = false;
   checkGroups();
   checkPrivateGoals();
-  if (modal.open && get("export-wait")) exportDialog();
+  if (modal.open && get("export-wait")) renderPadExport();
   if (panel === "home") {
     // A concurrent live check must not replace the cap field mid-edit.
     const stats = get("stats");
@@ -1196,7 +1196,7 @@ function check(delay = 0) {
         waiting = false;
         error = message;
         checkGroups();
-        if (modal.open && get("export-wait")) exportDialog();
+        if (modal.open && get("export-wait")) renderPadExport();
         if (panel === "home") renderRight();
       },
     );
@@ -1558,8 +1558,11 @@ function editElement(e: ElementSpec, index = -1) {
   }
   dialog(editor(e, p.n, index));
   if (e.kind === "tomtom") arithmeticControls(get("properties"));
-  if (hasValueChoices(e.kind) && e.cells.length)
+  if (hasValueChoices(e.kind) && e.cells.length) {
     closeEditor = outsideValueEditor(get("ov-panel"), p, e, index, candidateCap);
+    // Leave suggestions visible above the soft keyboard until the setter wants to type.
+    if (matchMedia("(pointer: coarse)").matches) return;
+  }
   const first = modal.querySelector<HTMLInputElement | HTMLSelectElement>(
     "#properties input:not([type=color]), #properties select",
   );
@@ -2330,26 +2333,40 @@ function exportDialog() {
       <small>Editable files keep undecided markers and private intentions.</small></div>`);
     return;
   }
-  let pad = "";
+  dialog(
+    heading("Export", "dismiss") +
+      `<div class="stack"><div class="stack" id="pad-export"></div>${playerExportControls(p)}<hr>${button("file", "Save editable puzzle", "export")}${button("svg", "Download artwork (SVG)")}${visibleCells(p, [], []) ? button("svg-fog", "Starting fog (SVG)") : ""}<p class="help">Export includes hidden layers. ${p.intentions?.length ? "Editable files include private intentions. " : ""}${p.hints?.length ? "Only editable files include setter hints. " : ""}Given marks go to SudokuPad. Working notes, solver annotations and playtest entries stay here.</p></div>`,
+  );
+  renderPadExport();
+}
+
+function renderPadExport(cluesOnly = false) {
+  const host = get("pad-export");
+  if (waiting && !cluesOnly && !pure() && p.n <= 9) {
+    const fog = visibleCells(p, [], []);
+    host.innerHTML = `<p id="export-wait" role="status">Checking uniqueness before exporting${fog ? " fog" : " to SudokuPad"}…</p>
+      ${fog ? "" : button("clues-only", "Export clues without an answer")}`;
+    return;
+  }
   try {
-    const url = padUrl(p, activeSolution());
-    pad = `<p class="help">${activeSolution() ? "Includes the verified unique solution." : "No verified unique solution. The link includes the current clues only."} Visible artwork and rules are included. ${!enabled(p).rows || !enabled(p).columns ? "Only enabled houses are included. Use Pencilshire to verify nonstandard rules." : "SudokuPad may not enforce every variant."}</p>
+    // Keep both formats on the same snapshot even if a live proof finishes later.
+    const { data, url } = padExport(p, cluesOnly ? undefined : activeSolution());
+    const answer = data.metadata.solution ? "Includes the verified unique solution."
+      : !cluesOnly && result?.count === 0 ? "This puzzle has no solution. Only clues and rules are included."
+      : "Includes clues and rules without an answer.";
+    host.innerHTML = `<p class="help">${answer} ${!enabled(p).rows || !enabled(p).columns ? "Only enabled houses are included. Use Pencilshire to verify nonstandard rules." : "SudokuPad may not enforce every variant."}</p>
+      ${p.elements.some((e) => e.group) ? '<p class="help">SudokuPad shows rule groups as artwork and text. Use Pencilshire to check which branches hold.</p>' : ""}
       ${p.perimeterFog ? '<p class="help">Perimeter fog adds a one-cell frame and hides the default grid. For a JSON import, turn off the default grid in SudokuPad.</p>' : ""}
       ${p.exterior ? '<p class="help">Outside digits export as artwork and rules. Use Pencilshire to enter and check exterior values.</p>' : ""}
       ${p.chaos ? '<p class="help">The link includes region clues and rules. The hidden partition stays in Pencilshire.</p>' : ""}
       ${p.field ? '<p class="help">SudokuPad displays layout clues and rules. Use Playtest in Pencilshire to check the layout answer.</p>' : ""}
       <label>SudokuPad link<input readonly id="url" value="${esc(url)}"></label>
       <div class="pair">${button("copy-url", "Copy link")}<a class="primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open SudokuPad</a></div>
-      ${button("scl", "Download SudokuPad JSON")}`;
+      <button class="btn" id="scl-json">Download SudokuPad JSON</button>`;
+    get("scl-json").onclick = () => download(JSON.stringify(data, null, 2), "application/json", ".scl.json");
   } catch (err) {
-    pad = waiting
-      ? '<p id="export-wait" role="status">Checking uniqueness before exporting fog…</p>'
-      : `<p class="danger">${esc((err as Error).message)}</p>`;
+    host.innerHTML = `<p class="danger">${esc((err as Error).message)}</p>`;
   }
-  dialog(
-    heading("Export", "dismiss") +
-      `<div class="stack">${pad}${playerExportControls(p)}<hr>${button("file", "Save editable puzzle", "export")}${button("svg", "Download artwork (SVG)")}${visibleCells(p, [], []) ? button("svg-fog", "Starting fog (SVG)") : ""}<p class="help">Export includes hidden layers. ${p.intentions?.length ? "Editable files include private intentions. " : ""}${p.hints?.length ? "Only editable files include setter hints. " : ""}Given marks go to SudokuPad. Working notes, solver annotations and playtest entries stay here.</p></div>`,
-  );
 }
 function download(data: string, type: string, ext: string) {
   const url = URL.createObjectURL(new Blob([data], { type })),
@@ -2804,8 +2821,8 @@ function act(action: string) {
     case "file":
       download(JSON.stringify(p, null, 2), "application/json", ".pencilshire.json");
       break;
-    case "scl":
-      download(JSON.stringify(scl(p, activeSolution()), null, 2), "application/json", ".scl.json");
+    case "clues-only":
+      renderPadExport(true);
       break;
     case "svg-fog":
     case "svg": {
@@ -3919,7 +3936,25 @@ modal.addEventListener("click", (event) => {
   event.preventDefault();
   event.stopImmediatePropagation();
 }, true);
-svg.addEventListener("pointerdown", (e) => {
+// A modal receives pointer presses on its backdrop. While entering a new
+// sum beside the board, the next stroke also accepts the typed value.
+modal.addEventListener("pointerdown", (e) => {
+  if (e.target !== modal || !e.isPrimary || e.button !== 0 || isPhone()) return;
+  const form = modal.querySelector<HTMLFormElement>("form.new-sum");
+  if (!form || gridPoint(e).i < 0) return;
+  const view = get("viewport").getBoundingClientRect();
+  if (e.clientX < view.left || e.clientX >= view.right || e.clientY < view.top || e.clientY >= view.bottom)
+    return;
+  e.preventDefault();
+  form.requestSubmit();
+  if (modal.open) return;
+  closeEditor?.();
+  closeEditor = undefined;
+  edit = undefined;
+  beginStroke(e);
+});
+svg.addEventListener("pointerdown", beginStroke);
+function beginStroke(e: PointerEvent) {
   if (pointer !== undefined) return;
   if (e.button === 2) {
     eraseAt(e);
@@ -3979,7 +4014,7 @@ svg.addEventListener("pointerdown", (e) => {
   drag = [i];
   if (added) drag = drawingMachine() ? [...selected, i].slice(0, maxVisits) : [...new Set([...selected, i])];
   renderBoard();
-});
+}
 svg.addEventListener("pointermove", (e) => {
   const { x, y, i } = gridPoint(e);
   if (pointer === undefined && e.pointerType === "mouse" && markerTool() && !selected.length) {

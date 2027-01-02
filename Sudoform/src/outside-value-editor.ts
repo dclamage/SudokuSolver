@@ -26,11 +26,19 @@ function skyline(row: ValueRow, hidden: boolean) {
 
 export function outsideValueEditor(host: HTMLElement, p: Puzzle, e: ElementSpec, index: number, cap = 512) {
   const task = new Tasks();
-  const input = host.closest("form")!.querySelector<HTMLInputElement>("#value")!;
-  const operation = host.closest("form")!.querySelector<HTMLSelectElement>("#operation");
+  const form = host.closest("form")!;
+  const input = form.querySelector<HTMLInputElement>("#value")!;
+  const operation = form.querySelector<HTMLSelectElement>("#operation");
+  const placeSum = index < 0 && (e.kind === "killer" || e.kind === "sum" || e.kind === "lunchbox");
+  form.classList.toggle("new-sum", placeSum);
   const op = () => (operation?.value || undefined) as ElementSpec["operation"];
+  const hint = placeSum
+    ? 'Choose a sum to place it. <span class="wide">Or type it and draw the next clue. </span>Counts show remaining solutions.'
+    : e.kind === "rellik"
+      ? "Each choice forbids a subset sum. A solution may work for several choices."
+      : "Below each clue, see how many solutions remain.";
   host.innerHTML = `<div class="spread wrap"><strong>Possible values</strong>${p.intentions?.length ? '<label class="ov-intent"><input type="checkbox">Keep all intentions</label>' : ""}</div>
- <p class="help">${index < 0 ? "" : "Without the old clue. "}${e.kind === "rellik" ? "Each choice forbids a subset sum. A solution may work for several choices." : "Below each clue, see how many solutions remain."} ≥ means at least.</p>
+ <p class="help">${index < 0 ? "" : "Without the old clue. "}${hint} ≥ means at least.</p>
  <div class="ov-options" role="group" aria-label="Possible clue values"></div>
  <div class="ov-skyline"></div>
  <p class="help ov-message" role="status"></p>`;
@@ -46,7 +54,7 @@ export function outsideValueEditor(host: HTMLElement, p: Puzzle, e: ElementSpec,
     let found = false;
     for (const b of buttons) {
       const match = +b.value === value;
-      b.setAttribute("aria-pressed", String(match));
+      b.setAttribute(placeSum ? "aria-current" : "aria-pressed", String(match));
       if (match) found = true;
     }
     const row = result?.rows.find((r) => !input.value || r.value === value);
@@ -88,6 +96,7 @@ export function outsideValueEditor(host: HTMLElement, p: Puzzle, e: ElementSpec,
         b.type = "button";
         b.onclick = () => {
           input.value = b.value;
+          if (placeSum) return form.requestSubmit();
           select();
         };
         panel.insertBefore(b, prev);
@@ -97,7 +106,7 @@ export function outsideValueEditor(host: HTMLElement, p: Puzzle, e: ElementSpec,
       b.classList.toggle("unique", r.exact && r.count === 1);
       b.setAttribute(
         "aria-label",
-        `${r.value}, ${r.exact ? "" : "at least "}${r.count} solution${r.count === 1 ? "" : "s"} left`,
+        `${placeSum ? "Place sum " : ""}${r.value}, ${r.exact ? "" : "at least "}${r.count} solution${r.count === 1 ? "" : "s"} left`,
       );
       prev = b.nextElementSibling as HTMLButtonElement | null;
     }

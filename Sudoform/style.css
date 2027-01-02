@@ -4824,6 +4824,7 @@ button.ec-line {
 }
 :is(#sl-grid,#sr-grid) b.multiple, :is(#sl-legend,#sr-legend) span:nth-child(2) b { background: var(--accent) }
 :is(#sl-grid,#sr-grid) b.unknown, :is(#sl-legend,#sr-legend) span:last-child b { background: #656578 }
+#sr-grid b.conflict { background: #aa4700 }
 :is(#sl-list,#sr-list) { display: grid; gap: .3rem; max-height: 14.4rem; overflow: auto }
 #sl-changes { flex: none; gap: .4rem }
 :is(#sl-grid,#sr-grid) button b { font-size: min(1em, 1.75rem) }
@@ -5687,6 +5688,16 @@ button.ec-line {
   grid-template-columns: minmax(0, 1fr) 4.75em;
   gap: 0.75em;
 }
+@media (min-width: 951px) {
+  dialog:has(form.new-sum) {
+    width: clamp(278px, calc(26.8vw - 20px), 405px);
+    margin-right: 10px;
+    padding: 1rem;
+  }
+  dialog:has(form.new-sum)::backdrop {
+    background: #19142c12;
+  }
+}
 .ov-clue input {
   height: max(44px, 2.65em);
 }
@@ -5728,12 +5739,12 @@ button.ec-line {
 .ov-options button:hover:not(:disabled) {
   background: var(--lavender);
 }
-.ov-options button[aria-pressed="true"]:not(:disabled) {
+.ov-options button:is([aria-pressed="true"], [aria-current="true"]):not(:disabled) {
   color: white;
   background: var(--accent);
 }
 .ov-options .unique small,
-.ov-options [aria-pressed="true"] small {
+.ov-options :is([aria-pressed="true"], [aria-current="true"]) small {
   color: inherit;
 }
 .ov-skyline:empty,

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { blank, validate, range } from "../dist/model.js";
-import { scl, visibleCells, padUrl } from "../dist/scene.js";
+import { compress, padExport, scl, visibleCells, padUrl } from "../dist/scene.js";
 import { cornerSafe, reachableLights, shownCells } from "../dist/fog.js";
 import { startLogic, applyMove, movesFor, revealedBy } from "../dist/logic.js";
 import { exteriorCell, spot } from "../dist/exterior.js";
@@ -18,6 +18,19 @@ function setup() {
   ];
   return validate(p);
 }
+test("the player link and JSON share one export, including a deliberate clues-only choice", () => {
+  const p = blank(4);
+  const clues = padExport(p);
+  const verified = padExport(p, answer);
+  assert.equal(clues.data.metadata.solution, undefined);
+  assert.equal(verified.data.metadata.solution, answer.join(""));
+  assert.notEqual(verified.url, clues.url);
+  assert.throws(() => padExport(setup()), /unique solution/);
+  const framed = padExport(setup(), answer);
+  for (const { data, url } of [clues, verified, framed]) {
+    assert.equal(decodeURIComponent(new URL(url).pathname), "/scl" + compress(JSON.stringify(data)));
+  }
+});
 test("All triggers must be right at once, including on logical paths", () => {
   const p = setup();
   assert.deepEqual([...visibleCells(p, [1, 3], answer)], [0, 1]);

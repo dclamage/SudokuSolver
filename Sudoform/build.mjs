@@ -5,11 +5,11 @@ const index = readFileSync("index.html", "utf8").replace(
   "pencilshire.svg",
   "data:image/svg+xml," + encodeURIComponent(mark),
 );
-writeFileSync("dist/index.html", index);
+writeFileSync("dist/modules.html", index);
 copyFileSync("style.css", "dist/style.css");
 
-// file:// pages cannot reliably import modules in workers. For the portable
-// download, use the compiler's CommonJS output in isolated module functions.
+// Embed the worker and editor together. This also keeps a cold hosted start
+// from depending on hundreds of separate requests through a reverse proxy.
 const factories = readdirSync(".portable")
   .filter((f) => f.endsWith(".js"))
   .map((f) => `"./${f}": (exports,require)=>{\n${readFileSync(".portable/" + f, "utf8")}\n}`);
@@ -42,6 +42,7 @@ const html = index
     '<script type="module" src="app.js"></script>',
     () => `<script>${script.replace(/<\/script/gi, "<\\/script")}</script>`,
   );
+writeFileSync("dist/index.html", html);
 writeFileSync("dist/Pencilshire.html", html);
 // Keep old bookmarks and file-based workspaces on their original URL.
 writeFileSync("dist/Sudoform.html", html);

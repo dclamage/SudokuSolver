@@ -1047,7 +1047,26 @@ export function rulesText(p: Puzzle) {
     for (const e of p.exterior.paths) rules.add(`${nameOf(e)} — ${ruleFor(e, p)}`);
   }
   if (p.givenMarks?.corner.some(Boolean)) rules.add("Starting corner marks are optional hints.");
-  for (const e of p.elements) if (physical(e.kind)) rules.add(`${nameOf(e)} — ${ruleFor(e, p)}`);
+  // A setter can edit one instance without changing the shared line's ink
+  // or name. In that case the player needs the paths to tell the rules apart.
+  const shared = new Map<string, { name: string; text: string; paths: number[][] }>();
+  for (const e of p.elements) {
+    if (!physical(e.kind)) continue;
+    const name = nameOf(e), text = ruleFor(e, p);
+    if (!e.group?.shared) {
+      rules.add(`${name} — ${text}`);
+      continue;
+    }
+    const key = JSON.stringify([name, text]);
+    const group = shared.get(key) ?? { name, text, paths: [] };
+    group.paths.push(e.cells);
+    shared.set(key, group);
+  }
+  for (const { name, text, paths } of shared.values()) {
+    const where = shared.size === 1 ? "" :
+      " (" + paths.map((path) => path.map((i) => rc(i, p.n)).join(" → ")).join(", ") + ")";
+    rules.add(`${name}${where} — ${text}`);
+  }
   if (p.elements.some((e) => e.kind === "reveal"))
     rules.add("Each reveal needs correct digits in all of its trigger cells.");
   else if (p.elements.some((e) => e.kind === "light"))
@@ -1283,11 +1302,15 @@ export function compress(text: string) {
   return result + "=".repeat((4 - (result.length % 4)) % 4);
 }
 
-export function padUrl(p: Puzzle, solution?: number[]) {
-  const json = JSON.stringify(scl(p, solution));
-  return (
+export function padExport(p: Puzzle, solution?: number[]) {
+  const data = scl(p, solution);
+  const url =
     "https://sudokupad.app/scl" +
-    encodeURIComponent(compress(json)) +
-    (p.perimeterFog ? "?setting-nogrid=1" : "")
-  );
+    encodeURIComponent(compress(JSON.stringify(data))) +
+    (p.perimeterFog ? "?setting-nogrid=1" : "");
+  return { data, url };
+}
+
+export function padUrl(p: Puzzle, solution?: number[]) {
+  return padExport(p, solution).url;
 }

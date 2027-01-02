@@ -15,7 +15,7 @@ npm run dev
 
 Open [the local editor](http://127.0.0.1:4173/). Set `PORT` to choose another port. The development server binds to loopback. Rebuild after editing the source.
 
-`npm run build` produces a static site in `dist/` and a self-contained `dist/Pencilshire.html` that can be copied to another device. The standalone version includes a separate worker in the file. For phones that only preview downloaded HTML, use the static site in a browser.
+`npm run build` produces a static site in `dist/`. The default page and the portable `dist/Pencilshire.html` include the editor, styles and solver worker in one file. Use `/modules.html` to debug the individual ES modules. For phones that only preview downloaded HTML, open the hosted site in a browser.
 
 ### Existing projects
 
@@ -91,6 +91,8 @@ Open the puzzle title and choose **Examples**, or append `#examples` to the edit
 3. **All constraints** includes line, arithmetic, marker, outside, and global rules. **Custom line** defines a directed table of allowed pairs and a linked color, stroke, and start marker. **Pattern line** matches a sequence across the whole path. **State machine** supports named states, branching transitions and numeric formulas. All three can be reused from the library or selected in a placement survey. Editing one copy leaves the others intact.
 4. Under **Fog of war**, paint initial lights. A correct digit clears its neighborhood by default. Adding a dynamic reveal switches to explicit links. Tap a trigger, tap its targets, and apply. Links may reveal distant cells. Include the trigger itself in the initial lights if it should start visible. **Playtest** uses separate entries, notes, and history. Correctness-dependent reveals require a unique solution.
 5. **Export** offers a SudokuPad link, SudokuPad JSON, SVG, and editable Pencilshire JSON. Sharing or opening a link discloses its puzzle and any embedded solution to the recipient or service. SudokuPad may shorten long links. The app itself stores drafts in this browser's local storage. Export an editable file before changing devices or clearing site data.
+
+If the live check is still running, Export waits for the result before preparing the SudokuPad link and JSON. **Export clues without an answer** skips that wait for non-fog puzzles and keeps both formats answer-free until you reopen Export. Fog needs a verified unique solution. Editable files and artwork remain available while the check runs.
 
 ### Color facts
 
@@ -199,7 +201,7 @@ A **Skyscraper** clue counts record heights. A **Hidden Skyscraper** clue betwee
 
 Select a height or count to see one possible skyline in reading order. Teal bars are visible. In the hidden variant, the purple underlined height is the first blocked one. The example respects the current intentions filter. Editing or removing a clue updates the available choices. SudokuPad receives the clue and rules.
 
-Draw a **Killer cage**, **Sum cage** or **Lunchbox** to see the same choices on the grid. Killer and Lunchbox require different digits. A Sum cage allows repeats where the other rules permit them.
+Draw a **Killer cage**, **Sum cage** or **Lunchbox** and tap a suggested sum to place it immediately. The brush stays active for the next clue. On desktop, type a sum and start drawing the next clue. Press Enter to finish the last one. Each clue has its own undo. When editing an existing clue, tap a value to preview it, then choose **Save changes**. Killer and Lunchbox require different digits. A Sum cage allows repeats where the other rules permit them.
 
 Choose **TomTom** (`#tomtom`) to start with a 6×6 Latin square or draw a **TomTom cage** on a digit grid. Type `24*` for a product or press **Hidden** (`?`) to accept any operation. Subtraction and division start with the largest digit. The other digits can repeat wherever the grid allows. A negative result or zero is valid.
 
@@ -380,7 +382,7 @@ Choose **Battleships** or **Statue Park** under **New grid**, or open `#ships` o
 Enable **Same count in each region** in Star Battle. Open **Region impact** on the editor or Analyze panel. Use **Paint regions** on desktop to rough in a new design.
 
 - **Grow** a region by tapping anywhere inside it, then one of the suggested cells. Keep tapping to continue growing. **Swap** takes a first cell and marks possible exchange partners. Sudoku regions with the all-different rule require swaps to keep their sizes fixed.
-- Both changed regions stay connected by default. Clear the checkbox to allow separate pieces. Private intentions can filter the suggestions. The public count always describes the puzzle as a solver sees it.
+- Both changed regions stay connected by default. Clear the checkbox to allow separate pieces. With **Protect intentions** on, an orange **!** marks a change that has public solutions but conflicts with your intentions. Turn off protection to try it. The public count always describes the puzzle as a solver sees it.
 - A **1** means a unique answer after the change. **+** means multiple answers. The list compares how many old answers survive, how many disappear and how many new answers become possible. Two unique puzzles can have entirely different solutions. An impossible draft can have a viable repair.
 - **Candidates** shows forced and forbidden stars. **Example** shows a possible layout. Return to **Borders** to keep editing. Undo and redo work within the preview. **Save regions** applies the changes together.
 
@@ -746,6 +748,8 @@ The subsequent December 30 optimization pass matched all 307 translated puzzles 
 Open **Tools → Rule group** or `#groups`. Tap or drag cells in order for a sum, then choose **+ Rule** and draw a thermometer on its own path. **Any** permits both to hold. **Exactly one** excludes that case. Select **+ Group** to nest a set of conditions, then select its parent to add another sibling. **Count…** supports =, ≠, <, ≤, > and ≥. A nested group counts once. A grid counts once even if multiple branches hold. In a phone layout, **Cells** and **Rules** jump between views.
 
 For ambiguity puzzles, choose **Region Sum or Renban** in a new group or open `#ambiguous`. A shared line gives every branch the same ordered cells and draws one colored stroke. Changing the path changes every linked rule. Standard Region Sum passes automatically when the line stays in one region. **Require a crossing for Region Sum** turns that case into a failed Region Sum test. Another branch can still accept it. **Save & draw more** keeps the tool active. Use **Draw another** in Elements to resume it.
+
+Each new stroke creates an independent copy. When shared lines have different public rules, the rules list identifies each path by its cells, even if the strokes look identical. SudokuPad receives the artwork and written rules. Check the branches in Pencilshire.
 
 Try drawing a two-cell line inside one box with **Exactly one**. Region Sum already passes, so the digits must **not** be consecutive. Check **Require a crossing** and the same pair must now be consecutive. The editor explains these consequences and keeps both branches available when you move the line. On a fixed grid, two cells in different regions need equal digits for Region Sum. A row or column rule can rule that out. Two-cell entropic and modular lines compare bands and remainders respectively.
 

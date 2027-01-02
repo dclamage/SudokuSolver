@@ -392,6 +392,7 @@ export function ruleFor(e: ElementSpec, p: Puzzle): string {
     return [linked, connected, square].filter(Boolean).join(" ");
   }
   if (e.group) {
+    if (e.description?.trim()) return e.description.trim();
     const clauses = e.group.children.map((child) => {
       if (child.group) return ruleFor(child, p);
       const at = e.group!.shared || (child.kind === "machine" && new Set(child.cells).size < child.cells.length)
@@ -407,14 +408,19 @@ export function ruleFor(e: ElementSpec, p: Puzzle): string {
               ? "V"
               : "X"
             : (child.value ?? child.numbers?.join(", "));
-      return [nameOf(child), param, at, ruleFor(child, p)]
+      return [nameOf(child), param, at, e.group!.shared ? "—" : "", ruleFor(child, p)]
         .filter((x) => x !== undefined && x !== "")
         .join(" ");
     });
-    return (
-      e.description?.trim() ||
-      `${e.group.shared ? "On this line, apply " : ""}${branchLabel(e.group)} of [${clauses.join(" | ")}]`
-    );
+    if (!e.group.shared) return `${branchLabel(e.group)} of [${clauses.join(" | ")}]`;
+    const requirement = {
+      any: "At least one rule must hold",
+      one: "Exactly one rule must hold",
+      all: "All rules must hold",
+      none: "No rule may hold",
+      count: `The number of rules that hold must be ${comparisons[e.group.operator ?? "eq"]} ${e.group.threshold ?? 1}`,
+    }[e.group.join];
+    return `${requirement} on this line. ` + clauses.map((text, i) => `(${i + 1}) ${text}`).join(" ");
   }
   if (e.kind === "regionSum" && e.crossRegions)
     return tools.regionSum[1] + " The line must cross a region boundary.";

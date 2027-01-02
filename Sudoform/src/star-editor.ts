@@ -8,7 +8,8 @@ import { heading } from "./ui.js";
 import type { CandidateUpdate } from "./worker.js";
 
 const label = (v: Tally) => (v.capped ? ">" : "") + v.count.toLocaleString("en-US");
-const marker = { unique: "1", multiple: "+", conflict: "", unknown: "?", none: "" };
+const marker = { unique: "1", multiple: "+", conflict: "!", unknown: "?", none: "" };
+const candidate = (mask: number) => mask === 1 ? "Forced star" : mask === 2 ? "No star" : "Either";
 function difference(t?: Turnover) {
   if (!t?.kept || !t.gained || !t.lost) return "Overlap unknown at this limit";
   const { kept, gained, lost } = t;
@@ -48,8 +49,10 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
   const good = (v: StarOption) => v.status === "unique" || v.status === "multiple";
   const identity = (v: StarOption) =>
     v.swap === undefined ? `${rcOf(v.cell)} → Region ${v.region + 1}` : `${rcOf(v.cell)} ↔ ${rcOf(v.swap)}`;
+  const impact = (v: StarOption) =>
+    difference(v.turnover) + (v.joint?.count === 0 ? " · Conflicts with intentions" : "");
   const preview = (v: StarOption) =>
-    `${identity(v)} · ${v.status === "unique" ? "Unique" : v.total ? label(v.total) + " solutions" : "Unchecked"} · ${difference(v.turnover)}`;
+    `${identity(v)} · ${v.total?.count === 1 && !v.total.capped ? "Unique" : v.total ? label(v.total) + " solutions" : "Unchecked"} · ${impact(v)}`;
   host.innerHTML =
     heading("Star Battle regions", "dismiss") +
     `
@@ -62,6 +65,7 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
    <div class="paint-grid" id="sr-grid"></div>
    <div class="spread"><b id="sr-title"></b><button id="sr-undo" class="link">Undo</button><button id="sr-redo" class="link">Redo</button></div>
    <small id="sr-hint"></small>
+   ${privateGoals ? '<label class="flex"><input type="checkbox" id="sr-protect" checked>Protect intentions</label>' : ""}
    <div class="brushes"><button class="btn" id="sr-map">Borders</button><button class="btn" id="sr-stars">Candidates</button><button class="btn" id="sr-example">Example</button></div>
    <small id="sr-caption"></small>
    <label class="flex" id="sr-changes"><input type="checkbox" id="sr-overlay" checked><span></span></label>
@@ -74,7 +78,6 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
   <small id="sr-matches" role="status"></small>
   <div id="sr-list"></div>
   <label class="flex"><input type="checkbox" id="sr-connected" checked>Keep both regions connected</label>
-  ${privateGoals ? '<label class="flex"><input type="checkbox" id="sr-protect" checked>Only map edits that fit all intentions</label>' : ""}
   <label>Count limit<input type="number" id="sr-cap" min="1" max="1000" value="${Math.min(cap, 1000)}"></label>
   <details><summary>What can change?</summary><p class="help">Moving a single cell between regions keeps every star layout where that cell is empty. It can also bring back placements that put a star there. Swapping two cells keeps a layout when both have the same state.</p>
    <small>${hybrid ? "In a hybrid, digit rules can change too. Counts include digits and stars together. " : ""}The map tests the edited puzzle. A question mark means the proof is incomplete. Arrow keys move focus. Press Enter to choose.</small>
@@ -137,8 +140,10 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
       b.innerHTML = tag ? `<b class="${row!.status}${note ? " offset" : ""}">${tag}</b>` : "";
       b.classList.toggle("anchor", map && i === anchor);
       b.classList.toggle("grow", map && region !== undefined && id === region);
-      b.title =
-        rcOf(i) + " · Region " + (id + 1) + (row ? " · " + (good(row) ? preview(row) : row.status) : "");
+      const before = previous?.[offset + i], after = mask?.[offset + i];
+      const state = after ? (before && before !== after ? candidate(before) + " → " : "") + candidate(after) : "";
+      const detail = row ? (good(row) || row.status === "conflict" ? preview(row) : row.status) : state;
+      b.title = rcOf(i) + " · Region " + (id + 1) + (detail ? " · " + detail : "");
       b.setAttribute("aria-label", b.title);
     });
     for (const k of ["map", "stars", "example"]) btn(k).setAttribute("aria-pressed", String(k === view));
@@ -199,7 +204,8 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
               ? "Swap two cells to keep Sudoku regions the same size."
               : "Pick the first cell to find swaps.";
     const hovered = rows.find((v) => index(v) === active);
-    get("hint").textContent = message || (hovered && good(hovered) && map ? preview(hovered) : hint);
+    const guide = map && conflicts ? "An exclamation point marks an edit blocked by your intentions." : hint;
+    get("hint").textContent = message || (hovered && map && (good(hovered) || hovered.status === "conflict") ? preview(hovered) : guide);
     get("status").className = total?.count === 0 ? "danger" : total?.count ? "lab-ok" : "";
     get("status").textContent = !total
       ? busy
@@ -213,7 +219,7 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
     get("joint").textContent =
       privateGoals && current
         ? current.joint
-          ? label(current.joint) + " meet all intentions"
+          ? label(current.joint) + (current.joint.count === 1 && !current.joint.capped ? " answer meets" : " answers meet") + " all intentions"
           : "Intentions unchecked"
         : "";
     btn("more").hidden = !busy && !loading && !unknown && !!total && (!privateGoals || !!current?.joint);
@@ -235,7 +241,7 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
         : known
             .map(
               (v) =>
-                `<button class="btn" data-target="${index(v)}"><span>${identity(v)}<small>${difference(v.turnover)}</small></span><strong>${v.status === "unique" ? "Unique" : label(v.total!)}</strong></button>`,
+                `<button class="btn" data-target="${index(v)}"><span>${identity(v)}<small>${impact(v)}</small></span><strong>${v.status === "unique" ? "Unique" : label(v.total!)}</strong></button>`,
             )
             .join("");
     list
@@ -306,10 +312,11 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
     }
     const row = report?.options.find((v) => index(v) === i);
     if (!row || !good(row)) {
+      active = i;
       message = busy
         ? "Still checking this edit."
         : row?.status === "conflict"
-          ? "That change prevents an intention."
+          ? "This edit conflicts with your intentions. Turn off Protect intentions to try it."
           : row?.status === "unknown"
             ? "Use Finish check to resolve this edit."
             : row?.status === "none"
@@ -327,9 +334,11 @@ export function starEditor(host: HTMLElement, p: Puzzle, cap: number, save: (q: 
   }
   function inspect(i: number) {
     if (view !== "map" || !mapped()) return;
+    // Pointer capture can fire another enter on release over a blocked cell.
+    if (active === i && message) return;
     active = i;
     const row = report?.options.find((v) => index(v) === i);
-    if (row && good(row)) get("hint").textContent = preview(row);
+    if (row && (good(row) || row.status === "conflict")) get("hint").textContent = preview(row);
   }
   gridKeys(grid, buttons, n, () => {
     if (!mapped()) return false;

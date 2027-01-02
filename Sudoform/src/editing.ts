@@ -220,7 +220,7 @@ export function toolHint(tool: Tool, template?: ElementSpec) {
   if (tool === "rellik")
     return "Drag a cage, then choose the sum to forbid. Tap an existing cage to edit.";
   if (tool === "killer" || tool === "sum")
-    return "Drag a cage, then choose a sum or type it and press Enter. Tap an existing cage to edit.";
+    return "Drag a cage, then choose a sum. Tap an existing cage to edit.";
   if (tool === "machine")
     return template?.machine?.boundary
       ? "Draw or tap in order, then add dots. Tap a cell again to revisit it."
