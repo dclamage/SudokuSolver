@@ -97,6 +97,7 @@ export function hintEditor(
   moves: Move[],
   review: boolean,
   save: (hints: LogicalHint[]) => void,
+  rehearse?: (order?:LogicalHint[])=>void,
 ) {
   const hints = p.hints?.slice() ?? [];
   const matches = matchHints(p.n, hints, s, moves);
@@ -104,9 +105,11 @@ export function hintEditor(
   const field = (id: string) => host.querySelector<HTMLTextAreaElement>("#gh-" + id)!;
 
   function list() {
+    const reordered=hints.some((h,i)=>p.hints?.[i]!==h);
     host.innerHTML =
       heading("Setter hints", "dismiss") +
       `<div class="stack"><small>Playtest uses the first available hint. Each hint needs its original proof and an outstanding conclusion.</small>
+      ${rehearse ? `<button type="button" id="gh-test" class="btn">${reordered?"Save order and rehearse":"Rehearse hints"}</button>` : ""}
       ${matches
         .map(
           ({ hint, status }, i) => `<div class="gh-card">
@@ -116,6 +119,7 @@ export function hintEditor(
       </div>`,
         )
         .join("")}</div>`;
+    if(rehearse) el("test").onclick=()=>rehearse(reordered?hints:undefined);
     matches.forEach((_, i) => {
       el("edit" + i).onclick = () => edit(i);
       if (i)

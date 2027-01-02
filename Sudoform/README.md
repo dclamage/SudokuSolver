@@ -150,6 +150,16 @@ In **Solver → Logical steps**, choose any available digit step and press **Wri
 
 In **Playtest → Hint**, reveal **Where to look**, then **Explain**, then optionally **Apply step**. You can undo steps and close and reopen the walkthrough on the same entries. The walkthrough is separate from your grid and notes. A bounded worker check looks for a consistent solution before offering a hint. If unfinished, it withholds guidance. Digit hints are unavailable with fog and Fillomino. Save the editable file to keep hints. They are absent from SudokuPad and SVG exports.
 
+### Rehearse hints
+
+In Set mode, choose **Solver → Rehearse hints** on a digit puzzle with saved hints. Or open **Logical steps → Hints → Rehearse hints**. You can try a new priority order and save it before running the check.
+
+- Start from the printed puzzle or, after applying steps, select **From here**. The rehearsal stops at the first missing hint. **Open step** returns to the position just before that deduction. Choose **Write hint** to cover it.
+- **Use solver steps between hints** continues using the normal Playtest fallback. The report distinguishes hints you used, already known results, proofs reached another way, changed evidence and hints that never came up. Extend a 32-step rehearsal to 128 or 256 steps. Closing or restarting cancels outstanding checks.
+- **Check hint bypasses** looks for another way to reach each hinted conclusion from its own position. Open a found route to step through it. You can stop and continue the checks. Change the per-hint search limit and whether to withhold the entire technique in **Logic & bypass options**.
+
+Try `#bands` for a gap, or `#hints` for an alternate house (switch back to **Set** first). The report covers one priority order. A failed search is inconclusive. A stalled digit walkthrough can still have solutions.
+
 ### Test a deduction
 
 Open `#deduction` or **Solver → Logical steps → Test a deduction**. Tap a target and choose its allowed digits. **Compare cells** tests whether two digits must match, differ or share or split parity. Select clues, houses and current candidates independently. **Add touching clues** expands the selection by one layer.

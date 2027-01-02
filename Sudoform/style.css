@@ -4195,6 +4195,22 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
 .gh-basis .help {font-size:.95rem}
 .gh-card .btn {padding-inline:.8em}
 #gh-order {margin-top:1rem}
+#hint-review .gh-basis button {margin-top:.6rem;white-space:normal;overflow-wrap:anywhere}
+#hint-review [aria-pressed=true] {color:var(--accent);border-color:var(--accent);background:#eee9ff}
+#hr-unused {font-size:.9rem}
+#hr-unused summary {font-weight:600;color:var(--accent);cursor:pointer;padding-block:.45rem}
+#hr-unused ul {list-style:none;padding:0;margin:0}
+#hr-unused li {padding:.48rem 0;overflow-wrap:anywhere}
+#hint-review small {display:block}
+.hr-step.choice {display:grid;grid-template-columns:1.7rem minmax(0,1fr) auto;align-items:start;gap:.4rem;font-size:.92rem}
+.hr-step>span:first-child {background:#f2f1fb;padding:.18rem 0;border-radius:.35rem;text-align:center;font-variant-numeric:tabular-nums}
+.hr-step>span:nth-child(2) {overflow-wrap:anywhere}
+.hr-step strong {font-size:.76rem;color:#146456;background:#e1f6f0;border-radius:.35rem;padding:.18rem .3rem}
+.hr-step strong.hr-solver {color:#8b4b08;background:#fff0cc}
+.hr-step small,#hr-unused small {margin-top:.26rem}
+#hr-count,.hr-result {font-size:.84rem;color:var(--muted);margin-top:.4rem}
+.hr-result {text-align:right;margin-bottom:.9rem}
+.hr-result .link {font-size:.92rem;padding:.38rem .2rem;min-height:36px}
 .move-actions [data-do=undo-logic] {flex:0 0 2.9rem;padding:.5rem}
 .move-actions button {padding-inline:.4rem}
 @media (max-width:950px) {

@@ -812,7 +812,7 @@ export function pathPanel(
   const m = steps[index];
   return (
     heading(title, quick ? "back" : "logic") +
-    `<div class="stack trace-nav">${skip ? `<small>Withheld ${options.wholeTechnique ? "all steps using " : ""}<b>${esc(skip.title)}</b> · ${describe(skip, p.n)}<br>${examined} position${examined === 1 ? "" : "s"} examined. ${bypass ? "The same conclusion follows." : (limited ? "Search limit reached. " : "") + "Other routes may exist."}</small>` : ""}
+    `<div class="stack trace-nav">${skip ? `<small>Withheld ${options.wholeTechnique ? "all steps using " : ""}<b>${esc(skip.title)}${!options.wholeTechnique && skip.house ? " in " + esc(skip.house) : ""}</b> · ${describe(skip, p.n)}<br>${examined} position${examined === 1 ? "" : "s"} examined. ${bypass ? "The same conclusion follows." : (limited ? "Search limit reached. " : "") + "Other routes may exist."}</small>` : ""}
       <div class="spread">${button("frame:" + (index - 1), "Previous", "", "btn", index === 0 ? "disabled" : "")}
       <small>${m ? index + 1 + " / " + steps.length : steps.length + " applied"}</small>
       ${button("frame:" + (index + 1), "Next", "", "btn", !m ? "disabled" : "")}</div>

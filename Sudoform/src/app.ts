@@ -108,6 +108,8 @@ import { groupPicker } from "./group-controls.js";
 import { matchHints, suggestHint } from "./logical-hints.js";
 import { addedLabels, inspectLabel } from "./label-logic.js";
 import { hintEditor, hintTools, hintPanel, type Guidance } from "./hint-panel.js";
+import { hintReview } from "./hint-review.js";
+import { findRehearsedStep } from "./hint-rehearsal.js";
 import { bankSummary } from "./inventory-controls.js";
 import { pieceSize } from "./pieces.js";
 import { fieldName, fieldTitles, type Genre } from "./fields.js";
@@ -947,6 +949,7 @@ function renderRight(reset = false) {
         (canGuide() && (play || p.hints?.length)
           ? button("guide", play ? "Hint" : "Try guided hints", "logic", "control full")
           : "") +
+        (!play && canGuide() && p.hints?.length ? button("rehearse","Rehearse hints","path","control full") : "") +
         (wideFill(p) && showCandidates && !colorCounts
           ? '<div id="cell-counts" class="precise"></div>'
           : "") +
@@ -2604,7 +2607,29 @@ function updateMethods(methods: Method[], focus?: Method) {
   logical(false, false, focus);
   if (workspace.status !== "Saved") notify("Technique changed in memory. Check save status.");
 }
-function logical(keepMove = false, guided = false, focus?: Method) {
+function rehearse() {
+  if(play || !canGuide() || !p.hints?.length) return;
+  const reviewing=panel==="logic" && !!logic;
+  dialog('<div id="hint-review"></div>');
+  closeEditor=hintReview(get("hint-review"),p,reviewing && applied ? logic : undefined,logicOptions,
+    (here,steps,next,alternate)=>{
+      modal.close();
+      if(!here) {
+        logic=firstPosition();
+        logicHistory.length=0;
+      }
+      for(const step of steps) {
+        logicHistory.push(logic!);
+        logic=applyMove(p,logic!,step);
+      }
+      applied=logicHistory.length;
+      moveMode="";
+      logical(false,false,undefined,{next,alternate});
+    },reviewing ? ()=>act("review-hints") : undefined);
+}
+
+function logical(keepMove = false, guided = false, focus?: Method,
+  rehearsed?: {next:Move; alternate?:ReturnType<typeof trace>}) {
   get("message").hidden = true;
   quickAnalysis = false;
   if (result?.count === 0 && !(respectFog && p.elements.some((e) => fog.includes(e.kind)))) {
@@ -2625,6 +2650,20 @@ function logical(keepMove = false, guided = false, focus?: Method) {
       moveIndex = moves.findIndex((m) => m.citation?.key === itemKey(focus));
     }
     if (keepMove && old < moves.length) moveIndex = old;
+    if(rehearsed) {
+      const hit=findRehearsedStep(moves,rehearsed.next);
+      if(hit) {
+        moveIndex=hit.index;
+        moves[moveIndex]=hit.move;
+        if(rehearsed.alternate) {
+          skipping=true;
+          path=rehearsed.alternate;
+          pathIndex=0;
+          panel="path";
+          return;
+        }
+      } else notify("The rehearsed step changed. Review the available steps.");
+    }
     if (guided) {
       const { hint, move } = suggestHint(matchHints(p.n, p.hints, logic!, allMoves), allMoves);
       moves = move ? [move] : [];
@@ -3318,6 +3357,9 @@ function act(action: string) {
         toolbar();
       }
       break;
+    case "rehearse":
+      rehearse();
+      break;
     case "edit-hint":
     case "review-hints":
       if (!logic || !canGuide()) break;
@@ -3331,6 +3373,13 @@ function act(action: string) {
         modal.close();
         renderRight();
         notify(workspace.status === "Saved" ? "Hints updated." : "Hints changed in memory. Check save status.");
+      }, play ? undefined : (order)=>{
+        if (order) {
+          workspace.commit({...p,hints:order});
+          p=workspace.puzzle;
+          if(workspace.status!=="Saved") notify("Order changed in memory. Check save status.");
+        }
+        rehearse();
       });
       break;
     case "guide":
@@ -3386,7 +3435,8 @@ function act(action: string) {
       showMoves("", i);
       break;
     case "logic":
-      logical(panel === "path");
+      logical(panel === "path", false, undefined,
+        panel==="path" && skipping && moves[moveIndex] ? {next:moves[moveIndex]} : undefined);
       break;
     case "resume-logic":
       for (const m of path!.steps.slice(0, pathIndex)) {
