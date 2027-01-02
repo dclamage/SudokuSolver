@@ -4246,6 +4246,20 @@ dialog:has(#custom-grid) { width:min(96vw,1140px); }
 #custom-grid #cg-room-results .btn {display:grid;grid-template-columns:1fr;gap:.16rem;text-align:left;padding:.38rem .55rem;font-size:.86rem}
 #cg-room-results .spread {gap:.5rem;flex-wrap:wrap}
 #cg-room-results small {font-variant-numeric:tabular-nums;font-weight:500}
+#cg-sum-panel:not([hidden]) {display:grid;gap:.38rem}
+#cg-sum-inputs {display:grid;grid-template-columns:minmax(0,1fr) 4rem auto;gap:.35rem}
+#cg-sum-inputs input {min-width:0;padding-inline:.35rem}
+#cg-sum-axis:not([hidden]),#cg-sum-blocks:not([hidden]) {display:flex;gap:.25rem}
+#custom-grid #cg-sum-inputs button {font-size:.82rem;padding:.35rem;flex:1}
+#custom-grid #cg-sum-panel .link {font-size:.85rem;min-height:28px}
+#cg-total-choices {display:grid;grid-template-columns:repeat(auto-fit,minmax(3.48rem,1fr));gap:.3rem}
+#custom-grid #cg-total-choices button {display:grid;gap:.08rem;padding:.24rem;min-height:46px}
+#cg-total-choices small {font-size:.74rem;font-weight:550;font-variant-numeric:tabular-nums}
+#cg-total-choices [data-count-state="unique"] small {color:#006258}
+#cg-total-choices [data-count-state="none"] small {color:#b32d43}
+#cg-grid [data-sum-key] {cursor:pointer}
+#custom-grid #cg-tools:has([data-mode="totals"]) {display:grid;grid-template-columns:repeat(3,1fr)}
+#custom-grid #cg-tools:has([data-mode="totals"]) button {min-height:40px}
 #cg-room-tools button {padding:.35rem .6rem;min-height:36px}
 #cg-scroll {overflow:auto;background:#f7f7fb;border-radius:.25rem;}
 #cg-scroll:not(.zoom) {width:min(100%,max(285px,calc((94dvh - 385px) * var(--cg-ratio))));margin-inline:auto}

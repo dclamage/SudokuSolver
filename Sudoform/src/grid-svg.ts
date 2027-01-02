@@ -2,6 +2,7 @@ import { arrowGlyph, ray, type Paint } from "./yajilin.js";
 import { center, vertex, midpoint, pairKey } from "./grid-geometry.js";
 import type { LoopSurvey } from "./loop-survey.js";
 import { loopMarker, optionText } from "./loop-options.js";
+import { sumArt } from "./cross-sum-art.js";
 import type { Link } from "./grid-loops.js";
 import { type CustomGrid, type GridClue, type GridGeometry, gridSymbol, gridField, colOf, rowOf } from "./custom-grid.js";
 import { lockoutPaths } from "./scene.js";
@@ -133,6 +134,7 @@ export interface GridView {
   path?: number[];
   area?: boolean;
   showHoles?: boolean;
+  sumKey?: number;
   showBoxes?: boolean;
   analysis?: GridResult;
   answer?: number[];
@@ -143,7 +145,7 @@ export interface GridView {
 }
 export function gridBox(g: GridGeometry) {
   const m = g.margin;
-  return `${-m} ${-m} ${frac(g.width + m * 2)} ${frac(g.height + m * 2)}`;
+  return `${-m-g.lead} ${-m-g.lead} ${frac(g.width + m * 2 + g.lead)} ${frac(g.height + m * 2 + g.lead)}`;
 }
 export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
   if (p.template) return countArtwork(p, g, v);
@@ -152,6 +154,13 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
     v.selected === undefined ? [] : g.houses.filter((h) => h.includes(v.selected!)).flat(),
   );
   const highlight = new Set(v.path ?? []);
+  if (g.sums && v.sumKey !== undefined) {
+    const scope = g.sums.get(v.sumKey);
+    if (scope) for (const id of scope.cells) highlight.add(id);
+    else if (p.sums?.kind === "kakuru" && v.selected !== undefined)
+      for (const id of g.active)
+        if (Math.max(Math.abs(colOf(id)-colOf(v.selected)),Math.abs(rowOf(id)-rowOf(v.selected))) === 1) highlight.add(id);
+  }
   if (g.rooms && v.selected !== undefined) {
     const pos = g.index.get(v.selected);
     if (pos !== undefined)
@@ -342,7 +351,8 @@ export function gridSVG(p: CustomGrid, g: GridGeometry, v: GridView = {}) {
     (v.preview ? `<g opacity=".72">${clueArt(p, g, v.preview)}</g>` : "") +
     (!v.area && v.path?.length && v.path.length > 1 ? line(v.path.map(g.point), "#6045cb", 0.09, true) : "") +
     marks +
-    targets
+    targets +
+    (p.sums ? sumArt(p.sums, g, v.sumKey) : "")
   );
 }
 

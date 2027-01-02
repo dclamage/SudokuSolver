@@ -40,6 +40,7 @@ Paste a direct player URL on the setting board, use **Puzzle menu → Paste puzz
 - **LITS**, **Aqre**, **Star Battle** and **Rooms of Factors** accept square grids of order 4–16. Tap a room to inspect its LITS shapes or compare Aqre counts. Zero means no dark cells. **Align counts for puzz.link** moves each number to the top of its room’s leftmost column in one undoable edit. Export shows a notice when the player will move a number.
 - Star Battle opens in **Region impact**. Each region must be connected and have the same star quota as each row and column. Factor rooms open as TomTom multiplication cages on a Latin square. Blank outlines are allowed. Cover the grid once with connected cages. The player draws room walls and omits multiplication signs.
 - **Battleships** and **Statue Park** support square boards of order 4–16. The preview shows the fleet or shape bank. Use straight ships and specific parts for Battleships. Generic occupied dots need a specific part before export. Statue Park accepts connected pieces up to 16 cells, including repeated or hand-drawn shapes. A 4×4 player link allows a single piece to cover the entire board.
+- **Kakuro** and **Kakuru** support [split clues and surrounding sums](#kakuro-and-kakuru) on 2–16 cells per side. Player links include the block pattern and totals. Use a Pencilshire file to keep extra digits or drawn rules.
 - **Cojun**, **Ripple Effect** and **Meander** accept rectangular [number rooms](#number-rooms) up to 16×16. Each room needs 1–16 cells. A player link can include the rooms and givens. Keep extra drawn rules, mixed settings and intentions in the Pencilshire file.
 - **Simple Loop**, **Numberlink** and **Arukone** use square grids of order 4–16. Simple Loop needs only blocks and at least one open cell. Numberlink uses numbers and allows unused cells. Arukone uses letters and visits every cell unless you choose **Partial**. Editing coverage changes the exported rule. Each label must occur exactly twice.
 - **Slitherlink**, **Masyu** and **Yajilin** open directly in the grid editor with the count, pearl or arrow brush selected. Each side can be 2–16 cells long. Under **Save and share → Copy or open puzz.link**, copy a link to the current clues. Cutouts, fixed segments and fixed shading prevent export. Use intentions for private marks. The original source and author are in **Title, rules and board positions**.
@@ -332,6 +333,15 @@ Enable **Same count in each region** in Star Battle. Open **Region impact** on t
 - **Candidates** shows forced and forbidden stars. **Example** shows a possible layout. Return to **Borders** to keep editing. Undo and redo work within the preview. **Save regions** applies the changes together.
 
 Region impact counts in a hybrid cover both digits and stars. A **?** means a check was interrupted or exceeded its work budget. Use **Finish check** to continue the analysis. If the count limit prevents an exact comparison, overlap can remain unknown. Raise the limit up to 1,000 to compare more answers.
+
+### Kakuro and Kakuru
+
+Open `#kakuro` or `#kakuru`, or choose either under **New grid**. Drag in **Blocks** to draw or erase a pattern in one undo. In **Sums**, choose a total directly from the answer counts or type a number and press Enter.
+
+- **Kakuro** uses 1–9 without repeats in each run. Tap a split clue’s upper right half for Across or lower left half for Down. You can also tap a digit cell and switch between **Across** and **Down**. A blank or zero keeps the no-repeat rule. Runs longer than nine need a block.
+- **Kakuru** forbids equal digits touching by a side or corner. Tap an open cell to try making it a clue. The preview removes that cell from the answer and checks the surrounding digits. A number requires all of them to be distinct and add to that total. **Block** and **?** leave the neighbors unrestricted apart from the ordinary touching rule.
+
+Each count replaces the old clue, even on a broken puzzle. **Show impossible** reveals ruled-out totals. **★** means at least one answer also meets all your intentions together. **!** means none does. **…** is pending. **Finish checks** gives the solver more time. The plain block or blank count is shown separately.
 
 ### Number rooms
 

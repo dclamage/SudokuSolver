@@ -1,5 +1,7 @@
 import { arrowGlyph, yajilinRules, type Direction, type Paint } from "./yajilin.js";
 import { pairKey } from "./grid-geometry.js";
+import { changeBlocks, crossRules, scopeAtCell, setCrossTotal } from "./cross-sums.js";
+import { defaultSumKey, drawTotalPanel, totalPanel } from "./cross-sum-controls.js";
 import { setWall } from "./grid-wall-map.js";
 import { startStroke, type StrokePath } from "./grid-stroke.js";
 import { ordering, paintNumberRoom, roomDescription, roomName, roomStyle, roomStyles, separation, type RoomStyle } from "./number-rooms.js";
@@ -52,8 +54,9 @@ const singleModes = { track: "Segments", hole: "Cutout", play: "Playtest" };
 const pearlModes = { white: "○ White", black: "● Black", ...singleModes };
 const yajilinModes = { arrow: "Arrows", ...singleModes, track: "Loop & shade" };
 const countModes = { number: "Counts", ...singleModes };
-type Mode = keyof typeof modes | keyof typeof loopModes | keyof typeof pearlModes | "arrow" | "wall" | "rooms";
+type Mode = keyof typeof modes | keyof typeof loopModes | keyof typeof pearlModes | "arrow" | "wall" | "rooms" | "totals";
 function defaultMode(q: CustomGrid): Mode {
+  if (q.sums) return "totals";
   if (q.rooms) return "rooms";
   if (q.loops?.yajilin) return "arrow";
   if (q.loops?.only === "cells") return "white";
@@ -97,6 +100,8 @@ export function customGridEditor(
   let countPanel: (() => void) | undefined;
   let growing = false;
   let comparingRooms = false;
+  let sumKey: number | undefined;
+  let allTotals = false;
   let shadeBrush = -1;
   const printing = () => !!p.template && shadeBrush >= 0 && !candidates && !answer;
   const fixedMarks = () => countMarks(g.width, gridField(p));
@@ -197,6 +202,7 @@ export function customGridEditor(
  <button id="cg-undo" class="link">Undo</button><button id="cg-redo" class="link">Redo</button></div>
  <div id="cg-scroll"><svg id="cg-grid" tabindex="0" role="group" aria-label="Puzzle grid. Use arrow keys to select and type a digit."></svg></div>
  <div id="cg-room-results" hidden></div>
+ ${totalPanel}
  <div id="cg-numbers" class="dark-digits">${[0, 1, 2, 3, 4].map((i) => `<button data-count="${i}">${i}</button>`).join("")}<button data-count="-1" aria-label="Clear count">⌫</button></div>
  <div id="cg-loop-checks" class="stack" hidden>
  <div class="brushes"><button class="btn" id="cg-compare">Compare cell</button><button class="btn" id="cg-clue-map">Map clue</button></div>
@@ -230,7 +236,7 @@ export function customGridEditor(
  <label>Saved grids<select id="cg-docs"></select></label>
  <button class="btn" id="cg-copy">Duplicate</button>
  </div>
- <div class="lab-line"><label>New grid<select id="cg-shape">${select(presets, preset ?? (p.rooms ? "rooms" : p.doppelganger ? "doppelganger" : p.runs ? "runs" : p.loops ? loopPreset(p) : p.frame ? "rectangle" : p.hex ? "hex" : "samurai"))}</select></label><label><span id="cg-width">Order</span><select id="cg-size"></select></label><label id="cg-height-label">Height<select id="cg-height"></select></label><button class="primary" id="cg-create">Create</button></div>
+ <div class="lab-line"><label>New grid<select id="cg-shape">${select(presets, preset ?? (p.sums ? p.sums.kind : p.rooms ? "rooms" : p.doppelganger ? "doppelganger" : p.runs ? "runs" : p.loops ? loopPreset(p) : p.frame ? "rectangle" : p.hex ? "hex" : "samurai"))}</select></label><label><span id="cg-width">Order</span><select id="cg-size"></select></label><label id="cg-height-label">Height<select id="cg-height"></select></label><button class="primary" id="cg-create">Create</button></div>
  <details id="cg-details"><summary>Title, rules and board positions</summary>
  <div class="stack">
  <label>Title<input id="cg-name" maxlength="100"></label>
@@ -305,7 +311,7 @@ export function customGridEditor(
   function updatePlayer() {
     const target = get("link");
     target.innerHTML = "";
-    if ((!p.loops?.only && !p.template && !p.rooms) || !(get("player") as HTMLDetailsElement).open) return;
+    if ((!p.loops?.only && !p.template && !p.rooms && !p.sums) || !(get("player") as HTMLDetailsElement).open) return;
     target.innerHTML = playerExportControls(p);
     const url = target.querySelector<HTMLInputElement>("#pl-url");
     if (!url) return;
@@ -326,7 +332,7 @@ export function customGridEditor(
     if ((get("player") as HTMLDetailsElement).open) get("player").scrollIntoView({ block: "nearest" });
   };
   function lists() {
-    host.querySelector(".panel-heading h2")!.textContent = p.rooms ? roomName(p.rooms) : p.template ? p.template.definition.name : p.loops?.only
+    host.querySelector(".panel-heading h2")!.textContent = p.sums ? presets[p.sums.kind] : p.rooms ? roomName(p.rooms) : p.template ? p.template.definition.name : p.loops?.only
       ? presets[loopPreset(p)]
       : "Custom grids";
     const tools = p.loops?.yajilin
@@ -336,7 +342,9 @@ export function customGridEditor(
         : p.loops?.only === "borders"
           ? countModes
           : loopModes;
-    get("tools").innerHTML = p.rooms
+    get("tools").innerHTML = p.sums
+      ? buttons({totals:"Sums",hole:"Blocks",given:"Digit",intention:"Intention",clue:"Draw",play:"Playtest"})
+      : p.rooms
       ? buttons({rooms:"Rooms",given:"Digit",intention:"Intention",clue:"Draw",play:"Playtest"})
       : p.template
       ? '<button class="btn" id="cg-count">Counts</button>' + buttons({ given: "Marks", intention: "Intention", play: "Playtest" })
@@ -347,7 +355,7 @@ export function customGridEditor(
     input("separate").parentElement!.hidden = !!p.loops?.only;
     input("gray").parentElement!.hidden = !p.loops?.yajilin;
     input("gray").checked = !p.loops?.yajilin?.plainArrows;
-    get("player").hidden = !p.loops?.only && !p.template && !p.rooms;
+    get("player").hidden = !p.loops?.only && !p.template && !p.rooms && !p.sums;
     updatePlayer();
     get("loop-rules").querySelector("small")!.textContent = p.loops?.yajilin
       ? yajilinRules
@@ -357,7 +365,7 @@ export function customGridEditor(
           ? borderRules
           : "Draw one closed loop through purple centers and another along teal borders. Each loop may skip points. Numbers count the four borders around a square. Matching letters allow a jump between centers.";
     input("separate").checked = !!p.loops?.separate;
-    get("houses").hidden = !!p.loops || !!p.template || !!p.rooms;
+    get("houses").hidden = !!p.loops || !!p.template || !!p.rooms || !!p.sums;
     if (p.rooms) {
       input("room-style").value = roomStyle(p.rooms) ?? "custom";
       input("apart").value = p.rooms.apart;
@@ -412,10 +420,10 @@ export function customGridEditor(
     ["rows", "columns", "regions"].forEach((k, i) => (input(k).nextElementSibling!.textContent = axis[i]));
     const cutout = host.querySelector<HTMLElement>('[data-mode="hole"]');
     if (cutout) {
-      cutout.textContent = g.packing ? "Boxes" : "Cutout";
+      cutout.textContent = p.sums ? "Blocks" : g.packing ? "Boxes" : "Cutout";
       cutout.hidden = !!p.doppelganger;
     }
-    get("range").hidden = !!p.rooms || !!p.template || !!p.doppelganger || !!g.packing || !!p.runs || !!p.loops;
+    get("range").hidden = !!p.sums || !!p.rooms || !!p.template || !!p.doppelganger || !!g.packing || !!p.runs || !!p.loops;
     get("row-group").textContent = p.runs ? "Across run" : "Row";
     get("col-group").textContent = p.runs ? "Down run" : "Column";
     input("king").checked = !!p.antiKing;
@@ -454,7 +462,7 @@ export function customGridEditor(
     input("rows").disabled = input("columns").disabled = !!p.doppelganger;
     input("regions").disabled = !!g.packing || (!!p.doppelganger && box(p.n)[0] === 1);
     input("regions").parentElement!.hidden = !!p.frame;
-    get("rules").textContent = p.rooms ? roomDescription(p.rooms) : p.template ? templateRules(p.template.definition) : p.doppelganger
+    get("rules").textContent = p.sums ? crossRules[p.sums.kind] : p.rooms ? roomDescription(p.rooms) : p.template ? templateRules(p.template.definition) : p.doppelganger
       ? `Each row, column${p.regions ? " and box" : ""} contains 0 and all but one of 1–${symbol(g.symbols)}. Rows all miss different digits, as do columns${p.regions ? " and boxes" : ""}. At each zero the missing digits must differ.`
       : p.loops
         ? p.loops.yajilin
@@ -516,9 +524,9 @@ export function customGridEditor(
     }
     svg.setAttribute("viewBox", box);
     svg.style.width = (zoom < 0 ? 100 * (1 - zoom) : 100) + "%";
-    svg.style.aspectRatio = zoom > 0 ? "1" : g.width + 2 * g.margin + "/" + (g.height + 2 * g.margin);
+    svg.style.aspectRatio = zoom > 0 ? "1" : g.width + g.lead + 2 * g.margin + "/" + (g.height + g.lead + 2 * g.margin);
     scroll.classList.toggle("zoom", zoom < 0);
-    scroll.style.setProperty("--cg-ratio", String(zoom > 0 ? 1 : (g.width + 2 * g.margin) / (g.height + 2 * g.margin)));
+    scroll.style.setProperty("--cg-ratio", String(zoom > 0 ? 1 : (g.width + g.lead + 2 * g.margin) / (g.height + g.lead + 2 * g.margin)));
   }
 
   function status(message: string, error = false, busy = false) {
@@ -528,6 +536,11 @@ export function customGridEditor(
   }
   function draw() {
     get("room-results").hidden = true;
+    get("sum-panel").hidden = mode !== "totals";
+    if (p.sums && mode === "totals") {
+      sumKey ??= defaultSumKey(p,g,selected);
+      drawTotalPanel(host, p, g, sumKey!, allTotals, result?.sums);
+    }
     get("room-tools").hidden = mode !== "rooms";
     view();
     svg.style.touchAction =
@@ -552,6 +565,7 @@ export function customGridEditor(
           ? portalStart
           : selected,
       showWalls: mode === "wall",
+      sumKey: mode === "totals" ? sumKey : undefined,
       inspectLayer: layer,
       links: active() ? playLinks : undefined,
       paint: active() ? playPaint : undefined,
@@ -637,7 +651,7 @@ export function customGridEditor(
     button("redo").hidden = active();
     button("redo").disabled = !workspace.canRedo;
     for (const k of ["setup", "limit", "files", "placed", "views", "goal"]) get(k).hidden = active();
-    get("edit-digits").hidden = !!p.rooms || !!p.template || active() || !!p.doppelganger || !!g.packing || !!p.runs || !!p.loops;
+    get("edit-digits").hidden = !!p.sums || !!p.rooms || !!p.template || active() || !!p.doppelganger || !!g.packing || !!p.runs || !!p.loops;
     if (get("edit-digits").hidden) showAlphabet(false);
     input("value").max = kind === "rellik" ? "4096" : "512";
     input("value").min =
@@ -718,6 +732,16 @@ export function customGridEditor(
       get("help").textContent =
         "Select a cell, then Across run or Down run to follow its walls. Choose Apply to place the clue.";
     if (g.runs && mode === "wall") drawRuns();
+    if (p.sums) {
+      get("play").querySelector("small")!.textContent = crossRules[p.sums.kind];
+      if (mode === "totals") {
+        get("pad").hidden = true;
+        get("help").textContent = p.sums.kind === "kakuro"
+          ? "Tap a triangle or any cell in its run. Choose a total below the grid."
+          : "Tap any cell to compare sums around it. Choose a total to turn the cell into a clue.";
+      }
+      if (mode === "hole") get("help").textContent = "Drag to add or remove blocks. Removing a clue removes its totals. Undo restores the stroke.";
+    }
     if (p.rooms && g.rooms) {
       get("play").querySelector("small")!.textContent = roomDescription(p.rooms);
       if (mode === "rooms") {
@@ -1164,7 +1188,7 @@ export function customGridEditor(
         if (removing) holes.add(id);
         else holes.delete(id);
       try {
-        edit((q) => (q.holes = [...holes]));
+        edit(q => { if(q.sums) changeBlocks(q,[...holes].sort((a,b) => a-b)); else q.holes = [...holes]; });
       } catch {
         say("Keep a playable area. Clear attached clues, walls, marks and intentions before cutting.");
       }
@@ -1297,6 +1321,7 @@ export function customGridEditor(
       layer: !active() && p.loops ? scope : undefined,
       wallMap: !!p.runs && mode === "wall" && mapWalls,
       roomCell: comparingRooms && mode === "rooms" ? selected : undefined,
+      sum: mode === "totals" && sumKey !== undefined ? { key: sumKey, prove } : undefined,
       cap: checking ? 1 : cap,
       candidates,
       trial,
@@ -1363,6 +1388,8 @@ export function customGridEditor(
     if (reset) {
       surveyMode = undefined;
       mode = defaultMode(p);
+      sumKey = undefined;
+      allTotals = false;
       comparingRooms = false;
       growing = false;
       shadeBrush = -1;
@@ -1374,7 +1401,7 @@ export function customGridEditor(
       privatePen = false;
       mapWalls = !!p.runs && g.active.length <= 36;
       if (p.doppelganger) input("shape").value = "doppelganger";
-      else if (p.frame) input("shape").value = p.rooms ? "rooms" : p.loops ? loopPreset(p) : p.runs ? "runs" : "rectangle";
+      else if (p.frame) input("shape").value = p.sums ? p.sums.kind : p.rooms ? "rooms" : p.loops ? loopPreset(p) : p.runs ? "runs" : "rectangle";
       else if (usesFrame(input("shape").value) || input("shape").value === "doppelganger")
         input("shape").value = p.hex ? "hex" : p.deconstruction ? "deconstruction" : "square";
       zoom = 0;
@@ -1383,6 +1410,7 @@ export function customGridEditor(
       selectSizes();
     }
     if (!g.sets.has(selected) || (mode !== "hole" && g.holes.has(selected))) selected = g.active[0];
+    if (p.sums && sumKey !== undefined && !g.sums?.has(sumKey)) sumKey = undefined;
     lists();
     run();
   }
@@ -1390,6 +1418,40 @@ export function customGridEditor(
     workspace.edit(fn);
     edited();
   }
+  function selectTotal(key: number, cell?:number) {
+    sumKey = key;
+    const scope = g.sums!.get(key);
+    selected = cell ?? scope?.cells[0] ?? g.active[0];
+    run();
+  }
+  function sumAt(id:number, down = g.sums?.get(sumKey!)?.axis === "down") {
+    const key = scopeAtCell(g.sums!,id,p.sums!.kind === "kakuru" ? "around" : down ? "down" : "across");
+    if (key !== undefined) selectTotal(key,id);
+  }
+  function applyTotal(value?:number) {
+    if (sumKey === undefined || !p.sums) return;
+    edit(q => setCrossTotal(q,sumKey!,value));
+  }
+  on("across", () => sumAt(selected,false));
+  on("down", () => sumAt(selected,true));
+  on("sum-clear", () => applyTotal());
+  on("unknown", () => applyTotal(-1));
+  on("block", () => applyTotal());
+  on("sum-more", () => { allTotals = !allTotals; draw(); });
+  on("sum-finish", () => run(undefined,false,true));
+  on("total-set", () => {
+    const v = input("total").valueAsNumber;
+    if(!Number.isInteger(v) || v<1 || v>45) throw Error("Enter a sum from 1 to 45.");
+    applyTotal(v);
+  });
+  input("total").onfocus = () => input("total").select();
+  input("total").onkeydown = e => {
+    if(e.key === "Enter") {
+      e.preventDefault();
+      input("total").blur();
+      button("total-set").click();
+    }
+  };
   function roomConfig(open: boolean) {
     get("room-config").hidden = !open;
     get("room-options").setAttribute("aria-expanded", String(open));
@@ -1426,7 +1488,7 @@ export function customGridEditor(
     if (p.template) shadeBrush = next === "play" ? 1 : -1;
     const boxes = !!g.packing && next === "hole";
     const changed =
-      !!surveyMode ||
+      next === "totals" || !!surveyMode ||
       (!!p.runs && mapWalls && next === "wall" && !result?.walls) ||
       active() !== (next === "play") ||
       boxes ||
@@ -1454,6 +1516,7 @@ export function customGridEditor(
     } else draw();
   }
   function enter(d: number) {
+    if (mode === "totals") return;
     if (mode === "rooms") choose("given");
     if (p.loops) {
       if (mode === "number") {
@@ -1568,6 +1631,7 @@ export function customGridEditor(
     }
   }
   function focus(id: number) {
+    if (mode === "totals") return sumAt(id);
     selected = id;
     if (zoom > 0 && !g.sets.get(id)?.includes(zoom - 1)) {
       zoom = 0;
@@ -1579,6 +1643,7 @@ export function customGridEditor(
       svg.querySelector(`[data-grid-cell="${id}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
   function selectCell(i: number) {
+    if (mode === "totals") return sumAt(i);
     selected = i;
     if (surveyMode) {
       if (surveyMode === "map" && survey) {
@@ -1663,6 +1728,15 @@ export function customGridEditor(
   };
   svg.onpointerdown = (e) => {
     if (!e.isPrimary || e.button !== 0) return;
+    if (mode === "totals") {
+      // Touch adjustment can retarget either triangle to the block behind it.
+      const clue = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-sum-key]");
+      if (clue && svg.contains(clue)) {
+        e.preventDefault();
+        guard(() => selectTotal(Number(clue.getAttribute("data-sum-key"))));
+        return;
+      }
+    }
     const i = hit(e);
     const brush = printing() || mode === "rooms" ? "paint" :
       mode === "wall"
@@ -1787,6 +1861,17 @@ export function customGridEditor(
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (mode === "totals" && (/^[1-9]$/.test(k) || k === "delete" || k === "backspace")) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (k.length === 1) {
+        const field = input("total");
+        field.focus();
+        field.value = k;
+      } else if (sumKey !== undefined && p.sums?.totals[sumKey] !== undefined)
+        guard(() => applyTotal());
+      return;
+    }
     if (
       mode === "arrow" &&
       !surveyMode &&
@@ -1865,6 +1950,7 @@ export function customGridEditor(
     if (!b || b.disabled || !Object.keys(b.dataset).some((k) => k !== "do")) return;
     const a = b.dataset;
     guard(() => {
+      if (a.crossTotal !== undefined) return applyTotal(+a.crossTotal);
       if (a.roomMove !== undefined) {
         const move = result?.moves?.[+a.roomMove];
         if (!move || move.cell !== selected) return;
@@ -2159,7 +2245,7 @@ export function customGridEditor(
   on("svg", () =>
     file(
       p,
-      `<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="${Math.round((1400 * (g.height + 2 * g.margin)) / (g.width + 2 * g.margin))}" viewBox="${gridBox(g)}" font-family="Arial,sans-serif">${gridSVG(publicGrid(p), g)}</svg>`,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="${Math.round((1400 * (g.height + g.lead + 2 * g.margin)) / (g.width + g.lead + 2 * g.margin))}" viewBox="${gridBox(g)}" font-family="Arial,sans-serif">${gridSVG(publicGrid(p), g)}</svg>`,
       ".svg",
       "image/svg+xml",
     ),

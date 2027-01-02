@@ -1,6 +1,7 @@
 import { board } from "./board.js";
 import { bankSummary } from "./inventory-controls.js";
 import { roomDescription } from "./number-rooms.js";
+import { crossRules } from "./cross-sums.js";
 import { streamMargin } from "./streams.js";
 import { checkGrid, type CustomGrid } from "./custom-grid.js";
 import { gridSVG, gridBox } from "./grid-svg.js";
@@ -94,6 +95,8 @@ export function puzzlePaste(
     ["Cojun", "cojun/4/4/pd0hsoh3p3h", "rooms digits region order decreasing vertical"],
     ["Ripple Effect", "ripple/4/4/9n8rigk14h32k", "rooms digits region distance spacing"],
     ["Meander", "meander/4/4/94g0f0i2n2h4", "rooms digits region path consecutive"],
+    ["Kakuro", "kakuro/5/5/48la0.na0lh3l0Bn.0cl.c4a3", "cross sums run totals split clues digits"],
+    ["Kakuru", "kakuru/5/5/3.a+4+mD.S.bm+g+A.3", "neighbor sums blocks circle totals digits"],
   ];
   const samples = examples.map(([name, code, tags]) => {
     const url = "https://puzz.link/p?" + code;
@@ -164,14 +167,17 @@ export function puzzlePaste(
           game = grid.loops!;
         el("grid").innerHTML =
           `<svg viewBox="${gridBox(g)}" role="img" aria-label="Puzzle preview">${gridSVG(grid, g)}</svg>`;
-        el("note").textContent = grid.rooms ? "Drag to paint a new room, or tap one to resize it. Find the copy under Saved grids." : grid.template
+        el("note").textContent = grid.sums ? grid.sums.kind === "kakuro"
+          ? "Tap a triangle or a cell in its run to compare possible totals."
+          : "Tap a clue to compare sums, or choose a blank cell to preview a new clue."
+          : grid.rooms ? "Drag to paint a new room, or tap one to resize it. Find the copy under Saved grids." : grid.template
           ? "Choose a number to compare replacements. The grid is saved under Saved grids."
           : game.yajilin
             ? "Edit arrows, then test loop segments or shading."
             : game.pearls
               ? "Tap cells to set white or black pearls."
               : "Choose a count and tap squares to set clues.";
-        el("rules").textContent = grid.rooms ? roomDescription(grid.rooms) : grid.template
+        el("rules").textContent = grid.sums ? crossRules[grid.sums.kind] : grid.rooms ? roomDescription(grid.rooms) : grid.template
           ? templateRules(grid.template.definition)
           : game.yajilin
             ? yajilinRules

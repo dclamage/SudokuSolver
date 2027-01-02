@@ -77,6 +77,8 @@ export const defaults: Record<string, [string, string]> = {
   connect: ["Connected values", ""],
   runs: ["Masked One Up", ""],
   rooms: ["Number rooms", ""],
+  kakuro: ["Kakuro", ""],
+  kakuru: ["Kakuru", ""],
   loops: ["Paired loops", ""],
   masyu:["Masyu",""],
   yajilin:["Yajilin",""],
@@ -165,6 +167,8 @@ const fieldSearch: Record<string, string> = {
   "one-up": "walls runs wall pairs",
   runs: "walls runs rectangular cutout",
   rooms: "cojun ripple effect meander suguru regions order paint",
+  kakuro: "split cross sums across down totals",
+  kakuru: "neighbor sums blocks totals",
   "simple-loop": "blocks pairs repair",
   loops: "border loop center portals",
   masyu: "black white pearls loop center",
@@ -341,7 +345,7 @@ export function settings(p: Puzzle) {
       range(13).map((i) => i + 4),
       p.n,
     )}</select></label>
-    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option value="tomtom">TomTom</option><option value="skyscrapers">Skyscrapers</option><option value="partial">Partial jigsaw</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="simple-loop">Simple Loop</option><option value="fill">Fillomino</option><option value="one-up">One Up</option><option value="rooms">Number rooms (Cojun, Ripple Effect, Meander)</option><option value="runs">Masked One Up</option><option value="masyu">Masyu</option><option value="yajilin">Yajilin</option><option value="slitherlink">Slitherlink</option><option value="loops">Paired loops</option><option value="streams">Cross the Streams</option><option value="aqre">Aqre</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="ships">Battleships</option><option value="park">Statue Park</option><option value="cave">Cave</option><option value="kuromasu">Kuromasu</option><option value="mines">Minesweeper</option><option value="kurotto">Kurotto</option><option value="nurikabe">Nurikabe</option><option value="tapa">Tapa</option><option value="yin">Yin-Yang</option><option value="samurai">Samurai</option><option value="doppelganger">Doppelganger</option><option value="deconstruction">Deconstruction</option><option value="overlap">Two boards</option><option value="hex">Hexagon</option><option value="rectangle">Rectangle</option><option value="square">Cutout</option></select></label></div>
+    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option value="tomtom">TomTom</option><option value="skyscrapers">Skyscrapers</option><option value="partial">Partial jigsaw</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="simple-loop">Simple Loop</option><option value="fill">Fillomino</option><option value="one-up">One Up</option><option value="kakuro">Kakuro</option><option value="kakuru">Kakuru</option><option value="rooms">Number rooms (Cojun, Ripple Effect, Meander)</option><option value="runs">Masked One Up</option><option value="masyu">Masyu</option><option value="yajilin">Yajilin</option><option value="slitherlink">Slitherlink</option><option value="loops">Paired loops</option><option value="streams">Cross the Streams</option><option value="aqre">Aqre</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="ships">Battleships</option><option value="park">Statue Park</option><option value="cave">Cave</option><option value="kuromasu">Kuromasu</option><option value="mines">Minesweeper</option><option value="kurotto">Kurotto</option><option value="nurikabe">Nurikabe</option><option value="tapa">Tapa</option><option value="yin">Yin-Yang</option><option value="samurai">Samurai</option><option value="doppelganger">Doppelganger</option><option value="deconstruction">Deconstruction</option><option value="overlap">Two boards</option><option value="hex">Hexagon</option><option value="rectangle">Rectangle</option><option value="square">Cutout</option></select></label></div>
     <div class="pair" id="frame-size" hidden>
       <label>Width<select id="frame-width">${options(range(15).map((i) => i + 2), 6)}</select></label>
       <label>Height<select id="frame-height">${options(range(15).map((i) => i + 2), 4)}</select></label>

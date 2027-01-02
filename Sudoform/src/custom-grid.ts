@@ -17,6 +17,7 @@ import { blank, range, type ElementSpec } from "./model.js";
 import { binary, bit, compileElement, digits, distinct, equation, type Rule } from "./rules.js";
 import { Engine } from "./engine.js";
 import { numberRoomPlan, numberRoomRules, type NumberRooms } from "./number-rooms.js";
+import { sumScopes, checkSums, crossSumRules, type CrossSums } from "./cross-sums.js";
 
 export const presets = {
   doppelganger: "Doppelganger",
@@ -27,6 +28,8 @@ export const presets = {
   square: "Cutout",
   rectangle: "Rectangle",
   rooms: "Number rooms",
+  kakuro: "Kakuro",
+  kakuru: "Kakuru",
   runs: "Masked One Up",
   loops: "Paired loops",
   masyu: "Masyu",
@@ -70,7 +73,8 @@ export interface CustomGrid {
     | "pencilshire-grid-5"
     | "pencilshire-grid-6"
     | "pencilshire-grid-7"
-    | "pencilshire-grid-8";
+    | "pencilshire-grid-8"
+    | "pencilshire-grid-9";
   doppelganger?: true;
   sharedSet?: true;
   // Version two includes zero. Givens and value lists store one-based
@@ -91,6 +95,7 @@ export interface CustomGrid {
   loops?: Loops;
   template?: Template;
   rooms?: NumberRooms;
+  sums?: CrossSums;
   boards: number[];
   holes: number[];
   rows: boolean;
@@ -154,11 +159,12 @@ export function box(n: number) {
   while (n % h) h--;
   return [h, n / h];
 }
-type Framed = "runs" | "loops" | "masyu" | "yajilin" | "slitherlink" | "rectangle" | "rooms";
+type Framed = "runs" | "loops" | "masyu" | "yajilin" | "slitherlink" | "rectangle" | "rooms" | "kakuro" | "kakuru";
 export function usesFrame(name: string): name is Framed {
   return (
     name === "runs" ||
     name === "rooms" ||
+    name === "kakuro" || name === "kakuru" ||
     name === "loops" ||
     name === "masyu" ||
     name === "yajilin" ||
@@ -173,6 +179,11 @@ export function framedGrid(preset: Framed, width: number, height: number): Custo
   p.title = presets[preset] + " " + width + "×" + height;
   p.frame = { width, height };
   p.rows = p.columns = p.regions = false;
+  if (preset === "kakuro" || preset === "kakuru") {
+    p.format = "pencilshire-grid-9";
+    p.sums = { kind: preset, totals: {} };
+    p.symbols = 9;
+  }
   if (preset === "rooms") {
     p.format = "pencilshire-grid-8";
     p.rooms = { areas: range(width * height).map(i => Math.floor(i / width)), apart: "sides", order: "down" };
@@ -216,6 +227,7 @@ export function newGrid(
     ? 10
     : preset === "hex"
       ? 7
+      : preset === "kakuro" || preset === "kakuru" ? 5
       : preset === "runs" || preset === "rooms"
         ? 4
         : preset === "loops"
@@ -345,6 +357,7 @@ export function gridGeometry(p: CustomGrid) {
   const mesh = p.frame ? lattice(active, index) : undefined;
   const runs = p.runs ? runGeometry(mesh!, p.runs.walls) : undefined;
   const rooms = p.rooms ? numberRoomPlan(p.rooms, width, height) : undefined;
+  const sums = p.sums ? sumScopes(p.sums.kind, width, height, holes) : undefined;
   // A split can leave an oversized given or intention. Keep the mark
   // editable and let the solver report the conflict.
   let roomSize = 0;
@@ -357,6 +370,8 @@ export function gridGeometry(p: CustomGrid) {
   return {
     mesh,
     rooms,
+    sums,
+    lead: p.sums?.kind === "kakuro" ? 1 : 0,
     margin: p.template && [p.template.definition.tool, p.template.definition.extra?.[0]].some(t=>t?.anchor === "vertex") ? 0.34 : 0.07,
     runs,
     omissions,
@@ -467,7 +482,7 @@ export function checkGrid(p: CustomGrid) {
   if (
     !p ||
     p.format !==
-      (p.rooms ? "pencilshire-grid-8" : p.template ? "pencilshire-grid-7" : p.loops?.yajilin
+      (p.sums ? "pencilshire-grid-9" : p.rooms ? "pencilshire-grid-8" : p.template ? "pencilshire-grid-7" : p.loops?.yajilin
         ? "pencilshire-grid-6"
         : p.loops?.only
           ? "pencilshire-grid-5"
@@ -517,6 +532,10 @@ export function checkGrid(p: CustomGrid) {
       throw Error("Use a single rectangular grid from 2 to 16 cells per side.");
   }
   if (p.runs !== undefined && (!p.frame || !p.runs)) throw Error("One Up needs a rectangular grid.");
+  if (p.sums !== undefined && (!p.sums || !p.frame || p.rooms || p.loops || p.runs ||
+      p.template || p.rows || p.columns || p.antiKing || p.boardTypes || p.firstDigit !== undefined ||
+      p.sharedSet || p.doppelganger || p.symbols !== 9))
+    throw Error("Sum grids need a rectangle with digits 1 to 9 and no house rules.");
   if (p.rooms !== undefined && (!p.rooms || !p.frame || p.holes.length || p.loops || p.runs ||
       p.template || p.rows || p.columns || p.antiKing || p.boardTypes || p.firstDigit !== undefined ||
       p.sharedSet || p.doppelganger || p.symbols !== undefined))
@@ -562,6 +581,7 @@ export function checkGrid(p: CustomGrid) {
   )
     throw Error("Invalid deconstruction setup.");
   const g = gridGeometry(p);
+  if (p.sums) checkSums(p.sums, g.sums!, g.holes);
   if (g.loops && p.loops?.only !== "borders" && !g.loops.cells.length)
     throw Error("Keep at least two neighboring cells.");
   if (
@@ -690,6 +710,10 @@ export function gridEngine(
   });
   const houses = g.houses.map((h) => h.map((i) => g.index.get(i)!));
   const filters: Rule[] = houses.map((h) => distinct(h, g.symbols));
+  if (p.sums) {
+    free = 0;
+    filters.push(...crossSumRules(p.sums,g.sums!,g.index,domains));
+  }
   if (p.rooms) {
     free = 0;
     filters.push(...numberRoomRules(p.rooms, g.rooms!.groups, g.width, g.symbols, domains));
@@ -741,7 +765,7 @@ export function gridEngine(
     domains,
     filters: [...extra, ...filters],
     symbols: g.symbols,
-    uniformDigits: !g.runs && !p.rooms && !extra.length,
+    uniformDigits: !g.runs && !p.rooms && !p.sums && !extra.length,
     interchangeable: honor || extra.length ? 0 : free,
   });
   if (g.runs?.balanced && g.active.length >= 36)
@@ -771,6 +795,7 @@ export function publicGrid(p: CustomGrid): CustomGrid {
     intentions: {},
     ...(p.loops ? { loops: publicLoops(p.loops) } : {}),
     ...(p.rooms ? { rooms: { areas: p.rooms.areas.slice(), apart: p.rooms.apart, order: p.rooms.order } } : {}),
+    ...(p.sums ? { sums: { kind: p.sums.kind, totals: { ...p.sums.totals } } } : {}),
     ...(p.template ? { template: {
       ...newTemplate(p.frame!.width, p.template.definition, p.frame!.height),
       counts: p.template.counts.slice(),
