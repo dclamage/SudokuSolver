@@ -6,6 +6,20 @@
 
 The [inventory and plan](PUZZLINK.md) cover all 245 player types. The upstream player validated one Pencilshire answer for each of 28 types. The [exhaustive shading comparison](PUZZLINK.md#where-matching-answers-can-mislead) found different answer sets even when counts agreed. Use those counterexamples to test source-specific rules, True Candidates and edits that remove the last clue. [Application checks](PUZZLINK.md#application-checks) now cover direct URLs for 32 types, including two ordered run formats, two sum formats, three number room formats, two piece inventories, three cell route formats, three Latin edge and margin formats, four square room formats, three rectangular loop formats and two rectangular shading formats.
 
+## Full comparison on January 2, 2027 UTC
+
+Build `256a68d` matched all **5,755 eligible entries** on the [pinned index](README.md#comparing-with-interactive-sudoku-solver). The other 590 entries lack a complete reference. Of the 926 matches with extra variables, three had more assignments than visible grids. The later [frequency and equal-sum changes](PERFORMANCE.md#alternative-equal-sums--january-2-2027-utc) passed separate reference checks for the affected cases.
+
+| Budget per entry | Newly matched | Cumulative |
+| --- | ---: | ---: |
+| 1 second | 5,345 | 5,345 |
+| 10 seconds | 295 | 5,640 |
+| 90 seconds | 96 | 5,736 |
+| 900 seconds | 16 | 5,752 |
+| 4,000 seconds | 3 | 5,755 |
+
+Only timeouts went to the next pass. The last three were `iG9dyK8RoD0`, `RReBoAtHyTQ` and `uBpUu2m1tIo`. These budgets cover both engines and translation. See [wrong givens](PERFORMANCE.md#wrong-givens-across-the-pinned-index--january-2-2027-utc) for separate measurements of edits.
+
 ## Full comparison on January 1, 2027 UTC
 
 Pencilshire `2631597` matched **5,755 of 5,755 eligible entries** from the [pinned corpus](README.md#comparing-with-interactive-sudoku-solver). No eligible encodings remained unsupported, unresolved or in disagreement. The 590 other entries lack a qualifying complete reference. This result measures the solver adapter and the full assignment, including variables outside the grid. Actual authoring, import and export still need separate checks.
