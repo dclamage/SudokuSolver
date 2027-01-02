@@ -2,28 +2,83 @@ import { symbol, type Puzzle } from "./model.js";
 import { countBoard, countTasks as tasks } from "./count-board.js";
 import { setTip, tipFor, templateMoves, type CountMove } from "./count-logic.js";
 import { gridField, type CustomGrid } from "./custom-grid.js";
-import { countSteps } from "./hybrid-logic.js";
+import { hasLayoutHints, layoutMoves, LayoutRehearsal } from "./layout-rehearsal.js";
 import { countLayers, countMarks, layerFor } from "./puzzle-types.js";
 import { escapeHtml as esc } from "./icons.js";
 import { heading } from "./ui.js";
-import { lineName, runSteps, type RunMove } from "./run-logic.js";
+import { lineName, type RunMove } from "./run-logic.js";
 import { runBoard, runEvidence } from "./run-board.js";
+import { shadeSteps } from "./shade-logic.js";
+
+export function rehearseLayout(
+  host: HTMLElement,
+  q: Puzzle,
+  save: (move: CountMove, text: string) => boolean,
+) {
+  const review = new LayoutRehearsal(q);
+  let close: (() => void) | undefined,
+    timer = 0;
+  function open() {
+    close?.();
+    host.innerHTML = `<div class="ct-rehearse"><small>Hint rehearsal · ${review.depth} applied</small>
+      <button id="ct-rewind" ${review.depth ? "" : "disabled"}>Start over</button>
+      <button id="ct-back-step" ${review.depth ? "" : "disabled"}>Previous</button>
+      </div><div id="ct-draft"></div>`;
+    host.closest("dialog")?.scrollTo(0, 0);
+    const el = (id: string) => host.querySelector<HTMLElement>("#ct-" + id)!;
+    el("rewind").onclick = () => {
+      review.back(true);
+      open();
+    };
+    el("back-step").onclick = () => {
+      review.back();
+      open();
+    };
+    const nextGap = () => {
+      close?.();
+      host.innerHTML =
+        heading("Hint rehearsal", "dismiss") + '<p class="ct-result">Following saved nudges…</p>';
+      const step = () => {
+        if (review.follow()) timer = window.setTimeout(step, 0);
+        else open();
+      };
+      step();
+    };
+    close = countHint(
+      el("draft"),
+      review.draft,
+      (m) => {
+        review.advance(m);
+        open();
+      },
+      save,
+      nextGap,
+    );
+  }
+  open();
+  return () => {
+    clearTimeout(timer);
+    close?.();
+  };
+}
 
 export function countHint(
   host: HTMLElement,
   q: Puzzle | CustomGrid,
   apply: (move: CountMove) => void,
   save: (move: CountMove, text: string) => boolean,
+  nextGap?: () => void,
 ) {
   const framed = "format" in q;
   const f = framed ? gridField(q) : q.field,
     n = framed ? q.frame!.width : q.n;
   const digits = framed ? undefined : q.givens;
-  if (f?.kind !== "template" && f?.kind !== "streams") throw Error("Choose a counted puzzle or run clues.");
+  if (!hasLayoutHints(f)) throw Error("Choose a shading puzzle with hints.");
   const runs = f.kind === "streams";
+  const grid = f.kind !== "template";
   const status = (text: string) =>
     (host.innerHTML =
-      heading(runs ? "Run hint" : "Count hint", "dismiss") +
+      heading(runs ? "Run hint" : grid ? "Shading hint" : "Count hint", "dismiss") +
       `<p class="help ct-result" role="status">${esc(text)}</p>`);
   status("Checking your marks…");
   tasks.run<boolean | undefined>(
@@ -33,12 +88,21 @@ export function countHint(
       if (ok === undefined)
         return status("Still unsure whether your marks fit. Try Check before asking for another hint.");
       if (!ok) return status("These clues and marks cannot all be true. Check your recent entries.");
-      const moves: RunMove[] = runs ? runSteps(n, f) : framed ? templateMoves(n, f).moves : countSteps(q);
-      const open = (runs ? f.clues : countMarks(n, f)).includes(0);
-      if (!moves.length && runs && (open || (f.digits && digits?.includes(0))))
+      const marks = grid ? f.clues : countMarks(n, f);
+      let moves: RunMove[];
+      if (framed) {
+        if (grid) return status("Use a count template for rectangular hints.");
+        moves = templateMoves(n, f).moves.concat(
+          shadeSteps(n, marks, f.definition.connected, f.definition.noSquare),
+        );
+      } else moves = layoutMoves(q);
+      const open = marks.includes(0);
+      if (!moves.length && grid && (open || (f.digits && digits?.includes(0))))
         return status(
           open
-            ? "No run, solid square or short parallel comparison forces a new mark."
+            ? runs
+              ? "No line, shading rule or short parallel comparison forces a new mark."
+              : "No further local shading or connection step was found."
             : "All cells are marked. Continue with the digits.",
         );
       if (!moves.length)
@@ -46,11 +110,11 @@ export function countHint(
           f.digits && (digits?.includes(0) || open)
             ? "No further count, color or single is available here."
             : open
-              ? "No single count or overlap forces another mark here."
+              ? "No further count, overlap or shading step was found."
               : "All cells are marked and the puzzle is consistent.",
         );
       const guided = moves.findIndex((m) => tipFor(f, m));
-      const layers = runs ? [] : countLayers(n, f.definition, f.clues.length / n);
+      const layers = grid ? [] : countLayers(n, f.definition, f.clues.length / n);
       const at = (anchor: number) => {
         if (runs) return lineName(n, anchor);
         const { side, start } = layerFor(layers, anchor);
@@ -58,7 +122,7 @@ export function countHint(
         return `${side > n ? "V" : "R"}${Math.floor(i / side) + 1}${side > n ? "," : "C"}${(i % side) + 1}`;
       };
       let index = Math.max(0, guided),
-        stage = 0;
+        stage = nextGap ? 2 : 0;
       const describe = (m: RunMove) => {
         if (m.proof) {
           const { line, across } = m.proof;
@@ -77,7 +141,7 @@ export function countHint(
         const move = moves[index],
           pair = move.shared.length > 0;
         const tip = tipFor(f, move);
-        const tones = runs ? [] : move.anchors.map((a) => layerFor(layers, a).tool.tone);
+        const tones = grid ? [] : move.anchors.map((a) => layerFor(layers, a).tool.tone);
         const color = tones[0] === 2 ? "light" : "dark";
         const nudge =
           move.derived?.nudge ??
@@ -92,7 +156,7 @@ export function countHint(
             : "";
         const evidence = stage && runs && move.proof ? runEvidence(n, f, move.proof) : "";
         const explanation = stage ? `<p>${esc(move.reason)}</p>${evidence}` : "";
-        const board = runs
+        const board = grid
           ? runBoard(n, f, move, stage === 2, f.digits ? digits : undefined)
           : countBoard(n, f, move.anchors, move, stage === 2, f.digits ? digits : undefined);
         const reveal =
@@ -103,7 +167,7 @@ export function countHint(
           heading(move.derived?.name ?? (pair ? "Overlapping counts" : "Complete a count"), "dismiss") +
           `<div class="lab-body">
        <div class="lab-board ct-hint">${board}
-       <small>${pair ? "Stripes show the overlap. " : ""}${runs ? "■" : "●"} Dark · ○ Light${stage === 2 ? " · Green outlines show the move." : ""}</small></div>
+       <small>${pair ? "Stripes show the overlap. " : ""}${grid ? "■" : "●"} Dark · ○ Light${stage === 2 ? " · Green outlines show the move." : ""}</small></div>
        <div class="lab-controls">
        ${moves.length > 1 ? `<label>Available steps<select id="ct-step">${moves.map((m, i) => `<option value="${i}" ${i === index ? "selected" : ""}>${tipFor(f, m) ? "★ " : ""}${describe(m)}</option>`).join("")}</select></label>` : ""}
        ${tip ? `<small>Setter’s nudge</small><p class="ct-nudge">${esc(tip)}</p>` : `<p>${nudge}</p>`}
@@ -112,16 +176,18 @@ export function countHint(
        <textarea id="ct-tip" rows="3" maxlength="400" placeholder="Point out where to look…">${esc(tip ?? "")}</textarea></label>
        <small>Only the deduction is verified. Save empty text to remove your nudge.</small>
        <div class="lab-actions"><button id="ct-record" class="btn">Save nudge</button><small role="status" id="ct-saved"></small></div></details></div></div>
-       <div class="lab-foot"><small>${stage ? (move.derived ? "Locally proven" : "Locally proven from " + (pair ? "both counts" : "one count")) : "Hint " + (index + 1) + " of " + moves.length}</small>${stage ? '<button class="link" id="ct-prev">Back</button>' : ""}
-       <button class="primary" id="ct-advance">${["Explain", "Show move", "Apply move"][stage]}</button></div>`;
+       <div class="lab-foot"><small>${nextGap ? (tip ? "Nudge saved" : "No nudge yet") : stage ? (move.derived ? "Locally proven" : "Locally proven from " + (pair ? "both counts" : "one count")) : "Hint " + (index + 1) + " of " + moves.length}</small>
+       ${nextGap ? (moves.some((m) => tipFor(f, m)) ? '<button class="link" id="ct-gap">Next gap</button>' : "") : stage ? '<button class="link" id="ct-prev">Back</button>' : ""}
+       <button class="primary" id="ct-advance">${nextGap ? "Next step" : ["Explain", "Show move", "Apply move"][stage]}</button></div>`;
         const get = (id: string) => host.querySelector<HTMLElement>("#ct-" + id)!;
         if (moves.length > 1)
           get("step").onchange = (e) => {
             index = +(e.target as HTMLSelectElement).value;
-            stage = 0;
+            stage = nextGap ? 2 : 0;
             render();
           };
-        if (stage)
+        if (nextGap && get("gap")) get("gap").onclick = nextGap;
+        if (stage && !nextGap)
           get("prev").onclick = () => {
             stage--;
             render();

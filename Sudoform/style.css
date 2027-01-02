@@ -6156,6 +6156,9 @@ button.ec-line {
 #type-studio .spread {gap:.4rem}
 #ct-rules {border-top:1px solid var(--line);padding-top:.7rem}
 .ct-result {margin:1rem 0 1.5rem}
+.ct-rehearse {display:flex;align-items:center;gap:.4rem;margin-bottom:.6rem;border-bottom:1px solid var(--line);padding-bottom:.6rem}
+.ct-rehearse small {flex:1}
+.ct-rehearse button {font-size:.84rem;min-height:2.4rem;background:var(--lavender);color:var(--accent);padding:.35rem .45rem}
 .run-evidence {display:grid;grid-template-columns:minmax(0,1fr);gap:.25rem;align-items:center;max-width:22rem;font-size:.87rem}
 .run-evidence.parallel {grid-template-columns:minmax(0,1fr) 1rem minmax(0,1fr) 1rem}
 .run-strip {display:flex;min-width:0}

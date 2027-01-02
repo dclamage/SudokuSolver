@@ -3,13 +3,19 @@ import { symbol } from "./model.js";
 import { lineName, type RunMove, type RunProof } from "./run-logic.js";
 import type { Streams } from "./streams.js";
 
-export function runBoard(n: number, f: Streams, move: RunMove, reveal: boolean, digits?: number[]) {
-  const depth = Math.max(1, ...f.runs.map((s) => s.split(" ").length));
-  const margin = 0.6 * depth + 0.25,
+export function runBoard(
+  n: number,
+  f: { clues: number[]; runs?: string[] },
+  move: RunMove,
+  reveal: boolean,
+  digits?: number[],
+) {
+  const depth = Math.max(0, ...(f.runs ?? []).map((s) => s.split(" ").length));
+  const margin = depth ? 0.6 * depth + 0.25 : 0.1,
     side = n + margin + 0.1;
   const proof = move.proof;
   const art: string[] = [];
-  f.runs.forEach((clue, i) => {
+  f.runs?.forEach((clue, i) => {
     if (!clue) return;
     const row = i < n,
       pos = i % n;
@@ -53,7 +59,7 @@ export function runBoard(n: number, f: Streams, move: RunMove, reveal: boolean, 
       );
     art.push("</g>");
   });
-  return `<div class="ct-board"><svg viewBox="${-margin} ${-margin} ${side} ${side}" role="img" aria-label="Run clues with the selected step outlined" text-anchor="middle" dominant-baseline="central">${art.join("")}</svg></div>`;
+  return `<div class="ct-board"><svg viewBox="${-margin} ${-margin} ${side} ${side}" role="img" aria-label="Shading with the selected step outlined" text-anchor="middle" dominant-baseline="central">${art.join("")}</svg></div>`;
 }
 
 export function runEvidence(n: number, f: Streams, proof: RunProof) {

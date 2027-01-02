@@ -20,6 +20,8 @@ Use one real puzzle to test a change from creation through play. Each row is a d
 
 ### First delivery
 
+[Layout rehearsal](README.md#rehearse-layout-hints) previews moves in Set, saves prompts against their evidence and follows matching prompts to the next gap. The [rehearsal tests](tests/layout-rehearsal.test.mjs) exercise four paths including 25 hybrid steps, alternate choices and rewinding. [Shared shading deductions](tests/shade-logic.test.mjs) cover color connectivity, solid squares and noncrossing paths. Rectangular count puzzles have playtest hints. Extend rehearsal to those boards and add automated bypass checks for layout moves.
+
 The [local type library and count editor](README.md#puzzle-types-creek-and-count-hints) cover the first examples in rows 1 and 2. Creek and Cross Count are data using the same primitives. The editor compares replacement counts and the playtest can find, explain and apply single or overlapping counts, including setter-authored nudges. The [independent checks](tests/puzzle-types.test.mjs) enumerate full and partially marked boards.
 
 The current format supports cell and vertex tools together on square, rectangular and hybrid boards. Versions are pinned snapshots. There is no hosted catalog, general technique editor or automatic proof of setter prose. The local deductions are exact for their cited counts. They do not solve arbitrary connectivity or find every possible human move.

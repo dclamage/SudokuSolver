@@ -1,6 +1,6 @@
 import type { CountMove } from "./count-logic.js";
 import { runCells, runTransitions, streamStrip, type Streams } from "./streams.js";
-import { rc } from "./model.js";
+import { shadeSteps } from "./shade-logic.js";
 
 export interface RunProof {
   line: number;
@@ -144,35 +144,7 @@ export function runSteps(n: number, f: Streams): RunMove[] {
     }
     return { cells, ...proof };
   });
-  const square = f.noSquare ?? 1;
-  if (square)
-    for (let i = 0; i < n * (n - 1); i++) {
-      if ((i + 1) % n === 0) continue;
-      const cells = [i, i + 1, i + n, i + n + 1],
-        marks = cells.map((j) => f.clues[j]);
-      const at = marks.indexOf(0);
-      if (at < 0) continue;
-      const color = marks.find(Boolean);
-      if (!color || !(color & square) || marks.filter((v) => v === color).length !== 3) continue;
-      const tone = color === 1 ? "dark" : "light",
-        target = cells[at];
-      moves.push({
-        anchors: [],
-        premises: marks.join(""),
-        focus: cells,
-        shared: [],
-        dark: color === 2 ? [target] : [],
-        light: color === 1 ? [target] : [],
-        reason: `Three cells in this 2×2 are already ${tone}. ${rc(target, n)} has to be the other color to avoid a solid ${tone} square.`,
-        derived: {
-          basis: `square/${n}/${i}/${color}`,
-          name: "Avoid a solid square",
-          label: "2×2 at " + rc(i, n),
-          nudge: "Can the last cell match its three neighbors?",
-          cells,
-        },
-      });
-    }
+  moves.push(...shadeSteps(n, f.clues, f.connected ?? 1, f.noSquare ?? 1));
   if (moves.length) return moves;
   // When independent lines stall, project each placement of one line
   // through the crossing clues. A second parallel line must still fit.

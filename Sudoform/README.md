@@ -260,6 +260,18 @@ Select **Snake Egg**, **Star Battle**, **Tapa**, **LITS** or **Yin-Yang** under 
 
 For Tapa and LITS, tap **Check** in Playtest after shading the dark cells. Unmarked cells can stay blank. Pencilshire checks that exact shaded set first. If more cells need shading, it still checks whether you can finish from your current marks. A light mark keeps a cell out of every completion.
 
+### Rehearse layout hints
+
+In **Set**, open **Solver → Rehearse layout hints** on a square count template, Yin-Yang, Nonogram or Cross the Streams. Try the Yin-Yang example under `#puzzlink`. On a phone, **Solver** is in the bottom bar.
+
+- **Next step** applies the displayed deduction to a temporary board. Choose a different deduction under **Available steps**, or use **Previous** and **Start over** to explore a different path. The rehearsal leaves both your puzzle clues and your playtest entries alone.
+- Choose **Write a setter nudge → Save nudge** to add your own prompt to the project. **Next gap** follows the first currently supported saved nudge at each position and stops when none apply. Go back to inspect a skipped step. Playtest still reveals the prompt, explanation and move separately.
+- The solver checks the deduction. It cannot verify the wording you choose. Local nudges require matching evidence, including the relevant rule. Connection nudges also require the same visible marks because a distant opening can remove a bottleneck. The separate [digit hint rehearsal](#rehearse-hints) includes automatic bypass checks.
+
+### Shading hints
+
+Choose **Playtest → Hint** to check a position. The same deductions work in custom count puzzles and on rectangular count boards when the corresponding rules apply. A 2×2 can force a mark to avoid a solid square. When both colors must connect, alternating colors around a square or along the outside edge would force two paths to cross. With just one connected color, look for a gap every path needs or an area no path can reach. The preview outlines the evidence before showing the move in green.
+
 ### Puzzle types, Creek and count hints
 
 Open **New grid → Browse or create puzzle types** or `#types`. **My Library** starts with Creek. **Discover** includes Cross Count and imported types on this device. Pin favorites or search by creator, name or rule. **Remix** creates a new type with credit for the original revision. **My Creations** keeps locally authored types even after you unpin them.

@@ -89,8 +89,9 @@ import { regionEditor } from "./region-editor.js";
 import { fieldEditor, standalone } from "./field-editor.js";
 import { typeStudio } from "./type-editor.js";
 import { countMarks, countTools } from "./puzzle-types.js";
-import { countHint } from "./count-hint.js";
-import { setTip } from "./count-logic.js";
+import { countHint, rehearseLayout } from "./count-hint.js";
+import { hasLayoutHints } from "./layout-rehearsal.js";
+import { setTip, type CountMove } from "./count-logic.js";
 import { colorView } from "./color-view.js";
 import { colorGroups, type Category } from "./color-facts.js";
 import { relationView } from "./relation-view.js";
@@ -569,7 +570,7 @@ function toolbar() {
       `${"pieces" in f ? `<div class="bank-strip">${bankSummary(f)}</div>` : ""}<div class="context-actions">${toggle(1, fieldName(f, 1))}${toggle(2, fieldName(f, 2))}${!play && f.kind === "snake" ? toggle(3, "End") : ""}${toggle(0, "Erase")}${toggle(-1, "Inspect")}</div>`;
     get("hint").innerHTML = play
       ? (f.digits ? button("layout-ink", "Digits", "given") : "") +
-        ((f.kind === "template" || f.kind === "streams") && !visibleCells(p, [], []) ? button("count-hint", "Hint") : "") +
+        (hasLayoutHints(f) && !visibleCells(p, [], []) ? button("count-hint", "Hint") : "") +
         button("play-check", "Check") +
         (p.route ? button("route-notes", "Route") : button("restart", "Reset"))
       : button("tool:" + f.kind, f.kind === "tapa" ? "Edit Tapa clues" : "Clues & rules", f.kind) +
@@ -590,7 +591,7 @@ function toolbar() {
               : p.chaos || p.fill
                 ? button("region-notes", "Regions")
                 : p.field
-                  ? button("layout-ink", "Layout") + ((p.field.kind === "template" || p.field.kind === "streams") && !visibleCells(p, [], []) ? button("count-hint", "Hint") : "")
+                  ? button("layout-ink", "Layout") + (hasLayoutHints(p.field) && !visibleCells(p, [], []) ? button("count-hint", "Hint") : "")
                   : canGuide() ? button("guide", "Hint") : button("restart", "Reset"))
           : button(
               "given-ink",
@@ -949,6 +950,7 @@ function renderRight(reset = false) {
         (canGuide() && (play || p.hints?.length)
           ? button("guide", play ? "Hint" : "Try guided hints", "logic", "control full")
           : "") +
+        (!play && hasLayoutHints(p.field) && !visibleCells(p, [], []) ? button("layout-rehearse","Rehearse layout hints","path","control full") : "") +
         (!play && canGuide() && p.hints?.length ? button("rehearse","Rehearse hints","path","control full") : "") +
         (wideFill(p) && showCandidates && !colorCounts
           ? '<div id="cell-counts" class="precise"></div>'
@@ -3037,9 +3039,23 @@ function act(action: string) {
       notes = initialNotes(p);
       render();
       break;
+    case "layout-rehearse":
     case "count-hint": {
-      if (!play || (p.field?.kind !== "template" && p.field?.kind !== "streams") || visibleCells(p, [], [])) break;
+      if (play !== (cmd === "count-hint") || !hasLayoutHints(p.field) || visibleCells(p, [], [])) break;
       dialog('<div id="type-studio" class="lab"></div>');
+      const saveTip = (move: CountMove, text: string) => {
+        // Only the nudge belongs to the puzzle. Preserve the playtest and its undo stack.
+        const next = structuredClone(p);
+        if (!hasLayoutHints(next.field)) return false;
+        setTip(next.field, move, text);
+        workspace.commit(next);
+        p = workspace.puzzle;
+        return workspace.status === "Saved";
+      };
+      if (!play) {
+        closeEditor = rehearseLayout(get("type-studio"), p, saveTip);
+        break;
+      }
       closeEditor = countHint(get("type-studio"), playBoard(), (move) => {
         if (move.place) {
           const next = structuredClone({ entries, notes });
@@ -3057,15 +3073,7 @@ function act(action: string) {
         clearAnalysis();
         if (stickyCandidates) candidates();
         render();
-      }, (move, text) => {
-        // Only the nudge belongs to the puzzle. Preserve the playtest and its undo stack.
-        const next = structuredClone(p);
-        if (next.field?.kind !== "template" && next.field?.kind !== "streams") return false;
-        setTip(next.field, move, text);
-        workspace.commit(next);
-        p = workspace.puzzle;
-        return workspace.status === "Saved";
-      });
+      }, saveTip);
       break;
     }
     case "play-check": {

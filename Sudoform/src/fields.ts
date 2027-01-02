@@ -38,7 +38,7 @@ export type Field = Layer &
     | { kind: "kurotto"; allowed: number[]; requiredColors?: number }
     | { kind: "nurikabe"; allowed: number[]; emptySea?: boolean }
     | { kind: "tapa"; allowed: number[]; emptyWildcard?: boolean; printOrder?: string[] }
-    | { kind: "yin"; connected: number; noSquare: number; allowed: number[] }
+    | { kind: "yin"; connected: number; noSquare: number; allowed: number[]; tips?: CountTip[] }
   );
 export const fieldTitles = {
   template: "Puzzle types",
@@ -277,7 +277,10 @@ export function validateField(p: Puzzle, f: Field) {
   }
   if (hasSight(f.kind) || f.kind === "nurikabe" || f.kind === "kurotto") return;
   if (f.kind === "stars" && typeof f.regions === "boolean" && within(f.count, 1, Math.ceil(n / 2))) return;
-  if (f.kind === "yin" && within(f.connected, 0, 3) && within(f.noSquare, 0, 3)) return;
+  if (f.kind === "yin" && within(f.connected, 0, 3) && within(f.noSquare, 0, 3)) {
+    if (f.tips !== undefined) checkTips(f.tips, () => false);
+    return;
+  }
   throw Error("Invalid layout rules.");
 }
 
