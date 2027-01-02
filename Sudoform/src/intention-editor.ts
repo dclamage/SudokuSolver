@@ -180,6 +180,11 @@ export function intentionEditor(
           : stateLabel(t.layer, t.mask);
     return modes[t.mode] + (numeric(t.mode) ? " " + t.count : "") + " · " + values;
   }
+  function paintSolution() {
+    button("intent-solution").disabled = !check?.possible.length;
+    button("intent-clues").setAttribute("aria-pressed", String(!answer));
+    button("intent-solution").setAttribute("aria-pressed", String(!!answer && answer === check?.possible));
+  }
   function paint() {
     const t = target();
     get("intent-area").textContent =
@@ -238,9 +243,7 @@ export function intentionEditor(
               : p.fill
                 ? "Match any selected size"
                 : "Match any selected digit";
-    button("intent-solution").disabled = !check?.possible.length;
-    button("intent-clues").setAttribute("aria-pressed", String(!answer));
-    button("intent-solution").setAttribute("aria-pressed", String(!!answer && answer === check?.possible));
+    paintSolution();
     if (layers.length > 1)
       for (const key of layers) button("want-" + key).setAttribute("aria-pressed", String(layer === key));
     const wide = layer === "digits" && valueCount(p) > 16;
@@ -331,13 +334,27 @@ export function intentionEditor(
     get("intent-list").innerHTML =
       list
         .map((t, i) => {
-          const test = check?.tests[i];
           const area = t.cells.map((c) => squareName(p.n, c)).join(", ");
           return `<div class="intent-row"><button class="choice ${editing === i ? "active" : ""}" data-intent="${i}" title="${area}">${label(t)}<small>${area || "Global"}</small></button>
         <button class="link danger" data-drop="${i}" aria-label="Remove intention ${i + 1}">Remove</button>
-        ${test ? `<div class="spread"><b class="${test.verdict === "forced" ? "lab-ok" : test.verdict === "impossible" ? "danger" : ""}">${{ open: "Still open", forced: "Forced", impossible: "Impossible" }[test.verdict]}</b>${!preview && test.verdict === "open" && check?.possible.length ? `<button class="link" data-find="${i}">Save & find clues</button>` : ""}${test.counterexample.length ? `<button class="link" data-counter="${i}">Counterexample</button>` : ""}</div>` : ""}</div>`;
+        <div class="spread" data-result></div></div>`;
         })
         .join("") || "<small>No intentions yet. Add one to test it against the public puzzle.</small>";
+    renderResults();
+  }
+  function renderResults() {
+    if (!check) return;
+    const { tests, possible } = check;
+    get("intent-list").querySelectorAll<HTMLElement>("[data-result]").forEach((row, i) => {
+      const test = tests[i];
+      if (!test) return;
+      const style = test.verdict === "forced" ? "lab-ok" : test.verdict === "impossible" ? "danger" : "";
+      const text = { open: "Still open", forced: "Forced", impossible: "Impossible" }[test.verdict];
+      const find = !preview && test.verdict === "open" && possible.length;
+      row.innerHTML = `<b class="${style}">${text}</b>
+        ${find ? `<button class="link" data-find="${i}">Save & find clues</button>` : ""}
+        ${test.counterexample.length ? `<button class="link" data-counter="${i}">Counterexample</button>` : ""}`;
+    });
   }
   function analyze() {
     tasks.cancel();
@@ -362,8 +379,10 @@ export function intentionEditor(
               ? "An intention is impossible"
               : "Individually possible, incompatible together"
             : `Compatible · ${forced} of ${list.length} forced`;
-        paint();
-        renderList();
+        // Replacing a control between pointer down and up loses the click.
+        // Only the solution toggle and verdicts depend on this response.
+        paintSolution();
+        renderResults();
       },
       (err) => {
         button("intent-stop").hidden = true;

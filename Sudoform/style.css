@@ -3699,8 +3699,16 @@ dialog:has(.lab) {
 #intentions .lab-board {
   gap: 0.44rem;
 }
-#intentions .preview-box button {
+#intentions .preview-box button,
+#intentions .preview-box > .spread {
   min-height: 36px;
+}
+#intent-stop {
+  flex: none;
+  min-width: 44px;
+}
+dialog:has(#intentions) {
+  scroll-padding-bottom: 5rem;
 }
 #intentions .lab-actions {
   flex-wrap: nowrap;
