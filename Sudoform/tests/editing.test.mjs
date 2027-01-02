@@ -43,6 +43,9 @@ test("search recognizes common f-puzzles and Sudoku Maker terms", () => {
     ["Same values", "same"],
     ["multiset", "same"],
     ["Ten Lines", "ten"],
+    ["custom pair", "recipe"],
+    ["ratio dots", "black"],
+    ["marked edges", "recipe"],
     ["sum loop", "ten"],
     ["negative diagonal", "diag"],
     ["positive diagonal", "antiDiag"],
@@ -52,6 +55,7 @@ test("search recognizes common f-puzzles and Sudoku Maker terms", () => {
     ["v", "v"],
   ])
     assert.equal(matchingTools(query)[0], key, query);
+  assert.ok(matchingTools("ratio dots").includes("recipe"));
 });
 
 test("edge targets cover internal borders in either orientation without capturing corners or centers", () => {

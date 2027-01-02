@@ -12,14 +12,29 @@ import {
   type Turnover,
 } from "./edit-outcomes.js";
 import { Engine } from "./engine.js";
-import { coversNegative, edges, leaves, negatives, type ElementSpec, type Puzzle } from "./model.js";
+import { coversNegative, edges, leaves, type ElementSpec, type Puzzle } from "./model.js";
 import { placementTable } from "./placement-table.js";
+import { edgeKey, isStamp, pairTable, toggleEdge } from "./recipe.js";
 import { hasDigits } from "./route.js";
 import { binary, bit } from "./rules.js";
-import { isUndecided, negativeFamily, settleEdge } from "./undecided.js";
+import { isUndecided, markerFamily, negativeFamily, settleEdge } from "./undecided.js";
 
 export type MarkerKind = "dot" | "xv";
-export type EdgeClue = MarkerKind | "less" | "difference" | "ratio";
+type StampKey = `mark:${string}`;
+export type EdgeClue = MarkerKind | "less" | "difference" | "ratio" | StampKey;
+
+// Mark names are unique in a puzzle. An element index can shift when
+// replacing an ordinary clue earlier in the same list.
+export const stampKey = (e: ElementSpec): StampKey => `mark:${e.label}`;
+export const customEdge = (kind: EdgeClue): kind is StampKey => kind.startsWith("mark:");
+function stamp(p: Puzzle, key: StampKey) {
+  const e = p.elements.find((e) => isStamp(e.recipe) && stampKey(e) === key);
+  if (!e || !isStamp(e.recipe)) throw Error("Choose a custom mark in this puzzle.");
+  return e;
+}
+export function onEdge(e: ElementSpec, cells: number[]) {
+  return isStamp(e.recipe) && e.marks!.some(([i, j]) => edgeKey(i, j) === edgeKey(cells[0], cells[1]));
+}
 export interface EdgeRequest {
   kind: EdgeClue;
   replace?: EdgeClue;
@@ -42,25 +57,30 @@ export interface EdgeResult {
 export const markerValues = (kind: MarkerKind) => (kind === "dot" ? [0, 1, 2] : [0, 10, 5]);
 
 export function edgeValues(kind: EdgeClue, n: number) {
+  if (customEdge(kind)) return [0, 1];
   if (kind === "less") return [0, 1, 2];
   if (kind === "difference" || kind === "ratio")
     return [0, ...Array.from({ length: n - 1 }, (_, i) => i + (kind === "ratio" ? 2 : 1))];
   return markerValues(kind);
 }
 
-export function edgeFamily(kind: EdgeClue) {
+export function edgeFamily(kind: EdgeClue, p: Puzzle) {
+  if (customEdge(kind)) return markerFamily(stamp(p, kind))!;
   return kind === "ratio" || kind === "difference" ? "dot" : kind;
+}
+
+export function edgeClues(p: Puzzle, cells: Edge) {
+  return p.elements.filter((e) =>
+    edges.includes(e.kind) ? cells.every((i) => e.cells.includes(i)) : onEdge(e, cells),
+  );
 }
 
 // Only an unambiguous, standalone clue can be replaced across types.
 export function otherClue(p: Puzzle, kind: EdgeClue, cells: Edge) {
-  let match: ElementSpec | undefined;
-  for (const e of p.elements) {
-    if (!edges.includes(e.kind) || !cells.every((i) => e.cells.includes(i))) continue;
-    if (match || e.kind === kind || e.linked || e.library) return;
-    match = e;
-  }
-  return match?.kind as EdgeClue | undefined;
+  const [e, other] = edgeClues(p, cells);
+  if (!e || other || e.linked) return;
+  if (isStamp(e.recipe)) return stampKey(e) === kind ? undefined : stampKey(e);
+  return e.kind === kind || e.library ? undefined : e.kind as EdgeClue;
 }
 
 export const replacing = -2;
@@ -68,8 +88,12 @@ export const replacing = -2;
 // means the right or lower digit is smaller, regardless of gesture order.
 export function edgeValue(p: Puzzle, kind: EdgeClue, cells: Edge, replace?: EdgeClue) {
   if (replace && replace === otherClue(p, kind, cells)) return replacing;
+  if (customEdge(kind)) {
+    const e = stamp(p, kind);
+    return onEdge(e, cells) ? 1 : isUndecided(p, markerFamily(e)!, cells) ? -1 : 0;
+  }
   const e = p.elements[markerIndex(p.elements, kind, cells)];
-  if (!e) return isUndecided(p, edgeFamily(kind), cells) ? -1 : 0;
+  if (!e) return isUndecided(p, edgeFamily(kind, p), cells) ? -1 : 0;
   if (kind === "less") return e.cells[0] < e.cells[1] ? 1 : 2;
   if (kind === "difference" || kind === "ratio") return e.value!;
   return kind === "dot" ? (e.value === 2 ? 2 : 1) : e.value === 5 ? 5 : 10;
@@ -90,9 +114,16 @@ export function editEdge(p: Puzzle, kind: EdgeClue, cells: Edge, value: number, 
     if (current !== replacing) throw Error("Choose one existing edge clue to replace.");
     p = editEdge(p, replace, cells, 0);
   }
-  const index = markerIndex(p.elements, kind, cells);
   if (!edgeValues(kind, p.n).includes(value)) throw Error("Choose a valid marker.");
-  p = settleEdge(p, edgeFamily(kind), cells);
+  p = settleEdge(p, edgeFamily(kind, p), cells);
+  if (customEdge(kind)) {
+    const e = stamp(p, kind);
+    if (onEdge(e, cells) === !!value) return p;
+    const marks = e.marks!.slice();
+    toggleEdge(marks, cells);
+    return { ...p, elements: p.elements.map((item) => item === e ? { ...e, marks } : item) };
+  }
+  const index = markerIndex(p.elements, kind, cells);
   if (!value && index < 0) return p;
   const elements = p.elements.slice();
   const mark: ElementSpec = { ...elements[index], kind, cells: cells.slice() };
@@ -128,7 +159,7 @@ function edgeChanges(a: Trial, b: Trial, cells: Edge, cap: number, budget: numbe
   if (complete) return complete;
   // Dots can also impose region boundaries. A negative rule nested in
   // a branch can change the truth of that entire expression.
-  if (a.p.chaos || a.p.elements.some((e) => e.group && leaves([e]).some((c) => negatives.includes(c.kind))))
+  if (a.p.chaos || a.p.elements.some((e) => e.group && leaves([e]).some(negativeFamily)))
     return {};
   const before = allowed(a, cells),
     after = allowed(b, cells);
@@ -179,11 +210,22 @@ export function compareEdge(p: Puzzle, req: EdgeRequest, progress?: (r: EdgeRepo
 // search even when the original puzzle has no answers.
 function placementCheck(p: Puzzle, kind: EdgeClue, value: number, protect: boolean) {
   if (!value || p.chaos || p.fill || !hasDigits(p) || p.n > 9 || (protect && p.intentions?.length)) return;
-  const family = edgeFamily(kind);
-  const mark: ElementSpec = { kind, cells: [], value };
+  const family = edgeFamily(kind, p);
   const rules = leaves(p.elements).filter((e) => negativeFamily(e) === family);
-  const blank = !rules.some((e) => coversNegative(p, e.kind, mark));
-  const open = rules.every((e) => coversNegative(p, e.kind, mark));
+  let mark: ElementSpec, blank: boolean, open: boolean;
+  if (customEdge(kind)) {
+    const { recipe } = stamp(p, kind);
+    if (!isStamp(recipe)) return;
+    // The placement table sees just the positive relation. A settled
+    // negative edge may restore answers and must be solved afresh.
+    mark = { kind: "custom", table: pairTable(recipe, p.n), cells: [] };
+    blank = !rules.length;
+    open = rules.every((e) => p.elements.includes(e));
+  } else {
+    mark = { kind, cells: [], value };
+    blank = !rules.some((e) => coversNegative(p, e.kind, mark));
+    open = rules.every((e) => coversNegative(p, e.kind, mark));
+  }
   if (!blank && (!open || !p.undecided?.length)) return;
   const engine = new Engine(p);
   const free = engine.permutableDigits;

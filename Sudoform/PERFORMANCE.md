@@ -24,6 +24,12 @@ Run `npm run build && node tests/bench-edges.mjs`. January 2, 2027 UTC on Apple 
 
 The [edge map](src/edge-analysis.ts) reuses [placement tables](src/placement-table.ts) when an edit only filters existing answers. Two distinct witnesses prove multiplicity. Exclusion or uniqueness needs either a complete set or a fresh search. A swap, an active intention filter, or a changed negative test gets a separate search. [Checks](tests/edge-values.test.mjs) compare the map with rebuilt boards for five clue types, including both settings for 1–2. Single-edge previews also compare answer sets, compute counts to a limit and offer example answers. On the open board, comparing all eight differences with blank took 2.54 ms at p95 across 80 previews with a cap of eight.
 
+### Custom pair marks
+
+The same benchmark includes a user-defined ratio graph. On a 9×9 without givens, a single-edge comparison at cap eight took 0.99/1.33 ms median/p95. The 144-position map took 0.36/0.47 ms. With its negative enabled and all edges undecided, the comparison took 1.25/2.13 ms and the map 0.25/0.64 ms. This January 2 run overlapped other CPU work. These maps let the solver reuse witnesses. A settled negative edge that would be exempted by a new mark requires a fresh check.
+
+Run `node tests/custom-edges-exhaustive.mjs` after building. The [independent check](tests/custom-edges-exhaustive.mjs) enumerates 288 classic 4×4 grids. It pairs each of the 64 symmetric relations on distinct neighbors with every other relation, including itself. Three coverage settings and 24 edge positions give 294,912 comparisons and 294,912 map positions. The test distributes blanks, undecided edges, replacements and three caps across the positions. Use `--quick` for a smaller selection of graphs.
+
 ## Clue placement from a selected answer
 
 Run `npm run build && node tests/bench-example-clues.mjs`. January 2, 2027 UTC, Node 24.22.2 on Apple silicon. Each row is a full map of proposed edits to a 9×9 with one fixed light cell and a cap of eight. Eight warm-ups precede 40 measured runs. The times include rule compilation. They exclude initial example selection, messaging and rendering. All returned a count or a proven lower bound for every position.

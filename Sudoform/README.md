@@ -850,7 +850,7 @@ Budgets support fixed regions and ungrouped Kropki, XV and custom pair families 
 
 ## Compare edge clues
 
-Select a dot, X, V, inequality, difference or ratio, then **Compare**. You can also open **Analyze → Compare edge clues**. Tap an edge, drag across it, or pick its two cells. On a keyboard, focus the grid and use an arrow key. Shift with an arrow moves focus without choosing an edge.
+Select a dot, X, V, inequality, difference, ratio or custom pair mark, then **Compare**. You can also open **Analyze → Compare edge clues**. Tap an edge, drag across it, or pick its two cells. On a keyboard, focus the grid and use an arrow key. Shift with an arrow moves focus without choosing an edge.
 
 With **Less than** active on the main board, tap a border to place, reverse or clear the sign. A drag goes from smaller to larger. Switch to **Difference** or **Ratio** beside it. Tap an existing number with the same tool to edit it.
 
@@ -861,6 +861,14 @@ With **Less than** active on the main board, tap a border to place, reverse or c
 - **Candidates** shows what the preview allows. Amber cells have changed candidate sets. **Example** prefers an answer that meets all intentions when one is available.
 - **Find white dots**, **Find black dots** and the corresponding XV actions test that edit across the whole grid. A green 1 means unique, a purple + means multiple and ? means unfinished. Tap a position to investigate. When testing with intentions, the map can hide edits that break them.
 - Counts like **>8** are lower bounds. **Finish check** retries an unfinished edge without the quick search budget. When a dot also defines a Chaos Construction boundary or a negative rule belongs to a group, raise the count limit to compare complete answer sets. Counts that cannot be proved stay unknown.
+
+### Compare a custom symbol
+
+Search for **pair** and use Rule builder to define a symbol, or open a saved definition in the library and choose **Place marks**. Select **Compare** below the grid. The selector lists the custom marks in this puzzle, even those with no placements yet. **Find placements** tests the selected symbol across the grid. Choose **No mark** to look for removals instead.
+
+Try a blank 4×4 Sudoku. Use the formula `a+b==3`, enable **All are given** and choose **Across regions**. In Compare, set the count limit to 100 and try the edge r1c2–r1c3. The empty grid has 72 answers with that negative rule. Placing the symbol requires a 1–2 pair there, which the blank edge previously forbade. The preview shows **0 kept**, **8 gained** and **72 lost**.
+
+**Draft markers** can leave the edge undecided until you choose. A blank commits to the negative rule on that edge. A mark exempts that edge from negatives in its family. Other families stay as they were. Removing the last mark keeps its definition in the puzzle. SudokuPad receives the artwork and rules text. Use an editable file to preserve the rule for analysis.
 
 ### Complete dots or XV
 

@@ -1,6 +1,7 @@
+import { preset } from "../dist/recipe-presets.js";
 import { blank } from "../dist/model.js";
-import { compareEdge, surveyEdges } from "../dist/edge-analysis.js";
-import { withUndecided } from "../dist/undecided.js";
+import { compareEdge, stampKey, surveyEdges } from "../dist/edge-analysis.js";
+import { markerFamily, withUndecided } from "../dist/undecided.js";
 import { edgesOf } from "../dist/chaos.js";
 
 const sparse = blank(9),
@@ -45,4 +46,18 @@ for (const [name, p] of Object.entries({ sparse, solved, broken, negative })) {
     bench(name + " " + kind, 80, () => compareEdge(p, { kind, cells: [2, 3], cap: 8 }));
     if (kind === "difference") bench(name + " map", 30, () => surveyEdges(p, kind, 2, true));
   }
+}
+
+for (const [name, p] of Object.entries({ sparse, solved, broken, negative })) {
+  const stamp = preset("dots", 9);
+  stamp.recipe.negative = p === negative;
+  stamp.marks = [];
+  const kind = stampKey(stamp);
+  const draft = {
+    ...p,
+    elements: [stamp],
+    undecided: p === negative ? [{ family: markerFamily(stamp), edges: edgesOf(9) }] : undefined,
+  };
+  bench(name + " custom pair", 80, () => compareEdge(draft, { kind, cells: [2, 3], cap: 8 }));
+  bench(name + " custom map", 30, () => surveyEdges(draft, kind, 1, true));
 }

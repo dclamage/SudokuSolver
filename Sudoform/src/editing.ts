@@ -10,6 +10,7 @@ import {
   tools,
 } from "./model.js";
 import { isSumLine } from "./recipe.js";
+import { examples } from "./recipe-presets.js";
 
 // Palette presets share the document format, solver and export with the full editors.
 export const markers = {
@@ -133,8 +134,8 @@ const synonyms: Record<string, string> = {
   cosmetics: "cosmetics",
   fog: "fog of war",
   nc: "non consecutive",
-  recipe:
-    "dutch flatmates neighbors global chess moves leaper pair graph symbols negative custom rules ten lines consecutive segments sliding windows psycho killer index lookup",
+  recipe: Object.values(examples).join(" ") +
+    " neighbors global chess moves leaper pair graph symbols negative custom rules marks marked edges consecutive segments sliding windows index lookup",
   machine: "state machines finite automaton automata custom line fsm nfa dfa loop revisit repeated cells",
   negativeRatio: "negative black kropki dots ratio all given",
   negativeDifference: "negative white kropki dots difference all given",

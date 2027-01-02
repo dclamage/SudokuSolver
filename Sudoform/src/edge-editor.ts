@@ -1,11 +1,14 @@
 import { edgesOf } from "./chaos.js";
 import {
+  customEdge,
+  edgeClues,
   edgeValue,
   editEdge,
   edgeValues,
   edgeFamily,
   otherClue,
   replacing,
+  stampKey,
   type EdgeOption,
   type EdgeReport,
   type EdgeResult,
@@ -14,7 +17,9 @@ import {
 import { edgeBoard, mapArt, candidateChanges } from "./edge-board.js";
 import type { Tally } from "./edit-outcomes.js";
 import { icon, escapeHtml as esc } from "./icons.js";
-import { edges, leaves, rc, ruleFor, tools, type Puzzle } from "./model.js";
+import { leaves, rc, ruleFor, tools, type Puzzle } from "./model.js";
+import { isStamp } from "./recipe.js";
+import { negativeFamily } from "./undecided.js";
 import { canComplete } from "./marker-completion.js";
 import { markerEditor } from "./marker-editor.js";
 import { Tasks } from "./session.js";
@@ -24,7 +29,7 @@ import type { CandidateUpdate } from "./worker.js";
 const names: Record<number, string> = { 1: "White dot", 2: "Black dot", 5: "V · Sum 5", 10: "X · Sum 10" };
 const glyphs: Record<number, string> = { 0: "erase", 1: "white", 2: "black", 5: "v", 10: "x" };
 const kinds = ["dot", "xv", "less", "difference", "ratio"] as const;
-const labels: Record<EdgeClue, string> = {
+const labels: Record<typeof kinds[number], string> = {
   dot: "Dots",
   xv: "XV",
   less: "< >",
@@ -45,6 +50,13 @@ export function edgeEditor(
   const tasks = new Tasks(),
     candidates = new Tasks();
   const choices = edgesOf(p.n);
+  const marks = p.elements.flatMap((e) => {
+    const r = e.recipe;
+    if (!isStamp(r)) return [];
+    const symbol = { solid: "●", hollow: "○", square: "■", text: r.glyph }[r.mark];
+    return [{ key: stampKey(e), label: e.label!, symbol, placed: !!e.marks?.length }];
+  });
+  const custom = (k: EdgeClue) => marks.find((m) => m.key === k);
   const joint = !!p.intentions?.length;
   let cells =
     choices.find((e) => selected.length === 2 && e.every((i) => selected.includes(i))) ??
@@ -69,6 +81,7 @@ export function edgeEditor(
     `<div id="ec-single"><div class="lab-body">
       <section class="lab-board">
         <div class="brushes" id="ec-types">${kinds.map((k) => `<button type="button" id="ec-${k}" class="btn" title="${esc(tools[k][0])}" aria-label="${esc(tools[k][0])}">${esc(labels[k])}</button>`).join("")}</div>
+        ${marks.length ? `<select id="ec-custom" aria-label="Custom mark"><option value="" disabled>Custom marks</option>${marks.map((m, i) => `<option value="${i}">${esc(m.symbol)} · ${esc(m.label)}</option>`).join("")}</select>` : ""}
         <div class="edge-board" id="ec-grid"></div>
         <small>Tap a border or two neighboring cells. Use arrow keys on the grid to pick an edge.</small>
         <div class="brushes" id="ec-view"><button class="btn" id="ec-clues">Clues</button><button class="btn" id="ec-digits">Candidates</button><button class="btn" id="ec-example">Example</button></div>
@@ -110,11 +123,21 @@ export function edgeEditor(
   function name(v: number, k: EdgeClue = kind): string {
     if (v === replacing && replace) return name(edgeValue(p, replace, cells), replace);
     if (v === -1) return "Undecided";
+    if (customEdge(k)) return v ? custom(k)!.label : "No mark";
     if (k === "less")
       return v ? `${rc(cells[0], p.n)} ${v === 1 ? "<" : ">"} ${rc(cells[1], p.n)}` : "No inequality";
     if (k === "difference") return v ? `Difference ${v}` : "No difference";
     if (k === "ratio") return v ? `Ratio 1:${v}` : "No ratio";
     return names[v] ?? (k === "dot" ? "No dot" : "No XV");
+  }
+  function findLabel() {
+    if (!value) return "Find possible removals";
+    if (customEdge(kind)) return "Find placements";
+    if (kind === "less") return value === 1 ? "Left or top smaller" : "Right or bottom smaller";
+    if (kind === "ratio") return `Find ratio 1:${value}`;
+    if (kind === "difference") return `Find difference ${value}`;
+    if (kind === "dot") return value === 1 ? "Find white dots" : "Find black dots";
+    return value === 5 ? "Find V clues" : "Find X clues";
   }
   function trial() {
     return editEdge(p, kind, cells, value, replace);
@@ -211,14 +234,15 @@ export function edgeEditor(
             const tag = v < 0 ? "div" : "button";
             const label =
               !numbers || v < 0 ? esc(name(v)) : !v ? "None" : kind === "ratio" ? `1:${v}` : String(v);
-            const glyph = numbers || kind === "less" || v < 0 ? "" : icon(glyphs[v]);
+            const glyph = numbers || kind === "less" || v < 0 ? ""
+              : customEdge(kind) && v ? `<span aria-hidden="true">${esc(custom(kind)!.symbol)}</span>` : icon(glyphs[v]);
             return `<${tag} ${v < 0 ? "" : 'type="button" data-marker="' + v + '"'} class="ec-line" data-row="${v}">
             <span>${glyph}${label}${prev === v ? "<small>Now</small>" : ""}</span>
             <b></b>${joint ? "<b></b>" : ""}</${tag}>`;
           })
           .join("");
-      const parallel = p.elements.filter(
-        (e) => e.kind !== kind && edges.includes(e.kind) && cells.every((i) => e.cells.includes(i)),
+      const parallel = edgeClues(p, cells).filter(
+        (e) => (isStamp(e.recipe) ? stampKey(e) : e.kind) !== kind,
       );
       const other = otherClue(p, kind, cells);
       get("swap").hidden = !other;
@@ -228,7 +252,7 @@ export function edgeEditor(
           "Replace " + name(edgeValue(p, other, cells), other) + " on this edge";
       get("kept").textContent =
         parallel.length && !other
-          ? `Also kept on this edge · ${parallel.map((e) => tools[e.kind][0]).join(", ")}`
+          ? `Also kept on this edge · ${parallel.map((e) => isStamp(e.recipe) ? e.label : tools[e.kind][0]).join(", ")}`
           : "";
     }
     for (const line of panel.querySelectorAll<HTMLElement>("[data-row]")) {
@@ -255,6 +279,10 @@ export function edgeEditor(
     const removing = !value;
     get("context").hidden = get("options").hidden = !!rows;
     for (const k of kinds) btn(k).setAttribute("aria-pressed", String(kind === k));
+    if (marks.length) {
+      const picker = get("custom") as HTMLSelectElement;
+      picker.selectedIndex = marks.findIndex((m) => m.key === kind) + 1;
+    }
     const uncertain = renderOptions(prev, position);
     get("kept").hidden = !!rows;
     get("swap").hidden = !!rows || !otherClue(p, kind, cells);
@@ -274,35 +302,18 @@ export function edgeEditor(
     } else status.textContent = message(prev, x);
     btn("more").hidden = !busy && (!!rows || (!!report && !uncertain));
     btn("more").textContent = busy ? "Stop" : "Finish check";
-    const find = !value
-      ? "Find possible removals"
-      : kind === "less"
-        ? value === 1
-          ? "Left or top smaller"
-          : "Right or bottom smaller"
-        : kind === "ratio"
-          ? `Find ratio 1:${value}`
-          : kind === "difference"
-            ? `Find difference ${value}`
-            : kind === "dot"
-              ? value === 1
-                ? "Find white dots"
-                : "Find black dots"
-              : value === 5
-                ? "Find V clues"
-                : "Find X clues";
-    btn("find").innerHTML = rows ? "Back to selected edge" : icon("search") + find;
-    const family = edgeFamily(kind);
+    btn("find").innerHTML = rows ? "Back to selected edge" : icon("search") + esc(findLabel());
+    const family = edgeFamily(kind, p);
     btn("find").disabled =
       !rows &&
       !replace &&
       removing &&
-      !p.elements.some((e) => e.kind === kind) &&
+      !(customEdge(kind) ? custom(kind)!.placed : p.elements.some((e) => e.kind === kind)) &&
       !p.undecided?.some((d) => d.family === family);
     get("legend").textContent = rows
       ? "1 unique · + multiple · ? unfinished. " +
         (replace
-          ? `Only edges with a single ${tools[replace][0]} clue are tested.`
+          ? `Only edges with a single ${customEdge(replace) ? custom(replace)!.label : tools[replace][0]} clue are tested.`
           : "Only changed edges are tested.")
       : "";
     get("summary").textContent = rows
@@ -312,15 +323,12 @@ export function edgeEditor(
       : prev === value
         ? "Current marker"
         : `${name(prev)} → ${name(value)}`;
+    get("summary").title = get("summary").textContent!;
     btn("apply").disabled = !!rows || prev === value;
     btn("apply").hidden = !!rows;
     btn("apply").textContent =
       removing && prev === -1 ? "Set blank" : removing && prev !== value ? "Remove" : "Apply";
-    const rules = leaves(p.elements).filter((e) =>
-      family === "dot"
-        ? e.kind === "negativeRatio" || e.kind === "negativeDifference"
-        : family === "xv" && e.kind === "negativeXV",
-    );
+    const rules = leaves(p.elements).filter((e) => negativeFamily(e) === family);
     get("negative").innerHTML = rules.map((e) => esc(ruleFor(e, p))).join(" ");
     get("rules").hidden = !rules.length;
     btn("draft").dataset.do = "draft-markers:" + family;
@@ -392,14 +400,18 @@ export function edgeEditor(
     setMode((mode === "example" && !x?.answer?.length) || x?.public?.count === 0 ? "clues" : mode);
     render();
   };
-  for (const k of kinds)
-    btn(k).onclick = () => {
-      if (kind === k) return;
-      kind = k;
-      replace = undefined;
-      value = choice();
-      compare();
-    };
+  function select(k: EdgeClue) {
+    if (kind === k) return;
+    kind = k;
+    replace = undefined;
+    value = choice();
+    compare();
+  }
+  for (const k of kinds) btn(k).onclick = () => select(k);
+  if (marks.length) {
+    const picker = get("custom") as HTMLSelectElement;
+    picker.onchange = () => select(marks[+picker.value].key);
+  }
   for (const k of ["clues", "digits", "example"]) btn(k).onclick = () => setMode(k);
   swap.onchange = () => {
     replace = swap.checked ? otherClue(p, kind, cells) : undefined;

@@ -52,7 +52,7 @@ import { libraryEditor } from "./library-editor.js";
 import { reviewEditor } from "./review-editor.js";
 import { suggestionEditor } from "./suggestion-editor.js";
 import { edgeEditor } from "./edge-editor.js";
-import { edgeValue, editEdge } from "./edge-analysis.js";
+import { edgeValue, editEdge, onEdge, stampKey } from "./edge-analysis.js";
 import { draftEditor } from "./draft-editor.js";
 import { draftFamilies, editedElements, isUndecided, markerFamily, openCount, settleEdge } from "./undecided.js";
 import { intentionEditor } from "./intention-editor.js";
@@ -127,7 +127,6 @@ import {
   needsValue,
   outsideRecipe,
   toggleEdge,
-  edgeKey,
   type Edge,
 } from "./recipe.js";
 import { segmentEditor } from "./segment-editor.js";
@@ -631,6 +630,8 @@ function toolbar() {
               .map((k) => button("tool:" + k, `<span>${titleFor(k)}</span>`, k,
                 k === tool ? "picked" : "", `aria-label="${titleFor(k)}" title="${titleFor(k)}"`))
               .join("")}</div>` + button("compare-markers", "Compare", "", "btn")
+        : tool === "recipe" && template && isStamp(template.recipe)
+          ? `<b class="mark-title" title="${esc(template.label!)}">${esc(template.label!)}</b>` + button("compare-markers", "Compare", "", "btn")
         : tool === "machine"
           ? `<b class="machine-title">State machine</b>` + ib("undo-visit", "Undo last visit (Backspace)", "undo")
           : `<b>${tool === "recipe" || tool === "group" ? esc(template?.label || titleFor(tool)) : titleFor(tool)}</b>`) +
@@ -1409,7 +1410,8 @@ function editDrafts(start?: string, preferred?: string) {
 function compareMarkers(cells = selected) {
   const xvOnly = p.elements.some((e) => e.kind === "negativeXV") &&
     !p.elements.some((e) => e.kind === "negativeRatio" || e.kind === "negativeDifference");
-  const kind = tool === "less" || tool === "difference" || tool === "ratio" ? tool :
+  const kind = tool === "recipe" && template && isStamp(template.recipe) ? stampKey(template) :
+    tool === "less" || tool === "difference" || tool === "ratio" ? tool :
     tool === "xv" || (tool !== "dot" && xvOnly) ? "xv" : "dot";
   const choice = tool === kind && (kind === "dot" || kind === "xv")
     ? template?.value ?? (kind === "dot" ? 1 : 10) : undefined;
@@ -1772,7 +1774,7 @@ function selectTool(k: string) {
   if (k === "recipe") {
     const query = (input("catalog-search")?.value || input("find")?.value || "").toLowerCase().trim();
     const key = (Object.keys(examples) as Example[]).find(
-      (k) => query && examples[k].toLowerCase().includes(query),
+      (k) => query && query !== "pair" && query !== "pairs" && examples[k].toLowerCase().includes(query),
     );
     editElement(preset(key ?? "dots", p.n));
     return;
@@ -2066,9 +2068,6 @@ function stamp(spec: ElementSpec, cells: number[]) {
   hidden.delete("recipe");
   selected = [];
   commit((q) => toggleEdge(q.elements[index].marks!, cells as Edge));
-}
-function onEdge(e: ElementSpec, edge: number[]) {
-  return isStamp(e.recipe) && e.marks!.some(([i, j]) => edgeKey(i, j) === edgeKey(edge[0], edge[1]));
 }
 function layoutComplete(q: Puzzle) {
   const f = q.field;
@@ -3583,7 +3582,7 @@ function act(action: string) {
       compareMarkers();
       break;
     case "draft-markers":
-      editDrafts(undefined, arg);
+      editDrafts(undefined, action.slice("draft-markers:".length));
       break;
     case "start-draft":
       editDrafts(arg);

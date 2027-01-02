@@ -461,6 +461,7 @@ kbd {
   outline: none;
 }
 #below {
+  min-width: 0;
   padding: 0 clamp(1rem, 3.1vw, 3rem);
   position: relative;
 }
@@ -1280,6 +1281,7 @@ a.primary,.pl-export a.btn {
 }
 .context-actions {
   display: flex;
+  max-width: 100%;
   align-items: center;
   justify-content: center;
   gap: 0.45em;
@@ -1300,6 +1302,17 @@ a.primary,.pl-export a.btn {
 }
 .context-actions .marker-switch {
   gap: 0.3em;
+}
+.context-actions:has(.mark-title) {
+  flex-wrap: nowrap;
+}
+.context-actions:has(.mark-title) button {
+  flex-shrink: 0;
+}
+.context-actions .mark-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 #keypad .context-actions button {
   padding: 0.42em 0.7em;
@@ -4531,6 +4544,9 @@ dialog:has(#custom-grid) { width:min(96vw,1140px); }
   gap: .28rem;
 }
 #edge-editor #ec-types {gap:.25rem}
+#edge-editor #ec-custom {min-width:0;max-width:100%;text-overflow:ellipsis}
+#edge-editor #ec-summary {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#edge-editor :is(#ec-swap,.ec-line > span) {min-width:0;overflow-wrap:anywhere}
 #edge-editor #ec-types button {min-width:0;padding-inline:.12rem;font-size:.9rem}
 #edge-editor #ec-swap {cursor:pointer;min-height:2.3rem;margin:0;color:var(--ink)}
 #ec-swap input {height:1.15rem;width:1.15rem}
