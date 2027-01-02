@@ -282,11 +282,13 @@ function filterMoves(mode: string, cell: number) {
   const parity = mode==="@groups" && group===groupKey(colorGroups(p.n,"parity"));
   moves = allMoves.filter(
     (m) =>
-      (!mode || (mode==="@groups" ? m.byColor && (parity ? !m.grouping : m.grouping === group) : m.title === mode)) &&
+      (!mode || (mode === "@groups"
+        ? m.partitions ? m.partitions.includes(group!) : m.byColor && (parity ? !m.grouping : m.grouping === group)
+        : m.title === mode)) &&
       (cell < 0 ||
         m.place?.[0] === cell ||
         m.sides?.some((part) => part.includes(cell)) ||
-        (m.label && (m.label.targets.includes(cell) || logic?.labels?.root[cell] === m.label.source)) ||
+        (m.label && (m.label.targets.includes(cell) || m.label.source===cell || logic?.labels?.root[cell] === m.label.source)) ||
         m.remove.some(([i]) => i === cell)),
   );
   moveIndex = 0;
@@ -845,6 +847,10 @@ function renderBoard() {
     } else if (move?.label) {
       const identity = inspectLabel(p, s, move.label.source);
       if (identity) v.identity = { ...identity, claim: move.label };
+      else if (move.partitions) v.identity = {
+        name:move.label.name, copies:[move.label.source], possible:[],
+        mask:s.masks[move.label.source], claim:move.label,
+      };
     }
   }
   if (drag.length) v.selected = drag;
@@ -2707,7 +2713,7 @@ function act(action: string) {
       if (!example) break;
       create(example.make());
       if (example.tool === "compare-markers") compareMarkers([0, 1]);
-      else if (example.tool === "identity" || example.tool==="bands") {
+      else if (example.tool === "identity" || example.tool==="bands" || example.tool==="intersections") {
         if(example.tool==="bands") {
           logicOptions.grouping=groupKey(colorGroups(p.n,"bands"));
           moveMode="@groups";
@@ -4203,7 +4209,7 @@ function openLayout() {
     editDrafts();
     return;
   }
-  if (["answers", "connected", "balance", "return-line", "star-digits", "coloring", "bands", "hints", "identity", "deduction"].includes(kind) && !modal.open && !play) {
+  if (["answers", "connected", "balance", "return-line", "star-digits", "coloring", "bands", "intersections", "hints", "identity", "deduction"].includes(kind) && !modal.open && !play) {
     window.history.replaceState(window.history.state, "", location.href.split("#")[0]);
     const index = settingExamples.findIndex((e) => e.tool === kind);
     const example = settingExamples[index];

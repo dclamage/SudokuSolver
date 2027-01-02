@@ -12,6 +12,7 @@ export interface Guidance {
 }
 
 function question(m: Move) {
+  if (m.partitions) return "Could two different digits match in all these groups?";
   if (m.grouping) return m.sides
     ? "Can any cells be linked before you know their groups?"
     : m.house ? "How many places does each group need in this house?" : "Which groups still fit the highlighted cells?";

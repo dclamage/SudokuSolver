@@ -1,5 +1,6 @@
 import { reaches } from "./bypass.js";
-import { validGrouping } from "./group-options.js";
+import { validGrouping, groupKey } from "./group-options.js";
+import { colorGroups } from "./color-facts.js";
 import type { Move, Position } from "./logic.js";
 
 // Saved moves identify a proof to look for. Only a newly discovered
@@ -13,6 +14,7 @@ export interface LogicalHint {
   place?: Move["place"];
   sides?: Move["sides"];
   grouping?: string;
+  partitions?: string[];
   label?: Move["label"];
   remove: Move["remove"];
   basis: string;
@@ -31,6 +33,12 @@ const text = (s: string, max: number) => typeof s === "string" && s.trim().lengt
 function validHint(h: LogicalHint) {
   if (!h || h.version !== 1 || !numberIn(h.n, 4, 16)) return false;
   const last = (h.n + 2) ** 2 - 1;
+  if (h.partitions !== undefined &&
+      (!h.label?.same || h.grouping || !Array.isArray(h.partitions) ||
+       !h.partitions.length || h.partitions.length>=h.n ||
+       new Set(h.partitions).size!==h.partitions.length ||
+       !h.partitions.every(k=>validGrouping(h.n,k) || k===groupKey(colorGroups(h.n,"parity")))))
+    return false;
   const cell = (i: number) => numberIn(i, 0, last);
   const cells = (a: number[]) => Array.isArray(a) && a.length <= 1024 && a.every(cell);
   if (
@@ -108,6 +116,7 @@ export function makeHint(n: number, move: Move, nudge: string, direction = ""): 
     place,
     sides,
     ...(move.grouping ? {grouping:move.grouping} : {}),
+    ...(move.partitions ? {partitions:move.partitions} : {}),
     label,
     remove,
     basis: basis(move),
@@ -157,7 +166,8 @@ function match(hint: LogicalHint, n: number, s: Position, moves: Move[]): HintMa
   const pending = remaining(hint, s);
   let changed = false;
   for (const m of moves) {
-    if (hint.title !== m.title || hint.grouping !== m.grouping) continue;
+    if (hint.title !== m.title || hint.grouping !== m.grouping ||
+        hint.partitions?.join("|") !== m.partitions?.join("|")) continue;
     const witness = m.justifications?.find((w) => w.house === hint.house);
     const move = witness ? { ...m, ...witness } : m;
     const sameFocus = hint.house === move.house && equal(hint.focus, move.focus);

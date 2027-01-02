@@ -59,6 +59,7 @@ export function excludes(goal: Move, move: Move, whole = false) {
   if (goal.title !== move.title) return false;
   if (goal.grouping !== move.grouping) return false;
   if (whole) return true;
+  if (goal.partitions?.join("|") !== move.partitions?.join("|")) return false;
   if (goal.citation && move.citation &&
       JSON.stringify(goal.citation.request) !== JSON.stringify(move.citation.request)) return false;
   if (goal.sides) return goal.sides[0][0] === move.sides?.[0][0];

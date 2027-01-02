@@ -2,6 +2,8 @@
 // different labels can merge. Only explicit inequalities separate them.
 export interface LabelState {
   root: number[];
+  // Local names introduced by a proof, keyed by the original source cell.
+  aliases?: Record<number,string>;
   apart: Uint32Array;
   // A canonical key for bypass search, shared through ordinary digit steps.
   key: string;
@@ -48,7 +50,7 @@ export function initialLabels(root: number[], houses: number[][]) {
   return state(root, apart);
 }
 
-export function learnLabel(prev: LabelState, claim: LabelClaim): LabelState {
+export function learnLabel(prev: LabelState, claim: LabelClaim, introduce = false): LabelState {
   const root = prev.root.slice(),
     apart = prev.apart.slice();
   const stride = Math.ceil(root.length / 32);
@@ -74,11 +76,17 @@ export function learnLabel(prev: LabelState, claim: LabelClaim): LabelState {
       }
     }
   }
-  return state(root, apart);
+  const next:LabelState=state(root,apart);
+  if(introduce) next.aliases={...prev.aliases,[claim.source]:claim.name};
+  else if(prev.aliases) next.aliases=prev.aliases;
+  return next;
 }
 
 export function labelKnown(labels: LabelState | undefined, masks: number[], claim: LabelClaim) {
-  if (!labels) return false;
+  if (!labels) {
+    const mask=masks[claim.source];
+    return !!mask && claim.same && !(mask & (mask-1)) && claim.targets.every(i=>masks[i]===mask);
+  }
   const a = labels.root[claim.source];
   return claim.targets.every((i) => {
     const b = labels.root[i];

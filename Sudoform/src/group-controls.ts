@@ -1,6 +1,7 @@
 import { type Puzzle, range, symbol } from "./model.js";
 import type { Move, Position } from "./logic.js";
-import { digitList } from "./color-facts.js";
+import { digitList, colorGroups } from "./color-facts.js";
+import { bit } from "./rules.js";
 import { extraGroupings, groupChoices, groupLinks, readGroups, viewedGrouping } from "./group-options.js";
 import { escapeHtml as esc } from "./icons.js";
 
@@ -27,7 +28,40 @@ export function groupPicker(p: Puzzle, s: Position, selected?: string) {
 
 export const tint = (i: number) => `hsl(${(169 + 137.5 * i) % 360} 69% 85%)`;
 
+function intersectionTable(n: number, keys: string[]) {
+  const groups = keys.map((key) => colorGroups(n, "custom", key));
+  const [rows, cols] = groups;
+  if (groups.length === 1) return "";
+  if (groups.length === 2) {
+    const header = cols.map((c) => `<th scope="col">${digitList(c.mask)}</th>`).join("");
+    const body = rows
+      .map(
+        (r) =>
+          `<tr><th scope="row">${digitList(r.mask)}</th>${cols
+            .map((c) => `<td>${digitList(r.mask & c.mask) || "·"}</td>`)
+            .join("")}</tr>`,
+      )
+      .join("");
+    return `<div class="logic-cross"><table><caption>At most one digit fits both groups</caption>
+      <thead><tr><td>∩</td>${header}</tr></thead><tbody>${body}</tbody></table></div>`;
+  }
+  const header = range(n)
+    .map((i) => `<th scope="col">${symbol(i + 1)}</th>`)
+    .join("");
+  const body = groups
+    .map(
+      (partition, i) =>
+        `<tr><th scope="row">${esc(keys[i])}</th>${range(n)
+          .map((j) => `<td>${partition.findIndex((g) => g.mask & bit(j + 1)) + 1}</td>`)
+          .join("")}</tr>`,
+    )
+    .join("");
+  return `<div class="logic-cross"><table><caption>Each digit has a different column of group numbers</caption>
+    <thead><tr><td>Digit</td>${header}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
 export function groupLegend(n: number, s: Position, m?: Move, selected?: string) {
+  if (m?.partitions) return intersectionTable(n, m.partitions);
   const key = viewedGrouping(n, s, m, selected);
   const links = groupLinks(s, key);
   if (!key)

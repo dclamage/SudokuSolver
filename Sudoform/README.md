@@ -120,6 +120,12 @@ Group steps use allowed digit pairs, including custom pair tables. With three gr
 
 Choose **Write hint** on one of these steps to keep the grouping with your nudge. A matching hint works in Playtest even if the player never opens the grouping picker. **Check bypass** can credit a different route that independently resolves the groups. Group steps are unavailable while respecting fog, on One Up and on Fillomino.
 
+### When groups identify a digit
+
+Open `#intersections` or **Two lines, one digit** in Setting examples. The lines share their ends. Follow either line first. The entropic line puts both ends in one band. The modular line puts both ends in one remainder class. **Combine groups** shows that each intersection contains just one digit. The two cells have to match even though their actual value is still unknown.
+
+Apply the step, then **Track a label**. Pencilshire uses a printed letter if one is available for this digit. Otherwise it creates a temporary one. Applying **Shared candidates** narrows both lists to 2–8. Try **Playtest → Hint** for the four nudges. Undoing the proof removes the temporary label. It never changes the puzzle artwork.
+
 ### Tracking an unknown digit
 
 Try `#identity` or **Setting examples → One digit, two labels**. All six digits fit every square across the 57,600 solutions. Yet in the bottom row only R6C3 can be C. After that, the only place for B in that row is already labeled A. Apply **Merge labels** to work with A and B as one unknown. Their shared digit is still undetermined.

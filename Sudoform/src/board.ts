@@ -342,7 +342,7 @@ export function board(p: Puzzle, v: View) {
         `<rect x="${x}" y="${y}" width="1" height="1" stroke="#9695ae" stroke-width=".016" fill="none"/>`;
     if (!hasDigits(p)) continue;
     const learnedLabel = v.addedLabels?.[i];
-    if (learnedLabel && !covered)
+    if (learnedLabel && !covered && !v.identity?.copies.includes(i))
       contents += label(x + 0.72, y + 0.16, learnedLabel, 0.203, "#09614c", 700, true);
     const given = !covered && (v.play || !v.hidden.has("given")) && p.givens[i];
     const d = given || v.values?.[i] || v.solution?.[i];

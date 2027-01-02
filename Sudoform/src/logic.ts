@@ -31,8 +31,9 @@ import type { RequiredDigit } from "./grouped-links.js";
 import { chains, type LinkPoint } from "./chains.js";
 import { colorMoves } from "./color-logic.js";
 import { groupLinks, type Sides } from "./group-options.js";
-import { learnLabel, type LabelClaim, type LabelState } from "./label-state.js";
-import { labelMoves, startLabels } from "./label-logic.js";
+import { initialLabels, learnLabel, type LabelClaim, type LabelState } from "./label-state.js";
+import { inspectLabel, labelMoves, startLabels } from "./label-logic.js";
+import { identityMoves } from "./group-identities.js";
 import { methodMove, prepareMethods, type Citation } from "./method.js";
 
 export interface Position {
@@ -55,6 +56,7 @@ export interface Move {
   sides?: Sides;
   grouping?: string;
   byColor?: boolean;
+  partitions?: string[];
   label?: LabelClaim;
   house?: string;
   justifications?: { house: string; focus: number[]; reason: string }[];
@@ -222,7 +224,11 @@ export function applyMove(p: Puzzle, s: Position, move: Move): Position {
         else next.parity=links;
       }
     }
-    if (s.labels) next.labels = move.label ? learnLabel(s.labels, move.label) : s.labels;
+    if (move.label && move.partitions) {
+      const labels = s.labels ?? initialLabels(range(p.n*p.n), groups(p));
+      next.labels = learnLabel(labels, move.label, !inspectLabel(p,s,move.label.source));
+      delete next.activeGrouping;
+    } else if (s.labels) next.labels = move.label ? learnLabel(s.labels, move.label) : s.labels;
     return next;
   }
   const revealed = revealedBy(p, s, move);
@@ -252,6 +258,8 @@ export function applyMove(p: Puzzle, s: Position, move: Move): Position {
 
 export function describe(m: Move, n: number) {
   if (m.place) return `${squareName(n, m.place[0])} = ${m.place[1]}`;
+  if (m.label && m.partitions)
+    return `${rc(m.label.source,n)} = ${rc(m.label.targets[0],n)} = ${m.label.name}`;
   if (m.label) {
     const { name, targets, same } = m.label;
     return targets.map(i => rc(i, n)).join(", ") + (same ? " = " : " ≠ ") + name;
@@ -742,6 +750,7 @@ function basicMoves(c: ReturnType<typeof context>, s: Position, required: Requir
       const move = methodMove(proof, s);
       if (move) moves.push(move);
     }
+  if (s.groupLinks && (all || !moves.length)) moves.push(...identityMoves(p, s));
   if (s.labels && (all || !moves.length)) moves.push(...labelMoves(p, s));
   if (all || !moves.length) moves.push(...colorMoves(p, s,grouping));
   if (p.exterior) exteriorMoves(p, s, moves);

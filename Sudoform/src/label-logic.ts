@@ -39,6 +39,10 @@ function labelContext(p: Puzzle, s: Position) {
     const prev = names.get(id);
     names.set(id, prev ? prev + "/" + e.label : e.label!);
   }
+  for (const [cell,name] of Object.entries(s.labels.aliases??{})) {
+    const id=root[+cell], prev=names.get(id);
+    names.set(id, prev ? prev + "/" + name : name);
+  }
   function view(id: number): LabelView {
     const possible: number[] = [];
     for (let i = 0; i < root.length; i++)
@@ -72,6 +76,10 @@ export function addedLabels(p: Puzzle, s: Position) {
     const id = root[e.cells[0]];
     if (!names.has(id)) names.set(id, e.label!);
     for (const c of e.cells) marks.add(c);
+  }
+  for (const [cell,name] of Object.entries(s.labels.aliases??{})) {
+    const id=root[+cell];
+    if(!names.has(id)) names.set(id,name);
   }
   return root.map((key, i) => (marks.has(i) ? undefined : names.get(key)));
 }

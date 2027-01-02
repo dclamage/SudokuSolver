@@ -818,6 +818,7 @@ export function pathPanel(
       ${button("frame:" + (index + 1), "Next", "", "btn", !m ? "disabled" : "")}</div>
       ${fogStatus(p, s, m)}
       ${m ? `<div class="trace-current"><b>${esc(m.title)}</b><p class="help">${esc(m.reason)}</p><b class="violet help">${describe(m, p.n)}</b></div>` : `<small>${solved ? "All digits filled." : bypass ? "Reached the intended conclusion." : "No further steps on this route."}</small>`}
+      ${m?.partitions ? groupLegend(p.n, s, m) : ""}
       ${button("resume-logic", "Explore from here", "", "link")}
       </div>` +
     steps
@@ -891,7 +892,7 @@ export function logicalPanel(
     ${m?.citation ? button("deduction:inspect","Inspect proof","analyze","link") : ""}
     ${!s.visible ? groupLegend(p.n,s,m,options.grouping) : ""}
     <div class="pair">
-    ${s.labels ? button("watch:" + (m?.label?.source ?? labelList(p, s)[0]?.[0]), "Track a label", "clone") : ""}
+    ${s.labels ? button("watch:" + (m?.label && inspectLabel(p,s,m.label.source) ? m.label.source : labelList(p,s)[0][0]), "Track a label", "clone") : ""}
     ${!s.visible && !p.fill && !p.oneUp && hasDigits(p) ? button("group-steps","Group steps","group") : ""}
     </div>
     ${hints}

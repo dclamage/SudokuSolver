@@ -66,7 +66,11 @@ export function extraGroupings(p: Puzzle, s: Position, selected?: string) {
   if (selected) keys.add(selected);
   if (p.elements.some((e) => e.kind === "entropy")) keys.add(groupKey(colorGroups(p.n, "bands")));
   if (p.elements.some((e) => e.kind === "modular")) keys.add(groupKey(colorGroups(p.n, "mod3")));
-  for (const h of p.hints ?? []) if (h.grouping && h.n === p.n) keys.add(h.grouping);
+  for (const h of p.hints ?? [])
+    if (h.n === p.n) {
+      if (h.grouping) keys.add(h.grouping);
+      if (h.partitions) for (const key of h.partitions) keys.add(key);
+    }
   if (s.groupLinks) for (const key of Object.keys(s.groupLinks)) keys.add(key);
   return keys;
 }

@@ -4169,6 +4169,14 @@ dialog:has(.rt-play) { width: min(94vw,620px); }
 #use-groups {flex:none}
 .group-legend {display:flex;gap:.35rem;flex-wrap:wrap}
 .group-legend span {font-size:.81rem;font-weight:600;padding:.24em .6em;border-radius:.4rem;color:#282440}
+.logic-cross {max-width:100%;min-width:0;overflow-x:auto}
+.logic-cross table {width:100%;border-spacing:2px;font-size:.86rem;font-variant-numeric:tabular-nums}
+.logic-cross caption {font-size:.8rem;text-align:left;color:var(--muted);padding-bottom:.28rem}
+.logic-cross td,.logic-cross th {padding:.25rem .42rem;text-align:center;background:#f4f2fa;border-radius:.28rem}
+.logic-cross th[scope=col] {background:#ede7ff;color:#463386}
+.logic-cross th[scope=row] {background:#daf5ed;color:#135748}
+.logic-cross td {font-weight:620}
+.logic-cross tbody tr:hover td {background:#fff0c2}
 .move-title {flex-wrap:wrap}
 .move-title h3 {overflow-wrap:anywhere;min-width:0}
 #move-house {width:auto;max-width:100%;padding:.4rem;font-size:.92rem}

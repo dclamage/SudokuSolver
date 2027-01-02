@@ -1,6 +1,6 @@
 import { colorMoves, parityMoves } from "./color-logic.js";
 import { makeHint } from "./logical-hints.js";
-import { startLogic, applyMove, type Move } from "./logic.js";
+import { startLogic, applyMove, movesFor, type Move } from "./logic.js";
 import { sumClue } from "./sum-clue.js";
 import { connectionClue } from "./connection-clue.js";
 import { emptyRoute } from "./route.js";
@@ -28,6 +28,7 @@ interface SettingExample {
     | "return-line"
     | "coloring"
     | "bands"
+    | "intersections"
     | "hints"
     | "identity"
     | "deduction"
@@ -276,6 +277,12 @@ export const settingExamples: SettingExample[] = [
     },
   },
   {
+    name: "Two lines, one digit",
+    tool: "intersections",
+    prompt: "An entropic line and a modular line share both ends. Can you show the ends are equal while seven digits still fit? Try the four hints or apply the steps in either order.",
+    make: intersectionExample,
+  },
+  {
     name: "Ripple Effect",
     prompt: "Try True Candidates on the original Sudoku.",
     make: sample,
@@ -330,5 +337,30 @@ function guidedExample() {
     "What can the total tell you without knowing the actual digits?",
     "Read the diagonal from E. Two copies of a letter contribute an even amount.",
   );
+  return p;
+}
+
+function intersectionExample() {
+  const p = blank(9);
+  p.title = "Two lines, one digit";
+  p.elements = [
+    {kind:"entropy",cells:[0,1,2,12]},
+    {kind:"modular",cells:[0,10,11,12]},
+  ];
+  p.givenMarks = { center: Array(81).fill(0), corner: Array(81).fill(0) };
+  p.givenMarks.center[0] = 0b011111111;
+  p.givenMarks.center[12] = 0b111111110;
+  let s = startLogic(p);
+  for (const [title, nudge, direction] of [
+    ["Same group","Compare both triples on the entropic line. What stays the same?", "Look at the end cells, R1C1 and R2C4."],
+    ["Same group","Can you repeat the argument with a different grouping?", "Follow the modular line between the same two cells."],
+    ["Combine groups","How many digits fit both a band and a remainder?", "Compare the ends using both relationships at once."],
+    ["Shared candidates","What can the two sets of pencilmarks tell each other?", "Check the smallest and largest digits."],
+  ]) {
+    const m = movesFor(p,s,false).find(m=>m.title===title);
+    if (!m) continue;
+    (p.hints ??= []).push(makeHint(9,m,nudge,direction));
+    s = applyMove(p,s,m);
+  }
   return p;
 }
