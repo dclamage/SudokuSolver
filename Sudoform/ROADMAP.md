@@ -40,7 +40,9 @@ Row 5 starts with a [technique library](README.md#technique-library) sharing the
 
 [Hybrid templates](README.md#combine-shading-with-digits) add independently editable digit permissions to either color. Setters can compare replacement counts across full answers, layouts or digit grids and write hints for overlaps between clues and house quotas. [Hybrid checks](tests/hybrid-counts.test.mjs) enumerate every 4×4 Sudoku and test projected counts, entry-to-color and color-to-entry moves.
 
-The [link preview](README.md#open-a-puzzle-link) supports 31 types, including four sharing room boundaries and three with Latin edge or margin clues. Search examples by name, rule or size. [Compare edge clues](README.md#compare-edge-clues) includes both inequality directions, numbered differences and ratios. It can keep a parallel clue or replace one and compare the resulting answer sets. Extend this workflow to reusable pair definitions.
+The [link preview](README.md#open-a-puzzle-link) supports 32 types, including four sharing room boundaries and three with Latin edge or margin clues. Search examples by name, rule or size. [Compare edge clues](README.md#compare-edge-clues) includes both inequality directions, numbered differences and ratios. It can keep a parallel clue or replace one and compare the resulting answer sets. Extend this workflow to reusable pair definitions.
+
+[Drawing a Nonogram](README.md#nonogram) shares line propagation, editing and comparisons with Cross the Streams. [Run tests](tests/streams.test.mjs) check private pictures, all 16 connectivity and square combinations and hybrid digit restrictions. Extend these steps to line hints and rectangular layouts.
 
 [Guide-based clue placement](README.md#paint-clues-from-an-answer) works on five numbered shading types and two piece inventories. It keeps one example or intended answer while applying and evaluating edits. A Nurikabe transfer is one action with two changed cells and a fresh search. Expand the same interaction to anchored tools and wildcard clues.
 

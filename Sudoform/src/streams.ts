@@ -4,6 +4,28 @@ import { range } from "./model.js";
 
 export type Streams = Extract<Field, { kind: "streams" }>;
 
+// Older documents have neither option and use Cross the Streams rules.
+export function runPreset(f: Streams) {
+  const connected = f.connected ?? 1, square = f.noSquare ?? 1;
+  return connected === 0 && square === 0 ? "nonogram"
+    : connected === 1 && square === 1 ? "streams" : "custom";
+}
+
+export function setRunPreset(f: Streams, name: "nonogram" | "streams") {
+  f.connected = f.noSquare = name === "nonogram" ? 0 : 1;
+  f.allowEmpty = name === "nonogram";
+}
+
+export function runTitle(f: Streams) {
+  const preset = runPreset(f);
+  if (preset === "streams") return "Cross the Streams";
+  return exactRuns(f) ? "Nonogram" : "Run clues";
+}
+
+export function exactRuns(f: Streams) {
+  return runPreset(f) === "nonogram" && !f.runs.some((s) => /[?*]/.test(s));
+}
+
 // One line per row, then one per column, in reading order. Blank means
 // unconstrained. Zero explicitly forces the entire line to be light.
 export function readRuns(text: string, n: number) {
@@ -41,6 +63,21 @@ export function answerRuns(cells: number[], answer: ArrayLike<number>) {
 }
 export function missingRuns(n: number, f: Streams, answer: ArrayLike<number>) {
   return f.runs.map((s, i) => s || answerRuns(runCells(n, i, f.digits ? n * n : 0), answer));
+}
+
+// Sketch pixels are local to the editor. The document receives only
+// the two margins touched by a pixel, or all margins at sketch start.
+export function pictureRuns(n: number, f: Streams, picture: number[], pixel?: number) {
+  const write = (line: number) => {
+    f.runs[line] = answerRuns(runCells(n, line), picture);
+  };
+  if (pixel === undefined) {
+    for (let i = 0; i < n * 2; i++) write(i);
+    f.clues.fill(0);
+  } else {
+    write(Math.floor(pixel / n));
+    write(n + (pixel % n));
+  }
 }
 
 export const runSpacing = 0.59;

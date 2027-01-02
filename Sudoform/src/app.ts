@@ -112,7 +112,7 @@ import { hintReview } from "./hint-review.js";
 import { findRehearsedStep } from "./hint-rehearsal.js";
 import { bankSummary } from "./inventory-controls.js";
 import { pieceSize } from "./pieces.js";
-import { fieldName, fieldTitles, type Genre } from "./fields.js";
+import { fieldName, fieldTitle, fieldTitles, type Genre } from "./fields.js";
 import { shadeEditor } from "./shade-editor.js";
 import { choiceEditor } from "./choice-editor.js";
 import { recipeEditor, placeRecipe } from "./recipe-editor.js";
@@ -478,7 +478,7 @@ function renderLeft() {
   }
   if (p.field && pure() && !play) {
     get("left").innerHTML =
-      `<div class="spread"><h2>${p.field.kind === "template" ? esc(p.field.definition.name) : fieldTitles[p.field.kind]}</h2>${button("tool:grid", "New grid", "plus", "link")}${ib("close-drawer", "Close tools", "close", "mobile")}</div>
+      `<div class="spread"><h2>${p.field.kind === "template" ? esc(p.field.definition.name) : fieldTitle(p.field)}</h2>${button("tool:grid", "New grid", "plus", "link")}${ib("close-drawer", "Close tools", "close", "mobile")}</div>
     <div class="stack">${button("tool:" + p.field.kind, p.field.kind === "tapa" ? "Edit Tapa clues" : "Edit clues and rules", p.field.kind, "primary")}
     ${starBorders(p) ? button("tool:star-regions", "Region impact", "stars") : ""}
     ${p.field.kind === "stars" ? button("tool:region", "Paint regions", "grid") : ""}
@@ -487,7 +487,7 @@ function renderLeft() {
     <h3>Rules</h3><p class="help">${esc(rulesText(p))}</p>
     <h3>New layout</h3>${p.field.kind === "template" ? button("tool:types", "Puzzle types", "template") : (Object.keys(fieldTitles) as Genre[])
       .filter((k) => k !== p.field?.kind)
-      .map((k) => button("tool:" + k, fieldTitles[k], k))
+      .map((k) => (k === "streams" ? button("tool:nonogram", "Nonogram", "nonogram") : "") + button("tool:" + k, fieldTitles[k], k))
       .join("")}</div>`;
     return;
   }
@@ -983,7 +983,7 @@ function renderRight(reset = false) {
           ? `<div class="stack field-card">${play ? button("region-notes", "Draw regions", "chaos") : button("tool:chaos", "Region candidates", "chaos") + (p.chaos.marks?.length ? button("tool:counting", "Counting circles", "counting") : "")}${button("compare", "Compare digits and regions", "analyze")}<small>Logical moves cover digits.</small></div>`
           : "") +
         (p.field
-          ? `<div class="stack field-card">${"pieces" in p.field ? `<div class="bank-strip">${bankSummary(p.field)}</div>` : ""}${play ? "" : button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind)}${!play && starBorders(p) ? button("tool:star-regions", "Region impact", "stars") : ""}${p.field.digits && !p.chaos && !p.route ? button("compare", "Check digits and layout", "analyze") : ""}<small>${p.field.digits ? "Logical steps cover digits only." : p.route ? "Different routes may share a layout." : "Each solution is one layout."}${showCandidates ? " Forced states are marked. Blank cells allow both." : ""}</small></div>`
+          ? `<div class="stack field-card">${"pieces" in p.field ? `<div class="bank-strip">${bankSummary(p.field)}</div>` : ""}${play ? "" : button("tool:" + p.field.kind, "Edit " + fieldTitle(p.field), p.field.kind)}${!play && starBorders(p) ? button("tool:star-regions", "Region impact", "stars") : ""}${p.field.digits && !p.chaos && !p.route ? button("compare", "Check digits and layout", "analyze") : ""}<small>${p.field.digits ? "Logical steps cover digits only." : p.route ? "Different routes may share a layout." : "Each solution is one layout."}${showCandidates ? " Forced states are marked. Blank cells allow both." : ""}</small></div>`
           : "") +
         (tasks.pending ? cancel : "") +
         '<hr style="margin-bottom:1.2rem">' +
@@ -1725,9 +1725,9 @@ function selectTool(k: string) {
     return;
   }
   if (k === "intentions") return editIntentions();
-  if (Object.hasOwn(fieldTitles, k)) {
+  if (k === "nonogram" || Object.hasOwn(fieldTitles, k)) {
     dialog('<div id="field-editor" class="lab"></div>');
-    closeEditor = fieldEditor(get("field-editor"), p, k as Genre, (next, fresh) => {
+    closeEditor = fieldEditor(get("field-editor"), p, k as Genre | "nonogram", (next, fresh) => {
       if (fresh) create(next);
       else {
         if (!next.field && p.route?.cover === "dark") {
@@ -2842,10 +2842,10 @@ function act(action: string) {
         openCustomGrid(layout as Preset, n);
         break;
       }
-      if (Object.hasOwn(fieldTitles, layout)) {
+      if (layout === "nonogram" || Object.hasOwn(fieldTitles, layout)) {
         if (value("givens").trim())
           throw Error("For a hybrid, start with a digit grid and add a layout from Tools.");
-        create(standalone(layout as Genre, n));
+        create(standalone(layout as Genre | "nonogram", n));
         break;
       }
       if (layout === "fill") {
@@ -4303,7 +4303,7 @@ function openLayout() {
       kind === "one-up" ||
       kind === "simple-loop" ||
       kind === "route" ||
-      Object.hasOwn(fieldTitles, kind)) &&
+      kind === "nonogram" || Object.hasOwn(fieldTitles, kind)) &&
     !modal.open &&
     !play
   )

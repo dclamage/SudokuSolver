@@ -5952,7 +5952,21 @@ button.ec-line {
   gap: .4rem;
 }
 
-/* Cross the Streams keeps the margin labels aligned with the editable cells. */
+/* Run clues keep the margin labels aligned with the editable cells. */
+.stream-art {display:flex;align-items:center;gap:.6rem}
+.stream-art small {color:var(--muted);line-height:1.3}
+.stream-art button {flex:none;min-height:2.5rem;font-weight:650;color:var(--accent);background:var(--lavender)}
+#field-editor.drawing-runs :is(.stream-entry,.field-brushes,.stream-actions,#stream-tip,.lab-actions) {display:none}
+#field-editor.drawing-runs #stream-sketch {color:white;background:var(--accent)}
+#field-editor.drawing-runs #stream-blank {visibility:hidden}
+#field-editor.drawing-runs .stream-board button[data-line] {opacity:1;cursor:default}
+#field-editor.drawing-runs #field-grid button {color:transparent}
+#field-editor.drawing-runs #field-grid button.on {background:#17685f}
+#field-editor.drawing-runs #field-grid button.off {background:white}
+#field-editor.drawing-runs #field-grid button b {display:none}
+#field-editor.drawing-runs #field-grid button strong {color:var(--ink)}
+#field-editor.drawing-runs #field-grid button.on strong {color:white}
+.stream-actions {flex-wrap:wrap}
 .stream-entry {
   display:grid;
   grid-template-columns:max-content minmax(0,1fr) 2.25rem 2.25rem auto;

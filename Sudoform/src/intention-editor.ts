@@ -8,7 +8,7 @@ import { escapeHtml as esc } from "./icons.js";
 import { type Puzzle, type ElementSpec, range, rc, physical, nameOf, validate } from "./model.js";
 import { type Intention, validIntentions, clueGoal } from "./intention-model.js";
 import type { IntentionCheck } from "./intentions.js";
-import { fieldName, fieldSymbol, fieldTitles } from "./fields.js";
+import { fieldName, fieldSymbol, fieldTitle } from "./fields.js";
 import { heading } from "./ui.js";
 import { clueOverlay } from "./board.js";
 import { paintGrid } from "./paint-grid.js";
@@ -74,7 +74,7 @@ export function intentionEditor(
       <label id="intent-move" hidden>Move a public clue to Intentions<select id="intent-public"></select></label>
       <div class="lab-actions" id="intent-relation" hidden><button id="intent-change">Invert goal</button><button id="intent-restore">Make public</button><button id="intent-back">New area</button></div>
       <div id="intent-form">
-      ${layers.length > 1 ? `<div class="brushes">${layers.map((k) => `<button class="btn" id="want-${k}">${k === "layout" ? fieldTitles[p.field!.kind] : k === "region" ? "Regions" : k === "route" ? "Visits" : k === "steps" ? "Steps" : p.fill ? "Sizes" : "Digits"}</button>`).join("")}</div>` : ""}
+      ${layers.length > 1 ? `<div class="brushes">${layers.map((k) => `<button class="btn" id="want-${k}">${k === "layout" ? fieldTitle(p.field!) : k === "region" ? "Regions" : k === "route" ? "Visits" : k === "steps" ? "Steps" : p.fill ? "Sizes" : "Digits"}</button>`).join("")}</div>` : ""}
       <button class="btn" id="intent-anchor" hidden></button>
       <b id="intent-want"></b><div id="intent-values" class="dark-digits"></div>
       ${sizeBox("intent-size", "Toggle size")}

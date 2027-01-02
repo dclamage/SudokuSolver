@@ -346,6 +346,16 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
     if (f.digits) countDigitRules(p, f, rules);
     return countRules(p.n, f, offset, rules);
   }
+  if (f.kind === "streams") {
+    const connected = f.connected ?? 1, noSquare = f.noSquare ?? 1;
+    // Plain picture puzzles need only line filters. Fixed paint already
+    // lives in the engine's initial masks, even on digit hybrids.
+    if (connected || noSquare || !f.allowEmpty)
+      rules.push(shadeArea(p.n, range(f.clues.length).map((i) => i + offset), {
+        connected, noSquare, requiredColors: f.allowEmpty ? 0 : 1, clues: f.clues,
+      }));
+    return rules.concat(streamRules(p.n, f, offset));
+  }
   if (f.kind === "ships" || f.kind === "park") {
     rules.push(inventoryRule(p.n, f, offset));
     if (f.kind === "park")
@@ -432,7 +442,7 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
               clues:
                 f.kind === "nurikabe" || f.kind === "tapa" ? f.clues.map((v) => (v > 2 ? 2 : v)) : f.clues,
               connected: 1,
-              requiredColors: (f.kind === "nurikabe" && f.emptySea) || (f.kind === "streams" && f.allowEmpty) ? 0 : 1,
+              requiredColors: f.kind === "nurikabe" && f.emptySea ? 0 : 1,
               noSquare: f.kind === "aqre" ? 0 : 1,
             },
       ),
@@ -440,7 +450,6 @@ export function fieldRules(p: Puzzle, f: Field): Rule[] {
   }
   // The propagation queue is a stack. Give cheap room and strip
   // deductions a chance to settle before scanning connectivity.
-  if (f.kind === "streams") rules.push(...streamRules(p.n, f, offset));
   if (f.kind === "aqre") rules.push(...aqreRules(p.n, f, offset));
   return rules;
 }

@@ -56,7 +56,7 @@ export function readPuzzLink(input: string): LinkPreview {
   if (id === "battleship" || id === "statuepark") return readPieceLink(link);
   if (id === "cojun" || id === "ripple" || id === "meander") return readNumberRooms(link,id);
   if (id === "kakuro" || id === "kakuru") return readSumLink(link,id);
-  if (id === "cts" || id === "yinyang" || id === "fillomino") return readLayoutLink(link, id);
+  if (id === "cts" || id === "nonogram" || id === "yinyang" || id === "fillomino") return readLayoutLink(link, id);
   const latin = latinGenre(id);
   if (latin) return readLatinLink(link, latin);
   if (id === "slither" || id === "mashu" || id === "yajilin") return readLoopLink(link);

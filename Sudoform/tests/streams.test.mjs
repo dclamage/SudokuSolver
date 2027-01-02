@@ -3,7 +3,8 @@ import test from "node:test";
 import { Engine } from "../dist/engine.js";
 import { standalone, newField } from "../dist/fields.js";
 import { blank, range, validate } from "../dist/model.js";
-import { readRuns, streamStrip, missingRuns } from "../dist/streams.js";
+import { readRuns, streamStrip, missingRuns, pictureRuns, setRunPreset, runPreset } from "../dist/streams.js";
+import { submittedShading } from "../dist/submitted-shading.js";
 import { compareRuns } from "../dist/stream-survey.js";
 import { canBeStreams, penpaStreams } from "../dist/penpa-streams.js";
 import { scl } from "../dist/scene.js";
@@ -88,6 +89,92 @@ function matches(m, runs) {
     ),
   );
 }
+test("Run layouts independently choose connectivity, forbidden squares and an empty picture", () => {
+  const p = standalone("nonogram", 4),
+    f = p.field;
+  assert.equal(runPreset(f), "nonogram");
+  assert.equal(new Engine(p).rules.length, 0);
+  f.runs = ["1 1", "", "?", "*", "", "1", "*", ""];
+  f.clues[5] = 2;
+  const square = (m) => [0, 1, 2, 4, 5, 6, 8, 9, 10].some((i) => ((m >> i) & 51) === 51);
+  const answers = range(65536)
+    .filter((m) => !(m & 32) && matches(m, f.runs))
+    .map((m) => ({
+      m,
+      joins: +connected(m) + 2 * connected(m ^ 65535),
+      blocks: +square(m) + 2 * square(m ^ 65535),
+    }));
+  for (const join of range(4))
+    for (const block of range(4)) {
+      f.connected = join;
+      f.noSquare = block;
+      const valid = answers.filter((a) => (a.joins & join) === join && !(a.blocks & block));
+      const engine = new Engine(validate(p));
+      const r = engine.search(65536, 65536);
+      const bits = (a) => cells.reduce((m, i) => m | (a[i] === 1 ? 1 << i : 0), 0);
+      assert.deepEqual(r.samples.map(bits).sort(), valid.map((v) => v.m).sort());
+    }
+  for (const bad of [-1, 4, 0.5, null, "1"]) {
+    f.connected = bad;
+    assert.throws(() => validate(p), /color rule/);
+  }
+  setRunPreset(f, "streams");
+  assert.equal(runPreset(f), "streams");
+  assert.equal(f.allowEmpty, false);
+});
+test("Drawing changes only run clues, so a second picture stays possible and editable", () => {
+  const p = standalone("nonogram", 4),
+    f = p.field;
+  f.clues[0] = 1;
+  const pixels = cells.map((i) => (i === 0 ? 1 : 2));
+  pictureRuns(4, f, pixels);
+  assert.ok(!f.clues.some(Boolean));
+  pixels[15] = 1;
+  pictureRuns(4, f, pixels, 15);
+  assert.deepEqual(f.runs, ["1", "0", "0", "1", "1", "0", "0", "1"]);
+  const engine = new Engine(p);
+  assert.equal(engine.search(10).count, 2);
+  const tc = engine.trueCandidates(3);
+  for (const i of cells) {
+    const dark = +[0, 3, 12, 15].includes(i);
+    assert.equal(tc.frequency[16 * i], dark);
+    assert.equal(tc.frequency[16 * i + 1], 2 - dark);
+  }
+  assert.equal(submittedShading(p), undefined);
+  f.runs[0] = "0";
+  assert.equal(new Engine(p).search(1).count, 0);
+  const { choices, pending } = compareRuns(p, 0, 5, true);
+  assert.equal(pending, 0);
+  assert.ok(!choices.some((c) => /[?*]/.test(c.clue)));
+  assert.equal(choices.find((c) => c.clue === "1").count, 2);
+  f.runs.fill("0");
+  assert.equal(submittedShading(p).shadingComplete, true);
+  f.allowEmpty = false;
+  assert.equal(new Engine(p).search(1).count, 0);
+  assert.equal(submittedShading(p), undefined);
+});
+test("Picture clues constrain hybrid digits through the same allowed-digit rules", () => {
+  const p = blank(4),
+    f = (p.field = newField(4, "streams", true));
+  setRunPreset(f, "nonogram");
+  f.allowed = [1, 3];
+  pictureRuns(
+    4,
+    f,
+    cells.map((i) => (i < 2 ? 1 : 2)),
+  );
+  const whole = new Engine(validate(p)).search(1000, 1000);
+  assert.equal(whole.count, 48);
+  for (const a of whole.samples) {
+    assert.ok([1, 3].includes(a[0]) && [1, 3].includes(a[1]));
+    assert.deepEqual(
+      a.slice(16),
+      cells.map((i) => (i < 2 ? 1 : 2)),
+    );
+  }
+  p.givens[0] = 2;
+  assert.equal(new Engine(p).search(1).count, 0);
+});
 test("Cross the Streams whole answers and true candidates agree with brute force", () => {
   for (const first of ["*", "0", "1 *", "? 1", "4"]) {
     const p = standalone("streams", 4);

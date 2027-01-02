@@ -1,7 +1,7 @@
 import { Engine } from "./engine.js";
 import { intentionRules } from "./intentions.js";
 import type { Puzzle } from "./model.js";
-import { answerRuns, readRuns, runCells, streamStrip } from "./streams.js";
+import { answerRuns, readRuns, runCells, exactRuns, streamStrip } from "./streams.js";
 
 export interface RunOption {
   clue: string;
@@ -53,8 +53,9 @@ export function compareRuns(
     const key = answerRuns(cells, a);
     tally.set(key, (tally.get(key) || 0) + 1);
   }
-  const edits = new Set([prior, "", "*", "?"]);
-  if (prior && prior !== "0") {
+  const exact = exactRuns(f);
+  const edits = new Set(exact ? [prior, "", "0"] : [prior, "", "*", "?"]);
+  if (!exact && prior && prior !== "0") {
     const tokens = prior.split(" ");
     for (let i = 0; i < tokens.length; i++)
       for (const edit of ["?", "*", ""]) {

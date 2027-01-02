@@ -38,6 +38,41 @@ test("Yin-Yang keeps white and black in player order and rejects incompatible co
   q.field.noSquare = 1;
   assert.match(playerExport(q).reason, /both colors/);
 });
+test("Blank player margins are explicit zeros only for Nonograms", () => {
+  const q = read("nonogram/6/6/12g1111h11112j12g11g21j11g3h");
+  assert.deepEqual(q.field.runs, [
+    "2 1",
+    "1 1",
+    "1 2",
+    "0",
+    "1 1",
+    "3",
+    "2 1",
+    "1 1 1",
+    "1",
+    "1 1 1",
+    "2 1",
+    "0",
+  ]);
+  assert.deepEqual(copy(q).field, q.field);
+  assert.equal(new Engine(q).search(2).count, 1);
+  assert.doesNotMatch(rulesText(q), /Connect all|No 2×2/);
+  const empty = read("nonogram/4/4/v");
+  assert.ok(empty.field.runs.every((s) => s === "0"));
+  assert.equal(writePuzzLink(empty), url("nonogram/4/4/v"));
+  assert.ok(read("cts/4/4/v").field.runs.every((s) => s === ""));
+  for (const symbol of ["0", "."]) assert.throws(() => read("nonogram/4/4/" + symbol + "u"), /positive/);
+  q.field.runs[3] = "";
+  assert.match(playerExport(q).reason, /Row 4.*undecided/);
+  q.field.runs[3] = "?";
+  assert.match(playerExport(q).reason, /Row 4.*wildcard/);
+  q.field.runs[3] = "0";
+  q.field.connected = 1;
+  assert.match(playerExport(q).reason, /Cross the Streams/);
+  q.field.connected = 0;
+  q.field.clues[0] = 1;
+  assert.match(playerExport(q).reason, /fixed shading/);
+});
 test("Run groups count from the board outward, preserving printed order and both wildcard kinds", () => {
   const q = read(runs);
   assert.deepEqual(q.field.runs, ["3", "1 *", "2 1", "?", "1", "3 *", "1 2", "2 ?", "1", "4"]);

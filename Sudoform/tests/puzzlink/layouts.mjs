@@ -7,7 +7,7 @@ import { FillSearch } from "../../dist/fill-search.js";
 import { readPuzzLink, writePuzzLink } from "../../dist/puzzlink.js";
 
 const url = (body) => "https://puzz.link/p?" + body;
-const kind = ["yinyang", "cts", "fillomino"];
+const kind = ["yinyang", "cts", "nonogram", "fillomino"];
 let trips = 0,
   checked = 0;
 function compare(player) {
@@ -33,12 +33,13 @@ function compare(player) {
     );
   } else {
     const outer = Array.from(ref.board.excell).filter((c) => c.qnum !== -1);
-    const runs = q.field.runs.map((_, i) =>
-      outer
-        .filter((c) => (i < n ? c.bx < 0 && c.by === 2 * i + 1 : c.by < 0 && c.bx === 2 * (i - n) + 1))
-        .sort((a, b) => a.bx + a.by - b.bx - b.by)
-        .map((c) => (c.qnum === -2 ? "?" : !c.qnum ? "*" : String(c.qnum)))
-        .join(" "),
+    const runs = q.field.runs.map(
+      (_, i) =>
+        outer
+          .filter((c) => (i < n ? c.bx < 0 && c.by === 2 * i + 1 : c.by < 0 && c.bx === 2 * (i - n) + 1))
+          .sort((a, b) => a.bx + a.by - b.bx - b.by)
+          .map((c) => (c.qnum === -2 ? "?" : !c.qnum ? "*" : String(c.qnum)))
+          .join(" ") || (ref.pid === "nonogram" ? "0" : ""),
     );
     assert.deepEqual(q.field.runs, runs);
   }
@@ -50,7 +51,7 @@ function checker(p) {
   const borders = Array.from(p.board.border);
   return (answer, damage = false) => {
     for (const c of cells) {
-      if (p.pid === "cts") {
+      if (p.pid === "cts" || p.pid === "nonogram") {
         c.qans = +(answer[c.id] === 1);
         continue;
       }
@@ -59,7 +60,7 @@ function checker(p) {
       if (c.qnum === -1) c.anum = v;
     }
     if (damage) {
-      if (p.pid === "cts") for (const c of cells) c.qans = 0;
+      if (p.pid === "cts" || p.pid === "nonogram") for (const c of cells) c.qans = 0;
       else if (p.pid === "fillomino")
         cells.find((c) => c.qnum < 0).anum = 1 + (answer[cells.find((c) => c.qnum < 0).id] % cells.length);
       else cells.find((c) => c.qnum < 0).anum = -1;
@@ -92,6 +93,13 @@ for (const id of kind) {
         if (id === "yinyang") c.qnum = [-1, 1, 2][(c.id + k) % 3];
       }
       if (id === "fillomino") for (const b of Array.from(p.board.border)) b.ques = +((b.id + k) % 5 === 0);
+      if (id === "nonogram") {
+        for (const e of Array.from(p.board.excell)) {
+          const offset = (Math.abs(Math.min(e.bx, e.by)) - 1) / 2;
+          const index = (Math.max(e.bx, e.by) - 1) / 2;
+          e.qnum = [offset === 0 ? n : -1, 1, -1][(index + k) % 3];
+        }
+      }
       if (id === "cts")
         for (const e of Array.from(p.board.excell)) {
           const offset = (Math.abs(Math.min(e.bx, e.by)) - 1) / 2;
@@ -103,27 +111,40 @@ for (const id of kind) {
     }
   }
 }
-console.log(trips, "round trips with three accepted answers and three damaged controls");
+console.log(trips, "round trips with four accepted answers and four damaged controls");
 if (process.argv.includes("--sets")) {
-  for (const id of ["yinyang", "cts"]) {
+  for (const id of ["nonogram", "yinyang", "cts"]) {
     const inputs =
-      id === "cts"
+      id === "nonogram"
         ? [
             [],
             [1],
-            [-2],
-            [0],
-            [-2, 0],
-            [0, -2],
-            [1, 2],
-            [2, 1],
-            [0, 0],
-            [1, -1, -1, -1, 0, -1, -1, -1, 1, -2],
+            ...[
+              [4, 4, 4, 4],
+              [2, 2, 0, 0],
+              [1, 0, 0, 1],
+              [1, 1, 1, 1],
+              [2, 2, 2, 2],
+            ].map((lines) => [...lines, ...lines].flatMap((n) => [n || -1, -1])),
+            new Array(16).fill(1),
           ]
-        : [[], [1], [2], [1, 2], [2, 1, 1, 2]];
+        : id === "cts"
+          ? [
+              [],
+              [1],
+              [-2],
+              [0],
+              [-2, 0],
+              [0, -2],
+              [1, 2],
+              [2, 1],
+              [0, 0],
+              [1, -1, -1, -1, 0, -1, -1, -1, 1, -2],
+            ]
+          : [[], [1], [2], [1, 2], [2, 1, 1, 2]];
     for (const input of inputs) {
       const p = open(url(id + "/4/4/"));
-      const positions = id === "cts" ? p.board.excell : p.board.cell;
+      const positions = id === "yinyang" ? p.board.cell : p.board.excell;
       input.forEach((v, i) => (positions[i].qnum = v));
       const ref = open(playerURL(p));
       const q = compare(ref);

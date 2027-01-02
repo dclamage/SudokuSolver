@@ -7,7 +7,7 @@ import {
   pentominoes,
   tetrominoes,
 } from "./pieces.js";
-import { readRuns } from "./streams.js";
+import { readRuns, runTitle, setRunPreset } from "./streams.js";
 import { rooms } from "./lits.js";
 import { hasSight } from "./sight-lines.js";
 import { mineBase } from "./mines.js";
@@ -27,7 +27,7 @@ export type Field = Layer &
     | Template
     | { kind: "ships"; pieces: string[]; totals: number[]; allowed: number[] }
     | { kind: "park"; pieces: string[]; allowed: number[]; allowFull?: boolean }
-    | { kind: "streams"; runs: string[]; allowed: number[]; allowEmpty?: boolean }
+    | { kind: "streams"; runs: string[]; allowed: number[]; allowEmpty?: boolean; connected?: number; noSquare?: number }
     | { kind: "aqre"; areas: number[]; counts: number[]; allowed: number[] }
     | { kind: "lits"; areas: number[]; allowed: number[] }
     | { kind: "snake"; sizes: number[] }
@@ -58,6 +58,9 @@ export const fieldTitles = {
   yin: "Yin-Yang",
 };
 export type Genre = keyof typeof fieldTitles;
+export function fieldTitle(f: Field) {
+  return f.kind === "streams" ? runTitle(f) : fieldTitles[f.kind];
+}
 export const fieldNames = {
   template: ["Unknown", "Dark", "Light"],
   ships: partNames,
@@ -140,12 +143,13 @@ export function newField(n: number, kind: Genre, digits = false): Field {
 }
 // A layout-only draft always creates a separate document. Attaching one
 // to a digit grid preserves the existing constraints and region geometry.
-export function standalone(kind: Genre, n: number): Puzzle {
+export function standalone(kind: Genre | "nonogram", n: number): Puzzle {
   const q = blank(n);
-  q.title = fieldTitles[kind];
   q.houses = { rows: false, columns: false, regions: false };
   if (kind !== "stars") q.regions.fill(0);
-  q.field = newField(n, kind);
+  q.field = newField(n, kind === "nonogram" ? "streams" : kind);
+  if (kind === "nonogram" && q.field.kind === "streams") setRunPreset(q.field, kind);
+  q.title = fieldTitle(q.field);
   return q;
 }
 export function validateField(p: Puzzle, f: Field) {
@@ -203,6 +207,8 @@ export function validateField(p: Puzzle, f: Field) {
   if (!Array.isArray(f.allowed) || !list(f.allowed, n) || new Set(f.allowed).size !== f.allowed.length)
     throw Error("Choose allowed digits.");
   if (f.kind === "streams") {
+    for (const mask of [f.connected, f.noSquare])
+      if (mask !== undefined && !within(mask, 0, 3)) throw Error("Choose a color rule for the run layout.");
     if (f.allowEmpty !== undefined && typeof f.allowEmpty !== "boolean")
       throw Error("Choose whether an all-light grid is allowed.");
     if (!Array.isArray(f.runs) || f.runs.length !== n * 2 || f.runs.some((s) => readRuns(s, n) !== s))
@@ -349,15 +355,22 @@ export function fieldDescription(f: Field, n: number) {
       "Each number counts mines in neighboring cells, including diagonals. Numbered cells are safe. Filled dots mark mines and hollow dots mark safe cells. " +
       link
     ).trim();
-  if (f.kind === "streams")
+  if (f.kind === "streams") {
+    const connected = f.connected ?? 1, square = f.noSquare ?? 1;
     return [
-      "Connect all dark cells through shared sides. No 2×2 area may be entirely dark.",
-      f.allowEmpty ? "The grid may be all light if the run clues permit it." : "Shade at least one cell.",
       "Read each clue from left to right or top to bottom. It gives the lengths of dark runs in order, separated by at least one light cell.",
-      "? means one run of any positive length. * means any number of runs, including none. A blank gives no restriction. A 0 means no dark cells.",
+      connected & 1 ? "Connect all dark cells through shared sides." : "",
+      connected & 2 ? "Connect all light cells through shared sides." : "",
+      square & 1 ? "No 2×2 area may be entirely dark." : "",
+      square & 2 ? "No 2×2 area may be entirely light." : "",
+      !f.allowEmpty ? "Shade at least one cell." : !(square & 2) ? "The grid may be all light if the run clues permit it." : "",
+      f.runs.some((s) => /[?*]/.test(s)) ? "? means one run of any positive length. * means any number of runs, including none." : "",
+      f.runs.includes("") ? "A blank gives no restriction." : "",
+      f.runs.includes("0") ? "A 0 means no dark cells." : "",
       f.clues.some(Boolean) ? "Filled circles are dark and hollow circles are light." : "",
       link,
     ].filter(Boolean).join(" ");
+  }
   if (f.kind === "aqre")
     return (
       "Connect all dark cells through shared sides. Shade at least one cell. Each numbered room contains exactly that many dark cells. The numbered cell may be dark. No four consecutive cells in a row or column may have the same color, even across room borders. Filled dots mark dark cells and hollow dots mark light cells. " +

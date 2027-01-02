@@ -32,7 +32,7 @@ Paste a direct player URL on the setting board, use **Puzzle menu → Paste puzz
 - **Nurikabe** accepts square grids from 4×4 to 16×16 and positive numbers. The player accepts an empty sea for a single island covering the whole board. **Allow an empty sea** preserves this rule as you edit, while older projects still require sea cells.
 - **Kuromasu** (`kurodoko`), **Cave** and **Kurotto** use squares of order 4–16. **Must appear → Dark (puzz.link)** requires at least one dark cell, even after erasing the last clue. A Kuromasu empty circle or Cave question mark fixes a light cell. Use **Light** or **Cave** to paint one. In Kurotto, **Blank** is a light circle with no count. A zero rules out dark neighbors. **Compare cell** shows the answer count after each replacement. For sight clues, teal highlights a possible view. **Undo stroke** restores a change to the required colors or circle style. For player export, keep Kuromasu numbers circled and Cave numbers plain.
 - **Tapa** accepts square grids of order 4–16. Printed run order is preserved. The [wildcard option](#tapa) stays on for imported player puzzles, even after deleting the last wildcard.
-- **Yin-Yang**, **Cross the Streams** and **Fillomino** accept squares of order 4–16. For Yin-Yang, require both colors to connect and prohibit solid 2×2 squares of either color.
+- **Yin-Yang**, **Cross the Streams**, [**Nonogram**](#nonogram) and **Fillomino** accept squares of order 4–16. For Yin-Yang, require both colors to connect and prohibit solid 2×2 squares of either color.
 - Cross the Streams keeps **Allow all light** on for imported links. Clear the last required run to see its effect. The player supports up to half the grid size rounded up in run symbols per line. Its `*` can cover zero or more runs, and `?` covers one run. Pencilshire’s `0` forces the whole line to be light and has no matching player symbol.
 - Fillomino links preserve sizes through the full board area and individual border segments, even when they do not enclose a region. **Join** and a smaller maximum size are extra public rules, so either prevents export.
 - **Kropki**, **Minarism** and **Skyscrapers** use rows and columns only, on squares of order 4–16. Kropki links require both negative rules with ratio 2, difference 1, and **Either dot color covers ratios and differences**. Tap a dot color, then an edge. **Compare** shows answers gained and lost. Use **Draft markers** to make blank edges undecided, then settle them before exporting.
@@ -309,6 +309,14 @@ Choose **Tapa** in New grid or Tools. **Edit Tapa clues** reopens the editor. Th
 - **Candidates** shows forced shading. **Example** favors a layout satisfying all private intentions. The count and uniqueness label always refer to the public puzzle. A cross on a placement indicates a conflict with intentions. An ellipsis indicates an unfinished check. Use **Finish check** to try again with an unlimited search budget or **Stop** to cancel.
 - Changing one group of exact run lengths to different lengths discards every old solution. Removing a clue can recover previously impossible layouts. Try a 4×4 with **1·1** in r1c1. Three clues in r2c3 each give a different unique solution. They are **5**, **6** and **1·5**.
 - **Find clues** can suggest Tapa numbers that support the intended answer. **Review clues** can show an example that breaks a removed clue. SudokuPad receives clue artwork and rules. Playtest the shading in Pencilshire.
+
+### Nonogram
+
+Choose **Nonogram** in **New grid**, search for “picture” or open `#nonogram`. Choose a size from 4×4 through 16×16. **Draw picture** turns each stroke into row and column clues. Start on a dark cell to erase. Each stroke has one undo. **Done drawing** keeps only the clues in the puzzle. **Resume drawing** returns to the same picture while the editor and its margins stay open. To change an existing picture, choose **Example → Edit example**. This replaces fixed paint and all margins, including wildcards.
+
+Try shading two opposite corners on a 4×4. The counter shows two layouts because the other diagonal fits exactly the same clues. **Forced** shows where they agree. Choose a margin and use **Compare runs** to test replacements. **Run rules** can switch to [Cross the Streams](#cross-the-streams). You can also require connectivity and forbid solid 2×2 blocks independently for each color.
+
+A **+** in a margin leaves the line undecided. **0** requires it to be light. **Set blanks to 0** commits every undecided line with one undo. In [player links](#open-a-puzzle-link) an empty Nonogram margin always means zero. Links need exact runs and no fixed paint. Keep wildcards, hybrid digit restrictions and custom color rules in the editable project.
 
 ### Cross the Streams
 

@@ -1,6 +1,6 @@
 import { range, validate, type Puzzle } from "./model.js";
 import { Tasks } from "./session.js";
-import { readRuns, missingRuns, runCells, type Streams } from "./streams.js";
+import { readRuns, missingRuns, runCells, exactRuns, runPreset, type Streams } from "./streams.js";
 import type { RunComparison } from "./stream-survey.js";
 
 export function streamBoard(n: number, grid: string) {
@@ -8,7 +8,11 @@ export function streamBoard(n: number, grid: string) {
     range(n)
       .map((i) => `<button type="button" data-line="${start + i}"></button>`)
       .join("");
-  return `<div class="stream-entry">
+  return `<div class="stream-art">
+      <button id="stream-sketch" aria-pressed="false">Draw picture</button>
+      <small id="stream-sketch-note"></small>
+    </div>
+    <div class="stream-entry">
       <label for="stream-input" id="stream-label"></label>
       <input id="stream-input" maxlength="96" autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="1 ? * 2" enterkeyhint="next" aria-describedby="stream-tip">
       <button id="stream-one" aria-label="One unknown run" title="One unknown run">?</button>
@@ -22,9 +26,10 @@ export function streamBoard(n: number, grid: string) {
       <div class="stream-rows">${headers(0)}</div>
       ${grid}
     </div>
-    <div class="spread">
+    <div class="spread stream-actions">
       <button id="stream-compare" aria-expanded="false" aria-controls="stream-panel">Compare runs</button>
       <button id="stream-fill" class="link" hidden>Fill missing clues</button>
+      <button id="stream-zeros" class="link" hidden>Set blanks to 0</button>
     </div>
     <div id="stream-panel" hidden>
       <div class="spread"><label>Count cap <input id="stream-cap" type="number" min="1" max="10000" value="${n < 8 ? 100 : 5}"></label>
@@ -55,7 +60,8 @@ export function streamControls(
     n = p.n;
   let line = 0,
     timer = 0,
-    typing = false;
+    typing = false,
+    canResume = false;
   let sample: number[] | undefined;
   const title = (i: number) => (i < n ? "Row " + (i + 1) : "Col " + (i - n + 1));
   function close() {
@@ -123,9 +129,35 @@ export function streamControls(
       timer = window.setTimeout(() => compare(), 150);
     }
   }
-  function draw(tiles: HTMLButtonElement[], sol?: number[]) {
+  function draw(tiles: HTMLButtonElement[], sol?: number[], sketch = false, resume = false) {
     sample = sol;
-    get("fill").hidden = !sol || !f.runs.includes("");
+    canResume = resume;
+    const plain = runPreset(f) === "nonogram";
+    const blanks = f.runs.filter((s) => s === "").length;
+    const hasMargins = blanks < 2 * n;
+    const fixed = f.clues.some(Boolean);
+    const toggle = get("sketch") as HTMLButtonElement;
+    toggle.setAttribute("aria-pressed", String(sketch));
+    toggle.textContent = sketch ? "Done drawing" : sol ? "Edit example" : resume ? "Resume drawing" : fixed && !hasMargins ? "Paint → runs" : "Draw picture";
+    toggle.disabled = !sketch && hasMargins && !sol && !resume;
+    get("sketch-note").textContent = sketch ? "Drag to shade or erase. Only run clues are saved."
+      : sol ? "Replace margins and fixed cells with this picture’s runs."
+      : resume ? "Return to your picture for these clues."
+      : hasMargins ? "Choose Example to draw from an answer."
+      : fixed ? "Turn dark paint into runs and remove fixed cells."
+      : "Generate run clues as you draw.";
+    host.classList.toggle("drawing-runs", sketch);
+    if (sketch && !panel.hidden) {
+      close();
+      panel.hidden = true;
+    }
+    get("tip").textContent = exactRuns(f)
+      ? (blanks ? `${blanks} undecided. ` : "") + "Use spaces between runs. 0 means empty."
+      : "Tap a margin. Separate runs with spaces. ? one run · * any number.";
+    input.placeholder = plain ? "1 2" : "1 ? * 2";
+    get("fill").hidden = !sol || !blanks;
+    get("zeros").hidden = !plain || !blanks || !!sol;
+    (get("blank") as HTMLButtonElement).disabled = sketch;
     get("label").textContent = title(line);
     get("compare").textContent = panel.hidden ? "Compare runs" : "Hide runs";
     get("compare").setAttribute("aria-expanded", String(!panel.hidden));
@@ -136,7 +168,8 @@ export function streamControls(
     } catch (e) {
       input.setCustomValidity((e as Error).message);
     }
-    let longest = 2;
+    // Keep the grid stationary under the pointer throughout a stroke.
+    let longest = sketch ? Math.ceil(n / 2) : 2;
     for (const button of lines) {
       const i = +button.dataset.line!;
       const seq = f.runs[i];
@@ -148,7 +181,8 @@ export function streamControls(
       }
       const parts = invalid ? ["!"] : seq ? seq.split(" ") : ["+"];
       longest = Math.max(longest, parts.length);
-      button.setAttribute("aria-pressed", String(line === i));
+      button.disabled = sketch;
+      button.setAttribute("aria-pressed", String(!sketch && line === i));
       button.setAttribute("aria-label", (button.title = title(i) + " · " + (seq || "Add clue")));
       button.classList.toggle("empty", !seq);
       button.classList.toggle("danger", invalid);
@@ -162,7 +196,7 @@ export function streamControls(
     }
     board.style.setProperty("--slots", String(longest));
     for (const tile of tiles) tile.classList.remove("run-focus");
-    for (const i of runCells(n, line)) tiles[i].classList.add("run-focus");
+    if (!sketch) for (const i of runCells(n, line)) tiles[i].classList.add("run-focus");
   }
   function choose(next: number, focus = true) {
     if (line !== next) {
@@ -176,7 +210,7 @@ export function streamControls(
     }
     typing = false;
     line = next;
-    draw(Array.from(board.querySelectorAll<HTMLButtonElement>("[data-cell]")), sample);
+    draw(Array.from(board.querySelectorAll<HTMLButtonElement>("[data-cell]")), sample, false, canResume);
     if (focus) {
       input.focus({ preventScroll: true });
       input.select();
@@ -232,6 +266,11 @@ export function streamControls(
     if (!sample) return;
     saveStroke();
     f.runs = missingRuns(n, f, sample);
+    check();
+  };
+  get("zeros").onclick = () => {
+    saveStroke();
+    f.runs = f.runs.map((s) => s || "0");
     check();
   };
   get("stop").onclick = () => {

@@ -1,4 +1,5 @@
 import { streamBoard, streamControls } from "./stream-controls.js";
+import { pictureRuns, runPreset, setRunPreset } from "./streams.js";
 import { fleetBoard, inventoryControls, inventoryPanel } from "./inventory-controls.js";
 import { partMarks, partNames } from "./pieces.js";
 import { aqreTools, aqreControls } from "./aqre-controls.js";
@@ -19,7 +20,7 @@ import {
   numberColors,
   fieldName,
   fieldSymbol,
-  fieldTitles,
+  fieldTitle,
   type Genre,
   newField,
   type Field,
@@ -36,12 +37,12 @@ type Draft = Puzzle & { field: Field };
 export function fieldEditor(
   host: HTMLElement,
   p: Puzzle,
-  kind: Genre,
+  layout: Genre | "nonogram",
   save: (puzzle: Puzzle, create: boolean) => void,
 ) {
+  const kind = layout === "nonogram" ? "streams" : layout;
   if (kind === "tapa") return tapaEditor(host, p, save, (n) => standalone(kind, n));
-  const title = fieldTitles[kind],
-    editing = p.field?.kind === kind;
+  const editing = p.field?.kind === kind;
   const tasks = new Tasks();
   const drafts = new Map<string, Draft>();
   const get = (id: string) => host.querySelector<HTMLElement>("#" + id)!;
@@ -55,6 +56,9 @@ export function fieldEditor(
     areas?: number[];
     counts?: number[];
     runs?: string[];
+    picture?: number[];
+    connected?: number;
+    noSquare?: number;
     pieces?: string[];
     totals?: number[];
     total?: number;
@@ -81,7 +85,9 @@ export function fieldEditor(
         ? structuredClone(p)
         : key === "digits"
           ? { ...p, field: newField(p.n, kind, true) }
-          : standalone(kind, +key)) as Draft);
+          : standalone(layout, +key)) as Draft);
+    if (!existing && !editing && key === "digits" && layout === "nonogram" && draft.field.kind === "streams")
+      setRunPreset(draft.field, layout);
     if (
       !existing &&
       !editing &&
@@ -138,11 +144,14 @@ export function fieldEditor(
           ? `<div class="lab-line"><label>Stars per row and column<select id="star-count">${options(digits.slice(0, Math.ceil(n / 2)), f.count)}</select></label></div><label class="flex"><input type="checkbox" id="star-areas" ${f.regions ? "checked" : ""}>Same count in each region</label>`
           : f.kind === "lits"
             ? roomTools
+            : f.kind === "streams"
+              ? `<label>Run rules<select id="run-rules"><option value="nonogram">Nonogram</option><option value="streams">Cross the Streams</option><option value="custom" disabled>Custom</option></select></label>
+              <div class="lab-line">${modes("run-connected", "Connectivity", f.connected ?? 1)}${modes("run-square", "No solid 2×2", f.noSquare ?? 1)}</div>`
             : f.kind === "yin"
               ? `<div class="lab-line">${modes("yin-connected", "Connectivity", f.connected)}${modes("yin-square", "No solid 2×2", f.noSquare)}</div>`
               : "";
     host.innerHTML =
-      heading(title, "dismiss") +
+      heading(fieldTitle(f), "dismiss") +
       `<div class="lab-body">
       <section class="lab-board">
       ${canGuide ? `<div id="guide-tools" hidden><b id="guide-source"></b><button class="btn" id="guide-exit">Done</button><small id="guide-tip"></small></div>` : ""}
@@ -210,6 +219,8 @@ export function fieldEditor(
     let guide: ReturnType<typeof exampleClues> | undefined;
     let guideCounts: ClueImpact[] | undefined;
     let examples: number[][] | undefined;
+    let picture: number[] | undefined;
+    let lastPicture: { pixels: number[]; runs: string[] } | undefined;
     let guideStart = 0;
     let anchor = Math.max(0, f.clues.findIndex(Boolean)),
       rows: IslandOption[] = [];
@@ -239,6 +250,9 @@ export function fieldEditor(
         circled: "circled" in f ? f.circled : undefined,
         areas: "areas" in f ? f.areas.slice() : undefined,
         runs: f.kind === "streams" ? f.runs.slice() : undefined,
+        picture: picture?.slice(),
+        connected: f.kind === "streams" ? f.connected : undefined,
+        noSquare: f.kind === "streams" ? f.noSquare : undefined,
         allowEmpty: f.kind === "streams" ? f.allowEmpty : f.kind === "nurikabe" ? f.emptySea : f.kind === "park" ? f.allowFull : undefined,
         counts: f.kind === "aqre" ? f.counts.slice() : undefined,
         pieces: "pieces" in f ? f.pieces.slice() : undefined,
@@ -252,6 +266,17 @@ export function fieldEditor(
       get("field-grid"),
       draft,
       (i, start) => {
+        if (picture && f.kind === "streams") {
+          if (start) {
+            saveStroke();
+            stroke = picture[i] === 1 ? 2 : 1;
+          }
+          if (picture[i] === stroke) return;
+          picture[i] = stroke;
+          pictureRuns(n, f, picture, i);
+          check();
+          return;
+        }
         if (roomEditor?.touch(i, start)) return;
         if (mode === "compare" && !capInput.reportValidity()) return;
         if (numbered && start) anchor = i;
@@ -371,7 +396,9 @@ export function fieldEditor(
         button("mine-example").hidden = !sol || !!active;
         button("mine-sketch").hidden = mode !== "clues" || !f.clues.includes(1);
       }
-      get("field-note").textContent = impacts
+      get("field-note").textContent = picture
+        ? "Counts use public clues and rules. The picture stays private."
+        : impacts
         ? "Center numbers show public answers after a tap. Green means unique. … means unfinished."
         : active
         ? "Impact counts public answers after each tap. Only placed clues are saved."
@@ -410,7 +437,7 @@ export function fieldEditor(
           (goals ? " ★ fits intentions. ! conflicts." : "");
       }
       tiles.forEach((b, i) => {
-        const preview = sol?.[i + offset] ?? (mode === "forced" ? forced?.[i + offset] : 0);
+        const preview = picture?.[i] ?? sol?.[i + offset] ?? (mode === "forced" ? forced?.[i + offset] : 0);
         const change = active?.edit(f.clues, i);
         const v = change?.after || f.clues[i] || (preview === 3 ? 0 : (preview ?? 0));
         const digit = f.digits ? symbol(sol?.[i] ?? draft.givens[i]) : "";
@@ -486,7 +513,18 @@ export function fieldEditor(
               if ((j === i + n || j % n) && tiles[j]?.classList.contains("on")) link(i, j, "body");
           }
       }
-      runEditor?.draw(tiles, sol);
+      if (f.kind === "streams") {
+        const title = fieldTitle(f);
+        if (create) draft.title = title;
+        host.querySelector("h2")!.textContent = title;
+        (get("run-rules") as HTMLSelectElement).value = runPreset(f);
+        (get("run-connected") as HTMLSelectElement).value = String(f.connected ?? 1);
+        (get("run-square") as HTMLSelectElement).value = String(f.noSquare ?? 1);
+        (get("empty-streams") as HTMLInputElement).checked = !!f.allowEmpty;
+        if (lastPicture && (f.clues.some(Boolean) || f.runs.some((s, i) => lastPicture!.runs[i] !== s)))
+          lastPicture = undefined;
+        runEditor?.draw(tiles, sol, !!picture, !!lastPicture);
+      }
       roomEditor?.draw(tiles);
       if (comparing && sight) previewSight();
       if (comparing && mines) for (const i of mineRing(n, anchor)) tiles[i].classList.add("sight");
@@ -797,6 +835,42 @@ export function fieldEditor(
     }
     if (f.kind === "streams") {
       const empty = get("empty-streams") as HTMLInputElement;
+      const preset = get("run-rules") as HTMLSelectElement;
+      const connected = get("run-connected") as HTMLSelectElement;
+      const square = get("run-square") as HTMLSelectElement;
+      preset.onchange = () => {
+        saveStroke();
+        setRunPreset(f, preset.value === "nonogram" ? "nonogram" : "streams");
+        check();
+      };
+      connected.onchange = square.onchange = () => {
+        saveStroke();
+        f.connected = +connected.value;
+        f.noSquare = +square.value;
+        check();
+      };
+      button("stream-sketch").onclick = () => {
+        if (picture) {
+          lastPicture = { pixels: picture, runs: f.runs.slice() };
+          picture = undefined;
+          paint();
+          return;
+        }
+        const answer = mode === "example" ? (examples ?? result?.samples)?.[sample] : undefined;
+        if (!answer && lastPicture) {
+          mode = "clues";
+          picture = lastPicture.pixels;
+          lastPicture = undefined;
+          check();
+          return;
+        }
+        if (!answer && f.runs.some(Boolean)) return;
+        saveStroke();
+        mode = "clues";
+        picture = answer ? answer.slice(offset, offset + n * n) : f.clues.map((v) => v === 1 ? 1 : 2);
+        pictureRuns(n, f, picture);
+        check();
+      };
       empty.onchange = () => {
         saveStroke();
         f.allowEmpty = empty.checked;
@@ -854,6 +928,7 @@ export function fieldEditor(
     button("field-clear").onclick = () => {
       roomEditor?.close();
       saveStroke();
+      picture = undefined;
       f.clues.fill(0);
       if (f.kind === "streams") f.runs.fill("");
       if (f.kind === "aqre") f.counts.fill(-1);
@@ -896,6 +971,7 @@ export function fieldEditor(
     button("field-undo").onclick = () => {
       roomEditor?.close();
       const prev = history.pop()!;
+      if (prev.picture) mode = "clues";
       f.clues = prev.clues;
       if (colorField) {
         if (prev.requiredColors === undefined) delete colorField.requiredColors;
@@ -915,9 +991,13 @@ export function fieldEditor(
       if ("areas" in f) f.areas = prev.areas!;
       if (f.kind === "streams") {
         f.runs = prev.runs!;
+        picture = prev.picture;
+        for (const key of ["connected", "noSquare"] as const) {
+          if (prev[key] === undefined) delete f[key];
+          else f[key] = prev[key];
+        }
         if (prev.allowEmpty === undefined) delete f.allowEmpty;
         else f.allowEmpty = prev.allowEmpty;
-        (get("empty-streams") as HTMLInputElement).checked = !!f.allowEmpty;
       }
       if (f.kind === "nurikabe") {
         if (prev.allowEmpty === undefined) delete f.emptySea;

@@ -8,7 +8,7 @@ import { boardSpan } from "./fog.js";
 import { squareName } from "./exterior.js";
 import type { BypassOptions } from "./bypass.js";
 import { hasDigits } from "./route.js";
-import { fieldTitles } from "./fields.js";
+import { fieldTitle, fieldTitles } from "./fields.js";
 import { isGlobal, isStamp, needsDots, outsideRecipe } from "./recipe.js";
 import { icon, escapeHtml as esc } from "./icons.js";
 import {
@@ -90,6 +90,7 @@ export const defaults: Record<string, [string, string]> = {
   escape: ["Escape the Grid", ""],
   chaos: ["Chaos Construction", ""],
   route: ["Paths & loops", ""],
+  nonogram: ["Nonogram", ""],
   streams: [fieldTitles.streams, ""],
   aqre: [fieldTitles.aqre, ""],
   lits: [fieldTitles.lits, ""],
@@ -175,6 +176,7 @@ const fieldSearch: Record<string, string> = {
   masyu: "black white pearls loop center",
   yajilin: "arrows shading loop yajirin",
   slitherlink: "loop edge border counts",
+  nonogram: "picture picross nonograms shading runs paint",
   streams: "wildcard nonogram shading runs",
   template: "creek cross count puzzle types custom create discover remix templates",
   ships: "ships fleet submarine",
@@ -346,7 +348,7 @@ export function settings(p: Puzzle) {
       range(13).map((i) => i + 4),
       p.n,
     )}</select></label>
-    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option value="tomtom">TomTom</option><option value="skyscrapers">Skyscrapers</option><option value="partial">Partial jigsaw</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="simple-loop">Simple Loop</option><option value="fill">Fillomino</option><option value="one-up">One Up</option><option value="kakuro">Kakuro</option><option value="kakuru">Kakuru</option><option value="rooms">Number rooms (Cojun, Ripple Effect, Meander)</option><option value="runs">Masked One Up</option><option value="masyu">Masyu</option><option value="yajilin">Yajilin</option><option value="slitherlink">Slitherlink</option><option value="loops">Paired loops</option><option value="streams">Cross the Streams</option><option value="aqre">Aqre</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="ships">Battleships</option><option value="park">Statue Park</option><option value="cave">Cave</option><option value="kuromasu">Kuromasu</option><option value="mines">Minesweeper</option><option value="kurotto">Kurotto</option><option value="nurikabe">Nurikabe</option><option value="tapa">Tapa</option><option value="yin">Yin-Yang</option><option value="samurai">Samurai</option><option value="doppelganger">Doppelganger</option><option value="deconstruction">Deconstruction</option><option value="overlap">Two boards</option><option value="hex">Hexagon</option><option value="rectangle">Rectangle</option><option value="square">Cutout</option></select></label></div>
+    <label>Grid rules<select id="layout"><option>Standard boxes</option><option>Latin square</option><option value="tomtom">TomTom</option><option value="skyscrapers">Skyscrapers</option><option value="partial">Partial jigsaw</option><option>Free digits</option><option value="chaos">Chaos Construction</option><option value="loop">Loop</option><option value="simple-loop">Simple Loop</option><option value="fill">Fillomino</option><option value="one-up">One Up</option><option value="kakuro">Kakuro</option><option value="kakuru">Kakuru</option><option value="rooms">Number rooms (Cojun, Ripple Effect, Meander)</option><option value="runs">Masked One Up</option><option value="masyu">Masyu</option><option value="yajilin">Yajilin</option><option value="slitherlink">Slitherlink</option><option value="loops">Paired loops</option><option value="nonogram">Nonogram</option><option value="streams">Cross the Streams</option><option value="aqre">Aqre</option><option value="lits">LITS</option><option value="snake">Snake Egg</option><option value="stars">Star Battle</option><option value="ships">Battleships</option><option value="park">Statue Park</option><option value="cave">Cave</option><option value="kuromasu">Kuromasu</option><option value="mines">Minesweeper</option><option value="kurotto">Kurotto</option><option value="nurikabe">Nurikabe</option><option value="tapa">Tapa</option><option value="yin">Yin-Yang</option><option value="samurai">Samurai</option><option value="doppelganger">Doppelganger</option><option value="deconstruction">Deconstruction</option><option value="overlap">Two boards</option><option value="hex">Hexagon</option><option value="rectangle">Rectangle</option><option value="square">Cutout</option></select></label></div>
     <div class="pair" id="frame-size" hidden>
       <label>Width<select id="frame-width">${options(range(15).map((i) => i + 2), 6)}</select></label>
       <label>Height<select id="frame-height">${options(range(15).map((i) => i + 2), 4)}</select></label>
@@ -357,7 +359,7 @@ export function settings(p: Puzzle) {
       p.fill
         ? button("tool:fill", "Fillomino settings", "fill")
         : !hasDigits(p)
-          ? `<h3>Current grid</h3>${p.field ? button("tool:" + p.field.kind, "Edit " + fieldTitles[p.field.kind], p.field.kind) : ""}${button("tool:route", p.route ? "Edit route" : "Add route", "route")}`
+          ? `<h3>Current grid</h3>${p.field ? button("tool:" + p.field.kind, "Edit " + fieldTitle(p.field), p.field.kind) : ""}${button("tool:route", p.route ? "Edit route" : "Add route", "route")}`
           : `<h3>Current grid · use each digit once</h3>
     <div class="flex">${(["rows", "columns", "regions"] as const)
       .filter((key) => key !== "regions" || !p.chaos)

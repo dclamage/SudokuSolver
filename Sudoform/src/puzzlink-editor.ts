@@ -97,6 +97,7 @@ export function puzzlePaste(
     ["Meander", "meander/4/4/94g0f0i2n2h4", "rooms digits region path consecutive"],
     ["Kakuro", "kakuro/5/5/48la0.na0lh3l0Bn.0cl.c4a3", "cross sums run totals split clues digits"],
     ["Kakuru", "kakuru/5/5/3.a+4+mD.S.bm+g+A.3", "neighbor sums blocks circle totals digits"],
+    ["Nonogram", "nonogram/6/6/12g1111h11112j12g11g21j11g3h", "picture picross shading exact runs margins"],
   ];
   const samples = examples.map(([name, code, tags]) => {
     const url = "https://puzz.link/p?" + code;
@@ -199,7 +200,9 @@ export function puzzlePaste(
           `<svg viewBox="${-margin - extra} ${-margin - extra} ${size} ${size}" role="img" aria-label="Puzzle preview">${board(q, { selected: [], hidden: new Set() })}</svg>`;
         if (q.field?.kind === "ships" || q.field?.kind === "park")
           el("grid").insertAdjacentHTML("beforeend", `<div class="bank-strip">${bankSummary(q.field)}</div>`);
-        el("note").textContent = q.field
+        el("note").textContent = parsed.name === "Nonogram"
+          ? "A 0 marks an empty line. Tap a margin in the editor to compare replacements."
+          : q.field
           ? (previewNotes[q.field.kind] ?? "Open a copy to edit the clues.")
           : q.fill
             ? "Each number gives the size of its region. Tap a cell to explore sizes and borders."
