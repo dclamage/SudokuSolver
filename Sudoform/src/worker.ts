@@ -47,6 +47,7 @@ import { compareGridCount, compareRoom, type CountIdentity } from "./room-survey
 import { gridEngine, type CustomGrid } from "./custom-grid.js";
 import { compareIslands } from "./island-survey.js";
 import { exampleSurvey, guideExamples } from "./example-survey.js";
+import { countGuides } from "./count-guide.js";
 import { survey, alternatives } from "./layout-analysis.js";
 import { checkIntentions, intendedAnswer } from "./intentions.js";
 import { analyzeRegions, type RegionRequest } from "./region-analysis.js";
@@ -71,6 +72,7 @@ export type Job =
   | { op: "test-link"; index: number; sample: string }
   | { op: "custom-grid"; request: GridRequest }
   | { op: "grid-counts"; grid: CustomGrid; cell: number; cap: number; prove?: boolean }
+  | { op: "count-guides"; grid?: CustomGrid; intended: boolean }
   | { op: "grid-hint"; grid: CustomGrid }
   | { op: "loop-survey"; request: LoopSurveyRequest }
   | { op: "outside-survey"; kind: ExteriorKind; value: number }
@@ -140,7 +142,7 @@ function selectedSizes(p: Puzzle, groups?: AnswerSelection) {
 
 let previousCandidates: CandidateIndex | undefined;
 
-function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" | "grid-counts" | "grid-hint" }>, id: number) {
+function run(p: Puzzle, job: Exclude<Job, { op: "custom-grid" | "loop-survey" | "grid-counts" | "count-guides" | "grid-hint" }>, id: number) {
   if (!hasDigits(p) && ["moves", "path", "impact", "unique"].includes(job.op))
     throw Error("This analysis requires a digit grid.");
   switch (job.op) {
@@ -389,6 +391,7 @@ self.onmessage = ({ data }: { data: { id: number; puzzle: Puzzle; job: Job } }) 
       case "custom-grid": result = analyzeGrid(job.request); break;
       case "loop-survey": result = surveyLoopClues(job.request, progress); break;
       case "grid-counts": result = compareGridCount(job.grid, job.cell, job.cap, job.prove, progress); break;
+      case "count-guides": result = countGuides(job.grid ?? validate(data.puzzle), job.intended); break;
       case "grid-hint": result = gridEngine(job.grid).boundedSearch(0, 0, 12000)?.capped; break;
       default: result = run(validate(data.puzzle), job, id);
     }

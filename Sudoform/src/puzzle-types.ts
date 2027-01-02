@@ -39,6 +39,7 @@ export interface Template {
   // pair for general mappings so old readers reject an unknown restriction.
   allowed: number[] | DigitColors;
 }
+export type CountField = Template & { clues: number[]; digits: boolean };
 export function digitColors(n: number, allowed: Template["allowed"]): DigitColors {
   return Array.isArray(allowed)
     ? { dark: allowed, light: Array.from({ length: n }, (_, i) => i + 1) }

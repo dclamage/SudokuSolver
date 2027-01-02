@@ -16,6 +16,7 @@ import { heading } from "./ui.js";
 import { escapeHtml as esc } from "./icons.js";
 import { downloadType } from "./type-library.js";
 import { colorControls } from "./count-colors.js";
+import { countPainter } from "./count-painter.js";
 import type { CountIdentity } from "./room-survey.js";
 
 export function countEditor(
@@ -40,7 +41,7 @@ export function countEditor(
     width = Math.max(...layers.map((l) => l.side));
   const goals = framed ? !!Object.keys(q.intentions).length : !!q.intentions?.length;
   const canZoom = Math.max(width, height + width - n) >= 8;
-  const undo: ({ anchor: number; value: number; tips: CountTip[] } | { allowed: typeof f.allowed })[] = [];
+  const undo: ({ anchor: number; counts: number[]; tips: CountTip[] } | { allowed: typeof f.allowed })[] = [];
   let identity: CountIdentity = "all";
   const positions = layers.map(({ start, end, side, rows, tool }) => {
     const first = f.counts.slice(start, end).findIndex((v) => v >= 0);
@@ -64,6 +65,7 @@ export function countEditor(
       ${layers.length > 1 ? `<div class="ct-palette" id="ct-palette" role="group" aria-label="Count tool">${toolTabs(tools, layer.index)}</div>` : ""}
       <div class="spread"><b id="ct-where"></b>${canZoom ? '<button class="link" aria-pressed="false" id="ct-zoom">Zoom</button>' : ""}<button class="link" id="ct-undo">Undo</button></div>
       <div id="ct-window"><div id="ct-grid"></div></div>
+      <div id="ct-paint"></div>
       <small id="ct-gesture"></small>
     </div>
     <div class="lab-controls">
@@ -92,19 +94,33 @@ export function countEditor(
     options = el("options"),
     status = el("status"),
     finish = el("finish");
+  const painter = countPainter(el("paint"), grid, q, f, goals, draw, (at, counts, tips) => {
+    undo.push({ anchor: at, counts, tips });
+    choose(at);
+    focusPosition();
+  });
+  function focusPosition() {
+    grid.querySelector<HTMLButtonElement>(`[data-at="${anchor}"]`)?.focus({ preventScroll: true });
+  }
   function gesture(warning?: string) {
     const brush = brushes[layer.index];
-    grid.classList.toggle("ct-painting", repeat.checked);
-    for (const b of grid.querySelectorAll<HTMLButtonElement>("[data-switch]")) b.disabled = repeat.checked;
+    const painting = !!painter.current();
+    repeat.disabled = painting;
+    grid.classList.toggle("ct-painting", painting || repeat.checked);
+    for (const b of grid.querySelectorAll<HTMLButtonElement>("[data-switch]")) b.disabled = painting || repeat.checked;
     el("gesture").textContent =
       warning ??
-      (repeat.checked && brush !== undefined
-        ? brush === -1
-          ? "Tap to erase counts."
-          : "Painting " + brush + ". Tap a matching count to erase it."
-        : layers.length > 1
-          ? "Blue cells count. Tap a clue to edit it or press Space to switch tools."
-          : "Blue squares are counted. Use 0–9 or Delete, or turn on Repeat to paint.");
+      (painting
+        ? el("window").classList.contains("ct-zoom")
+          ? "Tap a blue count to add it or a printed clue to erase it. Swipe to scroll."
+          : "Drag over blue counts to add them. Start on a printed clue to erase."
+        : repeat.checked && brush !== undefined
+          ? brush === -1
+            ? "Tap to erase counts."
+            : "Painting " + brush + ". Tap a matching count to erase it."
+          : layers.length > 1
+            ? "Blue cells count. Tap a clue to edit it or press Space to switch tools."
+            : "Blue squares are counted. Use 0–9 or Delete, or turn on Repeat to paint.");
   }
   function display() {
     const current = f.counts[anchor];
@@ -148,8 +164,9 @@ export function countEditor(
       },
     );
   }
-  function draw() {
-    grid.innerHTML = countBoard(n, f, [anchor], undefined, false, !framed && f.digits ? q.givens : undefined);
+  function draw(message?: string) {
+    painter.refresh();
+    grid.innerHTML = countBoard(n, f, [anchor], undefined, false, !framed && f.digits ? q.givens : undefined, painter.current());
     const length = lengthHere();
     for (const b of host.querySelectorAll<HTMLElement>("[data-ct-tool]"))
       b.setAttribute("aria-pressed", String(+b.dataset.ctTool! === layer.index));
@@ -165,7 +182,7 @@ export function countEditor(
         (tips === 1 ? "nudge" : "nudges") +
         ". Replacing a count clears nudges that use it."
       : "Use Hint during playtest to write a nudge.";
-    gesture();
+    gesture(message);
     display();
   }
   function choose(at: number) {
@@ -186,6 +203,7 @@ export function countEditor(
   }
   const updateColors = f.digits
     ? colorControls(el("colors"), n, f, (next) => {
+        painter.reset();
         undo.push({ allowed: f.allowed });
         f.allowed = next;
         choose(anchor);
@@ -228,6 +246,7 @@ export function countEditor(
     el("zoom").onclick = () => {
       const view = el("window"),
         zoomed = view.classList.toggle("ct-zoom");
+      gesture();
       el("zoom").textContent = zoomed ? "Fit" : "Zoom";
       el("zoom").setAttribute("aria-pressed", String(zoomed));
       if (zoomed) {
@@ -246,8 +265,9 @@ export function countEditor(
     }
     const value = f.counts[anchor];
     if (v !== value) {
-      undo.push({ anchor, value, tips: f.tips });
+      undo.push({ anchor, counts: f.counts.slice(), tips: f.tips });
       editCount(f, anchor, v);
+      painter.changed();
     }
     // Every option replaces this same clue. Its survey stays valid.
     draw();
@@ -260,10 +280,14 @@ export function countEditor(
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-at],[data-switch]");
     if (!b || b.disabled) return;
     const i = +(b.dataset.at ?? b.dataset.switch!);
+    if (painter.current()) {
+      if (!e.detail || grid.closest(".ct-zoom")) painter.paint([i]);
+      return;
+    }
     if (i !== anchor) choose(i);
     const brush = brushes[layer.index];
     if (repeat.checked && brush !== undefined) put(f.counts[i] === brush ? -1 : brush);
-    grid.querySelector<HTMLButtonElement>(`[data-at="${anchor}"]`)?.focus({ preventScroll: true });
+    focusPosition();
   };
   options.onclick = (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-value]");
@@ -278,12 +302,14 @@ export function countEditor(
     const prev = undo.pop();
     if (!prev) return;
     if ("allowed" in prev) {
+      painter.reset();
       f.allowed = prev.allowed;
       updateColors?.();
       return choose(anchor);
     }
-    f.counts[prev.anchor] = prev.value;
+    f.counts.splice(0, f.counts.length, ...prev.counts);
     f.tips = prev.tips;
+    painter.changed();
     choose(prev.anchor);
     scrollToClue();
   };
@@ -316,8 +342,10 @@ export function countEditor(
       while ((i - start) % side !== edge) {
         i += delta[e.key];
         if (i < start || i >= end || !Number.isInteger(i)) break;
-        if (scopeAt(n, tool, i - start, height).length) {
+        const guide = painter.current();
+        if (guide ? guide.counts[i] >= 0 : scopeAt(n, tool, i - start, height).length) {
           choose(i);
+          focusPosition();
           grid.querySelector(`[data-at="${i}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
           break;
         }
@@ -343,6 +371,7 @@ export function countEditor(
   el("browse").onclick = browse;
   choose(anchor);
   return () => {
+    painter.reset();
     document.removeEventListener("keydown", key);
     clearTimeout(timer);
     tasks.cancel();

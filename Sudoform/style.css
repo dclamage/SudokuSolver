@@ -6128,6 +6128,15 @@ button.ec-line {
 #ct-window.ct-zoom {overflow:auto;overscroll-behavior:contain;max-height:min(44dvh,430px);border:1px solid var(--border);border-radius:8px}
 #ct-window.ct-zoom .ct-board {width:100%;max-width:none}
 #ct-grid {min-width:100%}
+#ct-paint {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.4rem}
+#ct-paint button {padding:.45em .7em;min-height:42px;font-size:.9rem}
+#ct-paint small {margin-right:auto;color:var(--ink);font-weight:600}
+#ct-grid.ct-guided {touch-action:none;user-select:none}
+.ct-zoom #ct-grid.ct-guided {touch-action:manipulation}
+.ct-guided .ct-cell.ct-1 {background:#68677c;color:white}
+.ct-guided .ct-cell.ct-2 {background:white}
+.ct-guided .ct-token.suggested {background:#e2f3ff;border:1px dashed #1461af;color:#064b99}
+.ct-guided .ct-stroke .ct-token {box-shadow:0 0 0 3px #15ac80}
 #ct-window.ct-zoom #ct-grid {min-width:0;margin:auto}
 .ct-cell.ct-add {box-shadow:inset 0 0 0 3px #0da66d}
 .ct-anchors {grid-template-columns:repeat(var(--ct-grid),1fr);grid-template-rows:repeat(var(--ct-rows),1fr)}
@@ -6166,6 +6175,11 @@ button.ec-line {
 .ct-digits .centered .ct-at .ct-token {margin:4% 0 0 20%;width:28%;font-size:calc(20cqi / var(--ct-side))}
 .ct-digits .centered .ct-at .ct-token.empty:not(.picked) {margin:13% 0 0 29%;width:10%}
 .ct-digits .vertex .ct-at .ct-token:not(.empty),.ct-digits .vertex .ct-at .picked {width:36%;font-size:calc(23cqi / var(--ct-side))}
+.ct-guided .ct-digits .centered .ct-at .ct-token {margin:4% 0 0 23%;width:37%;font-size:calc(27cqi / var(--ct-side))}
+.ct-guided .ct-digits .vertex .ct-at .ct-token:not(.empty) {width:42%;font-size:calc(28cqi / var(--ct-side))}
+.ct-guided .ct-digits .ct-cell b {top:65%;font-size:calc(41cqi / var(--ct-side))}
+.ct-guided .ct-board:not(.ct-mixed,.ct-digits) .centered .ct-at {align-items:center;justify-content:center}
+.ct-guided .ct-board:not(.ct-mixed,.ct-digits) .centered .ct-token {width:60%;font-size:calc(39cqi / var(--ct-side))}
 #ct-colors,.ct-links[open] {display:grid;gap:.45rem}
 #ct-colors {border-top:1px solid var(--line);padding-top:.65rem}
 .ct-links [role=alert]:empty {display:none}
@@ -6205,7 +6219,7 @@ button.ec-line {
   .ct-board {max-width:min(calc(38dvh * var(--ct-ratio,1)),360px)}
   .ct-hint .ct-board {max-width:min(calc(32dvh * var(--ct-ratio,1)),320px)}
   #ct-options {grid-template-columns:repeat(auto-fit,minmax(42px,1fr));gap:3px}
-  #ct-options:has(button:nth-child(6):last-child) {grid-template-columns:repeat(6,minmax(0,1fr))}
+  #ct-options:has(button:nth-child(6):last-child) {grid-template-columns:minmax(3.2rem,1fr) repeat(5,minmax(0,1fr))}
   #ct-options button {min-width:0}
   #ct-options small {overflow-wrap:anywhere}
   #ct-options button:first-child b {font-size:.76rem}

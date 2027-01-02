@@ -295,6 +295,14 @@ For a standalone rectangle, choose **Use on → Rectangle**, set **Width** and *
 - Use **Write a setter nudge** at any of these steps. Your wording is shown when the relevant numbers and local marks match again. Replacing a number clears its nudges. The count deduction uses only its cited clues and marks. Free text is author commentary. A separate bounded consistency check withholds hints when entries conflict or the search is inconclusive.
 - **Export** on a type card saves the definition and attribution. **Import type** adds a definition to local storage. The editable puzzle embeds its own copy and carries private goals and nudges. SudokuPad export includes rules and clue artwork. It does not carry Pencilshire’s analysis or hint system.
 
+#### Paint custom counts
+
+Choose **Paint from answer** in the count editor. **Use intentions** asks for a shading that meets all your private goals together. The numbers in **Clue impact** still count public answers. If the goals conflict, you can try a public answer or change the draft.
+
+- Dashed blue numbers are suggestions. Tap one to print it, or drag over several. Start on an existing number to erase. Each stroke is one **Undo**. When zoomed, tap to paint and swipe to scroll.
+- Switch between the cell and vertex tools to use the same shading. Zero is a real suggestion. A position stays empty if the stencil misses the board or the numbered cell would have the wrong color.
+- **Next** cycles through the sampled shadings that still fit the draft. **Done** hides the guide. Entering a conflicting number manually or changing the digit colors also closes it. Saving keeps only the clues you placed.
+
 #### Combine shading with digits
 
 In **Puzzle types → Use on**, choose **New Sudoku + shading** or **Current digits**, then **Use** or **Remix** a type. A separate layout requires a digit grid without another layout. Existing givens, regions, constraints and house switches stay in place. Save the changes together or close to discard. **Remove shading layer** keeps the underlying digit puzzle. Resolve any dependent rules and layout intentions before removing it.

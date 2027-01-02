@@ -5,17 +5,16 @@ import {
   scopeAt,
   type CountTool,
   type CountLayer,
-  type Template,
+  type CountField,
 } from "./puzzle-types.js";
 import type { CountMove } from "./count-logic.js";
+import type { CountGuide } from "./count-guide.js";
 import { Tasks } from "./session.js";
 import { symbol } from "./model.js";
 
 // Editing and hint dialogs are mutually exclusive. Reuse the worker across
 // steps, while canceling unfinished jobs whenever either dialog closes.
 export const countTasks = new Tasks();
-
-export type CountField = Template & { clues: number[]; digits: boolean };
 
 export function placeName(layer: CountLayer, at: number) {
   const { tool, side, start } = layer,
@@ -44,6 +43,7 @@ export function countBoard(
   move?: CountMove,
   reveal = false,
   digits?: number[],
+  guide?: CountGuide,
 ) {
   const height = f.clues.length / n;
   const layers = countLayers(n, f.definition, height);
@@ -66,9 +66,9 @@ export function countBoard(
       const placed = reveal && move?.place?.cell === i ? move.place.digit : undefined;
       const state = v || added;
       const highlight = move?.shared.includes(i) ? "shared" : affected.has(i) ? "focus" : "";
-      const under = cellLayer && (f.counts[cellLayer.start + i] >= 0 || active.includes(cellLayer.start + i));
+      const under = cellLayer && (guide || f.counts[cellLayer.start + i] >= 0 || active.includes(cellLayer.start + i));
       const mark = state === 2 ? "○" : state === 1 ? "●" : "";
-      return `<div class="ct-cell ct-${state} ${highlight} ${added || placed ? "ct-add" : ""} ${under ? "ct-under" : ""}">${digits ? `<b>${symbol(placed ?? digits[i])}</b><span>${mark}</span>` : mark}</div>`;
+      return `<div class="ct-cell ct-${guide?.layout[i] ?? state} ${highlight} ${added || placed ? "ct-add" : ""} ${under ? "ct-under" : ""}">${digits ? `<b>${symbol(placed ?? digits[i])}</b><span>${mark}</span>` : mark}</div>`;
     })
     .join("");
   const anchors = layers
@@ -85,6 +85,13 @@ export function countBoard(
         const name = placeName(layer, i) + ", " + (v < 0 ? "blank" : v);
         if (editing !== layer)
           return `<div class="ct-at">${v < 0 ? "" : `<button type="button" class="${classes}" data-switch="${i}" aria-label="Edit ${name}">${v}</button>`}</div>`;
+        if (guide) {
+          const next = guide.counts[i];
+          const label = placeName(layer, i) + (v >= 0 ? ", erase " + v : next < 0 ? ", unavailable" : ", paint " + next);
+          const display = v >= 0 ? token : next < 0 ? "" :
+            `<span class="ct-token suggested ${selected ? "picked" : ""}">${next}</span>`;
+          return `<button type="button" class="ct-at" data-at="${i}" aria-pressed="${selected}" aria-label="${label}" ${next < 0 ? "disabled" : ""}>${display}</button>`;
+        }
         return `<button type="button" class="ct-at" data-at="${i}" aria-pressed="${selected}" aria-label="${name}" ${scopeAt(n, t, local, height).length ? "" : "disabled"}>${token}</button>`;
       }).join("");
       return `<div class="ct-anchors ${t.shape} ${vertex ? "vertex" : "centered"} ${editing && editing !== layer ? "ct-passive" : ""}" style="--ct-ink:${t.ink};--ct-grid:${side};--ct-rows:${layer.rows};inset:${vertex ? 0 : inset}">${items}</div>`;

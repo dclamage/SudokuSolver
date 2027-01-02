@@ -12,10 +12,14 @@ export function guideExamples(p: Puzzle, publicSamples?: number[][]) {
   const base = new Engine(p);
   const e = publicSamples ? base : new Engine(p, [...intentionRules(p), ...base.rules]);
   const offset = f.digits ? f.clues.length : 0;
+  return layoutExamples(e, f.clues, offset, publicSamples);
+}
+
+export function layoutExamples(e: Engine, clues: number[], offset = 0, publicSamples: number[][] = []) {
   const choices: { score: number; answer: number[] }[] = [];
   const seen = new Set<string>();
-  for (const answer of [...e.variedSamples(1, 8), ...(publicSamples ?? [])]) {
-    const layout = answer.slice(offset, offset + f.clues.length);
+  for (const answer of [...e.variedSamples(1, 8), ...publicSamples]) {
+    const layout = answer.slice(offset, offset + clues.length);
     const key = layout.join("");
     if (seen.has(key)) continue;
     seen.add(key);
@@ -23,7 +27,7 @@ export function guideExamples(p: Puzzle, publicSamples?: number[][]) {
       dark = 0;
     for (let i = 0; i < layout.length; i++) {
       if (layout[i] === 1) dark++;
-      else if (!f.clues[i]) editable++;
+      else if (!clues[i]) editable++;
     }
     // Favor a mixture of light and dark, with room to add clues.
     const score = Math.min(editable, 2 * dark) + editable / 4;

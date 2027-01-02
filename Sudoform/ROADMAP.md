@@ -32,7 +32,7 @@ Start from the normal entry point without a deep link. Use a keyboard and mouse,
 
 ### January 2 setting review
 
-Build `af7681d` passed all three sessions on the private site in Chromium and WebKit. The desktop used keyboard and mouse at 1440×960. Phone tests used a 390×844 touch viewport, with Chromium drags and WebKit tap-by-tap selection plus Apply. These are browser simulations on the host Mac. A physical phone, a remote connection and a real soft keyboard remain untested.
+Builds `af7681d` and `bdebfa8` passed all three sessions on the private site in Chromium and WebKit. The desktop used keyboard and mouse at 1440×960. Phone tests used a 390×844 touch viewport, with Chromium drags and WebKit tap-by-tap selection plus Apply. These are browser simulations on the host Mac. A physical phone, a remote connection and a real soft keyboard remain untested.
 
 **Publication and recovery came first.** The old homepage failed four of four concurrent cold starts with 502 responses on different modules. The portable entry passed all four. The new homepage serves the same self-contained file at the original URL. All 16 Chromium starts passed, four serial and three batches of four. From navigation through a saved edit, serial trials took 242–338 ms and concurrent trials 272–633 ms. All got a contradiction from the worker and repeated it on reload within 814 ms of the initial navigation. A workspace saved by the previous build reopened unchanged.
 
@@ -57,7 +57,9 @@ An export opened during a live check could keep a clues-only URL even after the 
 
 **Follow-up on Star Battle.** The three-action path passed locally in Chromium and WebKit at both widths. Moving the border first made the old r1c4 goal impossible and the new r1c5 goal forced in the Intentions screen. Returning kept the selected region or the four highlighted candidate changes. Cancel and Escape discarded just the intention edit. Saving the preview combined both changes in one workspace undo. A hybrid check at 1440, 390 and 320 pixels moved a public rule into Intentions and back and recovered the original project.
 
-**Next.** Both solvers exceeded two seconds on all 21 difficult cap-two removals in the [targeted replay](PERFORMANCE.md#january-2-2027-utc--live-edits-and-slow-cases). Use those to test early feedback and cancellation. Keep the ordinary interactive controls in every performance comparison.
+**Hosted follow-up.** On `bdebfa8`, all 12 cold starts across the normal and portable entries saved, checked and reopened an edit within 611 ms. The three-action Star Battle path passed. Both browsers also preserved a [custom pair symbol](README.md#compare-a-custom-symbol) across export and editable reopening. A slow live edit displayed 587 pending candidates in 192–228 ms across the two browsers and viewport sizes. None were styled as confirmed. A quick contradictory entry superseded the unfinished search, and undo restarted it.
+
+**Next.** Extend the [targeted replay](PERFORMANCE.md#january-2-2027-utc--live-edits-and-slow-cases) to all eligible originals and edited drafts in the pinned corpus. Separate the first evidence from the final counts. Keep the ordinary interactive controls in every performance comparison.
 
 ## Delivery history
 
